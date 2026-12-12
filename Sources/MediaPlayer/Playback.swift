@@ -20,6 +20,8 @@ final class Playback {
     }
 
     private(set) var choice: Choice?
+    var channelOrder = ChannelOrder()
+    private(set) var selectedChannelID: String?
     private(set) var ticket: Ticket?
     private(set) var issue: PlaybackIssue?
     private(set) var reportFailed = false
@@ -48,6 +50,12 @@ final class Playback {
         generation = UUID()
         let id = generation
         choice = selection
+        if case .channel(let channel, _) = selection {
+            selectedChannelID = channel.id
+        } else {
+            selectedChannelID = nil
+            channelOrder = ChannelOrder()
+        }
         issue = nil
         fallback = nil
         reportFailed = false
@@ -279,6 +287,7 @@ final class Playback {
         let ended = shutdown()
         let hadEpisode = choice?.isLive == false
         choice = nil
+        channelOrder = ChannelOrder()
         operation = Task {
             await ended.value
             if hadEpisode { didStop?() }

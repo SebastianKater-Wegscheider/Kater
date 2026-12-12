@@ -172,7 +172,7 @@ final class Guide: NSObject, XMLParserDelegate {
     }
 
     static func read(_ data: Data, ids: Set<String>, now: Date = Date()) throws -> [String: [Programme]] {
-        let parser = XMLParser(data: data)
+        let parser = XMLParser(data: try uncompressed(data))
         let guide = Guide(ids: ids, now: now)
         parser.delegate = guide
         parser.shouldResolveExternalEntities = false

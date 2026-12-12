@@ -37,3 +37,9 @@ Exercise high-bitrate and long-GOP transport streams, provider-specific URLs, in
 On the same Mac, the first refresh during a simulated Jellyfin outage exposed repeated SwiftUI layout passes. With a fixed outer stack and lazy channel rows, the repeat run displayed the offline state immediately. The library remained visible, City News played over HLS without guide data, and Retry Jellyfin returned both providers to Online without leaving Live TV. The selected channel remained visible.
 
 Switching subtitles off and on while paused kept the position at 18:47. Quitting with Command-Q after seeking forward from 18:42 saved 18:56.85 on the server. This covers a normal quit with a responsive server. The app waits up to four seconds to finish its stop report before the app proceeds with termination. A synthetic Keychain test restored a saved favourite, replaced the connection, verified the old encrypted file was gone and removed the replacement and its Keychain entry.
+
+### Continuous live TV
+
+The Mac playback probe opened the first channel in 2.644 seconds, made ten sequential channel changes with a median decoded-frame time of 2.021 seconds and a maximum of 2.035 seconds, then completed 1,800 seconds on the final channel. The provider observed eleven new upstream connections, a peak of one, no busy responses and zero connections after teardown. No post-start gap between sampled frames exceeded the six-second failure threshold. These timings exclude the 300 ms teardown interval. The probe was muted and cannot establish A/V sync.
+
+In the optimized app, M3U setup loaded both guide entries after midnight. Field One and Alpine played in turn through the local relay. The fixture counter increased by two, stayed at a peak of one and returned to zero active connections. A subsequent change restricts in-player stepping to the originating Live TV group and favourites filter. A regression test covers wrapping and a one-entry filter.

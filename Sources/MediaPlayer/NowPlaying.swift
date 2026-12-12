@@ -69,7 +69,7 @@ struct NowPlaying: View {
                             } label: {
                                 Label("Audio & Subtitles", systemImage: "captions.bubble")
                             }
-                        } else {
+                        } else if playback.channelOrder.canStep {
                             Button {
                                 next(-1)
                             } label: {
@@ -153,9 +153,9 @@ struct NowPlaying: View {
 
     private func next(_ offset: Int) {
         guard case .channel(let channel, _) = playback.choice else { return }
-        let channels = library.channels
-        guard let index = channels.firstIndex(where: { $0.id == channel.id }) else { return }
-        let target = channels[(index + offset + channels.count) % channels.count]
+        guard let nextID = playback.channelOrder.neighbour(of: channel.id, forward: offset > 0),
+            let target = library.channels.first(where: { $0.id == nextID })
+        else { return }
         if let account = library.account(for: target) { playback.play(.channel(target, account)) }
     }
 }

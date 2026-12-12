@@ -27,7 +27,10 @@ struct Browse: View {
         }
         .onChange(of: destination) { _, _ in query = "" }
         .onChange(of: playback.choice != nil) { _, playing in
-            if !playing, let lastChannel { focused = lastChannel }
+            if !playing, lastChannel != nil, let selected = playback.selectedChannelID {
+                lastChannel = selected
+                focused = selected
+            }
         }
         .task {
             while !Task.isCancelled {
@@ -137,8 +140,14 @@ struct Browse: View {
         }.id(destination)
     }
 
+    private var guideChannels: [Channel] {
+        let options = onlyFavourites ? library.favourites : library.channels
+        return group.isEmpty ? options : options.filter { $0.group == group }
+    }
+
     private var featured: Channel? {
-        library.channels.first { $0.id == lastChannel } ?? library.favourites.first ?? library.channels.first
+        let options = destination == .live ? guideChannels : library.channels
+        return options.first { $0.id == lastChannel } ?? options.first { library.isFavourite($0) } ?? options.first
     }
 
     @ViewBuilder private var home: some View {
@@ -187,9 +196,7 @@ struct Browse: View {
                     }.frame(maxWidth: 340)
                 }
             }
-            let filtered = (onlyFavourites ? library.favourites : library.channels).filter {
-                group.isEmpty || $0.group == group
-            }
+            let filtered = guideChannels
             if filtered.isEmpty {
                 empty(onlyFavourites ? "Star a channel to see it here" : "No channels in this group")
             }
@@ -319,6 +326,7 @@ struct Browse: View {
     private func tune(_ channel: Channel) {
         guard let account = library.account(for: channel) else { return }
         lastChannel = channel.id
+        playback.channelOrder = ChannelOrder(destination == .live ? guideChannels : library.channels)
         playback.play(.channel(channel, account))
     }
 

@@ -116,3 +116,15 @@ public struct Shelf: Codable, Sendable {
     public var updated = Date()
     public init() {}
 }
+
+/// Keep stepping within the guide that launched playback, including a favourites-only view.
+public struct ChannelOrder: Sendable {
+    private let ids: [String]
+    public init(_ channels: [Channel] = []) { ids = channels.map(\.id) }
+    public var canStep: Bool { ids.count > 1 }
+
+    public func neighbour(of id: String, forward: Bool) -> String? {
+        guard canStep, let index = ids.firstIndex(of: id) else { return nil }
+        return ids[(index + (forward ? 1 : ids.count - 1)) % ids.count]
+    }
+}

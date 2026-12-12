@@ -212,3 +212,26 @@ func liveCatalogues() async throws {
         try? FileManager.default.removeItem(at: file)
     }
 #endif
+
+@Test func compressedGuide() throws {
+    let xml = Data(#"<tv><channel id="station"/></tv>"#.utf8)
+    let compressed = try #require(
+        Data(base64Encoded: "H4sIAAAAAAAC/7MpKbOzSc5IzMtLzVHITLFVKi5JLMnMz1PSt7PRB8oBANT36pQgAAAA"))
+    #expect(try Guide.uncompressed(compressed) == xml)
+    #expect(try Guide.uncompressed(xml) == xml)
+    #expect(throws: PlaybackIssue.self) { try Guide.uncompressed(compressed, limit: 3) }
+    #expect(throws: PlaybackIssue.self) { try Guide.uncompressed(compressed.dropLast()) }
+}
+
+@Test func filteredChannelOrder() throws {
+    let source = try Account(source: .playlist, address: "https://example.org/list")
+    let playlist = try IPTV(source).parse(Data("#EXTINF:-1,A\na.ts\n#EXTINF:-1,B\nb.ts\n#EXTINF:-1,C\nc.ts".utf8))
+    let channels = playlist.channels
+    try #require(channels.count == 3)
+    let choices = ChannelOrder([channels[0], channels[2]])
+    #expect(choices.neighbour(of: channels[0].id, forward: true) == channels[2].id)
+    #expect(choices.neighbour(of: channels[2].id, forward: true) == channels[0].id)
+    #expect(choices.neighbour(of: channels[0].id, forward: false) == channels[2].id)
+    #expect(choices.neighbour(of: channels[1].id, forward: true) == nil)
+    #expect(!ChannelOrder([channels[0]]).canStep)
+}

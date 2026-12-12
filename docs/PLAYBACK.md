@@ -43,3 +43,7 @@ Switching subtitles off and on while paused kept the position at 18:47. Quitting
 The Mac playback probe opened the first channel in 2.644 seconds, made ten sequential channel changes with a median decoded-frame time of 2.021 seconds and a maximum of 2.035 seconds, then completed 1,800 seconds on the final channel. The provider observed eleven new upstream connections, a peak of one, no busy responses and zero connections after teardown. No post-start gap between sampled frames exceeded the six-second failure threshold. These timings exclude the 300 ms teardown interval. The probe was muted and cannot establish A/V sync.
 
 In the optimized app, M3U setup loaded both guide entries after midnight. Field One and Alpine played in turn through the local relay. The fixture counter increased by two, stayed at a peak of one and returned to zero active connections. A subsequent change restricts in-player stepping to the originating Live TV group and favourites filter. A regression test covers wrapping and a one-entry filter.
+
+### Repeatability
+
+A release-mode probe repeated MP4, HLS and continuous TS five times on this Mac with a peak of one upstream TS connection and no busy responses. An integration check feeds the relay deliberately unaligned chunks, compares each compressed audio and video packet and its presentation timestamp to the matching contiguous input, and checks that old segments roll out of memory. This verifies timestamp preservation on the fixture. The vehicle, TV speakers and external audio routes still need listening tests.

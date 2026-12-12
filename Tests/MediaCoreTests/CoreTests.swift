@@ -257,3 +257,39 @@ func liveCatalogues() async throws {
     let off = TrackPreference(audio: german, subtitle: nil)
     #expect(off.resolve(audio: [german], captions: [english]).captions == -1)
 }
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["PLAYER_FIXTURES"] == "1"))
+func relayPreservesCompressedTracksAndTimestamps() throws {
+    // Match the exact H.264 and AAC TS packets, including every PES timestamp.
+    let folder = URL(fileURLWithPath: ".local/media", isDirectory: true)
+    var input = Data()
+    for i in 0..<4 { input.append(try Data(contentsOf: folder.appending(component: "test\(i).ts"))) }
+    var relay = TransportStream()
+    var offset = 0
+    while offset < input.count {
+        let end = min(offset + 1021, input.count)
+        try relay.append(input[offset..<end])
+        offset = end
+    }
+    try #require(relay.segments.count >= 5)
+    let pieces = relay.segments.reduce(into: Data()) { $0.append($1.bytes) }
+    func pes(_ data: Data, pid: Int) -> Data {
+        var result = Data()
+        for i in stride(from: 0, to: data.count - 187, by: 188) {
+            if Int(data[i + 1] & 31) << 8 | Int(data[i + 2]) == pid { result.append(data[i..<(i + 188)]) }
+        }
+        return result
+    }
+    for pid in [0x100, 0x101] {
+        let original = pes(input, pid: pid)
+        let sliced = pes(pieces, pid: pid)
+        #expect(sliced.count > 1880)
+        #expect(original.range(of: sliced) != nil)
+    }
+    for i in 4..<12 {
+        try relay.append(Data(contentsOf: folder.appending(component: "test\(i).ts")))
+    }
+    #expect(relay.segments.count <= 8)
+    #expect((relay.segments.first?.sequence ?? 0) > 0)
+    #expect(relay.segments.allSatisfy { abs(1 - $0.duration) < 0.01 })
+}

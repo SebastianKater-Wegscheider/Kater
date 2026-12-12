@@ -235,3 +235,25 @@ func liveCatalogues() async throws {
     #expect(choices.neighbour(of: channels[1].id, forward: true) == nil)
     #expect(!ChannelOrder([channels[0]]).canStep)
 }
+
+@Test func languageMatchingAcrossEpisodes() throws {
+    func track(_ index: Int, _ type: String, _ language: String, forced: Bool = false) -> Track {
+        Track(
+            Index: index, Type: type, Language: language, DisplayTitle: nil,
+            IsOriginal: nil, IsForced: forced, IsDefault: nil, IsHearingImpaired: nil, IsTextSubtitleStream: true)
+    }
+    let german = track(1, "Audio", "deu")
+    let english = track(2, "Subtitle", "eng")
+    let preference = TrackPreference(audio: german, subtitle: english)
+    let match = preference.resolve(
+        audio: [track(1, "Audio", "eng"), track(7, "Audio", "de")],
+        captions: [track(2, "Subtitle", "en", forced: true), track(4, "Subtitle", "en")])
+    #expect(match.audio == 7)
+    #expect(match.captions == 4)
+    #expect(!match.missing)
+    let unavailable = preference.resolve(audio: [german], captions: [track(2, "Subtitle", "eng", forced: true)])
+    #expect(unavailable.captions == nil)
+    #expect(unavailable.missing)
+    let off = TrackPreference(audio: german, subtitle: nil)
+    #expect(off.resolve(audio: [german], captions: [english]).captions == -1)
+}

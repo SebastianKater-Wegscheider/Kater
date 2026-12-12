@@ -43,6 +43,8 @@ struct PlayerApp: App {
                     lifecycle.library = library
                 #endif
                 playback.didStop = { [weak library] in Task { await library?.refresh(.jellyfin, resumeOnly: true) } }
+                playback.preferences = { [weak library] film in library?.preferences(for: film) }
+                playback.didSelectTracks = { [weak library] ticket in library?.remember(ticket) }
                 await library.restore()
             }
             .onChange(of: phase) { _, state in

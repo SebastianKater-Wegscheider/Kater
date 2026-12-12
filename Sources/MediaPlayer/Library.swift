@@ -101,11 +101,31 @@ final class Library {
             }
             guard revision[source] == request else { return }
             shelf.favourites = shelves[source]?.favourites ?? []
+            shelf.languages = shelves[source]?.languages
             shelves[source] = shelf
             issues[source] = nil
             try await persist(source)
         } catch {
             if revision[source] == request { issues[source] = error as? PlaybackIssue ?? .invalidData }
+        }
+    }
+
+    func preferences(for film: Film) -> TrackPreference? {
+        // A resumed title uses the server selection so another device can change tracks.
+        guard film.position == 0, let series = film.seriesID else { return nil }
+        return shelves[.jellyfin]?.languages?[series]
+    }
+
+    func remember(_ ticket: Ticket) {
+        guard let series = ticket.item.seriesID,
+            let account = accounts[.jellyfin],
+            ticket.item.id.hasPrefix(account.id.uuidString + "/")
+        else { return }
+        var values = shelves[.jellyfin]?.languages ?? [:]
+        values[series] = ticket.selection
+        shelves[.jellyfin]?.languages = values
+        Task {
+            do { try await persist(.jellyfin) } catch { issues[.jellyfin] = .keychain }
         }
     }
 

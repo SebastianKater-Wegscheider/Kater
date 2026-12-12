@@ -33,10 +33,14 @@ targets:
   PlayerMac:
     templates: [App]
     platform: macOS
+    sources:
+      - path: Config/Player.icns
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cloud.kater.player.mac
         ENABLE_HARDENED_RUNTIME: YES
+        INFOPLIST_KEY_CFBundleIconFile: Player.icns
     scheme:
       testTargets: [CoreTests]
   PlayerMobile:

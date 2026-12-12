@@ -12,12 +12,7 @@ public struct Track: Codable, Hashable, Identifiable, Sendable {
     public let IsTextSubtitleStream: Bool?
     public var id: Int { Index }
     public var label: String { DisplayTitle ?? Language ?? "Track \(Index)" }
-    public var preference: String {
-        [
-            Language ?? "und", IsForced == true ? "forced" : "full",
-            IsHearingImpaired == true ? "sdh" : "standard", IsOriginal == true ? "original" : "main",
-        ].joined(separator: "/")
-    }
+
 }
 
 public struct Ticket: Sendable {
@@ -30,6 +25,9 @@ public struct Ticket: Sendable {
     public let captions: [Track]
     public let audioIndex: Int?
     public let captionIndex: Int
+    public var selection: TrackPreference {
+        TrackPreference(audio: audio.first { $0.id == audioIndex }, subtitle: captions.first { $0.id == captionIndex })
+    }
     public var method: String { direct ? "DirectPlay" : "Transcode" }
 }
 
@@ -92,7 +90,7 @@ public struct Jellyfin: Sendable {
             let image = SeriesPrimaryImageTag != nil ? SeriesId : (ImageTags?["Primary"] != nil ? Id : nil)
             return Film(
                 id: account.id.uuidString + "/" + Id, itemID: Id, title: title ?? "Untitled",
-                series: SeriesName, episode: episode, overview: Overview ?? "",
+                series: SeriesName, seriesID: SeriesId, episode: episode, overview: Overview ?? "",
                 position: Double(UserData?.PlaybackPositionTicks ?? 0) / 10_000_000,
                 duration: Double(RunTimeTicks ?? 0) / 10_000_000, imageID: image, year: ProductionYear)
         }

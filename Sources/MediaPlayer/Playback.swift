@@ -40,10 +40,12 @@ final class Playback {
     private var began = false
     private(set) var startedAt = ContinuousClock.now
     var didStop: (() -> Void)?
+    var preferences: ((Film) -> TrackPreference?)?
+    var didSelectTracks: ((Ticket) -> Void)?
 
     func play(
         _ selection: Choice, audio: Int? = nil, captions: Int? = nil, at seconds: Double? = nil,
-        startPaused: Bool = false
+        startPaused: Bool = false, explicitSelection: Bool = false
     ) {
         startedAt = .now
         let old = shutdown()
@@ -74,10 +76,20 @@ final class Playback {
                 switch selection {
                 case .film(let film, let account):
                     let server = Jellyfin(account)
-                    let result = try await server.prepare(
+                    var result = try await server.prepare(
                         film, audio: audio, captions: captions,
                         transcode: audio != nil || captions != nil)
                     try Task.checkCancellation()
+                    if audio == nil, captions == nil, let saved = preferences?(film) {
+                        let match = saved.resolve(audio: result.audio, captions: result.captions)
+                        if match.missing { fallback = "A saved track is unavailable. Check Audio & Subtitles." }
+                        let preferredAudio = match.audio ?? result.audioIndex
+                        let preferredText = match.captions ?? result.captionIndex
+                        if preferredAudio != result.audioIndex || preferredText != result.captionIndex {
+                            result = try await server.prepare(film, audio: preferredAudio, captions: preferredText)
+                            try Task.checkCancellation()
+                        }
+                    }
                     client = server
                     ticket = result
                     position = seconds ?? film.position
@@ -112,6 +124,7 @@ final class Playback {
                 if let ticket { try await applyTracks(to: item, ticket: ticket) }
                 try Task.checkCancellation()
                 ready = true
+                if explicitSelection, let ticket { didSelectTracks?(ticket) }
                 if !startPaused { player.play() }
                 began = true
                 report(.play)
@@ -243,7 +256,7 @@ final class Playback {
 
     func changeTracks(audio: Int?, captions: Int) {
         guard let choice else { return }
-        play(choice, audio: audio, captions: captions, at: position, startPaused: paused)
+        play(choice, audio: audio, captions: captions, at: position, startPaused: paused, explicitSelection: true)
     }
 
     @discardableResult private func shutdown() -> Task<Void, Never> {

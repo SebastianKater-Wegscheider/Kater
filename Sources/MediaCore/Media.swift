@@ -93,6 +93,7 @@ public struct Film: Codable, Hashable, Identifiable, Sendable {
     public let itemID: String
     public let title: String
     public let series: String?
+    public let seriesID: String?
     public let episode: String?
     public let overview: String
     public var position: Double
@@ -112,6 +113,7 @@ public struct Shelf: Codable, Sendable {
     public var channels: [Channel] = []
     public var resumeIDs: [String] = []
     public var favourites = Set<String>()
+    public var languages: [String: TrackPreference]?
     public var guideFailed = false
     public var updated = Date()
     public init() {}

@@ -16,7 +16,7 @@ The script verifies the local ad hoc signature. This build is for the Mac that b
 1. Choose **Jellyfin**, **M3U playlist** or **Xtream Codes**. Enter the complete server URL, including any base path. For M3U, paste the playlist URL. Add a separate XMLTV guide if the playlist doesn't advertise one. Use HTTPS where possible. HTTP exposes requests on the network.
 2. Keep **Remember on this device** enabled to save the connection in Keychain and listings in encrypted local storage. Turn it off for a session-only test. Each source type has one connection slot.
 3. On Home, choose **Resume** or start a channel directly. Star a channel to keep it on Home. Search covers films, episodes, channels and current programmes. The guide uses the Mac's time zone.
-4. In playback, use **Space** to pause, **←** and **→** to seek ten seconds, **F** for full screen and **Esc** to return. Use **Audio & Subtitles** for Jellyfin track changes. The live player has previous and next channel controls.
+4. In playback, use **Space** to pause, **←** and **→** to seek ten seconds, **F** for full screen and **Esc** to return. Use **Audio & Subtitles** for Jellyfin track changes. New episodes can reuse the series’ last explicit track choice by language and role. A resumed item uses the server selection. The live player steps within the current Live TV group or favourites filter.
 5. In **Manage Sources**, select a connection to refresh, replace or remove it. Removal clears local access and cached listings for that source. The app attempts to revoke the Jellyfin session when online. An offline server may still list the old session.
 
 ## Building and testing
@@ -26,3 +26,10 @@ Run `scripts/test.sh` for offline tests. See [playback checks](docs/PLAYBACK.md)
 The Swift package contains the shared MediaCore library, the app and a local playback probe. There are no external Swift package dependencies. The Mac app uses AVPlayerView. iOS, iPadOS and tvOS use AVPlayerViewController. With XcodeGen 2.49 and full Xcode configured, run `xcodegen generate` and open `Player.xcodeproj`. Generated files stay local. Select PlayerMac, PlayerMobile or PlayerTV. PlayerMac includes CoreTests. The mobile and TV targets still need their first builds and device checks. Deployment version 26 is provisional.
 
 Please report the build, platform, source type, what you selected, what happened and whether the problem repeats. Leave out passwords, account names, server addresses, stream URLs, access tokens and unedited logs. The app sends no analytics. There is no public release yet.
+
+To regenerate the Mac development artwork from the original Swift drawing, run the following commands.
+
+```sh
+swift scripts/icon.swift .local/Player.iconset
+iconutil -c icns .local/Player.iconset -o Config/Player.icns
+```

@@ -1,0 +1,265 @@
+import AVKit
+import MediaCore
+import SwiftUI
+
+struct NowPlaying: View {
+    @Environment(Playback.self) private var playback
+    @Environment(Library.self) private var library
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @State private var visible = true
+    @State private var languages = false
+    @State private var timer: Task<Void, Never>?
+    #if os(macOS)
+        @State private var shortcuts: Any?
+    #endif
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if let error = playback.issue {
+                VStack(spacing: 20) {
+                    Image(systemName: "exclamationmark.triangle").font(.largeTitle)
+                    Text(playback.choice?.title ?? "Playback").font(.title2.bold())
+                    Text(error.localizedDescription).multilineTextAlignment(.center)
+                    HStack {
+                        Button("Back") { playback.stop() }
+                        Button("Try Again") { playback.retry() }.buttonStyle(.glassProminent)
+                    }
+                }.padding(28)
+            } else if playback.ready {
+                NativePlayer(player: playback.player)
+                    .id(playback.startedAt)
+                    .ignoresSafeArea()
+                    .onAppear { showControls() }
+                    #if os(macOS)
+                        .onContinuousHover { event in if case .active = event { showControls() } }
+                    #elseif os(iOS)
+                        .simultaneousGesture(TapGesture().onEnded { showControls() })
+                    #endif
+            } else {
+                VStack(spacing: 20) {
+                    ProgressView().controlSize(.large)
+                    Text(playback.choice?.title ?? "Opening…").font(.headline)
+                    Button("Cancel") { playback.stop() }
+                }
+            }
+            if let text = playback.displayedCaption, playback.ready {
+                VStack {
+                    Spacer()
+                    Text(text).font(.title2.weight(.semibold))
+                        .multilineTextAlignment(.center).foregroundStyle(.white)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(.black.opacity(0.90), in: RoundedRectangle(cornerRadius: 5))
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, visible || playback.paused ? 96 : 34)
+                }.allowsHitTesting(false)
+            }
+            if playback.ready && (visible || playback.paused || voiceOver) {
+                VStack {
+                    HStack {
+                        Button {
+                            playback.stop()
+                        } label: {
+                            Label("Close", systemImage: "xmark").labelStyle(.iconOnly)
+                        }
+                        Spacer()
+                        if playback.ticket != nil {
+                            Button {
+                                languages = true
+                            } label: {
+                                Label("Audio & Subtitles", systemImage: "captions.bubble")
+                            }
+                        } else {
+                            Button {
+                                next(-1)
+                            } label: {
+                                Label("Previous channel", systemImage: "backward.end").labelStyle(.iconOnly)
+                            }
+                            Button {
+                                next(1)
+                            } label: {
+                                Label("Next channel", systemImage: "forward.end").labelStyle(.iconOnly)
+                            }
+                        }
+                    }.buttonStyle(.glass).controlSize(.large)
+                    if let fallback = playback.fallback { Text(fallback).padding().background(.black.opacity(0.8)) }
+                    if playback.reportFailed {
+                        Text("Progress hasn’t synced.").padding().background(.black.opacity(0.8))
+                    }
+                    Spacer()
+                }.padding(18)
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .sheet(isPresented: $languages) {
+            if let ticket = playback.ticket {
+                LanguageSheet(ticket: ticket)
+                    #if os(macOS)
+                        .frame(width: 440, height: 420)
+                    #endif
+            }
+        }
+        #if os(tvOS)
+            .onExitCommand { playback.stop() }
+            .onPlayPauseCommand {
+                playback.toggle()
+                showControls()
+            }
+            .onMoveCommand { _ in showControls() }
+        #endif
+        .onChange(of: playback.paused) { _, _ in showControls() }
+        #if os(macOS)
+            .onAppear {
+                shortcuts = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                    guard event.window === NSApp.keyWindow, event.window?.sheetParent == nil,
+                        event.window?.attachedSheet == nil,
+                        event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+                    else { return event }
+                    switch event.keyCode {
+                    case 53: playback.stop()
+                    case 49: playback.toggle()
+                    case 123: playback.seek(-10)
+                    case 124: playback.seek(10)
+                    default:
+                        if event.charactersIgnoringModifiers == "f" {
+                            event.window?.toggleFullScreen(nil)
+                        } else {
+                            return event
+                        }
+                    }
+                    return nil
+                }
+            }
+        #endif
+        .onDisappear {
+            timer?.cancel()
+            #if os(macOS)
+                if let shortcuts {
+                    NSEvent.removeMonitor(shortcuts)
+                    self.shortcuts = nil
+                }
+            #endif
+        }
+    }
+
+    private func showControls() {
+        timer?.cancel()
+        visible = true
+        timer = Task {
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled { visible = false }
+        }
+    }
+
+    private func next(_ offset: Int) {
+        guard case .channel(let channel, _) = playback.choice else { return }
+        let channels = library.channels
+        guard let index = channels.firstIndex(where: { $0.id == channel.id }) else { return }
+        let target = channels[(index + offset + channels.count) % channels.count]
+        if let account = library.account(for: target) { playback.play(.channel(target, account)) }
+    }
+}
+
+struct LanguageSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(Playback.self) private var playback
+    let ticket: Ticket
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Audio") {
+                    ForEach(ticket.audio) { track in
+                        row(track.label, selected: track.id == ticket.audioIndex) {
+                            playback.changeTracks(audio: track.id, captions: ticket.captionIndex)
+                        }
+                    }
+                }
+                Section("Subtitles") {
+                    row("Off", selected: ticket.captionIndex < 0) {
+                        playback.changeTracks(audio: ticket.audioIndex, captions: -1)
+                    }
+                    ForEach(ticket.captions) { track in
+                        row(track.label, selected: track.id == ticket.captionIndex) {
+                            playback.changeTracks(audio: ticket.audioIndex, captions: track.id)
+                        }
+                    }
+                }
+                Button("Done") { dismiss() }
+            }.navigationTitle("Audio & Subtitles")
+        }
+    }
+
+    private func row(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            dismiss()
+            if !selected { action() }
+        } label: {
+            HStack {
+                Text(label)
+                Spacer()
+                if selected { Image(systemName: "checkmark").foregroundStyle(.tint) }
+            }
+        }.accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+#if os(macOS)
+    private struct NativePlayer: NSViewRepresentable {
+        let player: AVPlayer
+        @Environment(Playback.self) private var playback
+        final class Coordinator {
+            var observation: NSKeyValueObservation?
+        }
+        func makeCoordinator() -> Coordinator { Coordinator() }
+
+        func makeNSView(context: Context) -> AVPlayerView {
+            let view = AVPlayerView()
+            #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("--local-fixtures") {
+                    let start = playback.startedAt
+                    let method = playback.ticket?.method ?? "Live"
+                    context.coordinator.observation = view.observe(\.isReadyForDisplay, options: [.new]) { _, change in
+                        guard change.newValue == true else { return }
+                        let duration = start.duration(to: .now)
+                        let line = "ReadyForDisplay \(method) \(duration)\n"
+                        FileHandle.standardOutput.write(Data(line.utf8))
+                    }
+                }
+            #endif
+            view.player = player
+            view.controlsStyle = .floating
+            view.showsSharingServiceButton = false
+            view.showsFullScreenToggleButton = false
+            view.allowsPictureInPicturePlayback = true
+            return view
+        }
+
+        func updateNSView(_ view: AVPlayerView, context: Context) {
+            if view.player !== player { view.player = player }
+        }
+
+        static func dismantleNSView(_ view: AVPlayerView, coordinator: Coordinator) {
+            coordinator.observation?.invalidate()
+            view.player = nil
+        }
+    }
+#else
+    private struct NativePlayer: UIViewControllerRepresentable {
+        let player: AVPlayer
+
+        func makeUIViewController(context: Context) -> AVPlayerViewController {
+            let view = AVPlayerViewController()
+            view.player = player
+            view.allowsPictureInPicturePlayback = true
+            #if os(iOS)
+                view.canStartPictureInPictureAutomaticallyFromInline = true
+            #endif
+            return view
+        }
+        func updateUIViewController(_ view: AVPlayerViewController, context: Context) {
+            if view.player !== player { view.player = player }
+        }
+        static func dismantleUIViewController(_ view: AVPlayerViewController, coordinator: ()) { view.player = nil }
+    }
+#endif

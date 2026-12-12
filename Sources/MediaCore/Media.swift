@@ -1,0 +1,118 @@
+import Foundation
+
+public enum Source: String, Codable, Identifiable, CaseIterable, Sendable {
+    case jellyfin = "Jellyfin"
+    case playlist = "M3U"
+    case xtream = "Xtream Codes"
+    public var id: String { rawValue }
+}
+
+public enum PlaybackIssue: Error, LocalizedError, Sendable {
+    case invalidAddress, rejected, busy, offline, unsupported, missing, keychain, invalidData
+    public var errorDescription: String? {
+        switch self {
+        case .invalidAddress: "Check the full HTTP or HTTPS address."
+        case .rejected: "Sign in again or check your account with the provider."
+        case .busy: "Another viewer may be watching. Wait for the stream to be free and retry."
+        case .offline: "Can’t reach this source. Check the connection and try again."
+        case .unsupported: "This format couldn’t be played. Try a different stream."
+        case .missing: "This item is unavailable. Refresh the source or try again later."
+        case .keychain: "Couldn’t open the saved sign-in. Check Keychain access and try again."
+        case .invalidData: "The source sent an unexpected response. Check the address and format."
+        }
+    }
+    public static func check(_ response: URLResponse) throws {
+        switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
+        case 200...299: break
+        case 401, 403: throw Self.rejected
+        case 409, 429, 453, 509: throw Self.busy
+        case 404, 410: throw Self.missing
+        default: throw Self.offline
+        }
+    }
+}
+
+public struct Account: Codable, Sendable, Identifiable {
+    public let id: UUID
+    public let source: Source
+    public let address: URL
+    public let guide: URL?
+    public let username: String
+    let secret: String
+    let userID: String
+
+    public init(
+        source: Source, address: String, guide: String = "", username: String = "",
+        secret: String = "", userID: String = "", id: UUID = UUID()
+    ) throws {
+        self.id = id
+        self.source = source
+        self.address = try HTTP.address(address)
+        self.guide = guide.isEmpty ? nil : try HTTP.address(guide)
+        self.username = username
+        self.secret = secret
+        self.userID = userID
+        if source != .playlist, self.address.query != nil { throw PlaybackIssue.invalidAddress }
+    }
+
+    public var label: String { address.host() ?? source.rawValue }
+}
+
+public struct Programme: Codable, Hashable, Sendable {
+    public let title: String
+    public let start: Date
+    public let end: Date
+}
+
+public struct Channel: Codable, Identifiable, Hashable, Sendable {
+    public let id: String
+    public let name: String
+    public let group: String
+    public let guideID: String
+    public let url: URL
+    public var programmes: [Programme] = []
+    public var requiresRelay: Bool {
+        let path = url.path.lowercased()
+        if path.hasSuffix(".m3u8") || path.contains("/proxy/hls/") { return false }
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        return ["ts", "mpegts", "m2ts"].contains(url.pathExtension.lowercased())
+            || path.contains("/proxy/ts/") || path.contains("/stream/ts/")
+            || query.contains {
+                ["output", "format"].contains($0.name.lowercased())
+                    && ["ts", "mpegts"].contains($0.value?.lowercased() ?? "")
+            }
+    }
+    public func current(at date: Date) -> Programme? {
+        programmes.first { $0.start <= date && date < $0.end }
+    }
+    public func next(at date: Date) -> Programme? { programmes.first { $0.start > date } }
+}
+
+public struct Film: Codable, Hashable, Identifiable, Sendable {
+    public let id: String
+    public let itemID: String
+    public let title: String
+    public let series: String?
+    public let episode: String?
+    public let overview: String
+    public var position: Double
+    public let duration: Double
+    public let imageID: String?
+    public let year: Int?
+    public var name: String { series ?? title }
+    public var subtitle: String {
+        if let episode { return episode + " · " + title }
+        if let year { return String(year) }
+        return "Film"
+    }
+}
+
+public struct Shelf: Codable, Sendable {
+    public var films: [Film] = []
+    public var channels: [Channel] = []
+    public var resumeIDs: [String] = []
+    public var favourites = Set<String>()
+    public var guideFailed = false
+    public var updated = Date()
+    public init() {}
+}

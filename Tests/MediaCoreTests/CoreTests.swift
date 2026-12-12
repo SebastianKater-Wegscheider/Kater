@@ -1,0 +1,182 @@
+import AVFoundation
+import Foundation
+import Testing
+
+@testable import MediaCore
+
+@Test func invalidAddresses() {
+    for input in ["file:///etc/hosts", "http://user:pass@example.com", "https:", "server"] {
+        #expect(throws: PlaybackIssue.self) { try HTTP.address(input) }
+    }
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["PLAYER_FIXTURES"] == "1"))
+@MainActor func jellyfinRoundTrip() async throws {
+    let password = try String(contentsOfFile: ".local/jf/test-password", encoding: .utf8)
+    func signIn() async throws -> Jellyfin {
+        let input = try Account(
+            source: .jellyfin, address: "http://127.0.0.1:18792", username: "Fixture", secret: password)
+        return Jellyfin(try await Jellyfin(input).login())
+    }
+    let one = try await signIn()
+    let two = try await signIn()
+    let library = try await one.library()
+    #expect(library.films.count == 3)
+    let film = try #require(library.films.first { $0.series == nil })
+    let movie = try await one.prepare(film)
+    #expect(movie.direct)
+    let item = try #require(library.films.first { $0.episode == "S1 E1" })
+    let episode = try await one.prepare(item, audio: 1, captions: 3)
+    #expect(!episode.direct)
+    #expect(episode.audio.count == 2)
+    #expect(episode.captions.first?.Language == "eng")
+    let cues = try await one.subtitles(episode)
+    #expect(cues.text(at: 1122) == "Back at the lake")
+    for ticket in [movie, episode] {
+        let playerItem = AVPlayerItem(url: ticket.url)
+        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: nil)
+        playerItem.add(output)
+        let player = AVPlayer(playerItem: playerItem)
+        player.isMuted = true
+        player.play()
+        let start = ContinuousClock.now
+        var decoded = false
+        while start.duration(to: .now) < .seconds(15), playerItem.status != .failed {
+            if output.hasNewPixelBuffer(forItemTime: playerItem.currentTime()),
+                output.copyPixelBuffer(forItemTime: playerItem.currentTime(), itemTimeForDisplay: nil) != nil
+            {
+                decoded = true
+                break
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        #expect(decoded)
+    }
+    for (a, b, seconds) in [(one, two, 1137.0), (two, one, 1122.0)] {
+        let ticket = try await a.prepare(item, audio: 1, captions: 3)
+        try await a.report(.play, ticket: ticket, seconds: seconds - 10, paused: false)
+        try await a.report(.progress, ticket: ticket, seconds: seconds, paused: true)
+        try await a.report(.stop, ticket: ticket, seconds: seconds, paused: true)
+        let other = try await b.library()
+        let resume = try #require(other.films.first { $0.itemID == item.itemID })
+        #expect(other.resumeIDs.contains(resume.id))
+        #expect(abs(resume.position - seconds) <= 2)
+        let pick = try await b.prepare(resume)
+        #expect(pick.audioIndex == 1)
+        #expect(pick.captionIndex == 3)
+    }
+    try await one.logout()
+    try await two.logout()
+}
+
+@Test func playlistHandlesCommasAndRelativePaths() throws {
+    let source = try Account(source: .playlist, address: "https://example.org/tv/list.m3u")
+    let body = """
+        #EXTM3U url-tvg="https://example.org/guide.xml"
+        #EXTINF:-1 tvg-id="a" group-title="News, Local",News, West
+        ../live/first.ts
+        #EXTINF:-1,Unsafe
+        file:///private/video
+        #EXTINF:-1 tvg-name="Fallback",
+        #EXTGRP:Sports
+        https://example.org/second.m3u8
+        """
+    let list = try IPTV(source).parse(Data(body.utf8))
+    #expect(list.guide?.lastPathComponent == "guide.xml")
+    #expect(list.channels.map(\.name) == ["News, West", "Fallback"])
+    #expect(list.channels.map(\.group) == ["News, Local", "Sports"])
+    #expect(list.channels.first?.url.absoluteString == "https://example.org/live/first.ts")
+    let second = try Account(source: .playlist, address: source.address.absoluteString)
+    let other = try IPTV(second).parse(Data(body.utf8))
+    #expect(list.channels.first?.id != other.channels.first?.id)
+}
+
+@Test func guideHonoursOffsetsAndBoundaries() throws {
+    let now = try #require(ISO8601DateFormatter().date(from: "2026-03-29T01:00:00Z"))
+    let xml = """
+        <tv>
+        <programme channel="a" start="20260329050000 +0300" stop="20260329060000 +0300"><title>Next</title></programme>
+        <programme channel="a" start="20260329030000 +0200" stop="20260329040000 +0200"><title>Now &amp; then</title></programme>
+        <programme channel="a" start="20260329010000 +0100" stop="20260329020000 +0100"><title>Before</title></programme>
+        </tv>
+        """
+    let schedule = try Guide.read(Data(xml.utf8), ids: ["a"], now: now)
+    #expect(schedule["a"]?.map(\.title) == ["Now & then", "Next"])
+    #expect(schedule["a"]?.first?.start == now)
+    #expect(schedule["a"]?.last?.start == now.addingTimeInterval(3600))
+}
+
+@Test func cachedStreamsAreEncrypted() throws {
+    var shelf = Shelf()
+    let url = try HTTP.address("https://example.org/list?key=private-marker")
+    shelf.channels = [Channel(id: "0", name: "One", group: "", guideID: "", url: url)]
+    let key = Data(repeating: 42, count: 32)
+    let encrypted = try Vault.seal(shelf, key: key)
+    #expect(encrypted.range(of: Data("private-marker".utf8)) == nil)
+    #expect(try Vault.open(encrypted, key: key).channels.first?.url == url)
+    #expect(throws: (any Error).self) { try Vault.open(encrypted, key: Data(repeating: 0, count: 32)) }
+}
+
+@Test func malformedTransportIsRejected() {
+    var ts = TransportStream()
+    #expect(throws: PlaybackIssue.self) { try ts.append(Data(repeating: 0x11, count: 1600)) }
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["PLAYER_FIXTURES"] == "1"))
+func liveCatalogues() async throws {
+    let base = "http://127.0.0.1:18791"
+    let source = try Account(source: .playlist, address: base + "/channels.m3u")
+    let playlist = try await IPTV(source).load()
+    #expect(playlist.channels.count == 3)
+    #expect(playlist.channels.first?.current(at: .now) != nil)
+    #expect(playlist.channels.last?.current(at: .now) == nil)
+    let xtream = try Account(source: .xtream, address: base, username: "demo", secret: "demo")
+    let second = try await IPTV(xtream).load()
+    #expect(second.channels.map(\.name) == playlist.channels.map(\.name))
+    #expect(second.channels.first?.url.pathExtension == "m3u8")
+    let bad = try Account(source: .playlist, address: base + "/channels.m3u", guide: base + "/missing")
+    let missing = try await IPTV(bad).load()
+    #expect(missing.guideFailed)
+    #expect(missing.channels.count == 3)
+    let relay = LiveRelay()
+    do {
+        _ = try await relay.start(url: HTTP.address(base + "/busy"))
+        Issue.record("Expected a busy response")
+    } catch PlaybackIssue.busy {}
+    await relay.stop()
+}
+
+@Test func webVTTAfterASeek() {
+    let captions = Captions(
+        vtt: """
+            WEBVTT
+
+            1
+            00:01.000 --> 00:03.200 align:center
+            <i>Near</i> &amp; far
+
+            00:00:02.500 --> 00:00:04.000
+            Behind us
+            """)
+    #expect(captions.text(at: 2.6) == "Near & far\nBehind us")
+    #expect(captions.text(at: 4) == nil)
+    #expect(captions.text(at: 1) == "Near & far")
+    #expect(captions.text(at: 3.2) == "Behind us")
+}
+
+@Test func transportDetection() throws {
+    let source = try Account(source: .playlist, address: "https://example.org/list")
+    let content = """
+        #EXTM3U
+        #EXTINF:-1,One
+        https://example.org/proxy/ts/stream/a
+        #EXTINF:-1,Two
+        https://example.org/proxy/hls/stream/b
+        #EXTINF:-1,Three
+        https://example.org/get?id=42&output=ts
+        """
+    let playlist = try IPTV(source).parse(Data(content.utf8))
+    #expect(playlist.channels.map(\.requiresRelay) == [true, false, true])
+}

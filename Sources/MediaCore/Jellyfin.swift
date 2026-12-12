@@ -1,0 +1,241 @@
+import Foundation
+
+public struct Track: Codable, Hashable, Identifiable, Sendable {
+    public let Index: Int
+    public let `Type`: String
+    public let Language: String?
+    public let DisplayTitle: String?
+    public let IsOriginal: Bool?
+    public let IsForced: Bool?
+    public let IsDefault: Bool?
+    public let IsHearingImpaired: Bool?
+    public let IsTextSubtitleStream: Bool?
+    public var id: Int { Index }
+    public var label: String { DisplayTitle ?? Language ?? "Track \(Index)" }
+    public var preference: String {
+        [
+            Language ?? "und", IsForced == true ? "forced" : "full",
+            IsHearingImpaired == true ? "sdh" : "standard", IsOriginal == true ? "original" : "main",
+        ].joined(separator: "/")
+    }
+}
+
+public struct Ticket: Sendable {
+    public let item: Film
+    public let url: URL
+    public let session: String
+    public let mediaSource: String
+    public let direct: Bool
+    public let audio: [Track]
+    public let captions: [Track]
+    public let audioIndex: Int?
+    public let captionIndex: Int
+    public var method: String { direct ? "DirectPlay" : "Transcode" }
+}
+
+public struct Jellyfin: Sendable {
+    public let account: Account
+    public init(_ account: Account) { self.account = account }
+    private var authorization: String {
+        let base =
+            "MediaBrowser Client=\"Player\", Device=\"Apple\", DeviceId=\"\(account.id.uuidString)\", Version=\"0.1.0\""
+        return account.userID.isEmpty ? base : base + ", Token=\"\(account.secret)\""
+    }
+
+    private func request(_ path: String, _ query: [String: String] = [:], post: Data? = nil) async throws -> Data {
+        let base = account.address.appending(path: path)
+        let url = query.isEmpty ? base : try HTTP.query(base, query)
+        return try await HTTP.data(url, authorization: authorization, post: post)
+    }
+
+    public func login() async throws -> Account {
+        struct Auth: Decodable {
+            struct UserInfo: Decodable { let Id: String }
+            let User: UserInfo
+            let AccessToken: String
+        }
+        let body = try JSONEncoder().encode(["Username": account.username, "Pw": account.secret])
+        let data = try await request("Users/AuthenticateByName", post: body)
+        let result = try JSONDecoder().decode(Auth.self, from: data)
+        guard !result.AccessToken.isEmpty,
+            result.AccessToken.allSatisfy({ $0.isLetter || $0.isNumber || "-_.".contains($0) })
+        else { throw PlaybackIssue.rejected }
+        return try Account(
+            source: .jellyfin, address: account.address.absoluteString, username: account.username,
+            secret: result.AccessToken, userID: result.User.Id, id: account.id)
+    }
+
+    public func logout() async throws {
+        _ = try await request("Sessions/Logout", post: Data("{}".utf8))
+    }
+
+    private struct ResultPage: Decodable {
+        let Items: [Item]
+        let TotalRecordCount: Int?
+    }
+
+    private struct Item: Decodable {
+        struct Progress: Decodable {
+            let PlaybackPositionTicks: Int64?
+            let Played: Bool?
+        }
+        let Id: String
+        let Name, OriginalTitle, SeriesName, Overview, SeriesId, SeriesPrimaryImageTag: String?
+        let ImageTags: [String: String]?
+        let IndexNumber, ParentIndexNumber, ProductionYear: Int?
+        let RunTimeTicks: Int64?
+        let UserData: Progress?
+
+        func film(_ account: Account) -> Film {
+            let title = OriginalTitle?.isEmpty == false ? OriginalTitle : Name
+            let episode = IndexNumber.map { "S\(ParentIndexNumber ?? 1) E\($0)" }
+            let image = SeriesPrimaryImageTag != nil ? SeriesId : (ImageTags?["Primary"] != nil ? Id : nil)
+            return Film(
+                id: account.id.uuidString + "/" + Id, itemID: Id, title: title ?? "Untitled",
+                series: SeriesName, episode: episode, overview: Overview ?? "",
+                position: Double(UserData?.PlaybackPositionTicks ?? 0) / 10_000_000,
+                duration: Double(RunTimeTicks ?? 0) / 10_000_000, imageID: image, year: ProductionYear)
+        }
+    }
+
+    public func library() async throws -> Shelf {
+        var shelf = Shelf()
+        let fields = "OriginalTitle,Overview"
+        var index = 0
+        repeat {
+            try Task.checkCancellation()
+            let data = try await request(
+                "Items",
+                [
+                    "userId": account.userID, "recursive": "true", "includeItemTypes": "Movie,Episode",
+                    "sortBy": "SortName", "sortOrder": "Ascending", "fields": fields, "enableUserData": "true",
+                    "startIndex": String(index), "limit": "400",
+                ])
+            let page = try JSONDecoder().decode(ResultPage.self, from: data)
+            shelf.films += page.Items.map { $0.film(account) }
+            index += page.Items.count
+            if page.Items.isEmpty || index >= (page.TotalRecordCount ?? index) { break }
+        } while true
+        try await refreshResume(&shelf)
+        return shelf
+    }
+
+    public func refreshResume(_ shelf: inout Shelf) async throws {
+        let data = try await request(
+            "UserItems/Resume",
+            [
+                "userId": account.userID, "mediaTypes": "Video",
+                "fields": "OriginalTitle,Overview", "limit": "50",
+            ])
+        let page = try JSONDecoder().decode(ResultPage.self, from: data)
+        let updates = page.Items.map { $0.film(account) }
+        let ids = Set(updates.map(\.id))
+        shelf.resumeIDs = updates.map(\.id)
+        shelf.films = updates + shelf.films.filter { !ids.contains($0.id) }
+    }
+
+    public func image(_ id: String) async throws -> Data {
+        try await request("Items/\(id)/Images/Primary", ["maxWidth": "640", "quality": "85"])
+    }
+
+    private struct Response: Decodable {
+        struct Stream: Decodable {
+            let Id: String
+            let SupportsDirectPlay: Bool?
+            let TranscodingUrl: String?
+            let DefaultAudioStreamIndex, DefaultSubtitleStreamIndex: Int?
+            let MediaStreams: [Track]?
+        }
+        let MediaSources: [Stream]
+        let PlaySessionId: String?
+    }
+
+    private static let profile: Data = Data(
+        """
+        {"Name":"Player","MaxStreamingBitrate":100000000,"MaxStaticBitrate":100000000,
+         "DirectPlayProfiles":[{"Type":"Video","Container":"mp4,mov,m4v","VideoCodec":"h264,hevc","AudioCodec":"aac,ac3,eac3"}],
+         "TranscodingProfiles":[{"Container":"ts","Type":"Video","VideoCodec":"h264","AudioCodec":"aac",
+          "Protocol":"hls","Context":"Streaming","MinSegments":2,"SegmentLength":3,"EnableSubtitlesInManifest":true}],
+         "SubtitleProfiles":[{"Format":"vtt","Method":"Hls"}]}
+        """.utf8)
+
+    public func prepare(_ film: Film, audio: Int? = nil, captions: Int? = nil, transcode: Bool = false) async throws
+        -> Ticket
+    {
+        var parameters = [
+            "userId": account.userID, "enableDirectPlay": transcode ? "false" : "true",
+            "enableDirectStream": transcode ? "false" : "true",
+        ]
+        if let audio { parameters["audioStreamIndex"] = String(audio) }
+        if let captions { parameters["subtitleStreamIndex"] = String(captions) }
+        let body = Data("{\"DeviceProfile\":".utf8) + Self.profile + Data("}".utf8)
+        let data = try await request("Items/\(film.itemID)/PlaybackInfo", parameters, post: body)
+        let info = try JSONDecoder().decode(Response.self, from: data)
+        guard let source = info.MediaSources.first else { throw PlaybackIssue.missing }
+        let tracks = source.MediaStreams ?? []
+        let sound = tracks.filter { $0.Type == "Audio" }
+        let text = tracks.filter { $0.Type == "Subtitle" }
+        let audioIndex =
+            audio ?? sound.first(where: { $0.IsOriginal == true })?.id
+            ?? source.DefaultAudioStreamIndex ?? sound.first?.id
+        let captionIndex = captions ?? source.DefaultSubtitleStreamIndex ?? -1
+        if audio == nil, let audioIndex, audioIndex != source.DefaultAudioStreamIndex {
+            return try await prepare(film, audio: audioIndex, captions: captionIndex, transcode: transcode)
+        }
+        let direct = source.SupportsDirectPlay == true && !transcode
+        let url: URL
+        if direct {
+            url = try HTTP.query(
+                account.address.appending(path: "Videos/\(film.itemID)/stream.mp4"),
+                [
+                    "api_key": account.secret, "mediaSourceId": source.Id, "static": "true",
+                    "deviceId": account.id.uuidString, "playSessionId": info.PlaySessionId ?? "",
+                ])
+        } else {
+            guard let path = source.TranscodingUrl, let parts = URLComponents(string: path),
+                parts.scheme == nil, parts.host == nil,
+                var resolved = URLComponents(url: account.address, resolvingAgainstBaseURL: false)
+            else {
+                throw PlaybackIssue.unsupported
+            }
+            let base = resolved.percentEncodedPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            let suffix = parts.percentEncodedPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            resolved.percentEncodedPath =
+                "/" + (base.isEmpty || suffix.hasPrefix(base + "/") ? suffix : base + "/" + suffix)
+            resolved.percentEncodedQuery = parts.percentEncodedQuery
+            guard let streamURL = resolved.url else { throw PlaybackIssue.invalidAddress }
+            url =
+                (resolved.queryItems ?? []).contains(where: { $0.name.lowercased() == "api_key" })
+                ? streamURL : try HTTP.query(streamURL, ["api_key": account.secret])
+        }
+        return Ticket(
+            item: film, url: url, session: info.PlaySessionId ?? "", mediaSource: source.Id,
+            direct: direct, audio: sound, captions: text, audioIndex: audioIndex, captionIndex: captionIndex)
+    }
+
+    public func subtitles(_ ticket: Ticket) async throws -> Captions {
+        let path = "Videos/\(ticket.item.itemID)/\(ticket.mediaSource)/Subtitles/\(ticket.captionIndex)/Stream.vtt"
+        let data = try await request(path, ["copyTimestamps": "true"])
+        let captions = Captions(vtt: String(decoding: data, as: UTF8.self))
+        guard !captions.isEmpty else { throw PlaybackIssue.invalidData }
+        return captions
+    }
+
+    public enum Event: String, Sendable {
+        case play = ""
+        case progress = "/Progress"
+        case stop = "/Stopped"
+    }
+    public func report(_ event: Event, ticket: Ticket, seconds: Double, paused: Bool) async throws {
+        guard seconds.isFinite, seconds >= 0, seconds < 1e10 else { throw PlaybackIssue.invalidData }
+        var values: [String: Any] = [
+            "ItemId": ticket.item.itemID, "MediaSourceId": ticket.mediaSource,
+            "PlaySessionId": ticket.session, "PositionTicks": Int64((seconds * 10_000_000).rounded()),
+            "IsPaused": paused, "CanSeek": true, "PlayMethod": ticket.method,
+            "SubtitleStreamIndex": ticket.captionIndex,
+        ]
+        if let audio = ticket.audioIndex { values["AudioStreamIndex"] = audio }
+        let body = try JSONSerialization.data(withJSONObject: values)
+        _ = try await request("Sessions/Playing" + event.rawValue, post: body)
+    }
+}

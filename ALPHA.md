@@ -1,6 +1,6 @@
 # The path to a private alpha
 
-**Now** · [Review the FigCraft walkthrough](design/README.md)
+**Now** · [Run the Mac development build](README.md) and [review its playback checks](docs/PLAYBACK.md)
 
 **Next** · Play a real episode and a live channel on three devices.
 
@@ -27,7 +27,7 @@ The first draft has 26 frames across five scenarios. Start with the [design revi
 
 ## 2. Prove playback before building the catalogue
 
-- [ ] Set up a compatible full [Xcode](https://developer.apple.com/support/xcode/) with iOS and tvOS runtimes, local signing and a shared test scheme. The planning Mac currently has Swift and the Command Line Tools only. Confirm deployment targets against the actual test devices.
+- [ ] Set up a compatible full [Xcode](https://developer.apple.com/support/xcode/) with iOS and tvOS runtimes, local signing and a shared test scheme. Xcode 27.2 is installed. First launch, simulator runtimes and device signing still need verification. Confirm deployment targets against the actual test devices.
 - [ ] Create SwiftUI app targets for iOS/iPadOS, macOS and tvOS. Share source clients, identifiers and playback state in Swift packages. Keep platform navigation, focus and presentation in the app targets.
 - [ ] Build a tiny player with a source picker and a stop button. Start with AVPlayer and AVKit. Exercise a direct-play MP4, a multi-track MKV negotiated through [Jellyfin](https://jellyfin.org/docs/general/post-install/transcoding/), a known-good [HLS stream](https://developer.apple.com/streaming/) and an authorised continuous MPEG-TS channel over HTTP.
 - [ ] Compare the actual Xtream/Dispatcharr output with the HLS control. Measure first picture, audio sync and recovery after interruption. If continuous TS fails, try a local remux that preserves the streams. Evaluate a second engine only against a failing sample. Check licensing, App Store suitability, energy use, track selection and AirPlay before adopting it.

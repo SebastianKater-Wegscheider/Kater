@@ -1,0 +1,132 @@
+"""Loopback-only single-connection IPTV test provider. Run fixtures.sh first."""
+import datetime
+import json
+import pathlib
+import re
+import subprocess
+import threading
+import time
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+root = pathlib.Path(__file__).resolve().parents[1] / ".local/media"
+port = 18791
+base = f"http://127.0.0.1:{port}"
+lock = threading.Lock()
+started = time.monotonic()
+stats = dict(active=0, peak=0, opens=0, busy=0)
+channels = ["Field One", "Alpine", "City News"]
+
+
+class Provider(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def send(self, data, mime, status=200):
+        if isinstance(data, str):
+            data = data.encode()
+        self.send_response(status)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
+    def do_HEAD(self):
+        self.do_GET()
+
+    def do_GET(self):
+        url = urllib.parse.urlsplit(self.path)
+        query = urllib.parse.parse_qs(url.query)
+        path = url.path
+        try:
+            if path == "/stats":
+                self.send(json.dumps(stats), "application/json")
+            elif path == "/busy":
+                self.send("Busy", "text/plain", 429)
+            elif path == "/channels.m3u":
+                lines = [f'#EXTM3U x-tvg-url="{base}/xmltv.php"']
+                for i, name in enumerate(channels):
+                    suffix = "m3u8" if i == 2 else "ts"
+                    lines.extend([f'#EXTINF:-1 tvg-id="ch{i}" group-title="Local",{name}',
+                                  f'{base}/live/demo/demo/{i}.{suffix}'])
+                self.send("\n".join(lines), "audio/x-mpegurl")
+            elif path == "/player_api.php":
+                answer = dict(user_info=dict(auth=1, status="Active", allowed_output_formats=["ts", "m3u8"],
+                                             max_connections="1", active_cons=str(stats["active"])))
+                if query.get("action") == ["get_live_streams"]:
+                    answer = [dict(name=name, stream_id=i, epg_channel_id=f"ch{i}", category_id="1")
+                              for i, name in enumerate(channels)]
+                elif query.get("action") == ["get_live_categories"]:
+                    answer = [dict(category_id="1", category_name="Local")]
+                self.send(json.dumps(answer), "application/json")
+            elif path == "/xmltv.php":
+                now = datetime.datetime.now(datetime.timezone.utc).replace(minute=0, second=0, microsecond=0)
+                def at(hour):
+                    return (now + datetime.timedelta(hours=hour)).strftime("%Y%m%d%H%M%S %z")
+                shows = [["Sunday football", "Final score"], ["At the summit", "Night skiing"]]
+                self.send("<tv>" + "".join(
+                    f'<programme channel="ch{i}" start="{at(n)}" stop="{at(n+1)}"><title>{title}</title></programme>'
+                    for i, titles in enumerate(shows) for n, title in enumerate(titles)) + "</tv>", "application/xml")
+            elif path.endswith(".m3u8"):
+                index = int((time.monotonic() - started) / 2)
+                lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:2",
+                         f"#EXT-X-MEDIA-SEQUENCE:{index}", f"#EXT-X-DISCONTINUITY-SEQUENCE:{index//30}"]
+                for n in range(index, index+6):
+                    if n > index and n % 30 == 0:
+                        lines.append("#EXT-X-DISCONTINUITY")
+                    lines.extend(["#EXTINF:2.000,", f"/test{n%30}.ts?n={n}"])
+                self.send("\n".join(lines) + "\n", "application/vnd.apple.mpegurl")
+            elif re.fullmatch(r"/test\d{1,2}\.ts", path):
+                self.send((root / path[1:]).read_bytes(), "video/mp2t")
+            elif re.fullmatch(r"/live/demo/demo/\d+\.ts", path):
+                self.stream()
+            elif path == "/movie.mp4":
+                size = (root / "movie.mp4").stat().st_size
+                match = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
+                start, end = (int(match[1]), min(int(match[2] or size-1), size-1)) if match else (0, size-1)
+                self.send_response(206 if match else 200)
+                self.send_header("Content-Type", "video/mp4")
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Length", str(end-start+1))
+                if match:
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+                self.end_headers()
+                if self.command != "HEAD":
+                    with open(root / "movie.mp4", "rb") as media:
+                        media.seek(start)
+                        self.wfile.write(media.read(end-start+1))
+            else:
+                self.send("Missing", "text/plain", 404)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def stream(self):
+        with lock:
+            if stats["active"]:
+                stats["busy"] += 1
+                return self.send("Busy", "text/plain", 429)
+            stats["opens"] += 1
+            stats["active"] += 1
+            stats["peak"] = max(stats["active"], stats["peak"])
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "video/mp2t")
+            self.end_headers()
+            if self.command != "HEAD":
+                with subprocess.Popen(["ffmpeg", "-v", "error", "-re", "-stream_loop", "-1",
+                                       "-i", str(root / "movie.mp4"), "-c", "copy", "-muxdelay", "0",
+                                       "-f", "mpegts", "pipe:1"], stdout=subprocess.PIPE) as proc:
+                    try:
+                        while data := proc.stdout.read1(1316):
+                            self.wfile.write(data)
+                    finally:
+                        proc.terminate()
+        finally:
+            with lock:
+                stats["active"] -= 1
+
+
+if __name__ == "__main__":
+    print(f"Test playlist at {base}/channels.m3u", flush=True)
+    ThreadingHTTPServer(("127.0.0.1", port), Provider).serve_forever()

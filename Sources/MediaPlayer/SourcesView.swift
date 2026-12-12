@@ -1,0 +1,160 @@
+import MediaCore
+import SwiftUI
+
+struct StatusRow: View {
+    @Environment(Library.self) private var library
+    let source: Source
+
+    var body: some View {
+        HStack {
+            if library.loading.contains(source) {
+                ProgressView().controlSize(.small)
+            } else {
+                Circle().fill(library.issues[source] == nil ? .green : .orange)
+                    .frame(width: 9, height: 9).accessibilityHidden(true)
+            }
+            Text(source.rawValue)
+            Spacer()
+            Text(library.issues[source] == nil ? "Online" : "Check")
+                .font(.caption).foregroundStyle(.secondary)
+        }.accessibilityElement(children: .combine)
+    }
+}
+
+struct SourcesView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(Library.self) private var library
+    @State private var selected: Source?
+    @State private var address = ""
+    @State private var guide = ""
+    @State private var username = ""
+    @State private var password = ""
+    @State private var remember = true
+    @State private var message: String?
+    @State private var working: Task<Void, Never>?
+    @State private var confirmRemoval = false
+    init(initial: Source?) { _selected = State(initialValue: initial) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let source = selected {
+                    connection(source)
+                } else {
+                    Section {
+                        ForEach(Source.allCases) { source in
+                            Button {
+                                select(source)
+                            } label: {
+                                if library.accounts[source] == nil {
+                                    Label(source.rawValue, systemImage: source == .jellyfin ? "film" : "tv")
+                                } else {
+                                    StatusRow(source: source)
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Choose a source")
+                    }
+                    Text("Connect a Jellyfin library, a live TV provider, or both. Each works on its own.")
+                        .foregroundStyle(.secondary)
+                }
+                #if os(tvOS)
+                    Button("Done") { dismiss() }
+                #endif
+            }
+            #if !os(tvOS)
+                .formStyle(.grouped)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(selected == nil ? "Done" : "Back") {
+                            if selected == nil { dismiss() } else { select(nil) }
+                        }.disabled(working != nil)
+                    }
+                }
+            #endif
+            .navigationTitle(selected?.rawValue ?? "Sources")
+            .interactiveDismissDisabled(working != nil)
+        }
+        .onDisappear { working?.cancel() }
+        .confirmationDialog("Remove this source and its saved listings?", isPresented: $confirmRemoval) {
+            Button("Remove Source", role: .destructive) {
+                guard let selected else { return }
+                Task {
+                    await library.disconnect(selected)
+                    select(nil)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func connection(_ source: Source) -> some View {
+        if let existing = library.accounts[source] {
+            Section(existing.label) {
+                if let issue = library.issues[source] { Text(issue.localizedDescription) }
+                Button("Refresh") { Task { await library.refresh(source) } }
+                Button("Remove Source", role: .destructive) { confirmRemoval = true }
+            }
+        }
+        Section(library.accounts[source] == nil ? "Connect" : "Replace connection") {
+            Group {
+                if source == .playlist {
+                    SecureField("Playlist URL", text: $address)
+                    SecureField("XMLTV URL (optional)", text: $guide)
+                } else {
+                    TextField("Server URL", text: $address)
+                    TextField("Username", text: $username)
+                    SecureField("Password", text: $password)
+                    if source == .xtream { SecureField("XMLTV URL (optional)", text: $guide) }
+                }
+            }
+            .autocorrectionDisabled()
+            #if os(iOS) || os(tvOS)
+                .textInputAutocapitalization(.never)
+            #endif
+            Toggle("Remember on this device", isOn: $remember)
+            if address.lowercased().hasPrefix("http:") || guide.lowercased().hasPrefix("http:") {
+                Text("HTTP sends details unencrypted. Use HTTPS or a trusted local network.")
+                    .foregroundStyle(.orange)
+            }
+            if let message { Text(message).foregroundStyle(.red).accessibilityLabel("Connection failed. " + message) }
+            if working != nil {
+                ProgressView("Connecting…")
+                Button("Cancel") { working?.cancel() }
+            } else {
+                Button(library.accounts[source] == nil ? "Connect" : "Replace Source") { connect(source) }
+                    .disabled(address.isEmpty || (source != .playlist && username.isEmpty))
+            }
+        }
+        Text(
+            source == .playlist
+                ? "Paste the complete playlist address, including https://. A guide is optional."
+                : "Enter the server address including https:// and any port or base path."
+        )
+        .font(.footnote).foregroundStyle(.secondary)
+    }
+
+    private func select(_ source: Source?) {
+        address = ""
+        guide = ""
+        username = ""
+        password = ""
+        message = nil
+        selected = source
+    }
+
+    private func connect(_ source: Source) {
+        message = nil
+        working = Task {
+            defer { working = nil }
+            do {
+                let input = try Account(
+                    source: source, address: address, guide: guide, username: username, secret: password)
+                try await library.connect(input, remember: remember)
+                dismiss()
+            } catch {
+                if !Task.isCancelled { message = (error as? PlaybackIssue ?? .invalidData).localizedDescription }
+            }
+        }
+    }
+}

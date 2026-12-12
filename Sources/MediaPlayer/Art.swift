@@ -1,0 +1,130 @@
+import MediaCore
+import SwiftUI
+
+/// Original, resolution-independent fallback when a server has no artwork.
+struct Landscape: View {
+    var live = false
+    var body: some View {
+        Canvas { context, size in
+            let w = size.width
+            let h = size.height
+            let tint =
+                live
+                ? [
+                    Color(red: 0.02, green: 0.18, blue: 0.26), Color(red: 0.17, green: 0.64, blue: 0.64),
+                    Color(red: 0.85, green: 0.88, blue: 0.61),
+                ]
+                : [
+                    Color(red: 0.29, green: 0.34, blue: 0.60), Color(red: 0.92, green: 0.52, blue: 0.47),
+                    Color(red: 1, green: 0.75, blue: 0.41),
+                ]
+            context.fill(
+                Path(CGRect(origin: .zero, size: size)),
+                with: .linearGradient(
+                    Gradient(colors: tint), startPoint: .zero, endPoint: CGPoint(x: 0, y: h * 0.68)))
+            let r = min(h * 0.15, w * 0.12)
+            context.fill(
+                Path(ellipseIn: CGRect(x: w * 0.75 - r, y: h * 0.40 - r, width: r * 2, height: r * 2)),
+                with: .color(Color(red: 1, green: 0.91, blue: 0.68)))
+            func ridge(_ coordinates: [(CGFloat, CGFloat)], _ color: Color) {
+                var path = Path()
+                path.move(to: CGPoint(x: 0, y: h))
+                for (x, y) in coordinates { path.addLine(to: CGPoint(x: x * w, y: y * h)) }
+                path.addLine(to: CGPoint(x: w, y: h))
+                path.closeSubpath()
+                context.fill(path, with: .color(color))
+            }
+            ridge(
+                [
+                    (0, 0.42), (0.14, 0.31), (0.32, 0.54), (0.46, 0.37), (0.56, 0.5), (0.61, 0.43), (0.8, 0.62),
+                    (1, 0.25),
+                ],
+                live ? .init(red: 0.09, green: 0.41, blue: 0.44) : .init(red: 0.70, green: 0.37, blue: 0.39))
+            ridge(
+                [(0, 0.35), (0.12, 0.52), (0.24, 0.44), (0.44, 0.67), (0.63, 0.61), (0.75, 0.7), (1, 0.41)],
+                live ? .init(red: 0.06, green: 0.29, blue: 0.36) : .init(red: 0.43, green: 0.26, blue: 0.37))
+            ridge([(0, 0.72), (1, 0.72)], tint[2].opacity(0.82))
+            ridge(
+                [(0, 0.5), (0.17, 0.71), (0.56, 0.8), (0.4, 0.86), (0.86, 1), (1, 1)],
+                Color(red: 0.11, green: 0.14, blue: 0.24))
+            ridge(
+                [(0, 1), (0.69, 1), (0.77, 0.87), (0.68, 0.8), (0.83, 0.71), (1, 0.52)],
+                live ? .init(red: 0.04, green: 0.18, blue: 0.21) : .init(red: 0.20, green: 0.18, blue: 0.28))
+        }.accessibilityHidden(true)
+    }
+}
+
+struct Artwork: View {
+    @Environment(Library.self) private var library
+    let film: Film
+    @State private var bytes: Data?
+
+    var body: some View {
+        GeometryReader { geo in
+            Group {
+                #if os(macOS)
+                    if let bytes, let image = NSImage(data: bytes) {
+                        Image(nsImage: image).resizable().scaledToFill()
+                    } else {
+                        Landscape()
+                    }
+                #else
+                    if let bytes, let image = UIImage(data: bytes) {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    } else {
+                        Landscape()
+                    }
+                #endif
+            }.frame(width: geo.size.width, height: geo.size.height).clipped()
+        }.task(id: film.id) {
+            bytes = nil
+            guard let account = library.accounts[.jellyfin], let id = film.imageID else { return }
+            let image = try? await Jellyfin(account).image(id)
+            if !Task.isCancelled { bytes = image }
+        }.accessibilityHidden(true)
+    }
+}
+
+extension Double {
+    var timestamp: String {
+        guard isFinite, self >= 0, self < 1e10 else { return "0:00" }
+        let seconds = Int(self)
+        return seconds >= 3600
+            ? String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+            : String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
+struct Hero<Art: View>: View {
+    let title: String
+    let detail: String
+    let actionTitle: String
+    let action: () -> Void
+    @ViewBuilder let art: Art
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @ScaledMetric private var height = 265.0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Spacer(minLength: 48)
+            Text(title).font(.largeTitle.bold()).lineLimit(3)
+            Text(detail).font(.headline).lineLimit(3)
+            Button(action: action) {
+                Label(actionTitle, systemImage: "play.fill").font(.headline).padding(.horizontal, 6)
+            }
+            .buttonStyle(.glass)
+            .controlSize(.large)
+            .padding(.top, 6)
+        }.padding(24)
+            .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
+            .foregroundStyle(.white)
+            .background {
+                art.overlay(
+                    LinearGradient(
+                        colors: [.clear, .black.opacity(solid ? 1 : 0.86)],
+                        startPoint: .top, endPoint: .bottom))
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 24))
+            .environment(\.colorScheme, .dark)
+    }
+}

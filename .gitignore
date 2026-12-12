@@ -3,3 +3,12 @@
 design/.local/
 design/*.figcraft
 *.fig
+
+.build/
+.swiftpm/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcodeproj/
+.local/
+__pycache__/

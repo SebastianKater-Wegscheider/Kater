@@ -1,0 +1,280 @@
+import AVKit
+import MediaCore
+import SwiftUI
+
+@Observable @MainActor
+final class Playback {
+    enum Choice {
+        case film(Film, Account)
+        case channel(Channel, Account)
+        var title: String {
+            switch self {
+            case .film(let film, _): film.name
+            case .channel(let channel, _): channel.name
+            }
+        }
+        var isLive: Bool {
+            if case .channel = self { return true }
+            return false
+        }
+    }
+
+    private(set) var choice: Choice?
+    private(set) var ticket: Ticket?
+    private(set) var issue: PlaybackIssue?
+    private(set) var reportFailed = false
+    private(set) var ready = false
+    private(set) var position = 0.0
+    private(set) var paused = false
+    private(set) var fallback: String?
+    private(set) var captions: Captions?
+    var displayedCaption: String? { captions?.text(at: position) }
+    let player = AVPlayer()
+    private var operation: Task<Void, Never>?
+    private var reporting: Task<Void, Never>?
+    private var client: Jellyfin?
+    private var relay: LiveRelay?
+    private var generation = UUID()
+    private var began = false
+    private(set) var startedAt = ContinuousClock.now
+    var didStop: (() -> Void)?
+
+    func play(
+        _ selection: Choice, audio: Int? = nil, captions: Int? = nil, at seconds: Double? = nil,
+        startPaused: Bool = false
+    ) {
+        startedAt = .now
+        let old = shutdown()
+        generation = UUID()
+        let id = generation
+        choice = selection
+        issue = nil
+        fallback = nil
+        reportFailed = false
+        position = seconds ?? 0
+        paused = startPaused
+        operation = Task {
+            await old.value
+            guard !Task.isCancelled, generation == id else { return }
+            do {
+                #if os(iOS) || os(tvOS)
+                    let audioSession = AVAudioSession.sharedInstance()
+                    try audioSession.setCategory(.playback, mode: .moviePlayback)
+                    try audioSession.setActive(true)
+                #endif
+                let url: URL
+                switch selection {
+                case .film(let film, let account):
+                    let server = Jellyfin(account)
+                    let result = try await server.prepare(
+                        film, audio: audio, captions: captions,
+                        transcode: audio != nil || captions != nil)
+                    try Task.checkCancellation()
+                    client = server
+                    ticket = result
+                    position = seconds ?? film.position
+                    url = result.url
+                case .channel(let channel, let account):
+                    try await IPTV(account).checkAvailability()
+                    try Task.checkCancellation()
+                    if channel.requiresRelay {
+                        let relay = LiveRelay()
+                        self.relay = relay
+                        url = try await relay.start(url: channel.url)
+                    } else {
+                        url = channel.url
+                    }
+                }
+                try Task.checkCancellation()
+                let item = AVPlayerItem(url: url)
+                player.replaceCurrentItem(with: item)
+                let since = ContinuousClock.now
+                while item.status == .unknown {
+                    guard since.duration(to: .now) < .seconds(20) else { throw PlaybackIssue.offline }
+                    try await Task.sleep(for: .milliseconds(50))
+                }
+                try Task.checkCancellation()
+                guard item.status == .readyToPlay else { throw Self.playbackError(item) }
+                if position > 0, !selection.isLive {
+                    let target = CMTime(seconds: position, preferredTimescale: 600)
+                    let moved = await item.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
+                    try Task.checkCancellation()
+                    if !moved { throw PlaybackIssue.unsupported }
+                }
+                if let ticket { try await applyTracks(to: item, ticket: ticket) }
+                try Task.checkCancellation()
+                ready = true
+                if !startPaused { player.play() }
+                began = true
+                report(.play)
+                var lastSync = ContinuousClock.now
+                var lastMovement = ContinuousClock.now
+                while !Task.isCancelled {
+                    try await Task.sleep(for: .milliseconds(self.captions == nil ? 250 : 80))
+                    if item.status == .failed { throw Self.playbackError(item) }
+                    if let relay, let issue = await relay.issue { throw issue }
+                    try Task.checkCancellation()
+                    let time = item.currentTime().seconds
+                    if time.isFinite, time >= 0, time != position {
+                        lastMovement = .now
+                        position = time
+                    }
+                    let stopped = player.timeControlStatus == .paused
+                    if stopped, !selection.isLive, item.duration.seconds.isFinite,
+                        time + 0.2 >= item.duration.seconds
+                    {
+                        stop()
+                        return
+                    }
+                    if stopped || (paused && !stopped) { lastMovement = .now }
+                    if lastMovement.duration(to: .now) > .seconds(20) { throw PlaybackIssue.offline }
+                    if paused != stopped || lastSync.duration(to: .now) >= .seconds(10) {
+                        paused = stopped
+                        report(.progress)
+                        lastSync = .now
+                    }
+                }
+            } catch {
+                guard !Task.isCancelled, generation == id else { return }
+                self.issue = error as? PlaybackIssue ?? .offline
+                ready = false
+                if began {
+                    report(.stop)
+                    began = false
+                }
+                player.replaceCurrentItem(with: nil)
+                await relay?.stop()
+            }
+        }
+    }
+
+    private func applyTracks(to item: AVPlayerItem, ticket: Ticket) async throws {
+        if let track = ticket.captions.first(where: { $0.id == ticket.captionIndex }),
+            track.IsTextSubtitleStream == true, let client
+        {
+            let fetched = try? await client.subtitles(ticket)
+            try Task.checkCancellation()
+            captions = fetched
+        }
+        if let group = try? await item.asset.loadMediaSelectionGroup(for: .legible) {
+            if ticket.captionIndex < 0 || captions != nil {
+                item.select(nil, in: group)
+            } else if let track = ticket.captions.first(where: { $0.id == ticket.captionIndex }) {
+                if let option = Self.option(group, track) {
+                    item.select(option, in: group)
+                } else {
+                    fallback = "The selected subtitle language is unavailable."
+                }
+            }
+        } else if ticket.captionIndex >= 0 && captions == nil {
+            fallback = "No selectable subtitles. This stream may include burned-in captions."
+        }
+        try Task.checkCancellation()
+        if let track = ticket.audio.first(where: { $0.id == ticket.audioIndex }),
+            let group = try? await item.asset.loadMediaSelectionGroup(for: .audible),
+            group.options.count > 1
+        {
+            if let option = Self.option(group, track) {
+                item.select(option, in: group)
+            } else {
+                fallback = "Using the server’s default audio."
+            }
+        }
+    }
+
+    private static func option(_ group: AVMediaSelectionGroup, _ track: Track) -> AVMediaSelectionOption? {
+        guard let language = track.Language else { return nil }
+        let code = Locale.Language(identifier: language).languageCode?.identifier(.alpha3)
+        let candidates = group.options.filter { option in
+            guard let tag = option.extendedLanguageTag ?? option.locale?.identifier else { return false }
+            return Locale.Language(identifier: tag).languageCode?.identifier(.alpha3) == code
+        }
+        return candidates.first(where: { option in
+            option.hasMediaCharacteristic(.containsOnlyForcedSubtitles) == (track.IsForced == true)
+                && option.hasMediaCharacteristic(.transcribesSpokenDialogForAccessibility)
+                    == (track.IsHearingImpaired == true)
+        }) ?? candidates.first
+    }
+
+    private static func playbackError(_ item: AVPlayerItem) -> PlaybackIssue {
+        switch item.errorLog()?.events.last?.errorStatusCode {
+        case 401?, 403?: .rejected
+        case 429?, 409?, 453?, 509?: .busy
+        case 404?, 410?: .missing
+        default: .unsupported
+        }
+    }
+
+    private func report(_ event: Jellyfin.Event) {
+        guard let ticket, let client else { return }
+        let previous = reporting
+        let seconds = position
+        let isPaused = paused || event == .stop
+        reporting = Task {
+            await previous?.value
+            do {
+                try await client.report(event, ticket: ticket, seconds: seconds, paused: isPaused)
+                reportFailed = false
+            } catch { reportFailed = true }
+        }
+    }
+
+    func toggle() {
+        if player.timeControlStatus == .paused { player.play() } else { player.pause() }
+    }
+
+    func seek(_ delta: Double) {
+        guard let ticket else { return }
+        let target = max(0, min(position + delta, ticket.item.duration))
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    func retry() {
+        if let choice { play(choice, audio: ticket?.audioIndex, captions: ticket?.captionIndex, at: position) }
+    }
+
+    func changeTracks(audio: Int?, captions: Int) {
+        guard let choice else { return }
+        play(choice, audio: audio, captions: captions, at: position, startPaused: paused)
+    }
+
+    @discardableResult private func shutdown() -> Task<Void, Never> {
+        let old = operation
+        old?.cancel()
+        let live = choice?.isLive == true
+        let stream = relay
+        let wasPlaying = began
+        if began {
+            if let current = player.currentItem?.currentTime().seconds, current.isFinite, current >= 0 {
+                position = current
+            }
+            report(.stop)
+            began = false
+        }
+        let pending = reporting
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        captions = nil
+        ticket = nil
+        client = nil
+        relay = nil
+        ready = false
+        return Task {
+            await old?.value
+            await stream?.stop()
+            if live && (wasPlaying || stream != nil) { try? await Task.sleep(for: .milliseconds(300)) }
+            await pending?.value
+        }
+    }
+
+    func stop() {
+        generation = UUID()
+        let ended = shutdown()
+        let hadEpisode = choice?.isLive == false
+        choice = nil
+        operation = Task {
+            await ended.value
+            if hadEpisode { didStop?() }
+        }
+    }
+}

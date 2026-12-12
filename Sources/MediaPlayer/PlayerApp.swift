@@ -1,0 +1,148 @@
+import MediaCore
+import SwiftUI
+
+@main
+struct PlayerApp: App {
+    @State private var library = Library()
+    @State private var playback = Playback()
+    @Environment(\.scenePhase) private var phase
+
+    var body: some Scene {
+        #if os(macOS)
+            Window("Player", id: "player") {
+                screen.frame(minWidth: 680, minHeight: 470)
+            }
+            .defaultSize(width: 1120, height: 760)
+            .commands {
+                CommandMenu("Playback") {
+                    Button(playback.paused ? "Play" : "Pause") { playback.toggle() }
+                        .keyboardShortcut(.space, modifiers: []).disabled(!playback.ready)
+                    Button("Back 10 Seconds") { playback.seek(-10) }
+                        .keyboardShortcut(.leftArrow, modifiers: []).disabled(playback.ticket == nil)
+                    Button("Forward 10 Seconds") { playback.seek(10) }
+                        .keyboardShortcut(.rightArrow, modifiers: []).disabled(playback.ticket == nil)
+                    Button("Full Screen") { NSApp.keyWindow?.toggleFullScreen(nil) }
+                        .keyboardShortcut("f", modifiers: []).disabled(!playback.ready)
+                    Button("Close Player") { playback.stop() }
+                        .keyboardShortcut(.escape, modifiers: []).disabled(playback.choice == nil)
+                }
+            }
+        #else
+            WindowGroup { screen }
+        #endif
+    }
+
+    var screen: some View {
+        Root().environment(library).environment(playback)
+            .task {
+                playback.didStop = { Task { await library.refresh(.jellyfin, resumeOnly: true) } }
+                await library.restore()
+            }
+            .onChange(of: phase) { _, state in
+                if state == .active, library.restored, playback.choice == nil {
+                    Task { await library.refresh(.jellyfin, resumeOnly: true) }
+                }
+            }
+    }
+}
+
+enum Destination: String, CaseIterable, Identifiable {
+    case home = "Home"
+    case library = "Library"
+    case live = "Live TV"
+    case search = "Search"
+    var id: String { rawValue }
+    var symbol: String {
+        switch self {
+        case .home: "house"
+        case .library: "books.vertical"
+        case .live: "tv"
+        case .search: "magnifyingglass"
+        }
+    }
+}
+
+struct Root: View {
+    @Environment(Library.self) private var library
+    @Environment(Playback.self) private var playback
+    @State private var destination: Destination = .home
+    struct SourceSheet: Identifiable {
+        let id = UUID()
+        let source: Source?
+    }
+    @State private var sheet: SourceSheet?
+
+    var body: some View {
+        ZStack {
+            navigation
+                .disabled(playback.choice != nil)
+                .accessibilityHidden(playback.choice != nil)
+                .opacity(playback.choice == nil ? 1 : 0)
+            if playback.choice != nil { NowPlaying() }
+        }
+        .sheet(item: $sheet) { selected in
+            SourcesView(initial: selected.source)
+                #if os(macOS)
+                    .frame(width: 520, height: 570)
+                #endif
+        }
+        #if os(macOS)
+            .onDisappear { if playback.choice != nil { playback.stop() } }
+        #endif
+    }
+
+    private func manage(_ value: Source? = nil) {
+        sheet = SourceSheet(source: value)
+    }
+
+    @ViewBuilder private var navigation: some View {
+        #if os(macOS)
+            NavigationSplitView {
+                List(selection: $destination) {
+                    Section("Browse") {
+                        ForEach(Destination.allCases) { tab in Label(tab.rawValue, systemImage: tab.symbol).tag(tab) }
+                    }
+                    Section("Sources") {
+                        ForEach(Source.allCases) { item in
+                            if library.accounts[item] != nil || library.issues[item] != nil {
+                                Button {
+                                    manage(item)
+                                } label: {
+                                    StatusRow(source: item)
+                                }.buttonStyle(.plain)
+                            }
+                        }
+                        Button {
+                            manage()
+                        } label: {
+                            Label("Manage Sources", systemImage: "plus.circle")
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .navigationSplitViewColumnWidth(min: 185, ideal: 215, max: 270)
+            } detail: {
+                Browse(destination: destination, manage: manage)
+                    .navigationTitle(playback.choice?.title ?? destination.rawValue)
+                    .toolbar(playback.choice == nil ? .automatic : .hidden, for: .windowToolbar)
+            }
+        #else
+            TabView(selection: $destination) {
+                ForEach(Destination.allCases) { tab in
+                    Tab(
+                        tab.rawValue, systemImage: tab.symbol, value: tab,
+                        role: tab == .search ? .search : nil
+                    ) {
+                        NavigationStack {
+                            Browse(destination: tab, manage: manage)
+                                .navigationTitle(tab.rawValue)
+                        }
+                    }
+                }
+            }
+            #if os(iOS)
+                .tabViewStyle(.sidebarAdaptable)
+            #endif
+        #endif
+    }
+}

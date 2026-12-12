@@ -4,7 +4,7 @@ Start a film on the train. Pause it when you get home. Pick up the Apple TV remo
 
 That evening is our design brief.
 
-We’re building a free, fully open-source media player in Swift for iPhone, iPad, Mac and Apple TV. It brings Jellyfin, Emby, Plex and IPTV together. People should be able to use it every day without having to think about which server, playlist or device holds what they want to watch.
+We’re building a free, fully open-source media player in Swift for iPhone, iPad, Mac, Apple TV and CarPlay. It brings Jellyfin, Emby, Plex and IPTV together. People should be able to use it every day without having to think about which server, playlist or device holds what they want to watch.
 
 ## One library, many sources
 
@@ -21,7 +21,7 @@ Share the playback engine, source integrations and viewing state. Design the con
 - **Apple TV** should work by feel. Focus moves predictably, Back takes you where you expect, and playback controls fade away cleanly.
 - **iPhone and iPad** should make it easy to browse by touch, take a download on a trip and keep watching in Picture in Picture.
 - **Mac** should feel at home alongside other Mac apps, with real windows, menus, keyboard shortcuts and a player that stays light on the battery.
-- **CarPlay** is a future home for audio. Make it easy to resume listening with a glance or a voice command.
+- **CarPlay** should keep playback going in every CarPlay vehicle. Watch a match on a supported display while parked. Pull away and the commentary continues without a break. Park again and the picture returns automatically, in sync with the sound, as soon as the car allows it. In cars without video support, keep audio, playback controls and voice commands available from the start.
 
 VoiceOver, readable captions, sensible contrast and reduced motion belong in the first designs.
 

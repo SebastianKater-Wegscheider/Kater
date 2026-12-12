@@ -267,6 +267,13 @@ final class Playback {
         }
     }
 
+    func finish() async {
+        didStop = nil
+        if choice != nil { stop() }
+        await operation?.value
+        await reporting?.value
+    }
+
     func stop() {
         generation = UUID()
         let ended = shutdown()

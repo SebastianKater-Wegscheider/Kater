@@ -180,3 +180,35 @@ func liveCatalogues() async throws {
     let playlist = try IPTV(source).parse(Data(content.utf8))
     #expect(playlist.channels.map(\.requiresRelay) == [true, false, true])
 }
+
+#if os(macOS)
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["PLAYER_FIXTURES"] == "1"))
+    func keychainLifecycle() async throws {
+        let service = "cloud.kater.player.test-" + UUID().uuidString
+        let vault = Vault(service: service)
+        let file = URL.applicationSupportDirectory.appending(component: service)
+        let account = try Account(source: .playlist, address: "https://example.org/playlist?token=synthetic")
+        var shelf = Shelf()
+        shelf.favourites.insert("synthetic-station")
+        do {
+            try await vault.save(account, shelf: shelf)
+            let restored = try await Vault(service: service).restore(.playlist)
+            #expect(restored?.0.id == account.id)
+            #expect(restored?.1.favourites.contains("synthetic-station") == true)
+            let other = try Account(source: .playlist, address: "https://example.org/other")
+            try await vault.save(other, shelf: Shelf())
+            #expect(!FileManager.default.fileExists(atPath: file.appending(component: account.id.uuidString).path()))
+            let updated = try await vault.restore(.playlist)
+            #expect(updated?.0.id == other.id)
+            #expect(updated?.1.favourites.isEmpty == true)
+            try await vault.remove(.playlist)
+            let gone = try await vault.restore(.playlist)
+            #expect(gone == nil)
+            #expect(!FileManager.default.fileExists(atPath: file.appending(component: other.id.uuidString).path()))
+        } catch {
+            try? await vault.remove(.playlist)
+            throw error
+        }
+        try? FileManager.default.removeItem(at: file)
+    }
+#endif

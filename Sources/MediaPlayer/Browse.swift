@@ -85,7 +85,7 @@ struct Browse: View {
 
     private var content: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 22) {
                 if destination == .home || destination == .live {
                     if destination == .home, let film = library.resumed.first ?? library.films.first {
                         Hero(
@@ -259,36 +259,38 @@ struct Browse: View {
     }
 
     @ViewBuilder private func channels(_ items: [Channel]) -> some View {
-        ForEach(items) { channel in
-            HStack(spacing: 16) {
-                Button {
-                    tune(channel)
-                } label: {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 16) {
-                            Text(channel.name).font(.headline).frame(
-                                minWidth: 135, maxWidth: .infinity, alignment: .leading)
-                            schedule(channel).frame(minWidth: 170, maxWidth: .infinity, alignment: .leading)
-                            upcoming(channel).frame(minWidth: 170, maxWidth: .infinity, alignment: .leading)
-                        }
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(channel.name).font(.headline)
-                            schedule(channel)
-                            upcoming(channel)
-                        }
-                    }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                }.buttonStyle(.plain).focused($focused, equals: channel.id)
-                    .accessibilityHint("Watch live")
-                let saved = library.isFavourite(channel)
-                Button {
-                    Task { await library.toggle(channel) }
-                } label: {
-                    Image(systemName: saved ? "star.fill" : "star")
-                        .foregroundStyle(saved ? Color.orange : .secondary).frame(minWidth: 38, minHeight: 40)
-                }.buttonStyle(.plain)
-                    .accessibilityLabel((saved ? "Remove from favourites, " : "Add to favourites, ") + channel.name)
+        LazyVStack(alignment: .leading, spacing: 12) {
+            ForEach(items) { channel in
+                HStack(spacing: 16) {
+                    Button {
+                        tune(channel)
+                    } label: {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 16) {
+                                Text(channel.name).font(.headline).frame(
+                                    minWidth: 135, maxWidth: .infinity, alignment: .leading)
+                                schedule(channel).frame(minWidth: 170, maxWidth: .infinity, alignment: .leading)
+                                upcoming(channel).frame(minWidth: 170, maxWidth: .infinity, alignment: .leading)
+                            }
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(channel.name).font(.headline)
+                                schedule(channel)
+                                upcoming(channel)
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    }.buttonStyle(.plain).focused($focused, equals: channel.id)
+                        .accessibilityHint("Watch live")
+                    let saved = library.isFavourite(channel)
+                    Button {
+                        Task { await library.toggle(channel) }
+                    } label: {
+                        Image(systemName: saved ? "star.fill" : "star")
+                            .foregroundStyle(saved ? Color.orange : .secondary).frame(minWidth: 38, minHeight: 40)
+                    }.buttonStyle(.plain)
+                        .accessibilityLabel((saved ? "Remove from favourites, " : "Add to favourites, ") + channel.name)
+                }
+                Divider()
             }
-            Divider()
         }
     }
 

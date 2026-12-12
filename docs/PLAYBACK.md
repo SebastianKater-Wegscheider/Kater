@@ -31,3 +31,9 @@ The Mac view observes AVPlayerView's ready-for-display signal from the selection
 ## Remaining checks
 
 Exercise high-bitrate and long-GOP transport streams, provider-specific URLs, interruptions and sustained audio sync on real content. Verify progress through forced quit and an offline server, language preferences when tracks change order, cache recovery, source replacement, native full screen and accessibility. Run a fresh-viewer walkthrough, real server and provider tests with permission, and the full physical-device matrix in [ALPHA.md](../ALPHA.md). Keep video in a vehicle subject to system permission. CarPlay entitlements and real vehicle checks remain separate.
+
+### Recovery and state
+
+On the same Mac, the first refresh during a simulated Jellyfin outage exposed repeated SwiftUI layout passes. With a fixed outer stack and lazy channel rows, the repeat run displayed the offline state immediately. The library remained visible, City News played over HLS without guide data, and Retry Jellyfin returned both providers to Online without leaving Live TV. The selected channel remained visible.
+
+Switching subtitles off and on while paused kept the position at 18:47. Quitting with Command-Q after seeking forward from 18:42 saved 18:56.85 on the server. This covers a normal quit with a responsive server. The app waits up to four seconds to finish its stop report before the app proceeds with termination. A synthetic Keychain test restored a saved favourite, replaced the connection, verified the old encrypted file was gone and removed the replacement and its Keychain entry.

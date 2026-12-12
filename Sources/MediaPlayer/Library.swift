@@ -115,6 +115,12 @@ final class Library {
         }
     }
 
+    func endTemporarySessions() async {
+        if temporary.contains(.jellyfin), let account = accounts[.jellyfin] {
+            try? await Jellyfin(account).logout()
+        }
+    }
+
     func disconnect(_ source: Source) async {
         revision[source] = UUID()
         loading.remove(source)

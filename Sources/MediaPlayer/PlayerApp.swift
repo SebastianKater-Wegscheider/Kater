@@ -3,6 +3,9 @@ import SwiftUI
 
 @main
 struct PlayerApp: App {
+    #if os(macOS)
+        @NSApplicationDelegateAdaptor(MacLifecycle.self) private var lifecycle
+    #endif
     @State private var library = Library()
     @State private var playback = Playback()
     @Environment(\.scenePhase) private var phase
@@ -35,7 +38,11 @@ struct PlayerApp: App {
     var screen: some View {
         Root().environment(library).environment(playback)
             .task {
-                playback.didStop = { Task { await library.refresh(.jellyfin, resumeOnly: true) } }
+                #if os(macOS)
+                    lifecycle.playback = playback
+                    lifecycle.library = library
+                #endif
+                playback.didStop = { [weak library] in Task { await library?.refresh(.jellyfin, resumeOnly: true) } }
                 await library.restore()
             }
             .onChange(of: phase) { _, state in
@@ -146,3 +153,34 @@ struct Root: View {
         #endif
     }
 }
+
+#if os(macOS)
+    @MainActor
+    final class MacLifecycle: NSObject, NSApplicationDelegate {
+        weak var playback: Playback?
+        weak var library: Library?
+        private var quitting = false
+
+        func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+            guard !quitting else { return .terminateLater }
+            quitting = true
+            // Give an acknowledged stop priority over session revocation, with a bound for offline servers.
+            Task {
+                await playback?.finish()
+                await library?.endTemporarySessions()
+                finishTermination()
+            }
+            Task {
+                try? await Task.sleep(for: .seconds(4))
+                finishTermination()
+            }
+            return .terminateLater
+        }
+
+        private func finishTermination() {
+            guard quitting else { return }
+            quitting = false
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+    }
+#endif

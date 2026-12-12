@@ -5,6 +5,11 @@ import SwiftUI
 struct PlayerApp: App {
     #if os(macOS)
         @NSApplicationDelegateAdaptor(MacLifecycle.self) private var lifecycle
+        private struct ReportSheet: Identifiable {
+            let id = UUID()
+            let snapshot: PlaybackReport
+        }
+        @State private var reportSheet: ReportSheet?
     #endif
     @State private var library = Library()
     @State private var playback = Playback()
@@ -14,9 +19,15 @@ struct PlayerApp: App {
         #if os(macOS)
             Window("Player", id: "player") {
                 screen.frame(minWidth: 680, minHeight: 470)
+                    .sheet(item: $reportSheet) { item in ReportView(report: item.snapshot) }
             }
             .defaultSize(width: 1120, height: 760)
             .commands {
+                CommandGroup(replacing: .help) {
+                    Button("Playback Report…") {
+                        reportSheet = ReportSheet(snapshot: playback.reportSnapshot(library: library))
+                    }.disabled(reportSheet != nil || NSApp?.keyWindow?.sheetParent != nil)
+                }
                 CommandMenu("Playback") {
                     Button(playback.paused ? "Play" : "Pause") { playback.toggle() }
                         .keyboardShortcut(.space, modifiers: []).disabled(!playback.ready)

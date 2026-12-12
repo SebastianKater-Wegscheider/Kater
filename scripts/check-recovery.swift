@@ -68,6 +68,14 @@ struct CheckRecovery {
             playback.play(.channel(channel, playlist))
             try await wait { playback.ready && playback.player.timeControlStatus == .playing }
             guard library.issues[.jellyfin] == .rejected else { throw Check.sourceIsolation }
+            let report = playback.reportSnapshot(library: library).text
+            guard report.contains("Live stream"), report.contains("Progress pending"),
+                ![
+                    password, "Fixture", channel.name, channel.url.absoluteString, "127.0.0.1", local.name, "http://",
+                    "https://",
+                ].contains(where: report.contains)
+            else { throw Check.sourceIsolation }
+            print("Live playback report excluded fixture titles, credentials and addresses")
             await playback.finish()
             print("HLS played while Jellyfin was signed out")
             try await library.renew(password: password)

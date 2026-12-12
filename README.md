@@ -31,7 +31,7 @@ Run `scripts/test.sh` for offline tests. See [playback checks](docs/PLAYBACK.md)
 
 The Swift package contains the shared MediaCore library, the app and a local playback probe. There are no external Swift package dependencies. The Mac app uses AVPlayerView. iOS, iPadOS and tvOS use AVPlayerViewController. With XcodeGen 2.49 and full Xcode configured, run `xcodegen generate` and open `Player.xcodeproj`. Generated files stay local. Select PlayerMac, PlayerMobile or PlayerTV. PlayerMac includes CoreTests. The mobile and TV targets still need their first builds and device checks. Deployment version 26 is provisional.
 
-Please report the build, platform, source type, what you selected, what happened and whether the problem repeats. Leave out passwords, account names, server addresses, stream URLs, access tokens and unedited logs. The app sends no analytics. There is no public release yet.
+On Mac, choose **Help → Playback Report** while the issue is visible. Review the snapshot and use **Copy Report** to put it on the clipboard. The app includes the build, OS, source types, playback method and general error messages. It sends nothing. Add what you tried, what happened and whether it repeats. Leave out passwords, account names, server addresses, stream URLs, access tokens and unedited logs. The app sends no analytics. There is no public release yet.
 
 To regenerate the Mac development artwork from the original Swift drawing, run the following commands.
 

@@ -31,7 +31,7 @@ The Mac view observes AVPlayerView's ready-for-display signal from the selection
 
 ## Remaining checks
 
-Exercise high-bitrate and long-GOP transport streams, provider-specific URLs, interruptions and sustained audio sync on real content. Verify recovery during a prolonged network outage, language preferences when tracks change order on a real library, native full screen and accessibility. Run a fresh-viewer walkthrough, real server and provider tests with permission, and the full physical-device matrix in [ALPHA.md](../ALPHA.md). Keep video in a vehicle subject to system permission. CarPlay entitlements and real vehicle checks remain separate.
+Exercise joins between keyframes, variable bitrate transport streams, provider-specific URLs, interruptions and sustained audio sync on real content. Verify recovery during a prolonged network outage, language preferences when tracks change order on a real library, native full screen and accessibility. Run a fresh-viewer walkthrough, real server and provider tests with permission, and the full physical-device matrix in [ALPHA.md](../ALPHA.md). Keep video in a vehicle subject to system permission. CarPlay entitlements and real vehicle checks remain separate.
 
 ### Recovery and state
 
@@ -56,3 +56,18 @@ In the optimized app, M3U setup loaded both guide entries after midnight. Field 
 ### Repeatability
 
 A release-mode probe repeated MP4, HLS and continuous TS five times on this Mac with a peak of one upstream TS connection and no busy responses. An integration check feeds the relay deliberately unaligned chunks, compares each compressed audio and video packet and its presentation timestamp to the matching contiguous input, and checks that old segments roll out of memory. This verifies timestamp preservation on the fixture. The vehicle, TV speakers and external audio routes still need listening tests.
+
+### HD live switching
+
+Run `scripts/hd-fixtures.sh` to create two optional 24-second H.264/AAC samples. Start the updated loopback provider, leave the app idle and run `swift run -c release PlaybackProbe --hd --repeat`. Add `--trace` to log player state, media time and the buffered end time. The probe alternates between both channels, samples decoded frames and verifies the provider counters. It holds each start for six seconds and the last two for fourteen seconds. Each hold must advance media time to within one second of its intended length and have no gap of one second or more between sampled frames.
+
+The Mac release probe used colour bars with motion at 1920 × 1080, 25 fps, approximately 8 Mbit/s H.264 and 128 kbit/s AAC. Both channels start at a keyframe on loopback. The original two-segment threshold took 4.10 seconds and 7.83 seconds respectively in the initial check. Simply starting after one longer segment caused a pause near the segment boundary. The final player waits for AVPlayer readiness, then gives the playlist a 600 ms lead if only one long segment is available. Short segments keep the previous two-segment threshold.
+
+| Keyframe interval | Five first decoded frames, in seconds | Median | Slowest |
+| --- | --- | ---: | ---: |
+| 2 s | 2.891, 2.702, 2.713, 2.697, 2.732 | 2.713 | 2.891 |
+| 4 s | 4.610, 4.610, 4.558, 4.604, 4.599 | 4.604 | 4.610 |
+
+The ten opens had a peak of one upstream connection, zero busy responses and zero connections after teardown. The largest interval between sampled frames was 0.214 seconds at a nominal 0.2-second sampling interval. The final holds advanced 13.94 and 14.01 seconds. The timings start after the previous player has stopped and exclude the 300 ms teardown delay. A provider joining partway through a group of pictures can add up to another keyframe interval. These results do not establish end-to-end remote-control latency, recovery on a lossy network or audio sync.
+
+A follow-up with the original 240p, one-second keyframe fixture produced a 3.020-second median over five starts. The revised TS probe waits for AVPlayer item readiness before calling play, matching the app. The earlier probe called play immediately after assigning the item. The 30-minute result above belongs to that earlier probe. The latest run reconfirmed sequential switching and did not repeat the full soak.

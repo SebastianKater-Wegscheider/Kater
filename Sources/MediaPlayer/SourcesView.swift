@@ -109,12 +109,22 @@ struct SourcesView: View {
         }
     }
 
+    private var httpWarning: some View {
+        Label {
+            Text("HTTP sends details unencrypted. Use HTTPS or a trusted local network.")
+                .foregroundStyle(.primary)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        }
+        .accessibilityLabel("Warning. HTTP sends details unencrypted. Use HTTPS or a trusted local network.")
+    }
+
     @ViewBuilder private func renew(_ account: Account) -> some View {
         Section("Sign in again") {
             LabeledContent("Server", value: account.label)
             LabeledContent("Username", value: account.username)
             if account.address.scheme?.lowercased() == "http" {
-                Text("HTTP sends details unencrypted. Use a trusted local network.").foregroundStyle(.orange)
+                httpWarning
             }
             SecureField("Password", text: $password)
                 .textContentType(.password)
@@ -173,8 +183,7 @@ struct SourcesView: View {
                 Text("Positions waiting to sync are kept only until you quit.").foregroundStyle(.secondary)
             }
             if address.lowercased().hasPrefix("http:") || guide.lowercased().hasPrefix("http:") {
-                Text("HTTP sends details unencrypted. Use HTTPS or a trusted local network.")
-                    .foregroundStyle(.orange)
+                httpWarning
             }
             if let message { Text(message).foregroundStyle(.red).accessibilityLabel("Connection failed. " + message) }
             if working != nil {

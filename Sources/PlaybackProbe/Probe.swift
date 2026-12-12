@@ -11,14 +11,21 @@ struct Probe {
 
     static func main() async {
         let soak = CommandLine.arguments.contains("--soak")
-        let plan =
-            soak
-            ? (0...10).map { $0.isMultiple(of: 2) ? first : second }
-            : Array(repeating: ["movie.mp4", "test.m3u8", first], count: 5).flatMap { $0 }
+        let hd = CommandLine.arguments.contains("--hd")
+        let plan: [String]
+        if hd {
+            let count = CommandLine.arguments.contains("--repeat") ? 5 : 1
+            plan = Array(repeating: ["hd/2.ts", "hd/4.ts"], count: count).flatMap { $0 }
+        } else if soak {
+            plan = (0...10).map { $0.isMultiple(of: 2) ? first : second }
+        } else {
+            plan = Array(repeating: ["movie.mp4", "test.m3u8", first], count: 5).flatMap { $0 }
+        }
         do {
             let before = try await stats()
             for (index, path) in plan.enumerated() {
-                let hold = soak && index == plan.count - 1 ? 1800 : 0
+                let hold = hd ? (index >= plan.count - 2 ? 14 : 6) : (soak && index == plan.count - 1 ? 1800 : 0)
+                if hd { print("HD", path, "hold", hold) }
                 try await play(path, hold: hold)
                 try await Task.sleep(for: .milliseconds(300))
             }
@@ -48,28 +55,57 @@ struct Probe {
         item.add(output)
         let player = AVPlayer(playerItem: item)
         player.isMuted = true
+        if path.hasSuffix(".ts") {
+            while item.status == .unknown && start.duration(to: .now) < .seconds(12) {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            guard item.status == .readyToPlay else {
+                await relay.stop()
+                throw PlaybackIssue.unsupported
+            }
+            try await relay.prepareForPlayback()
+        }
         player.play()
+        var lastStatus = -1
         var firstFrame: ContinuousClock.Instant?
         var lastFrame = start
         var count = 0
+        var maxGap = Duration.zero
+        var firstTime = 0.0
         var report = 60
         var success = false
         while lastFrame.duration(to: .now) < .seconds(firstFrame == nil ? 15 : 6) {
             if item.status == .failed { break }
+            if CommandLine.arguments.contains("--trace"), player.timeControlStatus.rawValue != lastStatus {
+                lastStatus = player.timeControlStatus.rawValue
+                print(
+                    start.duration(to: .now), "status", lastStatus, "time", item.currentTime().seconds,
+                    "buffer end", item.loadedTimeRanges.last?.timeRangeValue.end.seconds ?? -1)
+                fflush(stdout)
+            }
             let time = item.currentTime()
             if output.hasNewPixelBuffer(forItemTime: time),
                 output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) != nil
             {
                 count += 1
-                lastFrame = .now
+                let sample = ContinuousClock.now
+                if firstFrame != nil { maxGap = max(maxGap, lastFrame.duration(to: sample)) }
+                lastFrame = sample
                 if firstFrame == nil {
+                    firstTime = time.seconds
                     firstFrame = lastFrame
                     print(source.pathExtension, "first decoded frame", start.duration(to: lastFrame))
                     fflush(stdout)
                 }
                 if let firstFrame {
                     if firstFrame.duration(to: lastFrame) >= .seconds(hold) {
-                        success = true
+                        if hold > 0 {
+                            let advanced = time.seconds - firstTime
+                            print("Media advanced", advanced, "seconds, longest sample gap", maxGap)
+                            success = advanced >= Double(hold) - 1 && maxGap < .seconds(1)
+                        } else {
+                            success = true
+                        }
                         break
                     }
                     if firstFrame.duration(to: lastFrame) >= .seconds(report) {

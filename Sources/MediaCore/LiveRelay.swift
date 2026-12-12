@@ -63,7 +63,7 @@ public actor LiveRelay {
                 throw PlaybackIssue.offline
             }
             let clock = ContinuousClock.now
-            while transport.segments.count < 2 {
+            while !transport.readyToStart {
                 try Task.checkCancellation()
                 if let failure { throw failure }
                 guard running, clock.duration(to: .now) < .seconds(15) else { throw PlaybackIssue.unsupported }
@@ -74,6 +74,18 @@ public actor LiveRelay {
             await stop()
             throw error
         }
+    }
+
+    /// Call once after the local player item is ready. With only one segment
+    /// available, leave enough time for AVPlayer's next manifest refresh to
+    /// arrive before it runs out of buffered frames.
+    public func prepareForPlayback() async throws {
+        if transport.segments.count == 1 {
+            try await Task.sleep(for: .milliseconds(600))
+        }
+        try Task.checkCancellation()
+        if let failure { throw failure }
+        guard running else { throw CancellationError() }
     }
 
     public func stop() async {

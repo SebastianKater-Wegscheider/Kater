@@ -80,7 +80,13 @@ class Provider(BaseHTTPRequestHandler):
             elif re.fullmatch(r"/test\d{1,2}\.ts", path):
                 self.send((root / path[1:]).read_bytes(), "video/mp2t")
             elif re.fullmatch(r"/live/demo/demo/\d+\.ts", path):
-                self.stream()
+                self.stream("movie.mp4")
+            elif path in ("/hd/2.ts", "/hd/4.ts"):
+                filename = f"hd-{path[4]}.mp4"
+                if (root / filename).is_file():
+                    self.stream(filename)
+                else:
+                    self.send("Run scripts/hd-fixtures.sh", "text/plain", 404)
             elif path == "/movie.mp4":
                 size = (root / "movie.mp4").stat().st_size
                 match = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
@@ -101,7 +107,7 @@ class Provider(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-    def stream(self):
+    def stream(self, filename):
         with lock:
             if stats["active"]:
                 stats["busy"] += 1
@@ -115,7 +121,7 @@ class Provider(BaseHTTPRequestHandler):
             self.end_headers()
             if self.command != "HEAD":
                 with subprocess.Popen(["ffmpeg", "-v", "error", "-re", "-stream_loop", "-1",
-                                       "-i", str(root / "movie.mp4"), "-c", "copy", "-muxdelay", "0",
+                                       "-i", str(root / filename), "-c", "copy", "-muxdelay", "0",
                                        "-f", "mpegts", "pipe:1"], stdout=subprocess.PIPE) as proc:
                     try:
                         while data := proc.stdout.read1(1316):

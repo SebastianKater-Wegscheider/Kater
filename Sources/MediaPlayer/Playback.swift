@@ -120,6 +120,10 @@ final class Playback {
                 }
                 try Task.checkCancellation()
                 guard item.status == .readyToPlay else { throw Self.playbackError(item) }
+                if let relay {
+                    try await relay.prepareForPlayback()
+                    try Task.checkCancellation()
+                }
                 if position > 0, !selection.isLive {
                     let target = CMTime(seconds: position, preferredTimescale: 600)
                     let moved = await item.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)

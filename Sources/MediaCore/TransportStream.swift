@@ -17,6 +17,13 @@ struct TransportStream {
     private var discontinuity = false
     private var discardedDiscontinuities = 0
     private(set) var segments: [Segment] = []
+    // Keep a two-second startup cushion for short GOPs. Longer GOPs already
+    // provide enough media in one complete, independently decodable segment.
+    var readyToStart: Bool {
+        guard let first = segments.first else { return false }
+        return segments.count > 1 || first.duration >= 2
+    }
+
     private var sequence = 0
     private var target = 2
     private var skipped = 0

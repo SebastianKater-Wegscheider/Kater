@@ -50,6 +50,29 @@ struct Landscape: View {
             ridge(
                 [(0, 1), (0.69, 1), (0.77, 0.87), (0.68, 0.8), (0.83, 0.71), (1, 0.52)],
                 live ? .init(red: 0.04, green: 0.18, blue: 0.21) : .init(red: 0.20, green: 0.18, blue: 0.28))
+            if !live {
+                // A cable car in the same position as the FigCraft landscape.
+                let cable = Color(red: 0.14, green: 0.14, blue: 0.22)
+                let x = w * 0.285
+                let y = h * 0.184
+                let unit = min(h, w * 0.75)
+                var path = Path()
+                path.move(to: CGPoint(x: 0, y: 0.06 * h))
+                path.addQuadCurve(to: CGPoint(x: w, y: 0.38 * h), control: CGPoint(x: 0.5 * w, y: 0.3 * h))
+                path.move(to: CGPoint(x: x, y: y))
+                path.addLine(to: CGPoint(x: x, y: y + unit * 0.065))
+                context.stroke(path, with: .color(cable), lineWidth: max(1, unit * 0.005))
+                let body = CGRect(x: x - unit * 0.054, y: y + unit * 0.05, width: unit * 0.108, height: unit * 0.102)
+                context.fill(Path(roundedRect: body, cornerRadius: unit * 0.017), with: .color(cable))
+                for i in 0..<3 {
+                    let pane = CGRect(
+                        x: x + unit * (-0.043 + CGFloat(i) * 0.031), y: y + unit * 0.065,
+                        width: unit * 0.024, height: unit * 0.04)
+                    context.fill(Path(pane), with: .color(tint[2]))
+                }
+                let stripe = CGRect(x: x - unit * 0.05, y: y + unit * 0.112, width: unit * 0.10, height: unit * 0.015)
+                context.fill(Path(stripe), with: .color(.orange))
+            }
         }.accessibilityHidden(true)
     }
 }
@@ -102,26 +125,38 @@ struct Hero<Art: View>: View {
     let action: () -> Void
     @ViewBuilder let art: Art
     @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.colorSchemeContrast) private var contrast
     @ScaledMetric private var height = 265.0
+
+    private var highContrast: Bool { solid || contrast == .increased }
+
+    private var playAction: some View {
+        Button(action: action) {
+            Label(actionTitle, systemImage: "play.fill").font(.headline).padding(.horizontal, 6)
+        }.controlSize(.large).padding(.top, 6)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             Spacer(minLength: 48)
             Text(title).font(.largeTitle.bold()).lineLimit(3)
             Text(detail).font(.headline).lineLimit(3)
-            Button(action: action) {
-                Label(actionTitle, systemImage: "play.fill").font(.headline).padding(.horizontal, 6)
+            if highContrast {
+                playAction.buttonStyle(.borderedProminent).tint(.white).foregroundStyle(.black)
+            } else {
+                playAction.buttonStyle(.glass)
             }
-            .buttonStyle(.glass)
-            .controlSize(.large)
-            .padding(.top, 6)
         }.padding(24)
             .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
             .foregroundStyle(.white)
             .background {
                 art.overlay(
                     LinearGradient(
-                        colors: [.clear, .black.opacity(solid ? 1 : 0.86)],
+                        colors: [
+                            .black.opacity(highContrast ? 0.62 : 0.12),
+                            .black.opacity(highContrast ? 0.83 : 0.54),
+                            .black.opacity(highContrast ? 1 : 0.88),
+                        ],
                         startPoint: .top, endPoint: .bottom))
             }
             .clipShape(RoundedRectangle(cornerRadius: 24))

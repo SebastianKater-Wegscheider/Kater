@@ -8,9 +8,13 @@ public enum Source: String, Codable, Identifiable, CaseIterable, Sendable {
 }
 
 public enum PlaybackIssue: Error, LocalizedError, Sendable {
-    case invalidAddress, rejected, busy, offline, unsupported, missing, keychain, invalidData
+    case invalidAddress, rejected, busy, offline, unsupported, missing, keychain, invalidData, progressConflict
+    case unsynced
     public var errorDescription: String? {
         switch self {
+        case .unsynced:
+            "Pending progress belongs to another account. Reconnect that account or remove it to discard its saved positions."
+        case .progressConflict: "Choose which saved position to use on Home, then play again."
         case .invalidAddress: "Check the full HTTP or HTTPS address."
         case .rejected: "Sign in again or check your account with the provider."
         case .busy: "Another viewer may be watching. Wait for the stream to be free and retry."

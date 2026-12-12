@@ -19,6 +19,12 @@ The script verifies the local ad hoc signature. This build is for the Mac that b
 4. In playback, use **Space** to pause, **←** and **→** to seek ten seconds, **F** for full screen and **Esc** to return. Use **Audio & Subtitles** for Jellyfin track changes. New episodes can reuse the series’ last explicit track choice by language and role. A resumed item uses the server selection. The live player steps within the current Live TV group or favourites filter.
 5. In **Manage Sources**, select a connection to refresh, replace or remove it. Removal clears local access and cached listings for that source. The app attempts to revoke the Jellyfin session when online. An offline server may still list the old session.
 
+## If playback stops syncing
+
+With **Remember on this device** enabled, Player saves pending positions in a separate encrypted file. If Jellyfin goes offline, keep watching live TV. Player checks for pending updates on launch, on returning to the app and every 30 seconds while active and idle. For an expired login, reconnect to the same server and user under **Manage Sources**. If another device has changed the position, **Home** offers both times. Choose **This Device** to send the local position or **Jellyfin** to keep the server's version.
+
+A session-only connection loses unsynced positions at quit. Removing Jellyfin deletes pending positions too. A forced exit can lose playback since the last saved checkpoint. A running player sends updates every ten seconds and on a change between playing and paused.
+
 ## Building and testing
 
 Run `scripts/test.sh` for offline tests. See [playback checks](docs/PLAYBACK.md) for the isolated integration environment, measurements and known gaps.

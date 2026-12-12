@@ -24,7 +24,9 @@ final class Playback {
     private(set) var selectedChannelID: String?
     private(set) var ticket: Ticket?
     private(set) var issue: PlaybackIssue?
-    private(set) var reportFailed = false
+    var reportFailed: Bool { currentHistory?.networkFailed == true || currentHistory?.storageFailed == true }
+    var history: (() -> ProgressJournal?)?
+    private var currentHistory: ProgressJournal?
     private(set) var ready = false
     private(set) var position = 0.0
     private(set) var paused = false
@@ -33,7 +35,6 @@ final class Playback {
     var displayedCaption: String? { captions?.text(at: position) }
     let player = AVPlayer()
     private var operation: Task<Void, Never>?
-    private var reporting: Task<Void, Never>?
     private var client: Jellyfin?
     private var relay: LiveRelay?
     private var generation = UUID()
@@ -60,7 +61,6 @@ final class Playback {
         }
         issue = nil
         fallback = nil
-        reportFailed = false
         position = seconds ?? 0
         paused = startPaused
         operation = Task {
@@ -74,7 +74,12 @@ final class Playback {
                 #endif
                 let url: URL
                 switch selection {
-                case .film(let film, let account):
+                case .film(var film, let account):
+                    guard let journal = history?(), film.id.hasPrefix(account.id.uuidString + "/")
+                    else { throw PlaybackIssue.rejected }
+                    film.position = try await journal.startingPosition(film.itemID)
+                    try Task.checkCancellation()
+                    currentHistory = journal
                     let server = Jellyfin(account)
                     var result = try await server.prepare(
                         film, audio: audio, captions: captions,
@@ -227,17 +232,8 @@ final class Playback {
     }
 
     private func report(_ event: Jellyfin.Event) {
-        guard let ticket, let client else { return }
-        let previous = reporting
-        let seconds = position
-        let isPaused = paused || event == .stop
-        reporting = Task {
-            await previous?.value
-            do {
-                try await client.report(event, ticket: ticket, seconds: seconds, paused: isPaused)
-                reportFailed = false
-            } catch { reportFailed = true }
-        }
+        guard let ticket else { return }
+        currentHistory?.submit(event, ticket: ticket, seconds: position, paused: paused || event == .stop)
     }
 
     func toggle() {
@@ -251,7 +247,9 @@ final class Playback {
     }
 
     func retry() {
-        if let choice { play(choice, audio: ticket?.audioIndex, captions: ticket?.captionIndex, at: position) }
+        if let choice {
+            play(choice, audio: ticket?.audioIndex, captions: ticket?.captionIndex, at: ticket == nil ? nil : position)
+        }
     }
 
     func changeTracks(audio: Int?, captions: Int) {
@@ -272,7 +270,7 @@ final class Playback {
             report(.stop)
             began = false
         }
-        let pending = reporting
+        currentHistory = nil
         player.pause()
         player.replaceCurrentItem(with: nil)
         captions = nil
@@ -284,7 +282,6 @@ final class Playback {
             await old?.value
             await stream?.stop()
             if live && (wasPlaying || stream != nil) { try? await Task.sleep(for: .milliseconds(300)) }
-            await pending?.value
         }
     }
 
@@ -292,7 +289,7 @@ final class Playback {
         didStop = nil
         if choice != nil { stop() }
         await operation?.value
-        await reporting?.value
+        await history?()?.flush()
     }
 
     func stop() {

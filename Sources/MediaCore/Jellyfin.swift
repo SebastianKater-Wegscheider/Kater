@@ -31,7 +31,7 @@ public struct Ticket: Sendable {
     public var method: String { direct ? "DirectPlay" : "Transcode" }
 }
 
-public struct Jellyfin: Sendable {
+public struct Jellyfin: Sendable, ProgressServer {
     public let account: Account
     public init(_ account: Account) { self.account = account }
     private var authorization: String {
@@ -128,6 +128,12 @@ public struct Jellyfin: Sendable {
         let page = try JSONDecoder().decode(ResultPage.self, from: data)
         let updates = page.Items.map { $0.film(account) }
         let ids = Set(updates.map(\.id))
+        if updates.count < 50 {
+            let removed = Set(shelf.resumeIDs).subtracting(ids)
+            for index in shelf.films.indices where removed.contains(shelf.films[index].id) {
+                shelf.films[index].position = 0
+            }
+        }
         shelf.resumeIDs = updates.map(\.id)
         shelf.films = updates + shelf.films.filter { !ids.contains($0.id) }
     }
@@ -225,14 +231,23 @@ public struct Jellyfin: Sendable {
         case stop = "/Stopped"
     }
     public func report(_ event: Event, ticket: Ticket, seconds: Double, paused: Bool) async throws {
-        guard seconds.isFinite, seconds >= 0, seconds < 1e10 else { throw PlaybackIssue.invalidData }
+        let record = try ProgressRecord(ticket: ticket, seconds: seconds, baseline: nil)
+        try await send(event, record: record, paused: paused)
+    }
+
+    func watchState(_ item: String) async throws -> WatchState {
+        let data = try await request("UserItems/\(item)/UserData", ["userId": account.userID])
+        return try JSONDecoder().decode(WatchState.self, from: data)
+    }
+
+    func send(_ event: Event, record: ProgressRecord, paused: Bool) async throws {
         var values: [String: Any] = [
-            "ItemId": ticket.item.itemID, "MediaSourceId": ticket.mediaSource,
-            "PlaySessionId": ticket.session, "PositionTicks": Int64((seconds * 10_000_000).rounded()),
-            "IsPaused": paused, "CanSeek": true, "PlayMethod": ticket.method,
-            "SubtitleStreamIndex": ticket.captionIndex,
+            "ItemId": record.item, "MediaSourceId": record.mediaSource,
+            "PlaySessionId": record.session, "PositionTicks": record.ticks,
+            "IsPaused": paused, "CanSeek": true, "PlayMethod": record.method,
+            "SubtitleStreamIndex": record.captions,
         ]
-        if let audio = ticket.audioIndex { values["AudioStreamIndex"] = audio }
+        if let audio = record.audio { values["AudioStreamIndex"] = audio }
         let body = try JSONSerialization.data(withJSONObject: values)
         _ = try await request("Sessions/Playing" + event.rawValue, post: body)
     }

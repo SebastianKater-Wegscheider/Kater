@@ -42,10 +42,28 @@ struct PlayerApp: App {
                     lifecycle.playback = playback
                     lifecycle.library = library
                 #endif
-                playback.didStop = { [weak library] in Task { await library?.refresh(.jellyfin, resumeOnly: true) } }
+                playback.history = { [weak library] in library?.history }
+                playback.didStop = { [weak library] in
+                    guard let history = library?.history else { return }
+                    Task {
+                        await history.flush()
+                        if library?.history === history { await library?.refresh(.jellyfin, resumeOnly: true) }
+                    }
+                }
                 playback.preferences = { [weak library] film in library?.preferences(for: film) }
                 playback.didSelectTracks = { [weak library] ticket in library?.remember(ticket) }
                 await library.restore()
+            }
+            .task(id: phase) {
+                guard phase == .active else { return }
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                    if library.restored, playback.choice == nil, library.history?.needsRetry == true,
+                        library.issues[.jellyfin] != .rejected, !library.resolving
+                    {
+                        await library.refresh(.jellyfin, resumeOnly: true)
+                    }
+                }
             }
             .onChange(of: phase) { _, state in
                 if state == .active, library.restored, playback.choice == nil {

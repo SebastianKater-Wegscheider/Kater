@@ -3,7 +3,10 @@ import SwiftUI
 
 @Observable @MainActor
 final class Library {
-    private let vault = Vault()
+    private let vault: Vault
+    private(set) var history: ProgressJournal?
+    private(set) var resolving = false
+    init(vault: Vault = Vault()) { self.vault = vault }
     private(set) var accounts: [Source: Account] = [:]
     private(set) var shelves: [Source: Shelf] = [:]
     private(set) var issues: [Source: PlaybackIssue] = [:]
@@ -12,12 +15,25 @@ final class Library {
     private var temporary = Set<Source>()
     private var revision: [Source: UUID] = [:]
 
-    var films: [Film] { shelves[.jellyfin]?.films ?? [] }
+    var films: [Film] {
+        let saved = shelves[.jellyfin]?.films ?? []
+        guard let positions = history?.positions, !positions.isEmpty else { return saved }
+        let pending = Dictionary(uniqueKeysWithValues: positions.map { ($0.item, $0.local) })
+        var updated = saved
+        for index in updated.indices {
+            if let local = pending[updated[index].itemID] { updated[index].position = local }
+        }
+        return updated
+    }
     var channels: [Channel] { Source.allCases.flatMap { shelves[$0]?.channels ?? [] } }
     var favourites: [Channel] { channels.filter { isFavourite($0) } }
     var resumed: [Film] {
         let ids = shelves[.jellyfin]?.resumeIDs ?? []
-        return ids.compactMap { id in films.first { $0.id == id } }
+        let items = films
+        let pending = history?.positions ?? []
+        let recent = pending.compactMap { position in items.first { $0.itemID == position.item } }
+        let seen = Set(recent.map(\.id))
+        return recent + ids.filter { !seen.contains($0) }.compactMap { id in items.first { $0.id == id } }
     }
 
     func restore() async {
@@ -46,6 +62,11 @@ final class Library {
                 guard let (account, shelf) = try await vault.restore(source) else { continue }
                 accounts[source] = account
                 shelves[source] = shelf
+                if source == .jellyfin {
+                    let journal = ProgressJournal(account: account, vault: vault)
+                    history = journal
+                    try await journal.restore()
+                }
             } catch { issues[source] = .keychain }
         }
         restored = true
@@ -63,17 +84,22 @@ final class Library {
             let shelf = try await load(account)
             try Task.checkCancellation()
             guard revision[source] == request else { throw CancellationError() }
-            if remember {
+            if source == .jellyfin {
+                history = try await ProgressJournal.connect(
+                    account, shelf: shelf, vault: vault, remember: remember, replacing: history)
+            } else if remember {
                 try await vault.save(account, shelf: shelf)
-                temporary.remove(source)
-            } else {
-                if accounts[source] != nil { try await vault.remove(source) }
-                temporary.insert(source)
+            } else if accounts[source] != nil {
+                try await vault.remove(source)
             }
+            if remember { temporary.remove(source) } else { temporary.insert(source) }
             if let old = accounts[source], source == .jellyfin { Task { try? await Jellyfin(old).logout() } }
             accounts[source] = account
             shelves[source] = shelf
             issues[source] = nil
+            if history?.needsRetry == true, source == .jellyfin {
+                Task { await refresh(.jellyfin, resumeOnly: true) }
+            }
         } catch {
             if source == .jellyfin { try? await Jellyfin(account).logout() }
             throw error
@@ -92,6 +118,10 @@ final class Library {
         loading.insert(source)
         defer { if revision[source] == request { loading.remove(source) } }
         do {
+            if source == .jellyfin {
+                try await history?.retryPending()
+                guard revision[source] == request else { return }
+            }
             var shelf: Shelf
             if resumeOnly, source == .jellyfin, var current = shelves[source], !current.films.isEmpty {
                 try await Jellyfin(account).refreshResume(&current)
@@ -107,6 +137,18 @@ final class Library {
             try await persist(source)
         } catch {
             if revision[source] == request { issues[source] = error as? PlaybackIssue ?? .invalidData }
+        }
+    }
+
+    func resolve(_ position: PendingPosition, preferLocal: Bool) async {
+        guard let history, !resolving, !loading.contains(.jellyfin) else { return }
+        resolving = true
+        defer { resolving = false }
+        do {
+            try await history.resolve(position, preferLocal: preferLocal)
+            if self.history === history { await refresh(.jellyfin, resumeOnly: true) }
+        } catch {
+            if self.history === history { issues[.jellyfin] = error as? PlaybackIssue ?? .offline }
         }
     }
 
@@ -131,7 +173,7 @@ final class Library {
 
     private func persist(_ source: Source) async throws {
         if let account = accounts[source], let shelf = shelves[source], !temporary.contains(source) {
-            try await vault.save(account, shelf: shelf)
+            try await vault.update(account, shelf: shelf)
         }
     }
 
@@ -146,6 +188,10 @@ final class Library {
         loading.remove(source)
         do {
             if !temporary.contains(source) { try await vault.remove(source) }
+            if source == .jellyfin {
+                history?.disconnect()
+                history = nil
+            }
             let old = accounts.removeValue(forKey: source)
             temporary.remove(source)
             shelves[source] = nil

@@ -85,6 +85,10 @@ struct SourcesView: View {
                     select(nil)
                 }
             }
+        } message: {
+            if selected == .jellyfin {
+                Text("Removing Jellyfin also deletes any positions waiting to sync on this device.")
+            }
         }
     }
 
@@ -113,6 +117,9 @@ struct SourcesView: View {
                 .textInputAutocapitalization(.never)
             #endif
             Toggle("Remember on this device", isOn: $remember)
+            if source == .jellyfin && !remember {
+                Text("Positions waiting to sync are kept only until you quit.").foregroundStyle(.secondary)
+            }
             if address.lowercased().hasPrefix("http:") || guide.lowercased().hasPrefix("http:") {
                 Text("HTTP sends details unencrypted. Use HTTPS or a trusted local network.")
                     .foregroundStyle(.orange)

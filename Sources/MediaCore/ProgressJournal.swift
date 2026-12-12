@@ -1,0 +1,298 @@
+import Foundation
+import Observation
+
+/// An immutable copy of the user's Jellyfin watch state. A seek backwards is a real
+/// change too, so comparing only the furthest position would lose that choice.
+public struct WatchState: Codable, Equatable, Sendable {
+    let PlaybackPositionTicks: Int64
+    let LastPlayedDate: String?
+    let PlayCount: Int
+    public let Played: Bool
+    public var seconds: Double { Double(PlaybackPositionTicks) / 10_000_000 }
+}
+
+/// Persist only fields used to submit progress. A Ticket includes a signed URL and
+/// a full media description, neither of which belongs in the pending update.
+struct ProgressRecord: Codable, Identifiable, Sendable {
+    let id: UUID
+    let item: String
+    let mediaSource: String
+    let session: String
+    let method: String
+    let ticks: Int64
+    let audio: Int?
+    let captions: Int
+    let created: Date
+    var baseline: WatchState?
+
+    init(ticket: Ticket, seconds: Double, baseline: WatchState?) throws {
+        guard seconds.isFinite, seconds >= 0, seconds < 1e10 else { throw PlaybackIssue.invalidData }
+        id = UUID()
+        item = ticket.item.itemID
+        mediaSource = ticket.mediaSource
+        session = ticket.session
+        method = ticket.method
+        ticks = Int64((seconds * 10_000_000).rounded())
+        audio = ticket.audioIndex
+        captions = ticket.captionIndex
+        created = .now
+        self.baseline = baseline
+    }
+
+    var seconds: Double { Double(ticks) / 10_000_000 }
+}
+
+protocol ProgressServer: Sendable {
+    func watchState(_ item: String) async throws -> WatchState
+    func send(_ event: Jellyfin.Event, record: ProgressRecord, paused: Bool) async throws
+}
+
+public struct PendingPosition: Identifiable, Sendable {
+    public let id: UUID
+    public let item: String
+    public let local: Double
+    public let remote: WatchState?
+}
+
+/// One instance per connected Jellyfin identity. Network requests are ordered,
+/// but a stalled request must never block saving the newest position to disk.
+@MainActor @Observable
+public final class ProgressJournal {
+    private let server: any ProgressServer
+    private let accountID: UUID
+    private let vault: Vault?
+    private var records: [String: ProgressRecord] = [:]
+    private var conflicts: [String: WatchState] = [:]
+    private var confirmed: [String: WatchState] = [:]
+    private var activeItem: String?
+    private var pausedAt: Int64?
+    private var disconnected = false
+    private var sending = Set<UUID>()
+    private var recovering = Set<String>()
+    private var writes: Task<Void, Never>?
+    private var reports: Task<Void, Never>?
+    public private(set) var storageFailed = false
+    public private(set) var networkFailed = false
+
+    public var positions: [PendingPosition] {
+        records.values.filter { $0.item != activeItem && !sending.contains($0.id) }
+            .sorted { $0.created > $1.created }
+            .map { PendingPosition(id: $0.id, item: $0.item, local: $0.seconds, remote: conflicts[$0.item]) }
+    }
+
+    public var keepsOnDisk: Bool { vault != nil && !storageFailed }
+    public var needsRetry: Bool { positions.contains { $0.remote == nil } }
+
+    public convenience init(account: Account, vault: Vault?) {
+        self.init(server: Jellyfin(account), accountID: account.id, vault: vault)
+    }
+
+    init(server: any ProgressServer, accountID: UUID, vault: Vault?) {
+        self.server = server
+        self.accountID = accountID
+        self.vault = vault
+    }
+
+    /// Only transfer saved positions after a fresh login proves the same server and user.
+    /// Write the new encrypted files before the Keychain replacement removes the old key.
+    public static func connect(
+        _ account: Account, shelf: Shelf, vault: Vault, remember: Bool, replacing old: ProgressJournal?
+    ) async throws -> ProgressJournal {
+        guard account.source == .jellyfin, !account.userID.isEmpty else { throw PlaybackIssue.rejected }
+        await old?.flush()
+        try Task.checkCancellation()
+        let journal = ProgressJournal(account: account, vault: remember ? vault : nil)
+        if let old, !old.records.isEmpty {
+            guard let prior = (old.server as? Jellyfin)?.account,
+                prior.address == account.address, prior.userID == account.userID
+            else { throw PlaybackIssue.unsynced }
+            journal.records = old.records
+            journal.conflicts = old.conflicts
+        }
+        if remember {
+            try await vault.save(account, shelf: shelf, transferring: journal.records)
+        } else if old?.vault != nil {
+            try await vault.remove(.jellyfin)
+        }
+        old?.disconnect()
+        return journal
+    }
+
+    public func restore() async throws {
+        guard let vault, !disconnected else { return }
+        let saved = try await vault.progress(accountID)
+        guard !disconnected else { return }
+        records = saved
+    }
+
+    /// Check the authoritative position immediately before opening a title.
+    /// Never start a new session over a pending conflict.
+    public func startingPosition(_ item: String) async throws -> Double {
+        await reports?.value
+        try Task.checkCancellation()
+        guard conflicts[item] == nil else { throw PlaybackIssue.progressConflict }
+        if let record = records[item] { try await recover(record, replacing: nil) }
+        guard !disconnected, records[item] == nil else { throw PlaybackIssue.progressConflict }
+        let state = try await server.watchState(item)
+        guard !disconnected else { throw CancellationError() }
+        confirmed[item] = state
+        return state.seconds
+    }
+
+    public func submit(_ event: Jellyfin.Event, ticket: Ticket, seconds: Double, paused: Bool) {
+        guard !disconnected, ticket.item.id.hasPrefix(accountID.uuidString + "/"),
+            let record = try? ProgressRecord(ticket: ticket, seconds: seconds, baseline: confirmed[ticket.item.itemID])
+        else { return }
+        let item = record.item
+        if event == .play {
+            activeItem = item
+            pausedAt = nil
+            networkFailed = false
+        } else {
+            if event == .stop { activeItem = nil }
+            records[item] = record
+            persist()
+        }
+        let previous = reports
+        sending.insert(record.id)
+        reports = Task {
+            await previous?.value
+            defer { sending.remove(record.id) }
+            guard !disconnected else { return }
+            // Coalesce waiting interval reports. A final stop supersedes them.
+            if event == .progress, records[item]?.id != record.id { return }
+            do {
+                if let pausedAt, event != .play, !networkFailed {
+                    // A second device can take over while this one stays paused. A heartbeat
+                    // or close at the same time mustn't undo the other device's viewing.
+                    let remote = try await server.watchState(item)
+                    guard !disconnected, records[item]?.id == record.id else { return }
+                    if remote != confirmed[item] {
+                        if paused && abs(pausedAt - record.ticks) < 1_000_000 {
+                            clear(item)
+                        } else {
+                            conflicts[item] = remote
+                            networkFailed = true
+                        }
+                        return
+                    }
+                }
+                if networkFailed, event != .play {
+                    if event == .stop {
+                        if let latest = records[item] { try await recover(latest, replacing: nil) }
+                        return
+                    }
+                    // Catch up while paused, but don't overwrite a different device after an outage.
+                    guard conflicts[item] == nil else { return }
+                    let remote = try await server.watchState(item)
+                    guard !disconnected, records[item]?.id == record.id else { return }
+                    guard remote == record.baseline || remote.PlaybackPositionTicks == record.ticks else {
+                        conflicts[item] = remote
+                        return
+                    }
+                }
+                try await server.send(event, record: record, paused: paused)
+                guard !disconnected else { return }
+                if event == .stop {
+                    if records[item]?.id == record.id { clear(item) }
+                    confirmed[item] = nil
+                } else {
+                    let state = try await server.watchState(item)
+                    guard !disconnected else { return }
+                    confirmed[item] = state
+                    pausedAt = paused ? record.ticks : nil
+                    if records[item]?.id == record.id {
+                        clear(item)
+                    } else if records[item] != nil {
+                        records[item]?.baseline = state
+                        persist()
+                    }
+                }
+                networkFailed = false
+            } catch {
+                networkFailed = true
+            }
+        }
+    }
+
+    public func retryPending() async throws {
+        guard !disconnected else { return }
+        for position in positions where position.remote == nil {
+            guard let record = records[position.item], record.id == position.id else { continue }
+            do { try await recover(record, replacing: nil) } catch PlaybackIssue.missing { continue }
+        }
+    }
+
+    public func resolve(_ position: PendingPosition, preferLocal: Bool) async throws {
+        guard !disconnected, let record = records[position.item], record.id == position.id,
+            !recovering.contains(position.item)
+        else { return }
+        if preferLocal {
+            guard let previouslyShown = position.remote else { return }
+            try await recover(record, replacing: previouslyShown)
+        } else {
+            clear(position.item)
+        }
+        await writes?.value
+    }
+
+    private func recover(_ record: ProgressRecord, replacing approved: WatchState?) async throws {
+        let item = record.item
+        guard !disconnected, !recovering.contains(item), records[item]?.id == record.id else { return }
+        recovering.insert(item)
+        defer { recovering.remove(item) }
+        let remote = try await server.watchState(item)
+        try Task.checkCancellation()
+        guard !disconnected, records[item]?.id == record.id else { return }
+        if remote.PlaybackPositionTicks == record.ticks {
+            // The server received the report but our connection dropped before the reply.
+            clear(item)
+            return
+        }
+        guard remote == (approved ?? record.baseline) else {
+            conflicts[item] = remote
+            return
+        }
+        try await server.send(.stop, record: record, paused: true)
+        guard !disconnected, records[item]?.id == record.id else { return }
+        clear(item)
+        networkFailed = false
+    }
+
+    private func clear(_ item: String) {
+        records[item] = nil
+        conflicts[item] = nil
+        if activeItem != item { confirmed[item] = nil }
+        persist()
+    }
+
+    private func persist() {
+        guard let vault, !disconnected else { return }
+        let current = records
+        let previous = writes
+        writes = Task {
+            await previous?.value
+            guard !disconnected else { return }
+            do {
+                try await vault.saveProgress(current, accountID: accountID)
+                storageFailed = false
+            } catch {
+                storageFailed = true
+            }
+        }
+    }
+
+    public func flush() async {
+        await reports?.value
+        await writes?.value
+    }
+
+    public func disconnect() {
+        disconnected = true
+        reports?.cancel()
+        writes?.cancel()
+        records.removeAll()
+        confirmed.removeAll()
+        conflicts.removeAll()
+    }
+}

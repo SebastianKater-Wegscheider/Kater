@@ -8,6 +8,7 @@ Use the repository root in each terminal. These helpers use generated colour bar
 2. Start `python3 scripts/provider.py`. The playlist is at `http://127.0.0.1:18791/channels.m3u`. The provider simulates three channels, one missing guide entry and a one-connection limit for continuous TS. HLS uses a separate rolling playlist. The busy endpoint deliberately returns HTTP 429.
 3. In a separate terminal run `scripts/jellyfin.sh "/path/to/Jellyfin.app"` with the [official Mac server](https://repo.jellyfin.org/files/server/macos/latest-stable/arm64/). The server binds to 127.0.0.1 on port 18792. On first setup only, run `python3 scripts/seed-jellyfin.py` after startup. Wait for the library scan to finish. The helper refuses an already configured server.
 4. Run `PLAYER_FIXTURES=1 scripts/test.sh`. Two independent sessions use the temporary Jellyfin user. The tests deliberately change only this user's progress and selected tracks. Keep the fixture ports reserved for these scripts.
+   Run `scripts/check-recovery.sh` separately after the tests finish. Two processes exercise AVPlayer, the app's library, temporary Keychain storage and recovery after an abrupt exit. The probe revokes one test session and changes the test movie's position. It resets the movie and removes the temporary connection on success.
 5. Build with `scripts/build-mac.sh` and launch `open --stdout "$PWD/.local/frame.log" .local/Player.app --args --local-fixtures` with Player closed. Only a debug build accepts this option. It connects the two local fixtures in memory. Selecting a title or channel writes the method and AVKit time to ready-for-display to the specified log. Never use private source URLs on a command line.
 6. Quit Player. Run `swift run PlaybackProbe` for five sets of MP4, HLS and continuous TS. Run `swift run PlaybackProbe --soak` for an initial tune, ten switches and 30 minutes on the last channel. Leave both the fixture provider and the Mac awake. The probe checks for fresh decoded frames, a six-second post-start stall, busy responses and leftover upstream connections. Do not simultaneously play either of the first two channels in the app.
 7. Quit the test server and provider with Control-C. Keep the generated files for another run or remove the isolated test directory after stopping both processes and unmounting any disk image inside it.
@@ -30,13 +31,21 @@ The Mac view observes AVPlayerView's ready-for-display signal from the selection
 
 ## Remaining checks
 
-Exercise high-bitrate and long-GOP transport streams, provider-specific URLs, interruptions and sustained audio sync on real content. Verify progress through forced quit and an offline server, language preferences when tracks change order, cache recovery, source replacement, native full screen and accessibility. Run a fresh-viewer walkthrough, real server and provider tests with permission, and the full physical-device matrix in [ALPHA.md](../ALPHA.md). Keep video in a vehicle subject to system permission. CarPlay entitlements and real vehicle checks remain separate.
+Exercise high-bitrate and long-GOP transport streams, provider-specific URLs, interruptions and sustained audio sync on real content. Verify recovery during a prolonged network outage, language preferences when tracks change order on a real library, native full screen and accessibility. Run a fresh-viewer walkthrough, real server and provider tests with permission, and the full physical-device matrix in [ALPHA.md](../ALPHA.md). Keep video in a vehicle subject to system permission. CarPlay entitlements and real vehicle checks remain separate.
 
 ### Recovery and state
 
 On the same Mac, the first refresh during a simulated Jellyfin outage exposed repeated SwiftUI layout passes. With a fixed outer stack and lazy channel rows, the repeat run displayed the offline state immediately. The library remained visible, City News played over HLS without guide data, and Retry Jellyfin returned both providers to Online without leaving Live TV. The selected channel remained visible.
 
 Switching subtitles off and on while paused kept the position at 18:47. Quitting with Command-Q after seeking forward from 18:42 saved 18:56.85 on the server. This covers a normal quit with a responsive server. The app waits up to four seconds to finish its stop report before the app proceeds with termination. A synthetic Keychain test restored a saved favourite, replaced the connection, verified the old encrypted file was gone and removed the replacement and its Keychain entry.
+
+### Interrupted playback and another device
+
+The Mac recovery check started direct play and revoked the test token during playback. After pausing at 18:42.268 and observing a failed report with a local checkpoint on disk, the process exited without a stop or a termination callback. The next process recovered 18:42.268 from the encrypted file, started HLS while the session was still invalid, then signed in again. AVPlayer sought to 18:42.268. This check uses the app's playback and library code without a window. An exit before the first checkpoint or before the write completes can still lose progress.
+
+A separate integration test saved a failed stop across a fresh Vault instance and sign-in. A second session saw the recovered 18:42. In a second run within the test the other session moved back to 7:00 while 20:00 was pending locally. The server stayed at 7:00 until the test explicitly chose the local time. Replacing the server or user with a different one was refused while positions were pending. A session-only source keeps positions in memory.
+
+The journal compares position, last played date, play count and watched state before retrying a delayed write. It rechecks the server again when the viewer chooses the local copy. Additional controlled tests cover a lost reply, a changed choice, skipping queued interval reports, a paused handoff and a server returning while paused. The server check and the write are separate requests. Simultaneous playback can still race. These checks do not establish device-to-device playback on physical Apple TV or iPhone.
 
 ### Continuous live TV
 

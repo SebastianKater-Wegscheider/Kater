@@ -89,6 +89,11 @@ struct Browse: View {
     private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
+                if destination == .home, let history = library.history {
+                    ForEach(history.positions) { position in
+                        SavedPosition(position: position, onDisk: history.keepsOnDisk)
+                    }
+                }
                 if destination == .home || destination == .live {
                     if destination == .home, let film = library.resumed.first ?? library.films.first {
                         Hero(
@@ -334,5 +339,56 @@ struct Browse: View {
         guard let account = library.accounts[.jellyfin] else { return }
         lastChannel = nil
         playback.play(.film(film, account))
+    }
+}
+
+private struct SavedPosition: View {
+    @Environment(Library.self) private var library
+    @State private var discard = false
+    let position: PendingPosition
+    let onDisk: Bool
+
+    private var title: String {
+        guard let film = library.shelves[.jellyfin]?.films.first(where: { $0.itemID == position.item }) else {
+            return "Jellyfin title"
+        }
+        return film.episode.map { film.name + " · " + $0 } ?? film.name
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(title, systemImage: "clock.arrow.circlepath").font(.headline)
+            if let remote = position.remote {
+                Text("Playback changed on Jellyfin. Which position should you keep?")
+                ViewThatFits(in: .horizontal) {
+                    HStack { choices(remote) }
+                    VStack(alignment: .leading) { choices(remote) }
+                }
+            } else {
+                Text("Waiting to sync \(position.local.timestamp) with Jellyfin.")
+                HStack {
+                    Button("Sync Now") { Task { await library.refresh(.jellyfin, resumeOnly: true) } }
+                    Button("Discard…", role: .destructive) { discard = true }
+                }
+            }
+            if !onDisk { Text("This position will be lost if you quit before syncing.").foregroundStyle(.secondary) }
+        }
+        .disabled(library.loading.contains(.jellyfin) || library.resolving)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 16))
+        .confirmationDialog("Discard the saved position for \(title)?", isPresented: $discard) {
+            Button("Discard Position", role: .destructive) {
+                Task { await library.resolve(position, preferLocal: false) }
+            }
+        }
+    }
+
+    @ViewBuilder private func choices(_ remote: WatchState) -> some View {
+        Button("This Device · \(position.local.timestamp)") {
+            Task { await library.resolve(position, preferLocal: true) }
+        }
+        Button(remote.Played && remote.seconds == 0 ? "Jellyfin · Watched" : "Jellyfin · \(remote.seconds.timestamp)") {
+            Task { await library.resolve(position, preferLocal: false) }
+        }
     }
 }

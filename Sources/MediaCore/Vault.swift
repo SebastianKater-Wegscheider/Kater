@@ -44,23 +44,79 @@ public actor Vault {
         return (entry.account, shelf)
     }
 
-    public func save(_ account: Account, shelf: Shelf) throws {
-        let previous = try entry(account.source)
-        let key: Data
-        if let previous, previous.account.id == account.id {
-            key = previous.key
-        } else {
-            key = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
-        }
-        let ciphertext = try Self.seal(shelf, key: key)
+    private func cache(_ accountID: UUID) -> URL {
+        directory.appending(component: accountID.uuidString)
+    }
+
+    private func discard(_ account: Account) {
+        try? FileManager.default.removeItem(at: cache(account.id))
+        try? FileManager.default.removeItem(at: cache(account.id).appendingPathExtension("progress"))
+    }
+
+    private func store(_ data: Data, at url: URL) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let url = directory.appending(component: account.id.uuidString)
-        try ciphertext.write(to: url, options: .atomic)
+        try data.write(to: url, options: .atomic)
         var excluded = url
         var policy = URLResourceValues()
         policy.isExcludedFromBackup = true
         try? excluded.setResourceValues(policy)
-        if previous?.account.id == account.id { return }
+    }
+
+    private func key(_ source: Source, _ id: UUID) throws -> Data {
+        guard let entry = try entry(source), entry.account.id == id else { throw PlaybackIssue.keychain }
+        return entry.key
+    }
+
+    func progress(_ id: UUID) throws -> [String: ProgressRecord] {
+        let secret = try key(.jellyfin, id)
+        let url = cache(id).appendingPathExtension("progress")
+        guard FileManager.default.fileExists(atPath: url.path) else { return [:] }
+        let box = try AES.GCM.SealedBox(combined: Data(contentsOf: url))
+        let clear = try AES.GCM.open(box, using: SymmetricKey(data: secret), authenticating: Data(id.uuidString.utf8))
+        return try JSONDecoder().decode([String: ProgressRecord].self, from: clear)
+    }
+
+    func saveProgress(_ records: [String: ProgressRecord], accountID id: UUID) throws {
+        try write(records, id: id, key: key(.jellyfin, id))
+    }
+
+    private func write(_ records: [String: ProgressRecord], id: UUID, key: Data) throws {
+        let url = cache(id).appendingPathExtension("progress")
+        if records.isEmpty {
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            return
+        }
+        let box = try AES.GCM.seal(
+            JSONEncoder().encode(records), using: SymmetricKey(data: key),
+            authenticating: Data(id.uuidString.utf8))
+        guard let encrypted = box.combined else { throw PlaybackIssue.keychain }
+        try store(encrypted, at: url)
+    }
+
+    /// A delayed refresh cannot recreate a removed account or overwrite a replacement.
+    public func update(_ account: Account, shelf: Shelf) throws {
+        let secret = try key(account.source, account.id)
+        try store(Self.seal(shelf, key: secret), at: cache(account.id))
+    }
+
+    public func save(_ account: Account, shelf: Shelf) throws {
+        try save(account, shelf: shelf, transferring: [:])
+    }
+
+    func save(_ account: Account, shelf: Shelf, transferring records: [String: ProgressRecord]) throws {
+        let previous = try entry(account.source)
+        if previous?.account.id == account.id {
+            try update(account, shelf: shelf)
+            return
+        }
+        let key = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
+        try store(Self.seal(shelf, key: key), at: cache(account.id))
+        do {
+            if !records.isEmpty { try write(records, id: account.id, key: key) }
+        } catch {
+            discard(account)
+            throw error
+        }
         let value = try JSONEncoder().encode(Entry(account: account, key: key))
         var request = query(account.source)
         let attrs: [String: Any] = [
@@ -71,14 +127,14 @@ public actor Vault {
         if let previous {
             result = SecItemUpdate(request as CFDictionary, attrs as CFDictionary)
             if result == errSecSuccess {
-                try? FileManager.default.removeItem(at: directory.appending(component: previous.account.id.uuidString))
+                discard(previous.account)
             }
         } else {
             request.merge(attrs) { _, rhs in rhs }
             result = SecItemAdd(request as CFDictionary, nil)
         }
         guard result == errSecSuccess else {
-            try? FileManager.default.removeItem(at: url)
+            discard(account)
             throw PlaybackIssue.keychain
         }
     }
@@ -88,7 +144,7 @@ public actor Vault {
         let status = SecItemDelete(query(source) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw PlaybackIssue.keychain }
         if let account {
-            try? FileManager.default.removeItem(at: directory.appending(component: account.id.uuidString))
+            discard(account)
         }
     }
 

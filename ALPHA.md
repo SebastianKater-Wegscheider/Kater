@@ -1,0 +1,73 @@
+# The path to a private alpha
+
+**Now** · [Review the FigCraft walkthrough](design/README.md)
+
+**Next** · Play a real episode and a live channel on three devices.
+
+**Release** · Give `0.1.0-alpha.1` to a small group using their own sources.
+
+[The manifesto](MANIFESTO.md) describes the whole product. For alpha, one evening should work end to end.
+
+> On the train I start an episode in its original language and turn on English subtitles. I pause at 18:42. On Apple TV I can resume without searching. I switch to a favourite live channel. Later, with the media server offline, I can still watch live TV on my Mac.
+
+## 1. Design that evening in FigCraft
+
+The first draft has 26 frames across five scenarios. Start with the [design review](design/README.md) and its editable prototype. Use Apple’s actual [iOS and iPadOS 27](https://www.figma.com/community/file/1651309003795292092/ios-and-ipados-27) and [macOS 27](https://www.figma.com/community/file/1651309434229735362/macos-27) Figma components. Check glass over both bright and dark footage. Keep titles, captions and the guide legible when transparency is reduced.
+
+| Pass | What we make | What we need to learn |
+| --- | --- | --- |
+| 1 · Daily use | iPhone Home, playback and subtitle selection. Apple TV resume, guide and live playback. Mac and iPad layouts. | Can someone resume and change sources without knowing how the app is organised? |
+| 2 · First use | Start empty. Connect just Jellyfin, just IPTV, then both. Show the sign-in flow on the TV with a remote. | Can someone get to their first picture without credentials for the other source? |
+| 3 · Interruption | Try an unavailable server, expired sign-in, missing guide, unavailable channel and a busy stream. Include a CarPlay transition storyboard. | Can someone recover without losing their place, taking another viewer’s stream or guessing what failed? |
+| 4 · Handoff to development | Record the chosen navigation, control states, focus paths, type roles, colour contrasts and accessibility alternatives next to the frames. | Which parts use system controls? Which custom elements earn their place? |
+
+**Design exit.** Walk a fresh viewer through the tasks without coaching. Record the first wrong turn in each task, revise and repeat. Aim for one activation from the selected Continue Watching item to playback, and at most two from Home to a favourite channel. Trace Back, keyboard focus and the remote path in both directions. Document remaining unknowns for hardware tests. A clickable frame cannot prove streaming, synchronization or remote behaviour.
+
+![Apple TV alpha concept with a focused Resume action and a live channel shortcut](design/previews/tv-home.png)
+
+## 2. Prove playback before building the catalogue
+
+- [ ] Set up a compatible full [Xcode](https://developer.apple.com/support/xcode/) with iOS and tvOS runtimes, local signing and a shared test scheme. The planning Mac currently has Swift and the Command Line Tools only. Confirm deployment targets against the actual test devices.
+- [ ] Create SwiftUI app targets for iOS/iPadOS, macOS and tvOS. Share source clients, identifiers and playback state in Swift packages. Keep platform navigation, focus and presentation in the app targets.
+- [ ] Build a tiny player with a source picker and a stop button. Start with AVPlayer and AVKit. Exercise a direct-play MP4, a multi-track MKV negotiated through [Jellyfin](https://jellyfin.org/docs/general/post-install/transcoding/), a known-good [HLS stream](https://developer.apple.com/streaming/) and an authorised continuous MPEG-TS channel over HTTP.
+- [ ] Compare the actual Xtream/Dispatcharr output with the HLS control. Measure first picture, audio sync and recovery after interruption. If continuous TS fails, try a local remux that preserves the streams. Evaluate a second engine only against a failing sample. Check licensing, App Store suitability, energy use, track selection and AirPlay before adopting it.
+
+**Exit.** An iPhone, a Mac and a physical Apple TV each play a Jellyfin episode and a direct IPTV channel, with the playback method and limitations recorded. One HLS demo cannot close the live-TV test. Use isolated fixtures while anyone else is watching. Keep the existing server configuration unchanged.
+
+## 3. Turn the experiment into a player
+
+| Order | Build | Demonstration required before moving on |
+| --- | --- | --- |
+| 3A · Library | Connect one Jellyfin account, browse films and episodes, start, pause, seek and change tracks. Assess the [official Swift SDK](https://github.com/jellyfin/jellyfin-sdk-swift) against the test server. | Start from a clean install. Report progress on play, interval, pause and stop. Reopen on another device with the same account. Verify position and track selection separately. |
+| 3B · Live TV | Connect directly via Xtream Codes or M3U. Map XMLTV guide IDs, handle local time and show favourites plus now and next. | Tune, change channel and return to the same guide row. Stop the old stream before starting the next. Cancel stale attempts. With a one-stream account, never prefetch video or open two upstream sessions. |
+| 3C · Bring them together | Combine Continue Watching, favourite channels and a search across titles and channels. Use source-scoped IDs. Keep cached listings available when one source fails. | Search for a title and a channel. Disconnect each source in turn. Retry only the failed source. Sign out and confirm that private listings and credentials are cleared. |
+| 3D · Native polish | Finish TV focus restoration, Mac keyboard and window behaviour, iPad resizing, readable captions, VoiceOver and reduced-motion and transparency settings. | Run the same tasks by touch, keyboard and remote. Hide controls and check that captions remain readable and the picture returns to full brightness. |
+
+**State rules.** Jellyfin owns watched status and resume position. Verify what it persists for language tracks. Match by language and role across devices, since track numbers can change. If the exact choice cannot travel, expose the fallback and record the limitation. Keep channel favourites local for alpha. Store credentials in Keychain, redact stream URLs and tokens, use synthetic test data in Git and collect no analytics.
+
+## 4. CarPlay in parallel
+
+Review the parked and driving storyboard alongside the first phone and TV flows. During playback testing, check AirPlay routing, background audio, Now Playing and reconnects. Investigate both [CarPlay entitlements](https://developer.apple.com/carplay/) early. Use [Apple’s video guidance](https://developer.apple.com/videos/play/wwdc2026/212/) for supported displays.
+
+Test a parked match, continuous commentary when the car removes video, and picture returning in sync when allowed. Also test an audio-only car. Record simulation, entitlement approval and vehicle verification separately. Keep the core alpha installable if vehicle testing or entitlements are pending. Advertise only verified capabilities.
+
+## 5. Decide when to call it alpha
+
+Run these checks on a versioned candidate. These provisional targets still need a first benchmark. Revisit them after the playback experiment with the same fixtures.
+
+| Check | Proposed pass condition |
+| --- | --- |
+| First picture | On a stable local network, median of five warm starts per device at or below 3 seconds for direct play and 5 seconds for a channel change. Measure from selection to first rendered frame. Record cold launch, worst case and server transcoding separately. |
+| Continuity | Pause at 18:42. Resume within two seconds on the other device after progress is acknowledged. Check original audio and selected subtitles. Repeat in the reverse direction. |
+| Live reliability | Ten sequential channel changes with no overlapping upstream sessions, followed by 30 minutes on one channel without a crash or sustained audio drift. |
+| Recovery | Each source works alone. Missing guide data leaves channels playable. A busy account explains the conflict. An expired session affects only its own source. |
+| Devices | Run the complete journey on physical iPhone, Apple TV and Mac. Repeat browsing and playback at two iPad window sizes. Label any simulator-only coverage. |
+| Delivery | A second person can install a signed build, connect their own source and report a problem. No known crashes in these paths, lost progress or credential leaks. |
+
+Log device, OS, build, fixture, playback method, network, timings, result and a redacted failure note per test. Start with local signed builds. Prepare [TestFlight](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/) when signing and tester access are ready. Tag the exact tested commit with release notes, known limitations and instructions to return to the preceding build.
+
+## Scope and pacing
+
+For one developer, budget **2–4 focused days** for design and review, **3–6** for setup and playback experiments, **10–16** for the three source and navigation steps, and **4–7** for device polish and testing. That gives a provisional **19–33 working days**. Re-estimate after the first real channel plays. A new decoding engine, external approvals and hardware access could extend the schedule.
+
+After alpha, take Emby and Plex through the same acceptance tests. Downloads, advanced guide features, cross-provider deduplication, recommendation learning and a possible YouTube integration can follow. Choose the open-source licence and publish reproducible build instructions before opening the repository to contributors.

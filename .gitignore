@@ -1,0 +1,5 @@
+.DS_Store
+# Keep Apple library files and editable mock-ups containing kit assets local.
+design/.local/
+design/*.figcraft
+*.fig

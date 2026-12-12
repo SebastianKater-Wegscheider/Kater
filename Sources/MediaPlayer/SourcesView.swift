@@ -5,6 +5,13 @@ struct StatusRow: View {
     @Environment(Library.self) private var library
     let source: Source
 
+    private var status: String {
+        if library.issues[source] == .rejected { return "Sign in" }
+        if library.issues[source] != nil { return "Check" }
+        if library.loading.contains(source) { return "Checking" }
+        return "Online"
+    }
+
     var body: some View {
         HStack {
             if library.loading.contains(source) {
@@ -15,7 +22,7 @@ struct StatusRow: View {
             }
             Text(source.rawValue)
             Spacer()
-            Text(library.issues[source] == nil ? "Online" : "Check")
+            Text(status)
                 .font(.caption).foregroundStyle(.secondary)
         }.accessibilityElement(children: .combine)
     }
@@ -33,13 +40,23 @@ struct SourcesView: View {
     @State private var message: String?
     @State private var working: Task<Void, Never>?
     @State private var confirmRemoval = false
+    @State private var replacing = false
+    @FocusState private var passwordFocused: Bool
+    private var needsLogin: Bool {
+        selected == .jellyfin && !replacing && library.accounts[.jellyfin] != nil
+            && library.issues[.jellyfin] == .rejected
+    }
     init(initial: Source?) { _selected = State(initialValue: initial) }
 
     var body: some View {
         NavigationStack {
             Form {
                 if let source = selected {
-                    connection(source)
+                    if needsLogin, let account = library.accounts[source] {
+                        renew(account)
+                    } else {
+                        connection(source)
+                    }
                 } else {
                     Section {
                         ForEach(Source.allCases) { source in
@@ -67,8 +84,8 @@ struct SourcesView: View {
                 .formStyle(.grouped)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(selected == nil ? "Done" : "Back") {
-                            if selected == nil { dismiss() } else { select(nil) }
+                        Button(selected == nil || needsLogin ? "Done" : "Back") {
+                            if selected == nil || needsLogin { dismiss() } else { select(nil) }
                         }.disabled(working != nil)
                     }
                 }
@@ -90,6 +107,41 @@ struct SourcesView: View {
                 Text("Removing Jellyfin also deletes any positions waiting to sync on this device.")
             }
         }
+    }
+
+    @ViewBuilder private func renew(_ account: Account) -> some View {
+        Section("Sign in again") {
+            LabeledContent("Server", value: account.label)
+            LabeledContent("Username", value: account.username)
+            if account.address.scheme?.lowercased() == "http" {
+                Text("HTTP sends details unencrypted. Use a trusted local network.").foregroundStyle(.orange)
+            }
+            SecureField("Password", text: $password)
+                .textContentType(.password)
+                .focused($passwordFocused)
+                .onAppear { passwordFocused = true }
+                .onSubmit { if working == nil { connect(.jellyfin, retry: true) } }
+            if let message { Text(message).foregroundStyle(.red).accessibilityLabel("Sign-in failed. " + message) }
+            if working != nil {
+                ProgressView("Signing in…")
+                Button("Cancel") { working?.cancel() }
+            } else {
+                Button("Sign In") { connect(.jellyfin, retry: true) }
+            }
+        }
+        if let journal = library.history, !journal.positions.isEmpty {
+            Text(
+                journal.keepsOnDisk
+                    ? "Your place is saved on this device. Sign in to sync with Jellyfin."
+                    : "Sign in to sync your place before quitting."
+            )
+            .foregroundStyle(.secondary)
+        }
+        Button("Manage Connection") {
+            replacing = true
+            message = nil
+            password = ""
+        }.disabled(working != nil)
     }
 
     @ViewBuilder private func connection(_ source: Source) -> some View {
@@ -147,17 +199,24 @@ struct SourcesView: View {
         username = ""
         password = ""
         message = nil
+        replacing = false
         selected = source
     }
 
-    private func connect(_ source: Source) {
+    private func connect(_ source: Source, retry: Bool = false) {
+        guard working == nil else { return }
         message = nil
         working = Task {
             defer { working = nil }
             do {
-                let input = try Account(
-                    source: source, address: address, guide: guide, username: username, secret: password)
-                try await library.connect(input, remember: remember)
+                if retry {
+                    try await library.renew(password: password)
+                } else {
+                    let input = try Account(
+                        source: source, address: address, guide: guide, username: username, secret: password)
+                    try await library.connect(input, remember: remember)
+                }
+                password = ""
                 dismiss()
             } catch {
                 if !Task.isCancelled { message = (error as? PlaybackIssue ?? .invalidData).localizedDescription }

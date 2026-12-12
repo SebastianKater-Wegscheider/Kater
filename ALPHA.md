@@ -12,7 +12,7 @@
 
 ## 1. Design that evening in FigCraft
 
-The first draft has 26 frames across five scenarios. Start with the [design review](design/README.md) and its editable prototype. Use Apple’s actual [iOS and iPadOS 27](https://www.figma.com/community/file/1651309003795292092/ios-and-ipados-27) and [macOS 27](https://www.figma.com/community/file/1651309434229735362/macos-27) Figma components. Check glass over both bright and dark footage. Keep titles, captions and the guide legible when transparency is reduced.
+The first draft has 26 frames across five scenarios. A second FigCraft file adds 37 frames for first use and interruptions. Start with the [design review](design/README.md) and its editable prototype. Use Apple’s actual [iOS and iPadOS 27](https://www.figma.com/community/file/1651309003795292092/ios-and-ipados-27) and [macOS 27](https://www.figma.com/community/file/1651309434229735362/macos-27) Figma components. Check glass over both bright and dark footage. Keep titles, captions and the guide legible when transparency is reduced.
 
 | Pass | What we make | What we need to learn |
 | --- | --- | --- |

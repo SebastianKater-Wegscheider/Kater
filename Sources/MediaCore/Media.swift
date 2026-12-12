@@ -59,6 +59,12 @@ public struct Account: Codable, Sendable, Identifiable {
         if source != .playlist, self.address.query != nil { throw PlaybackIssue.invalidAddress }
     }
 
+    public func sameJellyfinUser(as other: Account) -> Bool {
+        source == .jellyfin && other.source == .jellyfin
+            && !userID.isEmpty && userID == other.userID
+            && address.appendingPathComponent("") == other.address.appendingPathComponent("")
+    }
+
     public var label: String { address.host() ?? source.rawValue }
 }
 

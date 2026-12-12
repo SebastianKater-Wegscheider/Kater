@@ -3,6 +3,7 @@ import MediaCore
 import SwiftUI
 
 struct NowPlaying: View {
+    let recover: () -> Void
     @Environment(Playback.self) private var playback
     @Environment(Library.self) private var library
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -23,7 +24,13 @@ struct NowPlaying: View {
                     Text(error.localizedDescription).multilineTextAlignment(.center)
                     HStack {
                         Button("Back") { playback.stop() }
-                        Button("Try Again") { playback.retry() }.buttonStyle(.glassProminent)
+                        if error == .progressConflict {
+                            Button("Choose Position", action: recover).buttonStyle(.glassProminent)
+                        } else if error == .rejected, playback.choice?.isLive == false {
+                            Button("Sign In Again", action: recover).buttonStyle(.glassProminent)
+                        } else {
+                            Button("Try Again") { playback.retry() }.buttonStyle(.glassProminent)
+                        }
                     }
                 }.padding(28)
             } else if playback.ready {
@@ -91,6 +98,11 @@ struct NowPlaying: View {
             }
         }
         .environment(\.colorScheme, .dark)
+        .onChange(of: playback.issue) { _, issue in
+            if issue == .rejected, case .film(_, let account) = playback.choice {
+                library.requestLogin(for: account)
+            }
+        }
         .sheet(isPresented: $languages) {
             if let ticket = playback.ticket {
                 LanguageSheet(ticket: ticket)

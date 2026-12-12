@@ -21,7 +21,7 @@ The script verifies the local ad hoc signature. This build is for the Mac that b
 
 ## If playback stops syncing
 
-With **Remember on this device** enabled, Player saves pending positions in a separate encrypted file. If Jellyfin goes offline, keep watching live TV. Player checks for pending updates on launch, on returning to the app and every 30 seconds while active and idle. For an expired login, reconnect to the same server and user under **Manage Sources**. If another device has changed the position, **Home** offers both times. Choose **This Device** to send the local position or **Jellyfin** to keep the server's version.
+With **Remember on this device** enabled, Player saves pending positions in a separate encrypted file. If Jellyfin goes offline, keep watching live TV. Player checks for pending updates on launch, on returning to the app and every 30 seconds while active and idle. For an expired login, choose **Sign In Again**. Enter the password for the displayed server and user. This preserves the existing storage choice and series language preferences. If another device has changed the position, **Home** offers both times. Choose **This Mac** to send the local position or **Jellyfin** to keep the server's version.
 
 A session-only connection loses unsynced positions at quit. Removing Jellyfin deletes pending positions too. A forced exit can lose playback since the last saved checkpoint. A running player sends updates every ten seconds and on a change between playing and paused.
 

@@ -104,7 +104,7 @@ public final class ProgressJournal {
         let journal = ProgressJournal(account: account, vault: remember ? vault : nil)
         if let old, !old.records.isEmpty {
             guard let prior = (old.server as? Jellyfin)?.account,
-                prior.address == account.address, prior.userID == account.userID
+                prior.sameJellyfinUser(as: account)
             else { throw PlaybackIssue.unsynced }
             journal.records = old.records
             journal.conflicts = old.conflicts

@@ -73,7 +73,19 @@ final class Library {
         for source in accounts.keys { Task { await refresh(source) } }
     }
 
-    func connect(_ input: Account, remember: Bool) async throws {
+    func requestLogin(for account: Account) {
+        guard account.id == accounts[.jellyfin]?.id else { return }
+        issues[.jellyfin] = .rejected
+    }
+
+    func renew(password: String) async throws {
+        guard let old = accounts[.jellyfin] else { throw PlaybackIssue.rejected }
+        let input = try Account(
+            source: .jellyfin, address: old.address.absoluteString, username: old.username, secret: password)
+        try await connect(input, remember: !temporary.contains(.jellyfin), renewing: old)
+    }
+
+    func connect(_ input: Account, remember: Bool, renewing old: Account? = nil) async throws {
         let source = input.source
         let request = UUID()
         revision[source] = request
@@ -81,7 +93,11 @@ final class Library {
         defer { if revision[source] == request { loading.remove(source) } }
         let account = source == .jellyfin ? try await Jellyfin(input).login() : input
         do {
-            let shelf = try await load(account)
+            if let old, !old.sameJellyfinUser(as: account) { throw PlaybackIssue.rejected }
+            var shelf = try await load(account)
+            if let current = accounts[source], current.sameJellyfinUser(as: account) {
+                shelf.languages = shelves[source]?.languages
+            }
             try Task.checkCancellation()
             guard revision[source] == request else { throw CancellationError() }
             if source == .jellyfin {

@@ -311,3 +311,17 @@ private func sample(_ id: UUID) throws -> Ticket {
     #expect(history.positions.isEmpty)
     #expect(try await history.startingPosition("item") == 1137)
 }
+
+@Test func signInMatchesServerPathAndUser() throws {
+    let existing = try Account(source: .jellyfin, address: "https://example.org/media/", userID: "one")
+    #expect(
+        existing.sameJellyfinUser(
+            as: try Account(source: .jellyfin, address: "https://example.org/media", userID: "one")))
+    for (url, user) in [
+        ("https://example.org/other", "one"), ("http://example.org/media", "one"),
+        ("https://example.org:9000/media", "one"), ("https://example.org/media", "two"),
+    ] {
+        let other = try Account(source: .jellyfin, address: url, userID: user)
+        #expect(!existing.sameJellyfinUser(as: other))
+    }
+}

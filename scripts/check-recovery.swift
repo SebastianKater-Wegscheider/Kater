@@ -70,7 +70,7 @@ struct CheckRecovery {
             guard library.issues[.jellyfin] == .rejected else { throw Check.sourceIsolation }
             await playback.finish()
             print("HLS played while Jellyfin was signed out")
-            try await library.connect(input, remember: true)
+            try await library.renew(password: password)
             try await wait { library.history?.positions.isEmpty == true && !library.loading.contains(.jellyfin) }
             guard let account = library.accounts[.jellyfin],
                 let resumed = library.resumed.first(where: { $0.itemID == local.itemID }),

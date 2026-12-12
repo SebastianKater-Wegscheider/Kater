@@ -32,7 +32,7 @@ These are selected paths. A keyboard shortcut, remote focus, live source, elapse
 | Language | Put original audio and subtitles in one sheet. Preserve the audio selection when subtitles change. | Viewers change the dub by mistake or cannot find the track they selected on the next device. |
 | Errors | Show the failed source and a local retry action. Leave working sources alone. | A viewer assumes the entire player is offline. |
 
-Record the device, frame, first wrong turn, expected outcome and proposed revision. The next design pass covers zero sources, one source, TV sign-in, missing guide data and a busy provider. Keep the existing walkthrough available for comparison.
+Record the device, frame, first wrong turn, expected outcome and proposed revision. The second walkthrough below keeps the original tasks available for comparison.
 
 ## Design sources and limits
 
@@ -53,3 +53,24 @@ The private working file retains editable Apple library instances. Keep the kits
 ![Apple TV with Resume in focus](previews/tv-home.png)
 
 [Mac with one source offline](previews/mac-live.png) · [iPad guide](previews/ipad-guide.png) · [CarPlay audio transition](previews/carplay-audio.png)
+
+## First use and recovery
+
+Open the separate local file `design/First Run.figcraft` in FigCraft 0.20.0. Select a starting frame and choose **Present**. These paths use fictional sign-ins and illustrated programmes. No password entry or network request is needed. The Mac and iPhone frames retain linked instances from the two Apple libraries. The TV screens illustrate intended focus states with original controls.
+
+| Start | Viewer task | Watch for |
+| --- | --- | --- |
+| 27 · Choose a source | Add a Jellyfin server, play the episode and return. Add the playlist. Repeat with only a live provider. | Does the viewer realise either source is optional? Can they watch City News without a guide? What do they expect the busy-channel retry to do? |
+| 37 · Session expired | Play the match before restoring the library. Then sign in and choose whether to continue at 18:42 or 7:00. | Does the viewer understand which device holds each time? Do they expect their choice to affect Jellyfin? |
+| 49 · Start on Apple TV | Use the highlighted row to advance through sign-in, then play the episode. Repeat with a TV provider. | Note the first unexpected change of focus. Try Back after each step. The prototype simulates completed fields and uses Escape for Back. |
+| 60 · Playlist details | Connect without guide data, try City News and then find a working channel. | Does a missing guide look like a broken stream? Can the viewer get back from an unavailable channel? |
+
+### Handoff to the app
+
+- The Mac sign-in sheet keeps the verified server and username fixed, focuses the secure password field and preserves the previous storage choice. **Manage Connection** handles replacement or removal. Show the HTTP warning when relevant. Keyboard dismissal must leave saved progress intact.
+- Prefer a native form, secure text fields, toggles, buttons, sidebar and AVKit transport. Reserve the custom illustration for missing artwork. Use system title, headline, body and caption roles. Keep controls on a contrasting surface over bright video. Prefer a solid backdrop when Reduce Transparency is on. Focus and selection must be identifiable without colour.
+- On TV, try Server → Username → Password → Remember → Connect. Verify the software keyboard, the remote, error focus and cancelling on hardware. The screens show the intended sequence and omit keyboard entry. For a live channel, verify that Back restores the launching row, including when a favourites filter is active.
+- For a busy stream, the first action returns to the guide. Only an explicit retry can request the stream again. In the walkthrough the second attempt succeeds. In the app the provider decides when a connection is free.
+- The prototype check found 37 reachable frames, 123 interaction destinations on the correct page and a route back from each frame. This checks links only. A participant walkthrough, contrast checks over representative video, VoiceOver and physical remote testing remain open.
+
+[Mac setup](previews/mac-setup.png) · [Choosing a position](previews/mac-resume.png) · [Apple TV sign-in](previews/tv-signin.png) · [iPhone without guide data](previews/iphone-missing-guide.png)

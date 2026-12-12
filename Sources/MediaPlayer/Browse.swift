@@ -112,7 +112,16 @@ struct Browse: View {
                     }
                 }
                 ForEach(Source.allCases) { source in
-                    if let issue = library.issues[source] {
+                    if source == .jellyfin, library.issues[source] == .rejected {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label(
+                                "Your Jellyfin sign-in has expired",
+                                systemImage: "person.crop.circle.badge.exclamationmark"
+                            )
+                            .font(.headline)
+                            Button("Sign In Again") { manage(.jellyfin) }
+                        }
+                    } else if let issue = library.issues[source] {
                         VStack(alignment: .leading, spacing: 6) {
                             Label("\(source.rawValue) unavailable", systemImage: "exclamationmark.triangle")
                                 .font(.headline)
@@ -337,6 +346,10 @@ struct Browse: View {
 
     private func play(_ film: Film) {
         guard let account = library.accounts[.jellyfin] else { return }
+        if library.issues[.jellyfin] == .rejected {
+            manage(.jellyfin)
+            return
+        }
         lastChannel = nil
         playback.play(.film(film, account))
     }
@@ -347,6 +360,16 @@ private struct SavedPosition: View {
     @State private var discard = false
     let position: PendingPosition
     let onDisk: Bool
+
+    private var device: String {
+        #if os(macOS)
+            "This Mac"
+        #elseif os(tvOS)
+            "This Apple TV"
+        #else
+            "This Device"
+        #endif
+    }
 
     private var title: String {
         guard let film = library.shelves[.jellyfin]?.films.first(where: { $0.itemID == position.item }) else {
@@ -367,7 +390,9 @@ private struct SavedPosition: View {
             } else {
                 Text("Waiting to sync \(position.local.timestamp) with Jellyfin.")
                 HStack {
-                    Button("Sync Now") { Task { await library.refresh(.jellyfin, resumeOnly: true) } }
+                    if library.issues[.jellyfin] != .rejected {
+                        Button("Sync Now") { Task { await library.refresh(.jellyfin, resumeOnly: true) } }
+                    }
                     Button("Discard…", role: .destructive) { discard = true }
                 }
             }
@@ -384,7 +409,7 @@ private struct SavedPosition: View {
     }
 
     @ViewBuilder private func choices(_ remote: WatchState) -> some View {
-        Button("This Device · \(position.local.timestamp)") {
+        Button("\(device) · \(position.local.timestamp)") {
             Task { await library.resolve(position, preferLocal: true) }
         }
         Button(remote.Played && remote.seconds == 0 ? "Jellyfin · Watched" : "Jellyfin · \(remote.seconds.timestamp)") {

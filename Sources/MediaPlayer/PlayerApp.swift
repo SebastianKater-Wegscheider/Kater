@@ -105,7 +105,14 @@ struct Root: View {
                 .disabled(playback.choice != nil)
                 .accessibilityHidden(playback.choice != nil)
                 .opacity(playback.choice == nil ? 1 : 0)
-            if playback.choice != nil { NowPlaying() }
+            if playback.choice != nil {
+                NowPlaying {
+                    let issue = playback.issue
+                    playback.stop()
+                    destination = .home
+                    if issue == .rejected { manage(.jellyfin) }
+                }
+            }
         }
         .sheet(item: $sheet) { selected in
             SourcesView(initial: selected.source)

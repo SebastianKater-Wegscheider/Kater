@@ -6,7 +6,7 @@ extension Playback {
     func reportSnapshot(library: Library) -> PlaybackReport {
         let route: PlaybackReport.Route
         if let ticket {
-            route = ticket.direct ? .direct : .transcode
+            route = ticket.route
         } else if case .channel(let station, _) = choice {
             route = station.requiresRelay ? .relay : .live
         } else {

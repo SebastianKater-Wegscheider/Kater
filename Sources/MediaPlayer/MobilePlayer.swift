@@ -180,9 +180,14 @@
                 if !ticket.audio.isEmpty {
                     Section("Audio") {
                         ForEach(ticket.audio) { track in
-                            trackButton(track.label, selected: track.id == ticket.audioIndex) {
+                            trackButton(
+                                track.canCopyAudio || ViewingPreferences.policy != .never
+                                    ? track.label : track.label + " · Needs audio conversion",
+                                selected: track.id == ticket.audioIndex
+                            ) {
                                 playback.changeTracks(audio: track.id, captions: ticket.captionIndex)
-                            }.accessibilityIdentifier("audio.\(track.id)")
+                            }.disabled(!track.canCopyAudio && ViewingPreferences.policy == .never)
+                                .accessibilityIdentifier("audio.\(track.id)")
                         }
                     }
                 }

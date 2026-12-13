@@ -94,11 +94,22 @@ struct NowPlaying: View {
                     VStack(spacing: 20) {
                         Image(systemName: "exclamationmark.triangle").font(.largeTitle).accessibilityHidden(true)
                         Text(playback.choice?.title ?? "Playback").font(.title2.bold())
-                        Text(error.localizedDescription).multilineTextAlignment(.center)
+                        Text(
+                            playback.audioChoice == nil
+                                ? error.localizedDescription
+                                : "The selected audio needs conversion. Choose another track to keep server transcoding off."
+                        )
+                        .multilineTextAlignment(.center)
                         let layout = largeText ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout())
                         layout {
                             Button("Back") { playback.stop() }
-                            if error == .progressConflict {
+                            if let choice = playback.audioChoice {
+                                Menu("Choose Audio") {
+                                    ForEach(choice.tracks) { track in
+                                        Button(track.label) { playback.chooseAudio(track) }
+                                    }
+                                }.buttonStyle(.glassProminent)
+                            } else if error == .progressConflict {
                                 Button("Choose Position", action: recover).buttonStyle(.glassProminent)
                             } else if error == .rejected, playback.choice?.isLive == false {
                                 Button("Sign In Again", action: recover).buttonStyle(.glassProminent)
@@ -405,9 +416,13 @@ struct LanguageSheet: View {
             List {
                 Section("Audio") {
                     ForEach(ticket.audio) { track in
-                        row(track.label, selected: track.id == ticket.audioIndex) {
+                        row(
+                            track.canCopyAudio || ViewingPreferences.policy != .never
+                                ? track.label : track.label + " · Needs audio conversion",
+                            selected: track.id == ticket.audioIndex
+                        ) {
                             playback.changeTracks(audio: track.id, captions: ticket.captionIndex)
-                        }
+                        }.disabled(!track.canCopyAudio && ViewingPreferences.policy == .never)
                     }
                 }
                 Section("Subtitles") {

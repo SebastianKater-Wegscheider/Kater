@@ -9,9 +9,15 @@ public enum Source: String, Codable, Identifiable, CaseIterable, Sendable {
 
 public enum PlaybackIssue: Error, LocalizedError, Sendable {
     case invalidAddress, rejected, busy, offline, unsupported, missing, keychain, invalidData, progressConflict
-    case unsynced
+    case unsynced, audioConversionRequired, videoConversionRequired, startupTimeout
     public var errorDescription: String? {
         switch self {
+        case .audioConversionRequired:
+            "No compatible audio in this language. To convert only the sound, choose Audio Only in Sources → Playback."
+        case .videoConversionRequired:
+            "This video needs conversion. To allow it, choose When Needed in Sources → Playback."
+        case .startupTimeout:
+            "Playback took too long to start. Try again to continue from this position."
         case .unsynced:
             "Pending progress belongs to another account. Reconnect that account or remove it to discard its saved positions."
         case .progressConflict: "Choose which saved position to use on Home, then play again."

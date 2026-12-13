@@ -57,6 +57,7 @@ final class Playback {
     private(set) var selectedChannelID: String?
     private(set) var ticket: Ticket?
     private(set) var issue: PlaybackIssue?
+    private(set) var audioChoice: AudioChoiceRequired?
     var reportFailed: Bool { currentHistory?.networkFailed == true || currentHistory?.storageFailed == true }
     var history: (() -> ProgressJournal?)?
     private var currentHistory: ProgressJournal?
@@ -81,8 +82,14 @@ final class Playback {
         @ObservationIgnored let controls = SystemPlayback()
         weak var library: Library?
     #endif
+    @MainActor private final class InitialSeek {
+        var completed: Bool?
+    }
+
     private var operation: Task<Void, Never>?
     private var client: Jellyfin?
+    private var audioGroup: AVMediaSelectionGroup?
+    private var captionRequest: Task<Void, Never>?
     private var relay: LiveRelay?
     private var generation = UUID()
     private var began = false
@@ -150,7 +157,7 @@ final class Playback {
         } else {
             replaced = nil
         }
-        let version = ticket?.item.id == selection.filmID ? ticket?.mediaSource : nil
+        let version = choice?.filmID == selection.filmID ? ticket?.mediaSource ?? audioChoice?.source : nil
         nextEpisode = nil
         startedAt = .now
         #if os(tvOS)
@@ -197,25 +204,16 @@ final class Playback {
                     try Task.checkCancellation()
                     currentHistory = journal
                     let server = Jellyfin(account)
-                    let bitrate = ViewingPreferences.maxBitrate
-                    var result = try await server.prepare(
-                        film, audio: audio, captions: captions,
-                        transcode: audio != nil || captions != nil, maxBitrate: bitrate, mediaSource: version)
-                    try Task.checkCancellation()
-                    if audio == nil, captions == nil, film.position == 0 {
-                        let match =
-                            preferences?(film)?.resolve(audio: result.audio, captions: result.captions)
-                            ?? ViewingPreferences.tracks(for: result)
-                        if match.missing { fallback = "A saved track is unavailable. Check Audio & Subtitles." }
-                        let preferredAudio = match.audio ?? result.audioIndex
-                        let preferredText = match.captions ?? result.captionIndex
-                        if preferredAudio != result.audioIndex || preferredText != result.captionIndex {
-                            result = try await server.prepare(
-                                film, audio: preferredAudio, captions: preferredText, maxBitrate: bitrate,
-                                mediaSource: result.mediaSource)
-                            try Task.checkCancellation()
-                        }
+                    let preference = preferences?(film)
+                    let result = try await server.prepare(
+                        film, audio: audio, captions: captions, policy: ViewingPreferences.policy,
+                        maxBitrate: ViewingPreferences.maxBitrate, mediaSource: version
+                    ) { sound, text in
+                        preference?.resolve(audio: sound, captions: text)
+                            ?? ViewingPreferences.tracks(sound, text)
                     }
+                    try Task.checkCancellation()
+                    if result.missingPreference { fallback = "A saved track is unavailable. Check Audio & Subtitles." }
                     client = server
                     ticket = result
                     position = seconds ?? film.position
@@ -251,11 +249,13 @@ final class Playback {
                     let group = try await item.asset.loadMediaSelectionGroup(for: .audible)
                     try Task.checkCancellation()
                     if let group, group.options.count == original.audio.count, let option = Self.option(group, track) {
+                        audioGroup = group
                         item.select(option, in: group)
                     } else {
                         let single = try await client.prepare(
                             original.item, audio: track.id,
-                            captions: original.captionIndex, transcode: true, maxBitrate: ViewingPreferences.maxBitrate,
+                            captions: original.captionIndex, requireStream: true, policy: ViewingPreferences.policy,
+                            maxBitrate: ViewingPreferences.maxBitrate,
                             mediaSource: original.mediaSource)
                         try Task.checkCancellation()
                         ticket = single
@@ -267,16 +267,29 @@ final class Playback {
                     player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
                     controls.prepare(item, for: selection)
                 #endif
+                // Queue the resume point before AVPlayer starts requesting HLS segments.
+                let seek = InitialSeek()
+                if position > 0, !selection.isLive {
+                    let target = CMTime(seconds: position, preferredTimescale: 600)
+                    item.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { finished in
+                        Task { @MainActor in seek.completed = finished }
+                    }
+                } else {
+                    seek.completed = true
+                }
                 player.replaceCurrentItem(with: item)
+                if let ticket { loadCaptions(for: ticket, item: item) }
                 var beganEarly = false
                 if let relay, !startPaused {
                     beganEarly = try await LiveStart.beginBuffered(player: player, item: item, relay: relay)
                 }
                 let since = ContinuousClock.now
-                while item.status == .unknown {
+                while item.status == .unknown || (item.status == .readyToPlay && seek.completed == nil) {
                     if let relay, let issue = await relay.issue { throw issue }
                     try Task.checkCancellation()
-                    guard since.duration(to: .now) < .seconds(20) else { throw PlaybackIssue.offline }
+                    guard since.duration(to: .now) < .seconds(20) else {
+                        throw selection.isLive ? PlaybackIssue.offline : PlaybackIssue.startupTimeout
+                    }
                     try await Task.sleep(for: .milliseconds(50))
                 }
                 try Task.checkCancellation()
@@ -285,14 +298,17 @@ final class Playback {
                     try await relay.prepareForPlayback()
                     try Task.checkCancellation()
                 }
-                if position > 0, !selection.isLive {
+                if seek.completed == false {
                     let target = CMTime(seconds: position, preferredTimescale: 600)
+                    let timeout = Task {
+                        try await Task.sleep(for: .seconds(20))
+                        if generation == id && !ready { item.cancelPendingSeeks() }
+                    }
                     let moved = await item.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
+                    timeout.cancel()
                     try Task.checkCancellation()
-                    if !moved { throw PlaybackIssue.unsupported }
+                    if !moved { throw PlaybackIssue.startupTimeout }
                 }
-                if let ticket { try await applyTracks(to: item, ticket: ticket) }
-                try Task.checkCancellation()
                 ready = true
                 reconnecting = false
                 if explicitSelection, let ticket { didSelectTracks?(ticket) }
@@ -344,13 +360,16 @@ final class Playback {
                 }
             } catch {
                 guard !Task.isCancelled, generation == id else { return }
-                let failure = error as? PlaybackIssue ?? .offline
+                audioChoice = error as? AudioChoiceRequired
+                let failure: PlaybackIssue =
+                    audioChoice == nil ? (error as? PlaybackIssue ?? .offline) : .audioConversionRequired
                 // One reconnect only after an established, playing channel drops.
                 // Busy, missing and rejected sources always need an explicit action.
                 if selection.isLive, began, !paused, !afterInterruption, failure == .offline {
                     play(selection, afterInterruption: true)
                     return
                 }
+                captionRequest?.cancel()
                 self.issue = failure
                 reconnecting = false
                 ready = false
@@ -362,6 +381,7 @@ final class Playback {
                     controls.end()
                 #endif
                 player.replaceCurrentItem(with: nil)
+                endStream()
                 await relay?.stop()
                 #if os(iOS) || os(tvOS)
                     await movieAudio.release()
@@ -370,36 +390,32 @@ final class Playback {
         }
     }
 
-    private func applyTracks(to item: AVPlayerItem, ticket: Ticket) async throws {
-        if let track = ticket.captions.first(where: { $0.id == ticket.captionIndex }),
-            track.IsTextSubtitleStream == true, let client
-        {
-            let fetched = try? await client.subtitles(ticket)
-            try Task.checkCancellation()
-            captions = fetched
-        }
-        if let group = try? await item.asset.loadMediaSelectionGroup(for: .legible) {
-            if ticket.captionIndex < 0 || captions != nil {
-                item.select(nil, in: group)
-            } else if let track = ticket.captions.first(where: { $0.id == ticket.captionIndex }) {
-                if let option = Self.option(group, track) {
-                    item.select(option, in: group)
-                } else {
-                    fallback = "The selected subtitle language is unavailable."
-                }
+    // Fetching a whole WebVTT track must never hold up video startup. Only
+    // the most recent request may publish cues or change native selection.
+    private func loadCaptions(for ticket: Ticket, item: AVPlayerItem) {
+        captionRequest?.cancel()
+        captions = nil
+        let track = ticket.captions.first { $0.id == ticket.captionIndex }
+        guard ticket.direct || track != nil else { return }
+        let id = generation
+        captionRequest = Task { [weak self, client] in
+            var group: AVMediaSelectionGroup?
+            if ticket.direct {
+                group = try? await item.asset.loadMediaSelectionGroup(for: .legible)
+                guard !Task.isCancelled, self?.generation == id else { return }
+                if let group { item.select(nil, in: group) }
             }
-        } else if ticket.captionIndex >= 0 && captions == nil {
-            fallback = "No selectable subtitles. This stream may include burned-in captions."
-        }
-        try Task.checkCancellation()
-        if let track = ticket.audio.first(where: { $0.id == ticket.audioIndex }),
-            let group = try? await item.asset.loadMediaSelectionGroup(for: .audible),
-            group.options.count > 1
-        {
-            if let option = Self.option(group, track) {
+            guard let track else { return }
+            if track.IsTextSubtitleStream == true, let fetched = try? await client?.subtitles(ticket) {
+                guard !Task.isCancelled, self?.generation == id else { return }
+                self?.captions = fetched
+                return
+            }
+            guard !Task.isCancelled, self?.generation == id else { return }
+            if let group, let option = Self.option(group, track) {
                 item.select(option, in: group)
             } else {
-                fallback = "Using the server’s default audio."
+                self?.fallback = "These subtitles are unavailable without embedding them in the video."
             }
         }
     }
@@ -477,16 +493,37 @@ final class Playback {
         }
     }
 
+    func chooseAudio(_ track: Track) {
+        guard let choice, let audioChoice, audioChoice.tracks.contains(track) else { return }
+        play(choice, audio: track.id, captions: audioChoice.captions, startPaused: paused, explicitSelection: true)
+    }
+
     func retry() {
         if let choice {
-            play(choice, audio: ticket?.audioIndex, captions: ticket?.captionIndex, at: ticket == nil ? nil : position)
+            play(
+                choice, audio: ticket?.audioIndex, captions: ticket?.captionIndex, at: ticket == nil ? nil : position,
+                startPaused: paused)
         }
     }
 
     func changeTracks(audio: Int?, captions: Int) {
-        guard ready, let choice, let ticket else { return }
-        if audio == ticket.audioIndex && captions == ticket.captionIndex {
-            didSelectTracks?(ticket)
+        guard ready, let choice, let ticket, let item = player.currentItem else { return }
+        let selected = ticket.audio.first { $0.id == audio }
+        guard selected != nil || ticket.audio.isEmpty,
+            captions == -1 || ticket.captions.contains(where: { $0.id == captions })
+        else { return }
+        if selected?.canCopyAudio == false && ViewingPreferences.policy == .never {
+            fallback = PlaybackIssue.audioConversionRequired.localizedDescription
+            return
+        }
+        fallback = nil
+        let native = selected.flatMap { track in audioGroup.flatMap { Self.option($0, track) } }
+        if audio == ticket.audioIndex || native != nil {
+            if let native, let audioGroup, audio != ticket.audioIndex { item.select(native, in: audioGroup) }
+            let updated = ticket.selecting(audio: audio, captions: captions)
+            self.ticket = updated
+            if captions != ticket.captionIndex { loadCaptions(for: updated, item: item) }
+            didSelectTracks?(updated)
             report(.progress, saveSelection: true)
             return
         }
@@ -497,9 +534,20 @@ final class Playback {
             explicitSelection: true)
     }
 
+    private func endStream() {
+        guard let ticket, !ticket.direct, let client else { return }
+        // Do not block a new selection on the previous server job.
+        Task { await client.endStream(ticket) }
+    }
+
     @discardableResult private func shutdown() -> Task<Void, Never> {
         let old = operation
         old?.cancel()
+        player.currentItem?.cancelPendingSeeks()
+        audioGroup = nil
+        audioChoice = nil
+        captionRequest?.cancel()
+        captionRequest = nil
         segmentRequest?.cancel()
         segmentRequest = nil
         segments = []
@@ -526,6 +574,7 @@ final class Playback {
         #endif
         player.pause()
         player.replaceCurrentItem(with: nil)
+        if issue == nil { endStream() }
         captions = nil
         ticket = nil
         client = nil
@@ -600,6 +649,10 @@ enum ViewingPreferences {
     static let audio = "playback.audio"
     static let subtitles = "playback.subtitles"
     static let bitrate = "playback.bitrate"
+    static let transcoding = "playback.transcoding"
+    static var policy: TranscodingPolicy {
+        TranscodingPolicy(rawValue: UserDefaults.standard.string(forKey: transcoding) ?? "") ?? .never
+    }
     static let languages = ["en", "de", "fr", "it", "es", "pt", "nl", "ja", "ko", "zh", "pl", "sv", "tr", "ar", "hi"]
 
     static var maxBitrate: Int? {
@@ -607,7 +660,7 @@ enum ViewingPreferences {
         return rate > 0 ? rate : nil
     }
 
-    static func tracks(for ticket: Ticket) -> (audio: Int?, captions: Int?, missing: Bool) {
+    static func tracks(_ audioTracks: [Track], _ textTracks: [Track]) -> (audio: Int?, captions: Int?, missing: Bool) {
         let sound = UserDefaults.standard.string(forKey: audio) ?? "original"
         let text = UserDefaults.standard.string(forKey: subtitles) ?? "server"
         func choose(_ language: String, from tracks: [Track]) -> Int? {
@@ -617,8 +670,8 @@ enum ViewingPreferences {
                 return Track.languageCode(lang) == code
             }?.id
         }
-        let audioID = sound == "original" ? nil : choose(sound, from: ticket.audio)
-        let subtitleID = text == "off" ? -1 : (text == "server" ? nil : choose(text, from: ticket.captions))
+        let audioID = sound == "original" ? nil : choose(sound, from: audioTracks)
+        let subtitleID = text == "off" ? -1 : (text == "server" ? nil : choose(text, from: textTracks))
         return (audioID, subtitleID, (sound != "original" && audioID == nil) || (text != "server" && subtitleID == nil))
     }
 }

@@ -5,6 +5,7 @@ struct PlaybackSettings: View {
     @AppStorage(ViewingPreferences.autoplay) private var autoplay = false
     @AppStorage(ViewingPreferences.audio) private var audio = "original"
     @AppStorage(ViewingPreferences.subtitles) private var subtitles = "server"
+    @AppStorage(ViewingPreferences.transcoding) private var transcoding = TranscodingPolicy.never
     @AppStorage(ViewingPreferences.bitrate) private var bitrate = 0
 
     private var languages: some View {
@@ -41,14 +42,32 @@ struct PlaybackSettings: View {
                 )
             }
             Section {
-                Picker("Streaming Quality", selection: $bitrate) {
-                    Text("Automatic").tag(0)
-                    Text("20 Mbps").tag(20_000_000)
-                    Text("8 Mbps").tag(8_000_000)
-                    Text("3 Mbps").tag(3_000_000)
+                Picker("Server Transcoding", selection: $transcoding) {
+                    Text("Off").tag(TranscodingPolicy.never)
+                    Text("Audio Only").tag(TranscodingPolicy.audioOnly)
+                    Text("When Needed").tag(TranscodingPolicy.whenNeeded)
                 }
+                if transcoding == .whenNeeded {
+                    Picker("Streaming Quality", selection: $bitrate) {
+                        Text("Automatic").tag(0)
+                        Text("20 Mbps").tag(20_000_000)
+                        Text("8 Mbps").tag(8_000_000)
+                        Text("3 Mbps").tag(3_000_000)
+                    }
+                }
+            } header: {
+                Text("Jellyfin on this device")
             } footer: {
-                Text("Applies to Jellyfin on this device. A lower bitrate can require server transcoding.")
+                switch transcoding {
+                case .never:
+                    Text(
+                        "Use the original video and audio. Jellyfin can repackage them without re-encoding. Incompatible tracks stay off."
+                    )
+                case .audioOnly:
+                    Text("Allow Jellyfin to convert incompatible audio. Video stays unchanged at its original bitrate.")
+                case .whenNeeded:
+                    Text("Allow audio and video conversion. A lower bitrate can increase server load.")
+                }
             }
         }
         #if !os(tvOS)

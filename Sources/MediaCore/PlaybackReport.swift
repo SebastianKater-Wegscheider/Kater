@@ -6,6 +6,8 @@ public struct PlaybackReport: Sendable {
     public enum Route: String, Sendable {
         case none = "None"
         case direct = "Direct play"
+        case remux = "Direct stream · original video and audio"
+        case audioOnly = "Original video · converted audio"
         case transcode = "Server transcode"
         case live = "Live stream"
         case relay = "MPEG-TS relay"

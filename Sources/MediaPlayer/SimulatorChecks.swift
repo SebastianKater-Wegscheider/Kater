@@ -47,7 +47,7 @@
                 guard playback.ticket?.audioIndex == 1, playback.ticket?.captionIndex == 3 else {
                     throw Problem.selection
                 }
-                guard playback.displayedCaption == "Back at the lake" else { throw Problem.caption }
+                try await wait { playback.displayedCaption == "Back at the lake" }
                 #if os(iOS)
                     try checkMetadata(title: film.name, live: false)
                 #endif

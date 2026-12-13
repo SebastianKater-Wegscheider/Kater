@@ -163,16 +163,16 @@ public final class ProgressJournal {
             defer { sending.remove(record.id) }
             guard !disconnected else { return }
             // Coalesce waiting interval reports. A final stop supersedes them.
-            if event == .progress, records[item]?.id != record.id { return }
+            if event == .progress, !saveSelection, records[item]?.id != record.id { return }
             do {
                 if let pausedAt, event != .play, !networkFailed {
                     // A second device can take over while this one stays paused. A heartbeat
                     // or close at the same time mustn't undo the other device's viewing.
                     let remote = try await server.watchState(item)
-                    guard !disconnected, records[item]?.id == record.id else { return }
+                    guard !disconnected, saveSelection || records[item]?.id == record.id else { return }
                     if remote != confirmed[item] {
                         if paused && abs(pausedAt - record.ticks) < 1_000_000 {
-                            clear(item)
+                            if records[item]?.id == record.id { clear(item) }
                         } else {
                             conflicts[item] = remote
                             networkFailed = true

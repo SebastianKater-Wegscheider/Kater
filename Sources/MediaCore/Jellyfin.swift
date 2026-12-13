@@ -10,6 +10,9 @@ public struct Track: Codable, Hashable, Identifiable, Sendable {
     public let IsDefault: Bool?
     public let IsHearingImpaired: Bool?
     public let IsTextSubtitleStream: Bool?
+    public internal(set) var Codec: String?
+    public internal(set) var IsCommentary: Bool?
+    public var canCopyAudio: Bool { ["aac", "ac3", "eac3"].contains(Codec?.lowercased() ?? "") }
     public var id: Int { Index }
     public var label: String { DisplayTitle ?? Language ?? "Track \(Index)" }
 
@@ -20,15 +23,24 @@ public struct Ticket: Sendable {
     public let url: URL
     public let session: String
     public let mediaSource: String
-    public let direct: Bool
+    public let route: PlaybackReport.Route
+    public var direct: Bool { route == .direct }
     public let audio: [Track]
     public let captions: [Track]
-    public let audioIndex: Int?
-    public let captionIndex: Int
+    public internal(set) var audioIndex: Int?
+    public internal(set) var captionIndex: Int
+    public internal(set) var missingPreference = false
+
+    public func selecting(audio: Int?, captions: Int) -> Ticket {
+        var next = self
+        next.audioIndex = audio
+        next.captionIndex = captions
+        return next
+    }
     public var selection: TrackPreference {
         TrackPreference(audio: audio.first { $0.id == audioIndex }, subtitle: captions.first { $0.id == captionIndex })
     }
-    public var method: String { direct ? "DirectPlay" : "Transcode" }
+    public var method: String { direct ? "DirectPlay" : (route == .remux ? "DirectStream" : "Transcode") }
 }
 
 public struct Jellyfin: Sendable, ProgressServer {
@@ -222,103 +234,6 @@ public struct Jellyfin: Sendable, ProgressServer {
     public func setFavourite(_ id: String, saved: Bool) async throws {
         let url = try HTTP.query(account.address.appending(path: "UserFavoriteItems/\(id)"), ["userId": account.userID])
         _ = try await HTTP.data(url, authorization: authorization, post: saved ? Data("{}".utf8) : nil, delete: !saved)
-    }
-
-    private struct Response: Decodable {
-        struct Stream: Decodable {
-            let Id: String
-            let SupportsDirectPlay: Bool?
-            let TranscodingUrl: String?
-            let DefaultAudioStreamIndex, DefaultSubtitleStreamIndex: Int?
-            let MediaStreams: [Track]?
-        }
-        let MediaSources: [Stream]
-        let PlaySessionId: String?
-    }
-
-    private static let profile: Data = Data(
-        """
-        {"Name":"Player","MaxStreamingBitrate":100000000,"MaxStaticBitrate":100000000,
-         "DirectPlayProfiles":[{"Type":"Video","Container":"mp4,mov,m4v","VideoCodec":"h264,hevc","AudioCodec":"aac,ac3,eac3"}],
-         "TranscodingProfiles":[{"Container":"ts","Type":"Video","VideoCodec":"h264","AudioCodec":"aac",
-          "Protocol":"hls","Context":"Streaming","MinSegments":2,"SegmentLength":3,"EnableSubtitlesInManifest":true}],
-         "SubtitleProfiles":[{"Format":"vtt","Method":"Hls"}]}
-        """.utf8)
-
-    public func prepare(
-        _ film: Film, audio: Int? = nil, captions: Int? = nil, transcode: Bool = false, maxBitrate: Int? = nil,
-        mediaSource: String? = nil
-    ) async throws
-        -> Ticket
-    {
-        var parameters = [
-            "userId": account.userID, "enableDirectPlay": transcode ? "false" : "true",
-            "enableDirectStream": transcode ? "false" : "true",
-        ]
-        if let mediaSource { parameters["mediaSourceId"] = mediaSource }
-        if let maxBitrate { parameters["maxStreamingBitrate"] = String(maxBitrate) }
-        if let audio { parameters["audioStreamIndex"] = String(audio) }
-        if let captions { parameters["subtitleStreamIndex"] = String(captions) }
-        let body = Data("{\"DeviceProfile\":".utf8) + Self.profile + Data("}".utf8)
-        let data = try await request("Items/\(film.itemID)/PlaybackInfo", parameters, post: body)
-        let info = try JSONDecoder().decode(Response.self, from: data)
-        guard let source = info.MediaSources.first(where: { mediaSource == nil || $0.Id == mediaSource }) else {
-            throw PlaybackIssue.missing
-        }
-        let tracks = source.MediaStreams ?? []
-        let sound = tracks.filter { $0.Type == "Audio" }
-        let text = tracks.filter { $0.Type == "Subtitle" }
-        if let audio, !sound.contains(where: { $0.id == audio }) { throw PlaybackIssue.missing }
-        if let captions, captions >= 0, !text.contains(where: { $0.id == captions }) { throw PlaybackIssue.missing }
-        // A resumed item carries the viewer's choice from Jellyfin. Only
-        // prefer an original-language track when starting a new item.
-        let original = sound.first(where: { $0.IsOriginal == true })?.id
-        let serverDefault = sound.first(where: { $0.id == source.DefaultAudioStreamIndex })?.id
-        let preferred = film.position > 0 ? serverDefault ?? original : original ?? serverDefault
-        let audioIndex = audio ?? preferred ?? sound.first?.id
-        let captionIndex = captions ?? source.DefaultSubtitleStreamIndex ?? -1
-        if audio == nil, let audioIndex, audioIndex != source.DefaultAudioStreamIndex {
-            return try await prepare(
-                film, audio: audioIndex, captions: captionIndex, transcode: transcode, maxBitrate: maxBitrate,
-                mediaSource: source.Id)
-        }
-        let direct = source.SupportsDirectPlay == true && !transcode
-        let url: URL
-        if direct {
-            url = try HTTP.query(
-                account.address.appending(path: "Videos/\(film.itemID)/stream.mp4"),
-                [
-                    "api_key": account.secret, "mediaSourceId": source.Id, "static": "true",
-                    "deviceId": account.id.uuidString, "playSessionId": info.PlaySessionId ?? "",
-                ])
-        } else {
-            guard let path = source.TranscodingUrl, let parts = URLComponents(string: path),
-                parts.scheme == nil, parts.host == nil,
-                var resolved = URLComponents(url: account.address, resolvingAgainstBaseURL: false)
-            else {
-                throw PlaybackIssue.unsupported
-            }
-            // A server-side audio selection must refer to the same track as the controls.
-            if let audioIndex,
-                let advertised = parts.queryItems?.first(where: {
-                    $0.name.caseInsensitiveCompare("AudioStreamIndex") == .orderedSame
-                })?.value, Int(advertised) != audioIndex
-            {
-                throw PlaybackIssue.unsupported
-            }
-            let base = resolved.percentEncodedPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            let suffix = parts.percentEncodedPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            resolved.percentEncodedPath =
-                "/" + (base.isEmpty || suffix.hasPrefix(base + "/") ? suffix : base + "/" + suffix)
-            resolved.percentEncodedQuery = parts.percentEncodedQuery
-            guard let streamURL = resolved.url else { throw PlaybackIssue.invalidAddress }
-            url =
-                (resolved.queryItems ?? []).contains(where: { $0.name.lowercased() == "api_key" })
-                ? streamURL : try HTTP.query(streamURL, ["api_key": account.secret])
-        }
-        return Ticket(
-            item: film, url: url, session: info.PlaySessionId ?? "", mediaSource: source.Id,
-            direct: direct, audio: sound, captions: text, audioIndex: audioIndex, captionIndex: captionIndex)
     }
 
     public func subtitles(_ ticket: Ticket) async throws -> Captions {

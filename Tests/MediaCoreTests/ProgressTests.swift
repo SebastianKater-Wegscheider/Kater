@@ -47,7 +47,7 @@ private func sample(_ id: UUID) throws -> Ticket {
         episode: nil, overview: "", position: 0, duration: 1500, imageID: nil, year: nil)
     return Ticket(
         item: film, url: try #require(URL(string: "https://example.org/video?token=synthetic")),
-        session: "test-session", mediaSource: "test-media", direct: true, audio: [], captions: [],
+        session: "test-session", mediaSource: "test-media", route: .direct, audio: [], captions: [],
         audioIndex: 1, captionIndex: 3)
 }
 
@@ -339,5 +339,19 @@ private func sample(_ id: UUID) throws -> Ticket {
     await history.flush()
     #expect(await server.events == [.play, .progress, .stop])
     #expect(await server.posted == [1122, 1122, 1122])
+    #expect(history.positions.isEmpty)
+}
+
+@Test @MainActor func immediateStopAfterInPlaceSelection() async throws {
+    let id = UUID()
+    let ticket = try sample(id)
+    let server = ProgressFixture()
+    let history = ProgressJournal(server: server, accountID: id, vault: nil)
+    _ = try await history.startingPosition("item")
+    history.submit(.play, ticket: ticket, seconds: 1122, paused: true)
+    history.submit(.progress, ticket: ticket, seconds: 1122, paused: true, saveSelection: true)
+    history.submit(.stop, ticket: ticket, seconds: 1122, paused: true)
+    await history.flush()
+    #expect(await server.events == [.play, .progress, .stop])
     #expect(history.positions.isEmpty)
 }

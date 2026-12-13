@@ -116,7 +116,7 @@ def collect_frames(frames, folder):
     if not frames.is_file():
         return
     rows = [line for line in frames.read_text().splitlines()
-            if re.fullmatch(r"(DirectPlay|Transcode|Live) [0-9]+ [0-9.]+", line)]
+            if re.fullmatch(r"(DirectPlay|DirectStream|Transcode|Live) [0-9]+ [0-9.]+", line)]
     (folder / "frames.txt").write_text("\n".join(rows) + "\n")
 
 

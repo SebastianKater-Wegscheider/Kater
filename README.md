@@ -1,6 +1,6 @@
 # Player
 
-A native Swift player for a Jellyfin library and live TV. Build 13 keeps Home rows steady when artwork changes and improves audio language matching between episodes. This is a private development build. The [manifesto](MANIFESTO.md) and [alpha criteria](ALPHA.md) describe the rest of the product.
+A native Swift player for a Jellyfin library and live TV. Build 14 plays Jellyfin video and audio without server transcoding by default. This is a private development build. The [manifesto](MANIFESTO.md) and [alpha criteria](ALPHA.md) describe the rest of the product.
 
 ## Try it on Mac
 
@@ -37,6 +37,20 @@ Open a movie or series for its backdrop, synopsis, rating, genres, cast and simi
 During the last 30 seconds or a marked outro, **Next Episode** goes straight to the following episode. At the end, choose Play Next Episode or Close. The queue crosses season boundaries and stops before specials. Playing specials separately stays within specials. A marked intro or outro also enables **Skip Intro** or **Skip Credits**. Use the inline player for these app actions on iPhone and iPad.
 
 Under **Sources → Playback**, turn on automatic continuation if desired. The ten-second countdown starts after playback finishes and can be cancelled. It pauses outside the foreground and waits for manual selection with VoiceOver. Use this same screen to set the language, subtitle and bitrate preferences for this device. Explicit series choices and saved Jellyfin tracks take precedence over language defaults.
+
+## Jellyfin playback on a low-power server
+
+Under **Sources → Playback → Server Transcoding**, choose how much work this device can ask Jellyfin to do.
+
+| Setting | What Player requests |
+| --- | --- |
+| **Off** (default) | Play a compatible file directly or copy its video and audio into an HLS stream. Jellyfin can still use CPU, network and temporary storage to package the stream. |
+| **Audio Only** | Keep the original video and allow Jellyfin to convert incompatible audio to AAC. |
+| **When Needed** | Allow video conversion for unsupported codecs or a selected bitrate limit. The streaming quality picker appears here. |
+
+With transcoding off, Player looks for H.264 or HEVC video and AAC, AC-3 or E-AC-3 audio. If an automatic selection points to an incompatible track, Player first looks for a compatible version in the same language and role. Use **Choose Audio** to select another available language yourself. Some files have no compatible tracks. The server settings and other clients are unaffected.
+
+Text subtitles load separately. Toggling them keeps the current video open. Image-based subtitles that require burning text into the picture are unavailable. The playback report distinguishes direct play, copied streams and conversion.
 
 ## Watching on iPhone and iPad
 

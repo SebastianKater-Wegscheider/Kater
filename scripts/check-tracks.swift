@@ -38,7 +38,11 @@ private enum Sample {
             guard text.hasPrefix("#EXTM3U"), !text.contains("TYPE=AUDIO") else { throw Check.playlist }
             var end = 0.0
             var next: URL?
+            var initialization: URL?
             for line in text.split(whereSeparator: \.isNewline) {
+                if line.hasPrefix("#EXT-X-MAP:"), let target = line.split(separator: "\"").dropFirst().first {
+                    initialization = URL(string: String(target), relativeTo: playlist)?.absoluteURL
+                }
                 if line.hasPrefix("#EXTINF:"), let length = line.dropFirst(8).split(separator: ",").first,
                     let duration = Double(length)
                 {
@@ -50,7 +54,11 @@ private enum Sample {
                     next = link
                     break
                 }
-                if end > seconds { return try await fetch(link, session: session) }
+                if end > seconds {
+                    let segment = try await fetch(link, session: session)
+                    if let initialization { return try await fetch(initialization, session: session) + segment }
+                    return segment
+                }
             }
             guard let next else { throw Check.playlist }
             playlist = next
@@ -64,7 +72,7 @@ private enum Sample {
         let output = Pipe()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = [
-            "ffmpeg", "-v", "error", "-nostdin", "-protocol_whitelist", "pipe", "-f", "mpegts",
+            "ffmpeg", "-v", "error", "-nostdin", "-protocol_whitelist", "pipe",
             "-i", "pipe:0", "-map", "0:a:0", "-ac", "1", "-ar", "8000", "-t", "0.75", "-f", "s16le", "pipe:1",
         ]
         process.standardInput = input
@@ -106,7 +114,7 @@ struct CheckTracks {
             if start.duration(to: .now) > .seconds(25) { throw Check.timeout }
             try await Task.sleep(for: .milliseconds(20))
         }
-        guard let ticket = player.ticket, !ticket.direct, player.paused else { throw Check.selection }
+        guard let ticket = player.ticket, ticket.route == .remux, player.paused else { throw Check.selection }
         guard abs(player.player.currentTime().seconds - 1122) < 2 else { throw Check.progress }
         return ticket
     }
@@ -162,7 +170,17 @@ struct CheckTracks {
                 let ticket = try await ready(to)
                 guard ticket.audioIndex == audio, ticket.captionIndex == captions else { throw Check.selection }
                 let cue = captions == 3 ? "Back at the lake" : nil
-                guard to.displayedCaption == cue else { throw Check.caption }
+                let start = ContinuousClock.now
+                while to.displayedCaption != cue {
+                    guard start.duration(to: .now) < .seconds(5) else { throw Check.caption }
+                    try await Task.sleep(for: .milliseconds(50))
+                }
+                let item = to.player.currentItem
+                to.changeTracks(audio: audio, captions: captions == 3 ? -1 : 3)
+                to.changeTracks(audio: audio, captions: captions)
+                guard to.player.currentItem === item, to.ready, to.ticket?.session == ticket.session else {
+                    throw Check.selection
+                }
                 if audio == 2, case .film(var fresh, let account) = resume {
                     fresh.position = 0
                     let initial = try await Jellyfin(account).prepare(fresh)

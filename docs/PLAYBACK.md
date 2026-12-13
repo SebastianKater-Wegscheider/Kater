@@ -1,5 +1,26 @@
 # Playback checks
 
+## Build 14 on a physical iPhone
+
+On 13 December 2026 an iPhone 16 running iOS 26.6.2 played six titles from an authorised Jellyfin library. A temporary build used the app’s AVPlayer and display layer with audio muted. Progress reporting and preference writes were disabled for these measurements. The checks compared the selected index with the server stream map and verified unchanged watch state. No listening test was performed. The release includes normal progress reporting, which can add time during a switch.
+
+The table shows seconds from the request until the video layer was ready and the playhead had advanced by at least 120 ms. Each cell represents a single run. These figures are sensitive to disk and network load.
+
+| Source | Start | First switch | Return |
+| --- | ---: | ---: | ---: |
+| H.264 MP4, direct play | 0.98 | | |
+| H.264 episode, German AAC to English E-AC-3 | 0.88 | 0.82 | 0.85 |
+| HEVC film, English AAC to German AAC | 2.36 | 2.20 | 2.21 |
+| 4K HEVC episode, German to English E-AC-3 | 1.32 | 1.08 | 1.30 |
+| H.264 film, German AC-3 | 1.97 | English DTS blocked, playback continued | |
+| HEVC film, German to English E-AC-3 | 4.31 | 4.10 | |
+
+On a second run the HEVC film resumed at 18:42. Switching to German took 3.28 s. Switching back while paused took 2.45 s. The 4K episode started at 10:00 and took 1.87 s to switch to English and 1.85 s to return while paused. Both paused checks required a picture and a position within 0.3 s of the original. The HEVC film used the available English AAC rendition in place of the FLAC rendition exercised in build 13.
+
+The server logged video copy and audio copy for all 24 packaging jobs in these two runs. All 24 jobs stopped. A seek can still open the first segment before requesting the segment near the saved position. Player sends a stop request scoped to the previous play session when closing or switching. No server-wide setting changed.
+
+The local two-tone check verifies the actual samples of both selected tracks after a fresh login, including a seek while paused. It also checks that changing captions keeps the same player item and session. The hardware runs do not establish support for all codec profiles or bitrates.
+
 ## Build 13 and physical iPhone checks
 
 On 13 December 2026 a physical iPhone 16 running iOS 26.6.2 used an authorised Jellyfin library. Temporary copies of builds 12 and 13 exercised the app's library, AVPlayer, video layer and track-change paths. The harness drove playback in code with the player muted, disabled progress reports and kept the test series preference in memory. It compared each item's server position, played flag, play count and last-played date before and after the test. The comparisons matched. The signed release build 13 was installed in place after testing. Player started and refreshed the existing encrypted library without another sign-in. All 51 shared tests passed. The iOS and tvOS simulator test targets compiled.

@@ -69,6 +69,10 @@ struct TransportStream {
         return segments.count > 1 || first.duration >= 2
     }
 
+    // Two short segments or a partial stream already support a playlist
+    // refresh. Leave a lone classic segment on the conservative path.
+    var canStartFromBuffer: Bool { streamsParts || segments.count >= 2 }
+
     private var sequence = 0
     private var target = 2
     private var skipped = 0

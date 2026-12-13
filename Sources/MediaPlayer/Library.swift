@@ -38,10 +38,14 @@ final class Library {
 
     func restore() async {
         guard !restored else { return }
-        #if DEBUG && os(macOS)
+        #if DEBUG && (os(macOS) || targetEnvironment(simulator))
             if ProcessInfo.processInfo.arguments.contains("--local-fixtures") {
-                let folder = Bundle.main.bundleURL.deletingLastPathComponent()
-                if let password = try? String(contentsOf: folder.appending(path: "jf/test-password"), encoding: .utf8) {
+                #if os(macOS)
+                    let file = Bundle.main.bundleURL.deletingLastPathComponent().appending(path: "jf/test-password")
+                #else
+                    let file = URL.cachesDirectory.appending(component: "local-fixture-password")
+                #endif
+                if let password = try? String(contentsOf: file, encoding: .utf8) {
                     do {
                         let account = try Account(
                             source: .jellyfin, address: "http://127.0.0.1:18792",

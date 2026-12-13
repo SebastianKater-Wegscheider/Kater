@@ -1,5 +1,26 @@
 # Playback checks
 
+## Build 6 on Apple simulators
+
+Use [the simulator guide](SIMULATORS.md) to repeat these checks. On 13 December 2026 the app ran in Xcode 27.2 on an Apple silicon Mac with 8 GB of memory. Each test used a new simulator, a muted AVPlayer, the same isolated Jellyfin 12.4.0 user and a loopback IPTV provider. The synthetic episode has a visible timecode, distinct audio tones and a known subtitle cue. No personal media or subscription was used.
+
+**Continuity.** The iPhone paused at 1122.013 seconds. A new Apple TV session resumed at 1122.012. In the reverse direction Apple TV paused at 1122.031 and the iPhone resumed at 1122.030. The images showed 1122 and “Back at the lake”. The selected tracks were German original audio and English subtitles. These tests read the selected tracks and inspect the rendered picture. The [separate sound check](#track-handoff-at-1842) measured the server’s tones on Mac. A listener still needs to check what comes out of each device.
+
+**Responsiveness.** Times in seconds run from selection to both AVKit and the app reporting ready. Each sample then had to advance by at least 0.6 seconds. The MP4 uses five warm starts. The continuous TS channels use ten warm changes with one-second keyframe intervals. HLS is a separate single selection via Xtream. Each completed series opened eleven continuous streams, one at a time, with no rejections and none left open.
+
+| Simulator and code path | MP4 initial | MP4 warm median / max | TS initial | TS warm median / max | HLS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| iPhone 17 Pro, iOS 27.2, original short-segment path | 0.440 | 0.225 / 0.229 | 3.447 | 3.999 / 4.627 | 0.576 |
+| Apple TV 4K, tvOS 27.2, original short-segment path | 0.440 | 0.250 / 0.278 | 3.411 | 3.549 / 3.604 | 0.489 |
+| Apple TV 4K, tvOS 27.2, buffered start | 0.372 | 0.255 / 0.342 | 2.418 | 2.631 / 2.674 | 0.489 |
+| iPad Pro 11-inch (M4), iPadOS 27.2, buffered start | 0.605 | 0.364 / 0.435 | 2.665 | 2.739 / 3.381 | 0.421 |
+
+**Failure investigation.** A fresh iPhone simulator once took 22.5 seconds to signal the first live frame. Another run signalled a frame but failed to advance. The successful iPhone series allowed 145 seconds for first-boot services before launching. In an early iPad run the tenth change failed with an offline error even though a frame had been reported. The provider recorded no overlapping viewer. These failures remain part of the testing record. The original stall could not be tied conclusively to a single cause.
+
+On the phone, AVPlayer had 1.812 seconds buffered while waiting on the short-segment stream. Player now attempts immediate playback after at least 1.65 seconds are available for two or more classic segments, as it already did for partial segments. A single classic segment keeps the normal playlist refresh path. If the shortcut times out, normal preparation continues while checking the relay for real errors. The Apple TV median improved by 0.918 seconds in these two runs. An iPad repeat after 160 seconds of settling completed all ten changes and showed an advancing clock with 1.812 seconds buffered. The successful iPhone series predates this change. These are development measurements on loopback. Retest on hardware with a real provider.
+
+**Interaction and recovery.** The iPhone touch tests covered playlist-only setup, favouriting, opening the audio sheet, switching channels and returning to the guide. The TV tests used remote focus, Select and Back. On iPad the UI test rotated from portrait to landscape, asserted a window width increase of more than 100 points and reopened live playback from the sidebar layout. Freeform window resizing still needs a walkthrough. The app retained its starred no-guide channel while Jellyfin was signed out and recovered the resume point on sign-in. These checks also exercised a temporary Keychain entry and the redacted report. TV captions now follow [AVKit’s transport bar visibility](https://developer.apple.com/documentation/avkit/avplayerviewcontrollerdelegate/playerviewcontroller%28_%3Awilltransitiontovisibilityoftransportbar%3Awith%3A%29) as well as the app controls.
+
 ## Repeat the Mac experiment
 
 Use the repository root in each terminal. These helpers use generated colour bars and a quiet tone. They never need an existing library, subscription or account. Keep the two loopback ports free. The local Jellyfin instance uses its own data, configuration, library, randomly generated test password and logs in the ignored `.local` directory. Do not share that directory.

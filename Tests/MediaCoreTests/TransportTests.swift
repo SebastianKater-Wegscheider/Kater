@@ -30,8 +30,10 @@ private let tables =
     try stream.append(keyframe(seconds * 90000))
     #expect(stream.segments.count == 1)
     #expect(stream.readyToStart == (seconds >= 2))
+    #expect(!stream.canStartFromBuffer)
     try stream.append(keyframe(seconds * 180000))
     #expect(stream.readyToStart)
+    #expect(stream.canStartFromBuffer)
     #expect(stream.segments.allSatisfy { $0.duration == Double(seconds) })
 }
 
@@ -70,6 +72,7 @@ private func unmarked(_ seconds: Int, type: UInt8 = 0x65, pid: Int = 256) -> Dat
     try stream.append(unmarked(1) + audio + unmarked(2, type: 0x41))
     #expect(stream.readyToStart)
     #expect(stream.streamsParts)
+    #expect(stream.canStartFromBuffer)
     #expect(stream.segments.isEmpty)
     #expect(!stream.shouldWait(sequence: 0, part: 0))
     #expect(stream.shouldWait(sequence: 0, part: 1))

@@ -1,4 +1,5 @@
 """Build the committed app in isolation and keep earlier local snapshots intact."""
+import argparse
 import os
 from pathlib import Path
 import subprocess
@@ -13,7 +14,30 @@ def run(*args, **kwargs):
     subprocess.run(args, check=True, **kwargs)
 
 
+def build_simulators(source, staging, commit, env):
+    run("xcodegen", "generate", cwd=source, env=env)
+    derived = source / "DerivedData"
+    for scheme, platform, sdk in (("PlayerMobile", "iOS", "iphonesimulator"), ("PlayerTV", "tvOS", "appletvsimulator")):
+        run("xcodebuild", "-quiet", "-project", "Player.xcodeproj", "-scheme", scheme,
+            "-configuration", "Release", "-destination", f"generic/platform={platform} Simulator",
+            "-derivedDataPath", derived, "-jobs", "3", "ARCHS=arm64", "build", cwd=source, env=env)
+        app = derived / "Build/Products" / f"Release-{sdk}" / "Player.app"
+        if output("plutil", "-extract", "DTPlatformName", "raw", app / "Info.plist") != sdk:
+            raise SystemExit(f"Unexpected platform for {scheme}")
+        if any(flag in (app / "Player").read_bytes() for flag in (b"--local-fixtures", b"--playback-check")):
+            raise SystemExit(f"Fixture hooks in {scheme} release binary")
+        run("plutil", "-insert", "PlayerRevision", "-string", commit[:12], app / "Info.plist")
+        run("codesign", "--force", "--sign", "-", app)
+        run("codesign", "--verify", "--strict", app)
+        destination = staging / "Simulator" / platform
+        destination.mkdir(parents=True)
+        app.rename(destination / "Player.app")
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--simulators", action="store_true", help="Also build arm64 iPhone, iPad and Apple TV Simulator apps.")
+    args = parser.parse_args()
     os.chdir(Path(__file__).resolve().parents[1])
     if output("git", "status", "--porcelain", "--", "Sources", "Config", "Package.swift",
               "project.yml", "scripts/build-mac.sh", "scripts/snapshot-mac.py"):
@@ -46,9 +70,12 @@ def main():
         staging = folder / "snapshot"
         staging.mkdir()
         bundle.rename(staging / "Player.app")
+        if args.simulators:
+            build_simulators(source, staging, commit, env)
         (staging / "REVISION").write_text(commit + "\n")
         staging.rename(target)
-    print(target / "Player.app")
+    for app in sorted(target.rglob("Player.app")):
+        print(app)
 
 
 if __name__ == "__main__":

@@ -104,7 +104,7 @@ public actor LiveRelay {
         transport = TransportStream()
     }
 
-    public var streamsParts: Bool { transport.streamsParts }
+    var canStartFromBuffer: Bool { transport.canStartFromBuffer }
     public var issue: PlaybackIssue? { failure }
 
     private func receive(_ connection: NWConnection) {

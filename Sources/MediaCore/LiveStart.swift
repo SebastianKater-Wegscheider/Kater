@@ -3,10 +3,10 @@ import Foundation
 
 @MainActor
 public enum LiveStart {
-    /// AVPlayer can have only the first part locally even after the relay has
-    /// published the second. Start from the decoder's buffer, not the server's.
-    public static func beginParts(player: AVPlayer, item: AVPlayerItem, relay: LiveRelay) async throws -> Bool {
-        guard await relay.streamsParts else { return false }
+    /// AVPlayer may already have two short segments buffered while it waits
+    /// for the next playlist refresh. Start only when the decoder has data.
+    public static func beginBuffered(player: AVPlayer, item: AVPlayerItem, relay: LiveRelay) async throws -> Bool {
+        guard await relay.canStartFromBuffer else { return false }
         let start = ContinuousClock.now
         while true {
             if let issue = await relay.issue { throw issue }
@@ -17,7 +17,9 @@ public enum LiveStart {
                 player.playImmediately(atRate: 1)
                 return true
             }
-            if start.duration(to: .now) > .seconds(6) { throw PlaybackIssue.offline }
+            // The six-second budget is for the low-latency shortcut. A cold
+            // decoder can still be preparing a healthy stream at this point.
+            if start.duration(to: .now) > .seconds(6) { return false }
             try await Task.sleep(for: .milliseconds(20))
         }
     }

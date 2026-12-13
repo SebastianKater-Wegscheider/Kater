@@ -132,11 +132,24 @@ struct Hero<Art: View>: View {
 
     private var highContrast: Bool { solid || contrast == .increased }
 
+    #if os(tvOS)
+        @FocusState private var actionFocused: Bool
+    #endif
+
     private var playAction: some View {
         Button(action: action) {
             Label(actionTitle, systemImage: "play.fill").font(.headline).padding(.horizontal, 8)
-                .foregroundStyle(highContrast ? .black : .white)
-        }.controlSize(.large)
+                #if os(tvOS)
+                    .foregroundStyle(highContrast || actionFocused ? .black : .white)
+                #else
+                    .foregroundStyle(highContrast ? .black : .white)
+                #endif
+        }
+        .controlSize(.large)
+        .accessibilityIdentifier("featured.play")
+        #if os(tvOS)
+            .focused($actionFocused)
+        #endif
     }
 
     var body: some View {

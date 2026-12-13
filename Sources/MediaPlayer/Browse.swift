@@ -80,6 +80,19 @@ struct Browse: View {
         #endif
     }
 
+    #if os(tvOS)
+        private let setupWidth: CGFloat = 1120
+        private let symbolWidth: CGFloat = 90
+        private let posterWidth: CGFloat = 350
+        // Leave the focused button room to grow without obscuring the star.
+        private let stationGap: CGFloat = 74
+    #else
+        private let setupWidth: CGFloat = 680
+        private let symbolWidth: CGFloat = 38
+        private let posterWidth: CGFloat = 220
+        private let stationGap: CGFloat = 16
+    #endif
+
     private var welcome: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: compact ? 10 : 18) {
@@ -101,7 +114,7 @@ struct Browse: View {
                                 systemName: source == .jellyfin
                                     ? "film" : source == .playlist ? "list.bullet.rectangle" : "tv"
                             )
-                            .font(.title2).foregroundStyle(.tint).frame(width: 38)
+                            .font(.title2).foregroundStyle(.tint).frame(width: symbolWidth)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(source == .playlist ? "M3U playlist" : source.rawValue).font(.headline)
                                 Text(
@@ -118,7 +131,7 @@ struct Browse: View {
                     }.buttonStyle(.plain)
                     Divider()
                 }
-            }.frame(maxWidth: 680, alignment: .leading).padding(compact ? 16 : 24).frame(maxWidth: .infinity)
+            }.frame(maxWidth: setupWidth, alignment: .leading).padding(compact ? 16 : 24).frame(maxWidth: .infinity)
         }
     }
 
@@ -351,7 +364,7 @@ struct Browse: View {
     }
 
     private func films(_ items: [Film]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 18)], alignment: .leading, spacing: 24) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: posterWidth), spacing: 24)], alignment: .leading, spacing: 24) {
             ForEach(items) { film in
                 Button {
                     play(film)
@@ -379,7 +392,7 @@ struct Browse: View {
     @ViewBuilder private func channels(_ items: [Channel]) -> some View {
         LazyVStack(alignment: .leading, spacing: 12) {
             ForEach(items) { channel in
-                HStack(spacing: 16) {
+                HStack(spacing: stationGap) {
                     Button {
                         tune(channel, within: items)
                     } label: {
@@ -400,6 +413,7 @@ struct Browse: View {
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }.buttonStyle(.plain).focused($focused, equals: channel.id)
+                        .accessibilityIdentifier("channel." + channel.name)
                         .accessibilityHint("Watch live")
                         .accessibilityAddTraits(selection.lastChannel == channel.id ? .isSelected : [])
                     let saved = library.isFavourite(channel)
@@ -407,7 +421,8 @@ struct Browse: View {
                         Task { await library.toggle(channel) }
                     } label: {
                         Image(systemName: saved ? "star.fill" : "star")
-                            .foregroundStyle(saved ? Color.orange : .secondary).frame(minWidth: 38, minHeight: 40)
+                            .foregroundStyle(saved ? Color.orange : .secondary).frame(
+                                minWidth: max(symbolWidth, 44), minHeight: 44)
                     }.buttonStyle(.plain)
                         .accessibilityLabel((saved ? "Remove from favourites, " : "Add to favourites, ") + channel.name)
                 }

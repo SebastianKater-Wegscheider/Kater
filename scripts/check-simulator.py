@@ -1,0 +1,215 @@
+"""Build and run Player UI tests on one isolated, disposable Apple simulator."""
+import argparse
+import json
+import os
+import re
+from pathlib import Path
+import shutil
+from statistics import median
+import subprocess
+import tempfile
+import time
+from urllib.request import urlopen
+import uuid
+
+
+def output(*args):
+    return subprocess.check_output(args, text=True).strip()
+
+
+def sim(*args):
+    return output("xcrun", "simctl", *args)
+
+
+def logrun(log, *args, timeout=600):
+    with open(log, "w") as stream:
+        result = subprocess.run(args, stdout=stream, stderr=subprocess.STDOUT, timeout=timeout)
+    if result.returncode:
+        raise SystemExit(f"Command failed with exit {result.returncode}. See {log}")
+
+
+def provider():
+    with urlopen("http://127.0.0.1:18791/stats", timeout=4) as response:
+        return json.load(response)
+
+
+def playback(device, cache, folder, role, measure):
+    pictures = folder / "pictures"
+    pictures.mkdir()
+    args = ["--local-fixtures", "--playback-check", "--muted"]
+    if role == "origin":
+        args.append("--origin")
+    before = provider()
+    if before["active"]:
+        raise SystemExit("Wait for the local test provider to be idle.")
+    if measure:
+        args.append("--measure-starts")
+    sim("launch", device, "cloud.kater.player", *args)
+    step = cache / "local-fixture-step"
+    stages = {"home", "episode", "first", "second", "hls", "expired", "withoutGuide", "restored"}
+    if measure:
+        stages.update("direct" + str(i) for i in range(6))
+        stages.update("switch" + str(i) for i in range(2, 11))
+    timings = {}
+    deadline = time.monotonic() + 180
+    seen = set()
+    while time.monotonic() < deadline:
+        time.sleep(0.25)
+        if not step.exists():
+            continue
+        row = step.read_text().split()
+        if not row or row[0] in seen:
+            continue
+        name = row[0]
+        if name == "passed" and stages == seen:
+            after = provider()
+            expected = 11 if measure else 2
+            if (after["active"] or after["peak"] != 1 or after["busy"] != before["busy"]
+                    or after["opens"] - before["opens"] != expected):
+                raise SystemExit("Unexpected provider activity. Check the synthetic stream counters.")
+            print(expected, "TS requests, peak one, no rejections, all closed", flush=True)
+            if measure:
+                for kind, keys in [("direct", ["direct" + str(i) for i in range(1, 6)]),
+                                   ("switch", ["second"] + ["switch" + str(i) for i in range(2, 11)])]:
+                    times = [timings[k] for k in keys]
+                    print(kind, "warm median", round(median(times), 3), "maximum", round(max(times), 3), flush=True)
+            return
+        if name not in stages:
+            sim("io", device, "screenshot", pictures / "failure.png")
+            raise SystemExit("Failed after " + ", ".join(sorted(seen)) + ": " + name)
+        seen.add(name)
+        if name == "episode":
+            print("Episode position", row[1], flush=True)
+        elif name not in {"home", "expired", "restored"}:
+            timings[name] = float(row[1])
+            (folder / "starts.json").write_text(json.dumps(timings, indent=2) + "\n")
+            print("Selection to ready (seconds)", name, round(timings[name], 3), flush=True)
+        if not name.startswith(("direct", "switch")) or name in {"direct0", "switch10"}:
+            sim("io", device, "screenshot", pictures / (name + ".png"))
+        (cache / "local-fixture-ack").write_text(name)
+        deadline = time.monotonic() + 110
+    sim("io", device, "screenshot", pictures / "timeout.png")
+    raise SystemExit("Timed out after " + ", ".join(sorted(seen)))
+
+
+def collect_frames(frames, folder):
+    samples = frames.with_name("local-fixture-buffer")
+    if samples.is_file():
+        rows = [line for line in samples.read_text().splitlines()
+                if re.fullmatch(r"[a-zA-Z0-9]+ [0-9]+ -?[0-9]+ [0-9]+ (true|false) [0-9.]+ [0-9.]+", line)]
+        (folder / "buffer.txt").write_text("\n".join(rows) + "\n")
+    if not frames.is_file():
+        return
+    rows = [line for line in frames.read_text().splitlines()
+            if re.fullmatch(r"(DirectPlay|Transcode|Live) [0-9]+ [0-9.]+", line)]
+    (folder / "frames.txt").write_text("\n".join(rows) + "\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("device", choices=["phone", "pad", "tv"])
+    parser.add_argument("--skip-build", action="store_true", help="Reuse a matching build-for-testing.")
+    parser.add_argument("--only", choices=["testLiveTV", "testWelcome", "testEpisode"])
+    parser.add_argument("--playback", choices=["origin", "resume"], help="Drive the real player from inside the simulator.")
+    parser.add_argument("--ui", action="store_true", help="Follow a playback check with the UI suite on the same simulator.")
+    parser.add_argument("--measure", action="store_true", help="Include six MP4 starts and ten live channel changes.")
+    parser.add_argument("--settle", type=int, default=0, help="Seconds to wait for first-boot migrations after boot.")
+    args = parser.parse_args()
+    if args.measure and not args.playback:
+        parser.error("--measure needs --playback.")
+    if args.settle < 0:
+        parser.error("--settle must be non-negative.")
+    root = Path(__file__).resolve().parents[1]
+    os.chdir(root)
+    platform, scheme, sdk, tests = (
+        ("tvOS", "PlayerTV", "appletvsimulator", "TVUITests") if args.device == "tv"
+        else ("iOS", "PlayerMobile", "iphonesimulator", "MobileUITests"))
+    if args.only and args.playback and not args.ui:
+        parser.error("Use --ui to run a UI test after playback.")
+    if os.uname().machine != "arm64":
+        raise SystemExit("Run these simulator checks on Apple silicon.")
+    base = root / ".local/xcode"
+    base.mkdir(parents=True, exist_ok=True)
+    derived = base / "Derived"
+    folder = Path(tempfile.mkdtemp(prefix=args.device + "-", dir=base))
+    password = root / ".local/jf/test-password"
+    print("Test results", folder, flush=True)
+    if (args.playback or args.only in (None, "testEpisode")) and not password.is_file():
+        raise SystemExit("Set up the isolated Jellyfin fixture before testing an episode.")
+    runtimes = json.loads(sim("list", "runtimes", "-j"))["runtimes"]
+    options = [r for r in runtimes if r["isAvailable"] and r.get("platform") == platform
+               and int(r["version"].split(".")[0]) >= 26]
+    if not options:
+        raise SystemExit(f"Install a compatible {platform} simulator runtime in Xcode.")
+    runtime = max(options, key=lambda r: tuple(map(int, r["version"].split("."))))
+    family = {"phone": "iPhone", "pad": "iPad", "tv": "Apple TV"}[args.device]
+    models = [d for d in runtime["supportedDeviceTypes"] if d["name"].startswith(family)]
+    preferred = {"phone": "iPhone 17 Pro", "pad": "iPad Pro 11-inch (M4)", "tv": "Apple TV 4K (3rd generation) (at 1080p)"}
+    model = next((d for d in models if d["name"] == preferred[args.device]), models[0])
+    print("Testing", model["name"], runtime["name"], flush=True)
+    if not args.skip_build:
+        logrun(folder / "generate.log", "xcodegen", "generate")
+        logrun(folder / "build.log", "xcodebuild", "-project", "Player.xcodeproj", "-scheme", scheme,
+               "-configuration", "Debug", "-destination", f"generic/platform={platform} Simulator",
+               "-derivedDataPath", derived, "-jobs", "3", "ARCHS=arm64", "build-for-testing")
+    products = derived / "Build/Products"
+    bundle = products / f"Debug-{sdk}/Player.app"
+    runfile = products / (scheme + "_" + sdk + output("xcrun", "--sdk", sdk, "--show-sdk-version")
+                          + "-arm64.xctestrun")
+    if not bundle.exists() or not runfile.exists():
+        raise SystemExit("Build the simulator tests first.")
+    device = sim("create", "Player Test " + uuid.uuid4().hex[:8], model["identifier"], runtime["identifier"])
+    result = folder / "Run.xcresult"
+    frames = None
+    try:
+        logrun(folder / "boot.log", "xcrun", "simctl", "bootstatus", device, "-b", timeout=300)
+        if args.settle:
+            print("Waiting for first-boot services", flush=True)
+            time.sleep(args.settle)
+        sim("install", device, bundle)
+        container = Path(sim("get_app_container", device, "cloud.kater.player", "data"))
+        frames = container / "Library/Caches/local-fixture-frames"
+        if password.is_file():
+            marker = container / "Library/Caches/local-fixture-password"
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            with marker.open("xb") as dest, password.open("rb") as source:
+                os.fchmod(dest.fileno(), 0o600)
+                shutil.copyfileobj(source, dest)
+        failure = None
+        if args.playback:
+            try:
+                playback(device, container / "Library/Caches", folder, args.playback, args.measure)
+                print("Playback passed on", model["name"], flush=True)
+            except SystemExit as error:
+                if not args.ui or not (folder / "pictures/episode.png").exists():
+                    raise
+                # A failed tune must still fail the run. Collect independent UI results too.
+                failure = error
+                print(error, flush=True)
+            # XCTest may reinstall the app and move its data container.
+            collect_frames(frames, folder)
+            if not args.ui:
+                return
+            sim("terminate", device, "cloud.kater.player")
+        print("Running", args.only or "all cases", flush=True)
+        selection = [f"-only-testing:{tests}/PlayerUITests/{args.only}"] if args.only else []
+        logrun(folder / "test.log", "xcodebuild", "test-without-building", "-xctestrun", runfile,
+               "-destination", f"id={device}", "-resultBundlePath", result,
+               "-parallel-testing-enabled", "NO", *selection, timeout=900)
+        print("UI checks passed on", model["name"], flush=True)
+        if failure is not None:
+            raise failure
+    finally:
+        try:
+            if frames is not None and not (folder / "frames.txt").exists():
+                collect_frames(frames, folder)
+        finally:
+            subprocess.run(["xcrun", "simctl", "shutdown", device], stdout=subprocess.DEVNULL)
+            sim("delete", device)
+        if result.exists():
+            subprocess.run(["xcrun", "xcresulttool", "export", "attachments", "--path", result,
+                            "--output-path", folder / "shots", "--filter", "*.png"], stdout=subprocess.DEVNULL)
+
+
+if __name__ == "__main__":
+    main()

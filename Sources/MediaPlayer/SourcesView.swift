@@ -75,6 +75,9 @@ struct SourcesView: View {
                     }
                     Text("Connect a Jellyfin library, a live TV provider, or both. Each works on its own.")
                         .foregroundStyle(.secondary)
+                    #if !os(macOS)
+                        Section { ReportButton() }
+                    #endif
                 }
                 #if os(tvOS)
                     Button("Done") { dismiss() }

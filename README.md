@@ -1,10 +1,10 @@
 # Player
 
-A native Swift player for a Jellyfin library and live TV. The first working build runs on Mac. This is a private development build. The [manifesto](MANIFESTO.md) and [alpha criteria](ALPHA.md) describe the rest of the product.
+A native Swift player for a Jellyfin library and live TV. Build 6 runs on Mac and in iPhone, iPad and Apple TV simulators. This is a private development build. The [manifesto](MANIFESTO.md) and [alpha criteria](ALPHA.md) describe the rest of the product.
 
 ## Try it on Mac
 
-Use a Mac with macOS 26, Swift 6.3 and the macOS 26 SDK. From the repository root, run
+Use a Mac with macOS 26 or later. The local builds use Swift 6.3 or 6.4 and a macOS 26 or 27 SDK. From the repository root, run
 
 ```sh
 scripts/build-mac.sh release
@@ -47,13 +47,16 @@ A session-only connection loses unsynced positions at quit. Removing Jellyfin de
 
 Run `scripts/test.sh` for offline tests. See [playback checks](docs/PLAYBACK.md) for the isolated integration environment, measurements and known gaps.
 
-The Swift package contains the shared MediaCore library, the app and a local playback probe. There are no external Swift package dependencies. The Mac app uses AVPlayerView. iOS, iPadOS and tvOS use AVPlayerViewController. With XcodeGen 2.49 and full Xcode configured, run `xcodegen generate` and open `Player.xcodeproj`. Generated files stay local. Select PlayerMac, PlayerMobile or PlayerTV. PlayerMac includes CoreTests. The mobile and TV targets still need their first builds and device checks. Deployment version 26 is provisional.
+The Swift package contains the shared MediaCore library, the app and a local playback probe. There are no external Swift package dependencies. The Mac app uses AVPlayerView. iOS, iPadOS and tvOS use AVPlayerViewController. With XcodeGen 2.49 and full Xcode configured, run `xcodegen generate` and open `Player.xcodeproj`. Generated files stay local. Select PlayerMac, PlayerMobile or PlayerTV. PlayerMac includes CoreTests. PlayerMobile and PlayerTV include UI tests for disposable simulators. Deployment version 26 is provisional. Device signing and physical-device tests are still pending.
 
-On Mac, choose **Help → Playback Report** while the issue is visible. Review the snapshot and use **Copy Report** to put it on the clipboard. The app includes the build, OS, source types, playback method and general error messages. It sends nothing. Add what you tried, what happened and whether it repeats. Leave out passwords, account names, server addresses, stream URLs, access tokens and unedited logs. The app sends no analytics. There is no public release yet.
+See [the simulator guide](docs/SIMULATORS.md) to reproduce an iPhone to Apple TV handoff, check channel changes and run touch and remote tests. For local release builds of all three targets, run `python3 scripts/snapshot-mac.py --simulators` from a clean checkout before saving a Mac-only snapshot of that commit. The resulting `Simulator/iOS/Player.app` supports iPhone and iPad simulators on Apple silicon. Use `Simulator/tvOS/Player.app` for Apple TV Simulator. Keep the top-level `Player.app` for Mac.
 
-To regenerate the Mac development artwork from the original Swift drawing, run the following commands.
+On Mac, choose **Help → Playback Report** while the issue is visible. On iPhone, iPad and Apple TV, open **Manage Sources → Playback Report** or use the button on a playback error. Review the snapshot. **Copy Report** is available on Mac, iPhone and iPad. On iPhone and iPad the copy stays on that device and expires after five minutes. Apple TV displays the report for transcription. The app includes the build, OS, source types, playback method and general error messages. It sends nothing. Add what you tried, what happened and whether it repeats. Leave out passwords, account names, server addresses, stream URLs, access tokens and unedited logs. The app sends no analytics. There is no public release yet.
+
+To regenerate the [app icons](https://developer.apple.com/documentation/Xcode/configuring-your-app-icon) and [Apple TV assets](https://developer.apple.com/library/archive/documentation/Xcode/Reference/xcode_ref-Asset_Catalog_Format/BrandAssetsType.html) from the original Swift drawing, run the following commands.
 
 ```sh
 swift scripts/icon.swift .local/Player.iconset
 iconutil -c icns .local/Player.iconset -o Config/Player.icns
+swift scripts/icon.swift --assets
 ```

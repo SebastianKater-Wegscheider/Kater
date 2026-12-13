@@ -67,3 +67,78 @@ extension Playback {
         }
     }
 #endif
+
+#if os(iOS) || os(tvOS)
+    struct ReportButton: View {
+        @Environment(Playback.self) private var playback
+        @Environment(Library.self) private var library
+        @State private var displayed: Snapshot?
+
+        private struct Snapshot: Identifiable {
+            let id = UUID()
+            let report: PlaybackReport
+        }
+
+        var body: some View {
+            Button {
+                displayed = Snapshot(report: playback.reportSnapshot(library: library))
+            } label: {
+                Label("Playback Report", systemImage: "doc.text.magnifyingglass")
+            }
+            .sheet(item: $displayed) { item in ReportView(report: item.report) }
+        }
+    }
+
+    private struct ReportView: View {
+        @Environment(\.dismiss) private var dismiss
+        @State private var copied = false
+        let report: PlaybackReport
+
+        var body: some View {
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 22) {
+                        Text("These details stay on this device. Nothing is sent automatically.")
+                            .foregroundStyle(.secondary)
+                        Text(report.text)
+                            .font(.callout.monospaced())
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(18)
+                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 16))
+                            #if os(tvOS)
+                                .focusable()
+                            #else
+                                .textSelection(.enabled)
+                            #endif
+                        Text(
+                            "When reporting a problem, include what you tried and what happened. Leave out passwords, account names and links."
+                        )
+                        .font(.callout).foregroundStyle(.secondary)
+                        #if os(iOS)
+                            Button {
+                                UIPasteboard.general.setItems(
+                                    [["public.utf8-plain-text": report.text]],
+                                    options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
+                                copied = true
+                            } label: {
+                                Label(
+                                    copied ? "Copied" : "Copy Report", systemImage: copied ? "checkmark" : "doc.on.doc")
+                            }
+                            .buttonStyle(.glassProminent)
+                        #else
+                            Button("Done") { dismiss() }
+                        #endif
+                    }
+                    .frame(maxWidth: 1050, alignment: .leading)
+                    .padding(24)
+                }
+                .navigationTitle("Playback Report")
+                #if os(iOS)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                    }
+                #endif
+            }
+        }
+    }
+#endif

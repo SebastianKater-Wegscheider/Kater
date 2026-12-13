@@ -1,6 +1,6 @@
 # The path to a private alpha
 
-**Now** · [Run the Mac development build](README.md) and [review its playback checks](docs/PLAYBACK.md)
+**Now** · [Run build 6 on Mac](README.md), [repeat the simulator checks](docs/SIMULATORS.md) and [review the playback evidence](docs/PLAYBACK.md)
 
 **Next** · [Run the same evening on physical devices](docs/FIELD-TEST.md) with an authorised library and live channel.
 
@@ -10,15 +10,15 @@
 
 > On the train I start an episode in its original language and turn on English subtitles. I pause at 18:42. On Apple TV I can resume without searching. I switch to a favourite live channel. Later, with the media server offline, I can still watch live TV on my Mac.
 
-## Where the Mac build stands
+## Where build 6 stands
 
 | Area | Evidence to date | Still needed |
 | --- | --- | --- |
 | Design | Two FigCraft files cover 63 frames. The Mac app has a native sidebar, search, guide and playback controls. | Observe a first-time viewer and revise the flows they struggle with. |
-| App | Build 5 runs locally on Apple silicon. XcodeGen produces the Mac, mobile and TV targets. | Finish Xcode setup and test the mobile and TV builds, accessibility and navigation on hardware. |
-| Jellyfin | The Mac plays MP4 directly and negotiates a multi-track MKV with a local Jellyfin server. Two sessions resumed at 18:42 with the expected tracks. | Repeat across devices with a real library. Listen to the result and check caption timing. |
+| App | Xcode 27.2 builds all three targets on Apple silicon. The iPhone, iPad and Apple TV simulators use the 27.2 runtimes. | Sign for physical devices. Check accessibility and navigation on hardware. |
+| Jellyfin | The Mac plays MP4 directly and negotiates a multi-track MKV with a local Jellyfin server. Apple TV Simulator picked up the iPhone simulator’s position at 18:42 with German audio selected and English captions visible. | Repeat across devices with a real library. Listen to the result and check caption timing. |
 | IPTV | The test provider supplies M3U and Xtream, XMLTV, HLS and continuous TS. Automated checks cover stale listings, dropped streams, busy responses and guide position. | Measure a real provider with an available slot. Check video and audio together for 30 minutes. |
-| Delivery | Local builds include a revision and an opt-in report. | Verify signing and installation by a second person. No distribution build is ready. |
+| Delivery | Local snapshots include a revision. All three targets offer an opt-in report. | Verify signing and installation by a second person. No distribution build is ready. |
 
 ## 1. Design that evening in FigCraft
 
@@ -37,9 +37,10 @@ The first draft has 26 frames across five scenarios. A second FigCraft file adds
 
 ## 2. Prove playback before building the catalogue
 
-- [ ] Set up a compatible full [Xcode](https://developer.apple.com/support/xcode/) with iOS and tvOS runtimes, local signing and a shared test scheme. Xcode 27.2 is installed. First launch, simulator runtimes and device signing still need verification. Confirm deployment targets against the actual test devices.
-- [ ] Create SwiftUI app targets for iOS/iPadOS, macOS and tvOS. Share source clients, identifiers and playback state in Swift packages. Keep platform navigation, focus and presentation in the app targets.
-- [ ] Build a tiny player with a source picker and a stop button. Start with AVPlayer and AVKit. Exercise a direct-play MP4, a multi-track MKV negotiated through [Jellyfin](https://jellyfin.org/docs/general/post-install/transcoding/), a known-good [HLS stream](https://developer.apple.com/streaming/) and an authorised continuous MPEG-TS channel over HTTP.
+- [x] Set up full [Xcode](https://developer.apple.com/support/xcode/) with iOS and tvOS runtimes and shared test schemes. Xcode 27.2 passed its first-launch check.
+- [ ] Configure development signing and confirm the deployment targets against the actual devices.
+- [x] Create SwiftUI app targets for iOS/iPadOS, macOS and tvOS. Share source clients, identifiers and playback state in Swift packages. Keep platform navigation, focus and presentation in the app targets.
+- [x] Build a tiny player with a source picker and a stop button. Start with AVPlayer and AVKit. Exercise a direct-play MP4, a multi-track MKV negotiated through [Jellyfin](https://jellyfin.org/docs/general/post-install/transcoding/), a known-good [HLS stream](https://developer.apple.com/streaming/) and an authorised continuous MPEG-TS channel over HTTP.
 - [ ] Compare the actual Xtream/Dispatcharr output with the HLS control. Measure first picture, audio sync and recovery after interruption. If continuous TS fails, try a local remux that preserves the streams. Evaluate a second engine only against a failing sample. Check licensing, App Store suitability, energy use, track selection and AirPlay before adopting it.
 
 **Exit.** An iPhone, a Mac and a physical Apple TV each play a Jellyfin episode and a direct IPTV channel, with the playback method and limitations recorded. One HLS demo cannot close the live-TV test. Use isolated fixtures while anyone else is watching. Keep the existing server configuration unchanged.

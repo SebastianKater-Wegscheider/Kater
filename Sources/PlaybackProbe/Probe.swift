@@ -77,8 +77,8 @@ struct Probe {
         item.add(output)
         let player = AVPlayer(playerItem: item)
         player.isMuted = true
-        let partial = try await LiveStart.beginParts(player: player, item: item, relay: relay)
-        if path.hasSuffix(".ts") && !partial {
+        let beganEarly = try await LiveStart.beginBuffered(player: player, item: item, relay: relay)
+        if path.hasSuffix(".ts") && !beganEarly {
             while item.status == .unknown && start.duration(to: .now) < .seconds(12) {
                 try await Task.sleep(for: .milliseconds(20))
             }
@@ -88,7 +88,7 @@ struct Probe {
             }
             try await relay.prepareForPlayback()
         }
-        if !partial { player.play() }
+        if !beganEarly { player.play() }
         var lastStatus = -1
         var firstFrame: ContinuousClock.Instant?
         var lastFrame = start

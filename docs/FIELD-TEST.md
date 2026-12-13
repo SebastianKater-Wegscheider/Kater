@@ -30,4 +30,4 @@ Measure first picture from the action to visible video. Record one initial selec
 | Accessibility, window sizes and audio route | |
 | Expected result, actual result and steps to repeat | |
 
-On Mac, **Help → Playback Report** prepares a local summary for review. Never include sign-in information, server names, media titles, playlist links, screenshots with account details or raw logs. Stop testing a build if it loses a saved position, leaks private information, interrupts another viewer or crashes. Keep the previous app available and record the failure before trying again.
+For a local summary, choose **Help → Playback Report** on Mac. On iPhone, iPad or Apple TV, use **Manage Sources → Playback Report** or open the report on the failure screen before leaving playback. Record the details manually on Apple TV. Never include sign-in information, server names, media titles, playlist links, screenshots with account details or raw logs. Stop testing a build if it loses a saved position, leaks private information, interrupts another viewer or crashes. Keep the previous app available and record the failure before trying again.

@@ -116,22 +116,32 @@ struct Root: View {
                     .toolbar(playback.choice == nil ? .automatic : .hidden, for: .windowToolbar)
             }
         #else
-            TabView(selection: $destination) {
-                ForEach(Destination.allCases) { tab in
-                    Tab(
-                        tab.rawValue, systemImage: tab.symbol, value: tab,
-                        role: tab == .search ? .search : nil
-                    ) {
-                        NavigationStack {
-                            Browse(destination: tab, manage: manage)
-                                .navigationTitle(tab.rawValue)
+            if !library.restored {
+                ProgressView()
+            } else if library.accounts.isEmpty && library.issues.isEmpty {
+                // All tabs would otherwise present identical setup screens. Give
+                // the source choices the full area, including on compact phones.
+                Browse(destination: .home, manage: manage)
+            } else {
+                TabView(selection: $destination) {
+                    ForEach(Destination.allCases) { tab in
+                        Tab(
+                            tab.rawValue, systemImage: tab.symbol, value: tab,
+                            role: tab == .search ? .search : nil
+                        ) {
+                            NavigationStack {
+                                Browse(destination: tab, manage: manage)
+                                    #if !os(tvOS)
+                                        .navigationTitle(tab.rawValue)
+                                    #endif
+                            }
                         }
                     }
                 }
+                #if os(iOS)
+                    .tabViewStyle(.sidebarAdaptable)
+                #endif
             }
-            #if os(iOS)
-                .tabViewStyle(.sidebarAdaptable)
-            #endif
         #endif
     }
 }

@@ -16,12 +16,41 @@ struct NowPlaying: View {
         @State private var shortcuts: Any?
     #endif
 
+    private var showingControls: Bool {
+        playback.ready && (visible || playback.paused || voiceOver)
+    }
+
+    private var controlShadeHeight: CGFloat {
+        #if os(tvOS)
+            265
+        #else
+            168
+        #endif
+    }
+
+    private var captionInset: CGFloat {
+        #if os(tvOS)
+            // The Siri Remote timeline and its track buttons sit above the TV safe area.
+            showingControls || playback.showsTimeline ? 230 : 34
+        #else
+            showingControls ? 96 : 34
+        #endif
+    }
+
+    private var attachSurface: Bool {
+        #if os(macOS)
+            playback.ready || playback.choice?.isLive == true
+        #else
+            playback.choice != nil
+        #endif
+    }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            // The HD live path can begin playback before a late AVPlayerView
-            // attaches. Install the rendering surface during the initial tune.
-            if playback.issue == nil, playback.ready || playback.choice?.isLive == true {
+            // Attach the video surface before an initial seek or a live tune.
+            // Keep the loading screen above it until the item is ready.
+            if playback.issue == nil, attachSurface {
                 NativePlayer(player: playback.player)
                     .id(playback.startedAt)
                     .ignoresSafeArea()
@@ -51,6 +80,9 @@ struct NowPlaying: View {
                             Button("Try Again") { playback.retry() }.buttonStyle(.glassProminent)
                         }
                     }
+                    #if !os(macOS)
+                        ReportButton()
+                    #endif
                 }.padding(28)
             } else if !playback.ready {
                 Color.black.ignoresSafeArea()
@@ -76,17 +108,25 @@ struct NowPlaying: View {
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .background(.black.opacity(0.90), in: RoundedRectangle(cornerRadius: 5))
                         .padding(.horizontal, 16)
-                        .padding(.bottom, visible || playback.paused ? 96 : 34)
+                        .padding(.bottom, captionInset)
                 }.allowsHitTesting(false)
             }
-            if playback.ready && (visible || playback.paused || voiceOver) {
+            if showingControls {
+                if !solid {
+                    LinearGradient(colors: [.black.opacity(0.75), .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: controlShadeHeight)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
                 VStack {
                     HStack {
                         Button {
                             playback.stop()
                         } label: {
                             Label("Close", systemImage: "xmark").labelStyle(.iconOnly)
-                        }
+                        }.accessibilityIdentifier("playback.close")
                         if case .channel(let channel, _) = playback.choice {
                             LiveTitle(channel: channel).allowsHitTesting(false)
                         }
@@ -96,7 +136,7 @@ struct NowPlaying: View {
                                 languages = true
                             } label: {
                                 Label("Audio & Subtitles", systemImage: "captions.bubble")
-                            }
+                            }.accessibilityIdentifier("playback.tracks")
                         } else if playback.channelOrder.canStep {
                             Button {
                                 playback.step(forward: false, in: library)
@@ -114,12 +154,6 @@ struct NowPlaying: View {
                         .background(alignment: .top) {
                             if solid {
                                 RoundedRectangle(cornerRadius: 24).fill(.black)
-                            } else {
-                                LinearGradient(
-                                    colors: [.black.opacity(0.75), .clear], startPoint: .top, endPoint: .bottom
-                                )
-                                .padding(.horizontal, -18).padding(.top, -18).padding(.bottom, -28)
-                                .ignoresSafeArea()
                             }
                         }
                     if let fallback = playback.fallback { Text(fallback).padding().background(.black.opacity(0.8)) }
@@ -153,6 +187,9 @@ struct NowPlaying: View {
             .onMoveCommand { _ in showControls() }
         #endif
         .onChange(of: playback.paused) { _, _ in showControls() }
+        .onChange(of: languages) { _, open in
+            if open { timer?.cancel() } else { showControls() }
+        }
         #if os(macOS)
             .onAppear {
                 shortcuts = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
@@ -210,8 +247,10 @@ private struct LiveTitle: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(channel.name).font(.headline)
                 if let show = channel.current(at: tick.date) {
-                    Text("\(show.title) · until \(show.end.formatted(date: .omitted, time: .shortened))")
-                        .font(.subheadline)
+                    ViewThatFits(in: .horizontal) {
+                        Text("\(show.title) · until \(show.end.formatted(date: .omitted, time: .shortened))")
+                        Text(show.title)
+                    }.font(.subheadline)
                 }
             }
             .foregroundStyle(.white).lineLimit(1).truncationMode(.tail)
@@ -254,7 +293,7 @@ struct LanguageSheet: View {
                     ForEach(ticket.captions) { track in
                         row(track.label, selected: track.id == ticket.captionIndex) {
                             playback.changeTracks(audio: ticket.audioIndex, captions: track.id)
-                        }
+                        }.accessibilityIdentifier("subtitle." + String(track.id))
                     }
                 }
                 Button("Done") { dismiss() }
@@ -319,9 +358,73 @@ struct LanguageSheet: View {
 #else
     private struct NativePlayer: UIViewControllerRepresentable {
         let player: AVPlayer
+        #if os(tvOS) || (DEBUG && targetEnvironment(simulator))
+            @Environment(Playback.self) private var playback
+        #endif
+
+        @MainActor
+        final class Coordinator: NSObject, @MainActor AVPlayerViewControllerDelegate {
+            var observation: NSKeyValueObservation?
+
+            #if os(tvOS)
+                weak var playback: Playback?
+                private var transition = 0
+
+                func playerViewController(
+                    _ playerViewController: AVPlayerViewController,
+                    willTransitionToVisibilityOfTransportBar visible: Bool,
+                    with coordinator: any AVPlayerViewControllerAnimationCoordinator
+                ) {
+                    transition += 1
+                    if visible {
+                        playback?.showsTimeline = true
+                    } else {
+                        // Keep the caption clear until AVKit has finished its own fade.
+                        let current = transition
+                        coordinator.addCoordinatedAnimations(nil) { [weak self] finished in
+                            Task { @MainActor in
+                                guard finished, let self, self.transition == current else { return }
+                                self.playback?.showsTimeline = false
+                            }
+                        }
+                    }
+                }
+            #endif
+        }
+
+        func makeCoordinator() -> Coordinator { Coordinator() }
 
         func makeUIViewController(context: Context) -> AVPlayerViewController {
             let view = AVPlayerViewController()
+            #if os(tvOS)
+                context.coordinator.playback = playback
+                view.delegate = context.coordinator
+            #endif
+            #if DEBUG && targetEnvironment(simulator)
+                if ProcessInfo.processInfo.arguments.contains("--local-fixtures") {
+                    let start = playback.startedAt
+                    context.coordinator.observation = view.observe(\.isReadyForDisplay, options: [.new]) {
+                        [weak player, weak playback] _, change in
+                        guard change.newValue == true else { return }
+                        let elapsed = start.duration(to: .now).components
+                        let ms = elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000
+                        Task { @MainActor in
+                            guard let player, let item = player.currentItem, playback?.startedAt == start else {
+                                return
+                            }
+                            let method = playback?.ticket?.method ?? "Live"
+                            playback?.displayedFrame = start
+                            let seconds = item.currentTime().seconds
+                            guard seconds.isFinite else { return }
+                            // Collect only synthetic timings. No titles, URLs or server responses.
+                            let location = URL.cachesDirectory.appending(component: "local-fixture-frames")
+                            var frames = (try? String(contentsOf: location, encoding: .utf8)) ?? ""
+                            frames += "\(method) \(ms) \(seconds)\n"
+                            try? frames.write(to: location, atomically: true, encoding: .utf8)
+                        }
+                    }
+                }
+            #endif
             view.player = player
             view.allowsPictureInPicturePlayback = true
             #if os(iOS)
@@ -332,6 +435,13 @@ struct LanguageSheet: View {
         func updateUIViewController(_ view: AVPlayerViewController, context: Context) {
             if view.player !== player { view.player = player }
         }
-        static func dismantleUIViewController(_ view: AVPlayerViewController, coordinator: ()) { view.player = nil }
+        static func dismantleUIViewController(_ view: AVPlayerViewController, coordinator: Coordinator) {
+            #if os(tvOS)
+                view.delegate = nil
+                coordinator.playback = nil
+            #endif
+            coordinator.observation?.invalidate()
+            view.player = nil
+        }
     }
 #endif

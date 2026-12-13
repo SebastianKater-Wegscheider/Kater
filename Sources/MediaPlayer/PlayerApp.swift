@@ -65,31 +65,42 @@ struct PlayerApp: App {
         #endif
     }
 
+    private func connect(_ playback: Playback, to library: Library) {
+        playback.history = { [weak library] in library?.history }
+        playback.didStop = { [weak library] in
+            guard let history = library?.history else { return }
+            Task {
+                await history.flush()
+                if library?.history === history { await library?.refresh(.jellyfin, resumeOnly: true) }
+            }
+        }
+        playback.preferences = { [weak library] film in library?.preferences(for: film) }
+        playback.didSelectTracks = { [weak library] ticket in library?.remember(ticket) }
+    }
+
     var screen: some View {
         Root().environment(library).environment(playback)
             .task {
                 #if os(macOS)
                     lifecycle.playback = playback
                     lifecycle.library = library
-                    #if DEBUG
-                        if ProcessInfo.processInfo.arguments.contains("--local-fixtures"),
-                            ProcessInfo.processInfo.arguments.contains("--muted")
-                        {
-                            playback.player.isMuted = true
-                        }
-                    #endif
                 #endif
-                playback.history = { [weak library] in library?.history }
-                playback.didStop = { [weak library] in
-                    guard let history = library?.history else { return }
-                    Task {
-                        await history.flush()
-                        if library?.history === history { await library?.refresh(.jellyfin, resumeOnly: true) }
+                #if DEBUG && (os(macOS) || targetEnvironment(simulator))
+                    if ProcessInfo.processInfo.arguments.contains("--local-fixtures"),
+                        ProcessInfo.processInfo.arguments.contains("--muted")
+                    {
+                        playback.player.isMuted = true
                     }
-                }
-                playback.preferences = { [weak library] film in library?.preferences(for: film) }
-                playback.didSelectTracks = { [weak library] ticket in library?.remember(ticket) }
+                #endif
+                connect(playback, to: library)
                 await library.restore()
+                #if DEBUG && targetEnvironment(simulator)
+                    let args = ProcessInfo.processInfo.arguments
+                    if args.contains("--local-fixtures"), args.contains("--playback-check") {
+                        await SimulatorChecks(library: library, playback: playback).run(
+                            origin: args.contains("--origin"))
+                    }
+                #endif
             }
             .task(id: phase) {
                 guard phase == .active else { return }

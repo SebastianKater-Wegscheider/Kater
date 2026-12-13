@@ -1,0 +1,14 @@
+{
+  "info" : {
+    "author" : "cloud.kater.player",
+    "version" : 1
+  },
+  "layers" : [
+    {
+      "filename" : "Play.imagestacklayer"
+    },
+    {
+      "filename" : "Lake.imagestacklayer"
+    }
+  ]
+}

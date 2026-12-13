@@ -2,6 +2,35 @@ import AVKit
 import MediaCore
 import SwiftUI
 
+#if os(iOS) || os(tvOS)
+    /// Keep slow route changes away from the main actor. Playback serializes
+    /// teardown with the next tune and keeps the session across channel steps.
+    private actor MovieAudio {
+        private var active = false
+
+        func activate() async throws {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .moviePlayback)
+            #if compiler(>=6.4)
+                if #available(iOS 27, tvOS 27, *) {
+                    guard try await session.activate(options: []) else { throw PlaybackIssue.unsupported }
+                } else {
+                    try session.setActive(true)
+                }
+            #else
+                try session.setActive(true)
+            #endif
+            active = true
+        }
+
+        func release() {
+            guard active else { return }
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            active = false
+        }
+    }
+#endif
+
 @Observable @MainActor
 final class Playback {
     enum Choice {
@@ -38,12 +67,21 @@ final class Playback {
     private(set) var captions: Captions?
     var displayedCaption: String? { captions?.text(at: position) }
     let player = AVPlayer()
+    #if os(iOS) || os(tvOS)
+        private let movieAudio = MovieAudio()
+    #endif
     private var operation: Task<Void, Never>?
     private var client: Jellyfin?
     private var relay: LiveRelay?
     private var generation = UUID()
     private var began = false
     private(set) var startedAt = ContinuousClock.now
+    #if os(tvOS)
+        var showsTimeline = false
+    #endif
+    #if DEBUG && targetEnvironment(simulator)
+        var displayedFrame: ContinuousClock.Instant?
+    #endif
     var didStop: (() -> Void)?
     var preferences: ((Film) -> TrackPreference?)?
     var didSelectTracks: ((Ticket) -> Void)?
@@ -53,6 +91,9 @@ final class Playback {
         startPaused: Bool = false, explicitSelection: Bool = false, afterInterruption: Bool = false
     ) {
         startedAt = .now
+        #if os(tvOS)
+            showsTimeline = false
+        #endif
         let old = shutdown()
         generation = UUID()
         let id = generation
@@ -74,9 +115,8 @@ final class Playback {
             do {
                 if afterInterruption { try await Task.sleep(for: .milliseconds(700)) }
                 #if os(iOS) || os(tvOS)
-                    let audioSession = AVAudioSession.sharedInstance()
-                    try audioSession.setCategory(.playback, mode: .moviePlayback)
-                    try audioSession.setActive(true)
+                    try await movieAudio.activate()
+                    try Task.checkCancellation()
                 #endif
                 let url: URL
                 switch selection {
@@ -121,10 +161,12 @@ final class Playback {
                 player.replaceCurrentItem(with: item)
                 var beganEarly = false
                 if let relay, !startPaused {
-                    beganEarly = try await LiveStart.beginParts(player: player, item: item, relay: relay)
+                    beganEarly = try await LiveStart.beginBuffered(player: player, item: item, relay: relay)
                 }
                 let since = ContinuousClock.now
                 while item.status == .unknown {
+                    if let relay, let issue = await relay.issue { throw issue }
+                    try Task.checkCancellation()
                     guard since.duration(to: .now) < .seconds(20) else { throw PlaybackIssue.offline }
                     try await Task.sleep(for: .milliseconds(50))
                 }
@@ -193,6 +235,9 @@ final class Playback {
                 }
                 player.replaceCurrentItem(with: nil)
                 await relay?.stop()
+                #if os(iOS) || os(tvOS)
+                    await movieAudio.release()
+                #endif
             }
         }
     }
@@ -359,6 +404,9 @@ final class Playback {
         channelOrder = ChannelOrder()
         operation = Task {
             await ended.value
+            #if os(iOS) || os(tvOS)
+                await movieAudio.release()
+            #endif
             if hadEpisode { didStop?() }
         }
     }

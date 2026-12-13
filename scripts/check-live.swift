@@ -66,7 +66,16 @@ struct CheckLive {
                 return
             }
             try await provider.checkAvailability()
-            let account = try Account(source: .playlist, address: base + "/interruptions.m3u?run=" + UUID().uuidString)
+            let run = UUID().uuidString
+            let account = try Account(
+                source: .playlist, address: base + "/interruptions.m3u?controlled=1&run=" + run)
+            // Keep the disconnect independent of the time the decoder takes to start.
+            func drop() async throws {
+                var request = URLRequest(url: URL(string: base + "/disconnect/" + run)!)
+                request.httpMethod = "POST"
+                let (_, response) = try await URLSession.shared.data(for: request)
+                guard (response as? HTTPURLResponse)?.statusCode == 204 else { throw Check.fixture }
+            }
             let channels = try await IPTV(account).load().channels
             func choice(_ name: String) throws -> Playback.Choice {
                 guard let channel = channels.first(where: { $0.name == name }) else { throw Check.fixture }
@@ -79,6 +88,7 @@ struct CheckLive {
                 playback.play(try choice("once"))
                 let selected = playback.selectedChannelID
                 try await picture(playback)
+                try await drop()
                 try await wait(playback) { playback.reconnecting }
                 try await picture(playback)
                 let restored = try await stats()
@@ -93,8 +103,10 @@ struct CheckLive {
                 previous = restored
                 playback.play(try choice("always"))
                 try await picture(playback)
+                try await drop()
                 try await wait(playback) { playback.reconnecting }
                 try await picture(playback)
+                try await drop()
                 try await wait(playback) { playback.issue != nil }
                 guard playback.issue == .offline else { throw Check.wrongIssue }
                 try await Task.sleep(for: .milliseconds(1300))
@@ -105,6 +117,7 @@ struct CheckLive {
                 print("Two successive drops stopped with a visible offline error")
                 playback.play(try choice("always"))
                 try await picture(playback)
+                try await drop()
                 try await wait(playback) { playback.reconnecting }
                 await playback.finish()
                 try await Task.sleep(for: .milliseconds(1200))
@@ -117,6 +130,7 @@ struct CheckLive {
                 try await picture(playback)
                 playback.toggle()
                 try await wait(playback) { playback.paused }
+                try await drop()
                 try await wait(playback) { playback.issue != nil || playback.reconnecting }
                 guard playback.issue == .offline, !playback.reconnecting else { throw Check.unattendedRetry }
                 let paused = try await stats()

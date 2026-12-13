@@ -16,8 +16,8 @@
 | --- | --- | --- |
 | Design | Two FigCraft files cover 63 frames. The Mac app has a native sidebar, search, guide and playback controls. | Observe a first-time viewer and revise the flows they struggle with. |
 | App | Xcode 27.2 builds all three targets on Apple silicon. The iPhone, iPad and Apple TV simulators use the 27.2 runtimes. | Sign for physical devices. Check accessibility and navigation on hardware. |
-| Jellyfin | The Mac plays MP4 directly and negotiates a multi-track MKV with a local Jellyfin server. Apple TV Simulator picked up the iPhone simulator’s position at 18:42 with German audio selected and English captions visible. | Repeat across devices with a real library. Listen to the result and check caption timing. |
-| IPTV | The test provider supplies M3U and Xtream, XMLTV, HLS and continuous TS. Automated checks cover stale listings, dropped streams, busy responses and guide position. | Measure a real provider with an available slot. Check video and audio together for 30 minutes. |
+| Jellyfin | The Mac plays MP4 directly and negotiates a multi-track MKV with a local Jellyfin server. iPhone and Apple TV simulators resumed at 18:42 in both directions with German audio selected and English captions visible. | Repeat across devices with a real library. Listen to the result and check caption timing. |
+| IPTV | The local M3U and Xtream provider supplies XMLTV, HLS and continuous TS. Each simulator completed ten channel changes with no overlap. The iPad guide and playback ran in portrait and landscape. | Measure a real provider with an available slot. Check video and audio together for 30 minutes. |
 | Delivery | Local snapshots include a revision. All three targets offer an opt-in report. | Verify signing and installation by a second person. No distribution build is ready. |
 
 ## 1. Design that evening in FigCraft

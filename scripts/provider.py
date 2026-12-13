@@ -16,6 +16,7 @@ lock = threading.Lock()
 started = time.monotonic()
 stats = dict(active=0, peak=0, opens=0, busy=0, interruptions=0, cancellations=0)
 interrupted = set()
+disconnects = {}
 channels = ["Field One", "Alpine", "City News"]
 
 
@@ -35,6 +36,15 @@ class Provider(BaseHTTPRequestHandler):
 
     def do_HEAD(self):
         self.do_GET()
+
+    def do_POST(self):
+        # Each runner can interrupt only its own active synthetic channel.
+        match = re.fullmatch(r"/disconnect/([a-fA-F0-9-]{36})", self.path)
+        with lock:
+            signal = disconnects.get(match[1]) if match else None
+            if signal:
+                signal.set()
+        self.send("" if signal else "Missing", "text/plain", 204 if signal else 404)
 
     def do_GET(self):
         url = urllib.parse.urlsplit(self.path)
@@ -97,9 +107,10 @@ class Provider(BaseHTTPRequestHandler):
                 run = query.get("run", ["fixture"])[0]
                 if not re.fullmatch(r"[a-zA-Z0-9-]{1,60}", run):
                     return self.send("Invalid run", "text/plain", 400)
+                controlled = "&controlled=1" if query.get("controlled") == ["1"] else ""
                 lines = ["#EXTM3U"]
                 for action in ["once", "always", "stable", "busy", "missing", "reject", "unmarked"]:
-                    lines += [f"#EXTINF:-1,{action}", f"{base}/cases/{action}.ts?run={run}"]
+                    lines += [f"#EXTINF:-1,{action}", f"{base}/cases/{action}.ts?run={run}{controlled}"]
                 self.send("\n".join(lines), "audio/x-mpegurl")
             elif path == "/cases/busy.ts":
                 with lock:
@@ -113,7 +124,8 @@ class Provider(BaseHTTPRequestHandler):
                     drop = path == "/cases/always.ts" or (path == "/cases/once.ts" and run not in interrupted)
                     if drop:
                         interrupted.add(run)
-                self.stream("movie.mp4", drop=drop)
+                controlled = drop and query.get("controlled") == ["1"] and re.fullmatch(r"[a-fA-F0-9-]{36}", run)
+                self.stream("movie.mp4", drop=drop, controlled=run if controlled else None)
             elif path == "/cases/unmarked.ts" or re.fullmatch(r"/join/(regular|unmarked)/[0-3]\d{3}\.ts", path):
                 if path == "/cases/unmarked.ts":
                     filename, offset = "paced-unmarked.ts", 2500
@@ -143,11 +155,14 @@ class Provider(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-    def stream(self, filename, *, offset=None, drop=False):
+    def stream(self, filename, *, offset=None, drop=False, controlled=None):
+        signal = threading.Event() if controlled else None
         with lock:
             if stats["active"]:
                 stats["busy"] += 1
                 return self.send("Busy", "text/plain", 429)
+            if signal:
+                disconnects[controlled] = signal
             stats["opens"] += 1
             stats["active"] += 1
             stats["peak"] = max(stats["active"], stats["peak"])
@@ -174,7 +189,7 @@ class Provider(BaseHTTPRequestHandler):
                         started_at = time.monotonic()
                         while data := proc.stdout.read1(1316):
                             self.wfile.write(data)
-                            if drop and time.monotonic() - started_at >= 5:
+                            if drop and (signal.is_set() if signal else time.monotonic() - started_at >= 5):
                                 with lock:
                                     stats["interruptions"] += 1
                                 return
@@ -185,6 +200,8 @@ class Provider(BaseHTTPRequestHandler):
                 stats["cancellations"] += 1
         finally:
             with lock:
+                if signal:
+                    disconnects.pop(controlled, None)
                 stats["active"] -= 1
 
 

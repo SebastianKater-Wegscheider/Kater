@@ -42,12 +42,30 @@ struct CheckLive {
         guard playback.ready && item === playback.player.currentItem else { throw Check.picture }
     }
 
+    static func verifyOccupied(_ provider: IPTV) async throws {
+        let before = try await stats()
+        guard before.active == 1 else { throw Check.fixture }
+        do {
+            try await provider.checkAvailability()
+            throw Check.wrongIssue
+        } catch PlaybackIssue.busy {}
+        let after = try await stats()
+        guard after.active == 1, after.opens == before.opens, after.busy == before.busy else { throw Check.overlap }
+        print("Xtream saw the occupied slot without opening video or receiving a stream rejection")
+    }
+
     static func main() async {
         _ = NSApplication.shared
         NSApp.finishLaunching()
         let playback = Playback()
         playback.player.isMuted = true
         do {
+            let provider = IPTV(try Account(source: .xtream, address: base, username: "demo", secret: "demo"))
+            if CommandLine.arguments.contains("--check-occupied") {
+                try await verifyOccupied(provider)
+                return
+            }
+            try await provider.checkAvailability()
             let account = try Account(source: .playlist, address: base + "/interruptions.m3u?run=" + UUID().uuidString)
             let channels = try await IPTV(account).load().channels
             func choice(_ name: String) throws -> Playback.Choice {
@@ -157,6 +175,7 @@ struct CheckLive {
             fflush(stdout)
             try await wait(playback) { view.isReadyForDisplay }
             print("AVPlayerView ready to display the active HD stream after", tuning.duration(to: .now))
+            try await verifyOccupied(provider)
             let position = playback.player.currentTime().seconds
             try await Task.sleep(for: .seconds(5))
             guard playback.player.currentTime().seconds - position >= 4.5,
@@ -166,6 +185,7 @@ struct CheckLive {
             view.player = nil
             await playback.finish()
             let idle = try await stats()
+            try await provider.checkAvailability()
             guard idle.opens == previous.opens + 1, idle.active == 0, idle.busy == previous.busy else {
                 throw Check.overlap
             }

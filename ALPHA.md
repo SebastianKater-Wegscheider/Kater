@@ -2,13 +2,23 @@
 
 **Now** · [Run the Mac development build](README.md) and [review its playback checks](docs/PLAYBACK.md)
 
-**Next** · Play a real episode and a live channel on three devices.
+**Next** · [Run the same evening on physical devices](docs/FIELD-TEST.md) with an authorised library and live channel.
 
 **Release** · Give `0.1.0-alpha.1` to a small group using their own sources.
 
 [The manifesto](MANIFESTO.md) describes the whole product. For alpha, one evening should work end to end.
 
 > On the train I start an episode in its original language and turn on English subtitles. I pause at 18:42. On Apple TV I can resume without searching. I switch to a favourite live channel. Later, with the media server offline, I can still watch live TV on my Mac.
+
+## Where the Mac build stands
+
+| Area | Evidence to date | Still needed |
+| --- | --- | --- |
+| Design | Two FigCraft files cover 63 frames. The Mac app has a native sidebar, search, guide and playback controls. | Observe a first-time viewer and revise the flows they struggle with. |
+| App | Build 5 runs locally on Apple silicon. XcodeGen produces the Mac, mobile and TV targets. | Finish Xcode setup and test the mobile and TV builds, accessibility and navigation on hardware. |
+| Jellyfin | The Mac plays MP4 directly and negotiates a multi-track MKV with a local Jellyfin server. Two sessions resumed at 18:42 with the expected tracks. | Repeat across devices with a real library. Listen to the result and check caption timing. |
+| IPTV | The test provider supplies M3U and Xtream, XMLTV, HLS and continuous TS. Automated checks cover stale listings, dropped streams, busy responses and guide position. | Measure a real provider with an available slot. Check video and audio together for 30 minutes. |
+| Delivery | Local builds include a revision and an opt-in report. | Verify signing and installation by a second person. No distribution build is ready. |
 
 ## 1. Design that evening in FigCraft
 
@@ -53,7 +63,7 @@ Test a parked match, continuous commentary when the car removes video, and pictu
 
 ## 5. Decide when to call it alpha
 
-Run these checks on a versioned candidate. These provisional targets still need a first benchmark. Revisit them after the playback experiment with the same fixtures.
+Run these checks on a versioned candidate. Compare the [Mac fixture measurements](docs/PLAYBACK.md) with the same actions on each device. Record the results separately for local fixtures and real sources.
 
 | Check | Proposed pass condition |
 | --- | --- |

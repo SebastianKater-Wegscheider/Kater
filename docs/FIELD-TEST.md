@@ -1,0 +1,33 @@
+# A first evening with Player
+
+Use this sheet for one tester and one build. Keep the notes private. Use only a library and channels you have permission to play. A test account keeps the exercise out of a personal watch history. If a single stream is already in use, leave it alone. Use the [isolated provider](PLAYBACK.md) for deliberate outages and busy-stream tests.
+
+## Start with a new viewer
+
+Give the viewer the tasks below without pointing out controls. Ask them to say what they expect before acting. Record the first place they hesitate or go the wrong way. Count the actions from a selected Home item until playback starts. Include any hints they needed.
+
+1. Connect the library. Start an episode in its original language with English captions. Pause at 18:42 and close playback.
+2. On the second device with the same account, continue the episode. Write down the first position, the language you hear and the subtitle you see. Change tracks, pause and repeat in reverse. If progress is pending, record what happens before retrying.
+3. Connect live TV. Find out what follows a programme, star the channel and play it from Home. Switch channels ten times. Close playback and check which station is selected.
+4. Watch one channel for 30 minutes. Check a voice against visible speech near the beginning, halfway through and near the end. Note the audio route and any growing delay. Check that captions remain readable while controls appear and the picture returns to full brightness after they fade.
+5. On a test setup, make only the library unavailable. Play a favourite, restore the library and resume without restarting. Try the reverse with live TV unavailable. Check that removing an account clears its listings on relaunch.
+
+## Repeat with the controls on each device
+
+Use the Mac keyboard, the TV remote and touch. Try two iPad window widths and write down both sizes. Enable VoiceOver, Reduce Motion and Reduce Transparency one at a time. Confirm that names, progress, selected tracks, control focus and error recovery are understandable. Note any clipping, incorrect focus return, accidental playback or unreachable controls.
+
+Measure first picture from the action to visible video. Record one initial selection and five warm starts for direct playback, then one initial channel and five changes. Use a separate line for transcoding. Count active provider connections only when that information is actually available. Keep unknown measurements blank.
+
+| Record | Observation |
+| --- | --- |
+| Build, revision, device, OS, physical or simulated | |
+| Private test setup, source type, network and playback method | |
+| First wrong turn, assistance and actions to playback | |
+| First picture, five warm timings, median and worst in seconds | |
+| Pause and resume both ways, original audio and subtitles | |
+| Channel changes, maximum concurrent streams and 30-minute result | |
+| Guide, outages, sign-out and relaunch | |
+| Accessibility, window sizes and audio route | |
+| Expected result, actual result and steps to repeat | |
+
+On Mac, **Help → Playback Report** prepares a local summary for review. Never include sign-in information, server names, media titles, playlist links, screenshots with account details or raw logs. Stop testing a build if it loses a saved position, leaks private information, interrupts another viewer or crashes. Keep the previous app available and record the failure before trying again.

@@ -1,5 +1,30 @@
 # Playback checks
 
+## Build 13 and physical iPhone checks
+
+On 13 December 2026 a physical iPhone 16 running iOS 26.6.2 used an authorised Jellyfin library. Temporary copies of builds 12 and 13 exercised the app's library, AVPlayer, video layer and track-change paths. The harness drove playback in code with the player muted, disabled progress reports and kept the test series preference in memory. It compared each item's server position, played flag, play count and last-played date before and after the test. The comparisons matched. The signed release build 13 was installed in place after testing. Player started and refreshed the existing encrypted library without another sign-in. All 51 shared tests passed. The iOS and tvOS simulator test targets compiled.
+
+### Home and discovery
+
+In build 13 the iPhone rotated through five real titles and back to the first. The card measured 296.67 points high on every slide. The play button centre stayed at the same vertical coordinate. The loop included a text fallback and logo aspect ratios from 1.20 to 5.17. These measurements apply to the tested screen size and text settings. The title search returned all 30 sampled titles. Person search, collection lookup and six artwork loads succeeded.
+
+### Audio selection
+
+The library contained 1,058 items labelled with both German and English, including 31 with multiple tracks in one of those languages. A separate Mac check passed their audio metadata through MediaCore. All 2,176 selections resolved to the requested language. In 59 cases another track of the same language was selected. A series preference remembers language and role, so it cannot reliably distinguish multiple mixes with the same labels for those properties.
+
+For successive regular episodes, build 12 could miss five German matches because the forced flag changed. Build 13 prefers a matching flag but permits an audio track with the same language and accessibility role when that flag differs. The comparison resolved 1,793 of 1,796 choices. The remaining three next episodes had no track tagged English. Forced subtitles still use strict matching.
+
+The iPhone supplied short audio samples from the HLS playlists used by the player. A local language model identified the speech in those segments. This tests what Jellyfin served. It cannot verify the phone's speaker output, a Bluetooth route, precise lip sync or simultaneous tracks at the mixer.
+
+- In build 12 an episode switched German → English → German with English captions retained across the first switch. Turning off captions left the English audio selected. The next episode picked up English after the last selection.
+- In build 13 a previously started episode resumed in English, switched to German while paused and returned to English during playback. A film with two German tracks followed indices 1 → 3 → 2. Speech matched German → English → German.
+- Two direct-play episodes passed pause, ten-second forward and backward seeks and continued playback. One started from an existing position.
+- A second film placed German on track 4. Player switched to 4, then 1, then 4. The selected index matched the HLS request each time. Two extra audio reads on the phone failed. A local language check of the matching server segments detected English on track 1. A short sample for the final switch was inconclusive and a longer sample favoured German. The device took 17.6, 33.1 and 33.6 seconds to show a picture after switching. This includes the seek. These switches are too slow for comfortable use.
+
+### Start reliability
+
+One initial test was interrupted when Player went into the background. The following episode check depended on the interrupted selection. Both cases passed together in the foreground. During other attempts, multiple subtitle extractions and encodes overlapped on the server. An extra request for subtitles to locate dialogue contributed to the workload. On two failed starts, Jellyfin negotiated playback in under 200 ms but AVPlayerItem was still pending at the player's 20-second deadline. The app presented a generic connection error. The resumed episode and both films started successfully on later passes. With the earlier encoders idle, a 3840 × 2160 episode that had also timed out reached first picture at 9.53 seconds, advanced for four seconds and closed without changing its server history. A slow or overloaded server remains a field-test case. During the probe progress reporting was disabled. Some encoders continued working after the player moved on. The extra audio requests could also start additional server work, so the times are diagnostic observations rather than a benchmark of the release.
+
 ## Build 12 verification
 
 All 51 shared tests passed. The iOS release passed strict signature verification. Its local development profile includes the test iPhone. The iPhone and Apple TV runs below used simulators. No physical device installation or real IPTV provider was part of this run. AirPlay and Picture in Picture still need a device check.

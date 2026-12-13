@@ -50,11 +50,15 @@ public struct TrackPreference: Codable, Equatable, Sendable {
             guard let code = Track.languageCode(role.language) else { return nil }
             let candidates = tracks.filter { track in
                 guard let other = Role(track) else { return false }
-                return other.language == code && other.descriptive == role.descriptive && other.forced == role.forced
+                return other.language == code && other.descriptive == role.descriptive
             }
+            // Some releases toggle the forced flag on an ordinary audio track.
+            // Prefer a matching flag, but never let that alone change the language.
+            let matching = candidates.filter { ($0.IsForced == true) == role.forced }
+            let pool = matching.isEmpty ? candidates : matching
             return
-                (candidates.first { ($0.IsOriginal == true) == role.original }
-                ?? candidates.first { $0.IsDefault == true } ?? candidates.first)?.id
+                (pool.first { ($0.IsOriginal == true) == role.original }
+                ?? pool.first { $0.IsDefault == true } ?? pool.first)?.id
         }
         let text = subtitle.flatMap { role in captions.first { Role($0) == role }?.id }
         let missing = (audio != nil && selected == nil) || (!subtitlesOff && text == nil)

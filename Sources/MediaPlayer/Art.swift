@@ -99,6 +99,11 @@ struct Hero<Art: View>: View {
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.colorSchemeContrast) private var contrast
     @ScaledMetric private var height = 265.0
+    #if os(tvOS)
+        @ScaledMetric(relativeTo: .largeTitle) private var wordmarkHeight = 126.0
+    #else
+        @ScaledMetric(relativeTo: .largeTitle) private var wordmarkHeight = 82.0
+    #endif
     @Environment(\.dynamicTypeSize) private var typeSize
     private var largeText: Bool { typeSize.isAccessibilitySize }
 
@@ -163,7 +168,7 @@ struct Hero<Art: View>: View {
                     featured.hasProgress ? "Continue Watching" : featured.isEpisode ? "Up Next" : "Featured",
                     systemImage: featured.hasProgress ? "play.circle.fill" : "sparkles.tv"
                 )
-                .font(.subheadline.weight(.semibold))
+                .font(.subheadline.weight(.semibold)).lineLimit(1)
                 .padding(.horizontal, 10).padding(.vertical, 6)
                 .background(.black.opacity(0.62), in: Capsule())
             }
@@ -176,9 +181,12 @@ struct Hero<Art: View>: View {
                 .background(.white, in: Capsule())
                 .accessibilityElement(children: .ignore).accessibilityLabel("Live")
             }
-            if !largeText { Spacer(minLength: compact ? 12 : 40) }
+            if !largeText { Spacer(minLength: featured != nil ? 0 : compact ? 12 : 40) }
             if let featured {
-                TitleWordmark(film: featured, text: title)
+                // A late logo, a text fallback and a tall wordmark share the same space.
+                // Accessibility sizes keep natural text height and never auto-rotate.
+                TitleWordmark(film: featured, text: title, highlight: true)
+                    .frame(height: largeText ? nil : wordmarkHeight * (compact ? 0.8 : 1), alignment: .bottomLeading)
             } else {
                 Text(title).font(largeText ? .headline : .largeTitle.bold())
                     .lineLimit(largeText ? nil : 3).accessibilityAddTraits(.isHeader)
@@ -189,7 +197,8 @@ struct Hero<Art: View>: View {
                 Text(detail).font(.subheadline)
                 detailsLink
             } else {
-                Text(detail).font(.headline).lineLimit(3)
+                Text(detail).font(.headline)
+                    .lineLimit(featured == nil ? 3 : 2, reservesSpace: featured != nil)
                 HStack(spacing: 12) {
                     if highContrast || prominent || featured != nil {
                         playAction.buttonStyle(.borderedProminent).tint(.white).foregroundStyle(.black)
@@ -198,7 +207,7 @@ struct Hero<Art: View>: View {
                             .background(.black.opacity(0.55), in: Capsule())
                     }
                     detailsLink
-                }
+                }.lineLimit(1)
             }
         }.padding(largeText ? 16 : compact ? 18 : 24)
             .frame(

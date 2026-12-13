@@ -79,9 +79,15 @@ final class PlayerUITests: XCTestCase {
             let app = try launch()
             let next = app.buttons["highlight.next"]
             XCTAssertTrue(next.waitForExistence(timeout: 45))
+            let play = app.buttons["featured.play"].firstMatch
+            XCTAssertTrue(play.waitForExistence(timeout: 8))
+            let playY = play.frame.midY
+            let initial = play.value as? String
             record("Home highlights")
             next.tap()
             XCTAssertTrue(app.buttons["featured.details"].firstMatch.waitForExistence(timeout: 8))
+            XCTAssertNotEqual(play.value as? String, initial)
+            XCTAssertEqual(play.frame.midY, playY, accuracy: 1)
             record("Second highlight")
             app.buttons["Library"].firstMatch.tap()
             let menu = app.buttons["library.sort"]

@@ -114,11 +114,10 @@ struct TitleWordmark: View {
     @Environment(\.dynamicTypeSize) private var type
     let film: Film
     let text: String
+    var highlight = false
     @State private var displayed: (ArtworkKey, CGImage)?
     var body: some View {
-        let key = library.discovery.metadata[film.titleItemID]?.logo.map {
-            ArtworkKey(film.titleItemID, tag: $0, width: 720, logo: true)
-        }
+        let key = library.logoKey(for: film)
         Group {
             if let key, !type.isAccessibilitySize,
                 let image = (displayed?.0 == key ? displayed?.1 : nil) ?? library.artwork?.cached(key)
@@ -128,6 +127,8 @@ struct TitleWordmark: View {
                         color: .black.opacity(0.7), radius: 5
                     )
                     .accessibilityElement(children: .ignore).accessibilityLabel(text)
+            } else if highlight && !type.isAccessibilitySize {
+                Text(text).font(.largeTitle.bold()).lineLimit(2).minimumScaleFactor(0.65)
             } else {
                 Text(text).font(type.isAccessibilitySize ? .headline : .largeTitle.bold())
                     .lineLimit(type.isAccessibilitySize ? nil : 3).fixedSize(horizontal: false, vertical: true)
@@ -167,6 +168,7 @@ struct Highlights: View {
             }
         let index = offset % films.count
         let film = films[index]
+        let next = films[(index + 1) % films.count]
         Hero(
             title: film.name, detail: film.subtitle,
             actionTitle: film.hasProgress ? "Resume  \(film.position.timestamp)" : "Play",
@@ -199,13 +201,13 @@ struct Highlights: View {
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: index)
         .contextMenu { FilmActions(film: film) }
-        .task(id: film.id) {
-            guard films.count > 1 else { return }
-            try? await Task.sleep(for: .seconds(2))
-            if !Task.isCancelled && playback.choice == nil {
-                _ = await library.artwork?.image(
-                    ArtworkKey.images(for: films[(index + 1) % films.count], cinematic: true))
-            }
+        .task(id: next.id) {
+            guard films.count > 1, type <= .large else { return }
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled, playback.choice == nil, let store = library.artwork else { return }
+            if let logo = library.logoKey(for: next) { _ = await store.image([logo]) }
+            guard !Task.isCancelled, playback.choice == nil, store === library.artwork else { return }
+            _ = await store.image(ArtworkKey.images(for: next, cinematic: true))
         }
         .task(id: rotate && !manual && !voiceOver && !reduceMotion && phase == .active && playback.choice == nil) {
             guard type <= .large, rotate, !manual, !voiceOver, !reduceMotion, phase == .active, playback.choice == nil,

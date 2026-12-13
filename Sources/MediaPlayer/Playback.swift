@@ -67,9 +67,9 @@ final class Playback {
     #endif
     private(set) var reconnecting = false
     private(set) var position = 0.0
-    private(set) var seekPreview: Double?
-    private var pendingSeek: Double?
-    private var jump: Task<Void, Never>?
+    private var seekState = PlaybackSeek()
+    var seekPreview: Double? { seekState.preview }
+    private var pendingSeek: Double? { seekState.pending?.target }
     private(set) var paused = false
     private(set) var fallback: String?
     private(set) var captions: Captions?
@@ -331,6 +331,11 @@ final class Playback {
                     if let relay, let issue = await relay.issue { throw issue }
                     try Task.checkCancellation()
                     if item.status == .failed { throw Self.playbackError(item) }
+                    if seekState.expired() {
+                        let cancel = seekState.pending != nil
+                        seekState = PlaybackSeek()
+                        if cancel { item.cancelPendingSeeks() }
+                    }
                     let time = item.currentTime().seconds
                     if time.isFinite, time >= 0, time != position {
                         lastMovement = .now
@@ -370,6 +375,7 @@ final class Playback {
                     return
                 }
                 captionRequest?.cancel()
+                seekState = PlaybackSeek()
                 self.issue = failure
                 reconnecting = false
                 ready = false
@@ -466,30 +472,22 @@ final class Playback {
         let end = ticket.item.duration > 0 ? ticket.item.duration : item.duration.seconds
         guard end.isFinite, end > 0 else { return }
         let target = min(end, max(0, seconds))
-        jump?.cancel()
-        pendingSeek = target
-        seekPreview = target
+        let request = seekState.begin(at: target)
         let id = generation
-        jump = Task {
-            // Multiple rapid keystrokes must accumulate even while AVPlayer
-            // is still displaying an older frame or waiting on a new segment.
-            guard !Task.isCancelled, generation == id else { return }
-            let moved = await item.seek(
-                to: CMTime(seconds: target, preferredTimescale: 600),
-                toleranceBefore: .zero, toleranceAfter: .zero)
-            guard !Task.isCancelled, generation == id, player.currentItem === item else { return }
-            pendingSeek = nil
-            let actual = item.currentTime().seconds
-            if moved, actual.isFinite, actual >= 0 {
-                position = actual
+        item.seek(
+            to: CMTime(seconds: target, preferredTimescale: 600),
+            toleranceBefore: .zero, toleranceAfter: .zero
+        ) { [weak self] moved in
+            Task { @MainActor in
+                guard let self, self.generation == id, self.seekState.pending == request else { return }
+                let actual = moved ? self.player.currentItem?.currentTime().seconds : nil
+                guard self.seekState.complete(request, actual: actual), let actual else { return }
+                self.position = actual
                 #if os(iOS)
-                    controls.update(self)
+                    self.controls.update(self)
                 #endif
-                seekPreview = actual
-                if paused { report(.progress) }
-                try? await Task.sleep(for: .milliseconds(1200))
+                if self.paused { self.report(.progress) }
             }
-            if !Task.isCancelled && generation == id { seekPreview = nil }
         }
     }
 
@@ -551,11 +549,8 @@ final class Playback {
         segmentRequest?.cancel()
         segmentRequest = nil
         segments = []
-        jump?.cancel()
-        jump = nil
         let requested = pendingSeek
-        pendingSeek = nil
-        seekPreview = nil
+        seekState = PlaybackSeek()
         let live = choice?.isLive == true
         let stream = relay
         let wasPlaying = began

@@ -131,14 +131,16 @@ struct NowPlaying: View {
                     #endif
                 }
             }
-            if let time = playback.seekPreview, playback.ready {
-                Text(time.timestamp).font(.title2.monospacedDigit().bold())
-                    .foregroundStyle(.white).padding(.horizontal, 18).padding(.vertical, 10)
-                    .background(.black.opacity(solid ? 1 : 0.82), in: Capsule())
-                    .accessibilityLabel("Playback position " + time.timestamp)
-                    .allowsHitTesting(false)
-            }
+            // On iPhone and iPad the timeline already shows the destination.
+            // A second time badge would sit directly on top of Play/Pause.
             #if !os(iOS)
+                if let time = playback.seekPreview, playback.ready {
+                    Text(time.timestamp).font(.title2.monospacedDigit().bold())
+                        .foregroundStyle(.white).padding(.horizontal, 18).padding(.vertical, 10)
+                        .background(.black.opacity(solid ? 1 : 0.82), in: Capsule())
+                        .accessibilityLabel("Playback position " + time.timestamp)
+                        .allowsHitTesting(false)
+                }
                 if let text = playback.displayedCaption, playback.ready {
                     VStack {
                         Spacer()

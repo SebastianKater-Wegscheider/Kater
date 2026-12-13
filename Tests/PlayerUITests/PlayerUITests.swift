@@ -35,6 +35,42 @@ final class PlayerUITests: XCTestCase {
     }
 
     #if os(iOS)
+        func testScrubControls() throws {
+            let app = try launch(jellyfinOnly: true)
+            let resume = app.buttons["featured.play"].firstMatch
+            XCTAssertTrue(resume.waitForExistence(timeout: 45))
+            resume.tap()
+            let toggle = app.buttons["playback.toggle"]
+            let close = app.buttons["playback.close"]
+            let timeline = app.sliders["playback.timeline"]
+            // Start the gesture on a fresh auto-hide interval. An accessibility
+            // snapshot taken at launch can outlive the original play button.
+            if toggle.waitForExistence(timeout: 8) {
+                XCTAssertTrue(toggle.waitForNonExistence(timeout: 12))
+            }
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34)).tap()
+            XCTAssertTrue(toggle.waitForExistence(timeout: 15))
+            toggle.tap()
+            XCTAssertTrue(toggle.wait(for: \.label, toEqual: "Play", timeout: 8))
+            XCTAssertTrue(timeline.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            let original = timeline.normalizedSliderPosition
+            let target: CGFloat = original > 0.5 ? 0.25 : 0.72
+            timeline.adjust(toNormalizedSliderPosition: target)
+            XCTAssertTrue(toggle.isHittable && close.isHittable)
+            XCTAssertEqual(timeline.normalizedSliderPosition, target, accuracy: 0.08)
+            defer { XCUIDevice.shared.orientation = .portrait }
+            XCUIDevice.shared.orientation = .landscapeLeft
+            XCTAssertTrue(timeline.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            timeline.adjust(toNormalizedSliderPosition: 0.45)
+            XCTAssertTrue(toggle.isHittable && close.isHittable)
+            toggle.tap()
+            XCTAssertTrue(toggle.wait(for: \.label, toEqual: "Pause", timeout: 8))
+            toggle.tap()
+            XCTAssertTrue(toggle.wait(for: \.label, toEqual: "Play", timeout: 8))
+            close.tap()
+            XCTAssertTrue(close.waitForNonExistence(timeout: 10))
+        }
+
         func testGlassPlayer() throws {
             let app = try launch()
             let resume = app.buttons["featured.play"].firstMatch

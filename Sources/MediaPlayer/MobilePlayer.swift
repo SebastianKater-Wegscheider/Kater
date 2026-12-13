@@ -11,6 +11,7 @@
         @Environment(\.accessibilityReduceMotion) private var reduced
         @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
         @Environment(\.verticalSizeClass) private var height
+        @Environment(\.scenePhase) private var scene
         let presented: Bool
         @Binding var browsing: Bool
         @State private var picture = MobilePicture()
@@ -30,7 +31,10 @@
                     .ignoresSafeArea().accessibilityHidden(true)
                 Color.clear.contentShape(Rectangle())
                     .onTapGesture(count: 2) { fill.toggle() }
-                    .onTapGesture { if visible { visible = false } else { reveal() } }
+                    .onTapGesture {
+                        preview = nil
+                        if visible { visible = false } else { reveal() }
+                    }
                     .gesture(MagnifyGesture().onEnded { value in fill = value.magnification > 1 })
                     .ignoresSafeArea().accessibilityHidden(true)
                 if shown {
@@ -55,7 +59,8 @@
                 }
                 .padding(.horizontal, compact ? 12 : 18)
                 .padding(.vertical, compact ? 6 : 12)
-                if presented, playback.ready, shown, preview == nil { transport }
+                // A cancelled drag must never remove pause, skip or close from the hierarchy.
+                if presented, playback.ready, shown { transport }
             }
             .foregroundStyle(.white).tint(.white)
             .animation(fade, value: shown)
@@ -63,6 +68,14 @@
             .persistentSystemOverlays(shown ? .automatic : .hidden)
             .accessibilityAction(.escape) { playback.stop() }
             .onChange(of: presented) { _, shown in if shown { reveal() } }
+            .onChange(of: scene) { _, phase in
+                preview = nil
+                if phase == .active { reveal() }
+            }
+            .onChange(of: height) { _, _ in
+                preview = nil
+                reveal()
+            }
             .onChange(of: playback.startedAt) { _, _ in
                 preview = nil
                 reveal()
@@ -75,13 +88,17 @@
                 }
             }
             .onChange(of: playback.paused) { _, _ in reveal() }
-            .onChange(of: browsing) { _, _ in reveal() }
+            .onChange(of: browsing) { _, _ in
+                preview = nil
+                reveal()
+            }
             .onChange(of: playback.skipMarker?.kind) { _, marker in if marker != nil { reveal() } }
             .onChange(of: playback.canPlayNext) { _, next in if next { reveal() } }
             .task(id: interaction) {
                 guard playback.ready, !playback.paused, !browsing, !voiceOver else { return }
                 try? await Task.sleep(for: .seconds(5))
-                if !Task.isCancelled, preview == nil { visible = false }
+                guard !Task.isCancelled, !playback.paused, !browsing, !voiceOver, preview == nil else { return }
+                visible = false
             }
             .onDisappear { playback.player.defaultRate = 1 }
         }
@@ -295,19 +312,100 @@
                     let time = min(max(preview ?? playback.seekPreview ?? playback.position, 0), duration)
                     HStack(spacing: 12) {
                         Text(time.timestamp)
-                        Slider(value: Binding(get: { time }, set: { preview = $0 }), in: 0...duration) { editing in
-                            if !editing, let preview {
-                                playback.seek(to: preview)
-                                self.preview = nil
-                            }
-                            reveal()
-                        }.accessibilityLabel("Playback position").accessibilityValue(time.timestamp)
+                        PlaybackSlider(value: time, duration: duration) { value in
+                            preview = value
+                            if value == nil { reveal() }
+                        } commit: { target in
+                            playback.seek(to: target)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .accessibilityLabel("Playback position").accessibilityValue(time.timestamp)
                         Text("−" + (duration - time).timestamp)
                     }.font(.caption.monospacedDigit().weight(.medium))
                 }
             }
             .shadow(color: .black.opacity(0.85), radius: 4)
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        }
+    }
+
+    /// Keep a native slider alive while playback ticks. Only the end of a real
+    /// drag commits a seek. System cancellations and VoiceOver are separate paths.
+    private struct PlaybackSlider: UIViewRepresentable {
+        let value: Double
+        let duration: Double
+        let preview: (Double?) -> Void
+        let commit: (Double) -> Void
+
+        final class Control: UISlider {
+            var preview: ((Double?) -> Void)?
+            var commit: ((Double) -> Void)?
+            private var dragging = false
+
+            func setup() {
+                accessibilityIdentifier = "playback.timeline"
+                tintColor = .white
+                setContentHuggingPriority(.defaultLow, for: .horizontal)
+                addTarget(self, action: #selector(start), for: .touchDown)
+                addTarget(self, action: #selector(change), for: .valueChanged)
+                addTarget(self, action: #selector(finish), for: [.touchUpInside, .touchUpOutside])
+                addTarget(self, action: #selector(cancel), for: .touchCancel)
+            }
+
+            @objc private func start() {
+                dragging = true
+                preview?(Double(value))
+            }
+
+            @objc private func change() {
+                if dragging {
+                    preview?(Double(value))
+                } else {
+                    // Accessibility increments do not have a touch-up event.
+                    commit?(Double(value))
+                }
+            }
+
+            @objc private func finish() {
+                guard dragging else { return }
+                let target = Double(value)
+                cancel()
+                commit?(target)
+            }
+
+            @objc private func cancel() {
+                guard dragging else { return }
+                dragging = false
+                preview?(nil)
+            }
+
+            override func cancelTracking(with event: UIEvent?) {
+                super.cancelTracking(with: event)
+                cancel()
+            }
+
+            func update(_ seconds: Double, duration: Double) {
+                guard !isTracking else { return }
+                maximumValue = Float(duration)
+                value = Float(seconds)
+            }
+        }
+
+        func makeUIView(context: Context) -> Control {
+            let slider = Control()
+            slider.setup()
+            return slider
+        }
+
+        func updateUIView(_ slider: Control, context: Context) {
+            slider.preview = preview
+            slider.commit = commit
+            slider.update(value, duration: duration)
+        }
+
+        static func dismantleUIView(_ slider: Control, coordinator: ()) {
+            slider.preview = nil
+            slider.commit = nil
         }
     }
 #endif

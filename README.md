@@ -1,6 +1,6 @@
 # Player
 
-A native Swift player for a Jellyfin library and live TV. Build 7 runs on Mac and in iPhone, iPad and Apple TV simulators. This is a private development build. The [manifesto](MANIFESTO.md) and [alpha criteria](ALPHA.md) describe the rest of the product.
+A native Swift player for a Jellyfin library and live TV. Build 8 runs on Mac and in iPhone, iPad and Apple TV simulators. This is a private development build. The [manifesto](MANIFESTO.md) and [alpha criteria](ALPHA.md) describe the rest of the product.
 
 ## Try it on Mac
 
@@ -23,7 +23,9 @@ To keep a known build, run `python3 scripts/snapshot-mac.py` from a clean Git ch
 
 If a playing live channel loses its connection, Player closes the old stream and tries once to reconnect. Use **Cancel** to stop that attempt. If the provider is busy, refuses access or no longer has the channel, Player waits for you to take action. Switching channels closes the previous stream first.
 
-## Listening on iPhone and iPad
+## Watching on iPhone and iPad
+
+Open **Search** to find both channels and titles. With larger accessibility text, Home puts the play button ahead of the episode details. In Live TV use **Favourites only** to narrow the guide. During an episode tap the speech bubble for audio and subtitle tracks.
 
 Leaving the app during playback can keep the sound going. Pausing an episode keeps it paused. Use **Close** to end playback and release the live stream. The system media controls can show the title and programme or episode on your Lock Screen or another display. During an episode you can skip ten seconds or scrub. During live TV you can step through the channel list you started from.
 
@@ -55,7 +57,7 @@ Run `scripts/test.sh` for offline tests. See [playback checks](docs/PLAYBACK.md)
 
 The Swift package contains the shared MediaCore library, the app and a local playback probe. There are no external Swift package dependencies. The Mac app uses AVPlayerView. iOS, iPadOS and tvOS use AVPlayerViewController. With XcodeGen 2.49 and full Xcode configured, run `xcodegen generate` and open `Player.xcodeproj`. Generated files stay local. Select PlayerMac, PlayerMobile or PlayerTV. PlayerMac includes CoreTests. PlayerMobile and PlayerTV include UI tests for disposable simulators. Deployment version 26 is provisional. Device signing and physical-device tests are still pending.
 
-See [the simulator guide](docs/SIMULATORS.md) to reproduce an iPhone to Apple TV handoff, check channel changes and run touch and remote tests. For local release builds of all three targets, run `python3 scripts/snapshot-mac.py --simulators` from a clean checkout before saving a Mac-only snapshot of that commit. The resulting `Simulator/iOS/Player.app` supports iPhone and iPad simulators on Apple silicon. Use `Simulator/tvOS/Player.app` for Apple TV Simulator. Keep the top-level `Player.app` for Mac.
+See [the simulator guide](docs/SIMULATORS.md) to reproduce an iPhone to Apple TV handoff, check channel changes and run touch and remote tests. For local release builds of all three targets, run `python3 scripts/snapshot-mac.py --simulators` from a clean checkout before saving a Mac-only snapshot of that commit. Run [`python3 scripts/open-simulator.py phone`](docs/SIMULATORS.md#open-a-release-in-simulator) to open the saved release. Use `pad` for iPad or `tv` for Apple TV. Keep the top-level `Player.app` for Mac.
 
 On Mac, choose **Help → Playback Report** while the issue is visible. On iPhone, iPad and Apple TV, open **Manage Sources → Playback Report** or use the button on a playback error. Review the snapshot. **Copy Report** is available on Mac, iPhone and iPad. On iPhone and iPad the copy stays on that device and expires after five minutes. Apple TV displays the report for transcription. The app includes the build, OS, source types, playback method and general error messages. It sends nothing. Add what you tried, what happened and whether it repeats. Leave out passwords, account names, server addresses, stream URLs, access tokens and unedited logs. The app sends no analytics. There is no public release yet.
 

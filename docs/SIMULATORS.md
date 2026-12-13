@@ -1,6 +1,6 @@
 # Player in Simulator
 
-Build 7 uses Xcode 27.2, XcodeGen 2.49 and the iOS and tvOS 27.2 runtimes on Apple silicon. For interactive use, run `xcodegen generate`, open `Player.xcodeproj`, select PlayerMobile or PlayerTV and choose a simulator. A normal launch opens the source picker. The app comes with no library or channels.
+Build 8 uses Xcode 27.2, XcodeGen 2.49 and the iOS and tvOS 27.2 runtimes on Apple silicon. For interactive use, run `xcodegen generate`, open `Player.xcodeproj`, select PlayerMobile or PlayerTV and choose a simulator. A normal launch opens the source picker. The app comes with no library or channels.
 
 When the selected developer directory points to Command Line Tools, use the full Xcode installation for this shell.
 
@@ -9,6 +9,20 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 xcodebuild -version
 xcrun simctl list runtimes
 ```
+
+## Open a release in Simulator
+
+For a normal first launch, use the [local release snapshot](../README.md#building-and-testing). From a clean checkout, build once with `python3 scripts/snapshot-mac.py --simulators`. If that snapshot already contains the simulator apps, skip the build. Open one device at a time.
+
+```sh
+python3 scripts/open-simulator.py phone
+python3 scripts/open-simulator.py pad
+python3 scripts/open-simulator.py tv
+```
+
+Each command opens a dedicated Player Preview simulator. It starts with no sources and needs no fixture servers. The same device keeps its data across launches on the same runtime. Use **Manage Sources** to remove a saved connection. Close the device in Simulator when finished. To use a saved earlier build, add `--revision` followed by its Git hash. Changing builds preserves the simulator’s data.
+
+The automated checks below use separate temporary devices.
 
 ## Reproduce the handoff
 
@@ -22,7 +36,7 @@ python3 scripts/check-simulator.py pad --playback resume --settle 145
 
 The runner chooses the newest installed compatible runtime. It builds for testing, creates a temporary simulator, installs the debug build and copies the synthetic Jellyfin password to a private cache file inside that app’s container. It deletes the temporary simulator on exit. Keep the generated files under `.local` private. The simulator code accepts only the generated fixture setup. These options are absent from device and release builds.
 
-- **Origin** starts the generated episode at 18:40 with the original German audio and English subtitles selected. Playback advances to 18:42 before pausing. The check waits for the server to acknowledge the position.
+- **Origin** starts the generated episode at 18:34 with the original German audio and English subtitles selected. The caption appears at 18:40. Playback advances to 18:42 before pausing. The check waits for the server to acknowledge the position.
 - **Resume** uses a fresh session and reads the starting position and track selection from Jellyfin. It allows a two-second difference. The visible timecode in the video should read 1122 and the caption should say “Back at the lake”. Interchange the phone and TV commands’ roles to repeat in the opposite direction.
 - Both roles tune two continuous MPEG-TS channels through the local relay and an Xtream HLS stream. The runner verifies the number of continuous requests, single-stream limit and teardown. HLS uses a separate rolling playlist.
 - The recovery check saves and removes a playlist using a disposable Keychain service. It revokes the fixture session, plays a starred channel with no guide data, checks the local report for accidental disclosure and signs back in. The favourite and the episode position must still be there.
@@ -40,6 +54,21 @@ Use a new origin for each combined run because the UI tests let the episode play
 **Measurements.** The app observes the current AVPlayerViewController and waits for both AVKit display readiness and completion of the app’s loading state. It then verifies at least 0.6 seconds of playback. The timer begins with the app’s play action and includes teardown on channel changes. With `--measure`, the runner opens a direct-play MP4 six times and makes ten channel changes after the initial tune. Compare the median and maximum of the five warm direct starts and ten changes. Inspect `starts.json` for individual times. The independent `frames.txt` records AVKit callbacks, which can occur before an initial seek completes. For a stalled start, inspect `buffer.txt`. Its columns are the fixture step, elapsed second, AVPlayerItem status code, AVPlayer time control status code, app readiness, buffered duration and media time. Neither clock measures the panel, physical input or speaker output.
 
 **Interaction.** With `--ui`, XCTest launches the app again and exercises the welcome screen, Continue Watching and live TV. It uses simulated touch or a Siri Remote. For one case, add `--only testLiveTV`, `--only testWelcome` or `--only testEpisode`. Inspect the screenshots under `pictures/` and `shots/` in the printed result folder. Check the focus highlight, caption placement, timeline and actual video. Keep raw logs and result bundles local.
+
+## Larger text and contrast
+
+The iOS UI suite includes `testAccessibleBrowsing`. It checks that Resume is reachable and describes the episode, stars a channel and searches for “alpine”. Both a channel and a film should appear. The search field must be available on the first visit to Search. To run just this case at the default size, use `--only testAccessibleBrowsing`.
+
+For the largest Dynamic Type setting, Dark Mode and Increase Contrast, run either of these commands with both fixture servers still running.
+
+```sh
+python3 scripts/check-simulator.py phone --accessibility --settle 160
+python3 scripts/check-simulator.py phone --accessibility --playback origin --ui --settle 160
+```
+
+The first runs the browsing case. The second includes playback, the track picker, changing channels and connecting a playlist from a clean launch. The runner prefers the third-generation iPhone SE when available. Substitute `pad` to check the iPad. These options affect only the temporary simulator.
+
+On Home, in Library and in the guide, XCTest checks clipping, touch targets, descriptions, traits and contrast. If a static label fails contrast behind a floating bar, the test scrolls it clear, verifies its bounds and repeats the contrast check. Review the saved images as well. A spoken VoiceOver session and a check of the actual display are separate [field tests](FIELD-TEST.md).
 
 ## Background playback and CarPlay
 

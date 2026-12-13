@@ -9,6 +9,8 @@ struct NowPlaying: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var largeText: Bool { typeSize.isAccessibilitySize }
     @State private var visible = true
     @State private var languages = false
     @State private var timer: Task<Void, Never>?
@@ -66,31 +68,36 @@ struct NowPlaying: View {
                     #endif
             }
             if let error = playback.issue {
-                VStack(spacing: 20) {
-                    Image(systemName: "exclamationmark.triangle").font(.largeTitle)
-                    Text(playback.choice?.title ?? "Playback").font(.title2.bold())
-                    Text(error.localizedDescription).multilineTextAlignment(.center)
-                    HStack {
-                        Button("Back") { playback.stop() }
-                        if error == .progressConflict {
-                            Button("Choose Position", action: recover).buttonStyle(.glassProminent)
-                        } else if error == .rejected, playback.choice?.isLive == false {
-                            Button("Sign In Again", action: recover).buttonStyle(.glassProminent)
-                        } else {
-                            Button("Try Again") { playback.retry() }.buttonStyle(.glassProminent)
+                status {
+                    VStack(spacing: 20) {
+                        Image(systemName: "exclamationmark.triangle").font(.largeTitle).accessibilityHidden(true)
+                        Text(playback.choice?.title ?? "Playback").font(.title2.bold())
+                        Text(error.localizedDescription).multilineTextAlignment(.center)
+                        let layout = largeText ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout())
+                        layout {
+                            Button("Back") { playback.stop() }
+                            if error == .progressConflict {
+                                Button("Choose Position", action: recover).buttonStyle(.glassProminent)
+                            } else if error == .rejected, playback.choice?.isLive == false {
+                                Button("Sign In Again", action: recover).buttonStyle(.glassProminent)
+                            } else {
+                                Button("Try Again") { playback.retry() }.buttonStyle(.glassProminent)
+                            }
                         }
-                    }
-                    #if !os(macOS)
-                        ReportButton()
-                    #endif
-                }.padding(28)
+                        #if !os(macOS)
+                            ReportButton()
+                        #endif
+                    }.padding(28)
+                }
             } else if !playback.ready {
                 Color.black.ignoresSafeArea()
-                VStack(spacing: 20) {
-                    ProgressView().controlSize(.large)
-                    Text(playback.choice?.title ?? "Opening…").font(.headline)
-                    if playback.reconnecting { Text("Connection lost. Reconnecting…").foregroundStyle(.secondary) }
-                    Button("Cancel") { playback.stop() }
+                status {
+                    VStack(spacing: 20) {
+                        ProgressView().controlSize(.large)
+                        Text(playback.choice?.title ?? "Opening…").font(.headline)
+                        if playback.reconnecting { Text("Connection lost. Reconnecting…").foregroundStyle(.secondary) }
+                        Button("Cancel") { playback.stop() }
+                    }.padding(16)
                 }
             }
             if let time = playback.seekPreview, playback.ready {
@@ -127,7 +134,7 @@ struct NowPlaying: View {
                         } label: {
                             Label("Close", systemImage: "xmark").labelStyle(.iconOnly)
                         }.accessibilityIdentifier("playback.close")
-                        if case .channel(let channel, _) = playback.choice {
+                        if !largeText, case .channel(let channel, _) = playback.choice {
                             LiveTitle(channel: channel).allowsHitTesting(false)
                         }
                         Spacer(minLength: 0)
@@ -135,7 +142,11 @@ struct NowPlaying: View {
                             Button {
                                 languages = true
                             } label: {
-                                Label("Audio & Subtitles", systemImage: "captions.bubble")
+                                if largeText {
+                                    Label("Audio & Subtitles", systemImage: "captions.bubble").labelStyle(.iconOnly)
+                                } else {
+                                    Label("Audio & Subtitles", systemImage: "captions.bubble")
+                                }
                             }.accessibilityIdentifier("playback.tracks")
                         } else if playback.channelOrder.canStep {
                             Button {
@@ -150,12 +161,19 @@ struct NowPlaying: View {
                             }
                         }
                     }.buttonStyle(.glass).controlSize(.large)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .padding(.vertical, 6).padding(.horizontal, 8)
                         .background(alignment: .top) {
                             if solid {
                                 RoundedRectangle(cornerRadius: 24).fill(.black)
                             }
                         }
+                    if largeText, case .channel(let channel, _) = playback.choice {
+                        Text(channel.name).font(.subheadline.bold()).lineLimit(1)
+                            .padding(.horizontal, 12).padding(.vertical, 4)
+                            .background(.black.opacity(solid ? 1 : 0.88), in: RoundedRectangle(cornerRadius: 12))
+                            .allowsHitTesting(false)
+                    }
                     if let fallback = playback.fallback { Text(fallback).padding().background(.black.opacity(0.8)) }
                     if playback.reportFailed {
                         Text("Progress hasn’t synced.").padding().background(.black.opacity(0.8))
@@ -227,6 +245,18 @@ struct NowPlaying: View {
         }
     }
 
+    @ViewBuilder private func status<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if os(iOS)
+            ScrollView {
+                content().frame(maxWidth: .infinity)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .defaultScrollAnchor(.center, for: .alignment)
+        #else
+            content()
+        #endif
+    }
+
     private func showControls() {
         timer?.cancel()
         visible = true
@@ -272,6 +302,7 @@ extension Playback {
 }
 
 struct LanguageSheet: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
     @Environment(Playback.self) private var playback
     let ticket: Ticket
@@ -296,8 +327,17 @@ struct LanguageSheet: View {
                         }.accessibilityIdentifier("subtitle." + String(track.id))
                     }
                 }
-                Button("Done") { dismiss() }
-            }.navigationTitle("Audio & Subtitles")
+                #if !os(iOS)
+                    Button("Done") { dismiss() }
+                #endif
+            }
+            .navigationTitle(typeSize.isAccessibilitySize ? "Tracks" : "Audio & Subtitles")
+            #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                }
+            #endif
         }
     }
 
@@ -307,9 +347,12 @@ struct LanguageSheet: View {
             if !selected { action() }
         } label: {
             HStack {
-                Text(label)
-                Spacer()
-                if selected { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                Text(label).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                if selected {
+                    Image(systemName: "checkmark").foregroundStyle(.tint)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge).accessibilityHidden(true)
+                }
             }
         }.accessibilityAddTraits(selected ? .isSelected : [])
     }

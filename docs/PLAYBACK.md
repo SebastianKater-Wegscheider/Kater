@@ -1,5 +1,30 @@
 # Playback checks
 
+## Build 8 on Apple simulators
+
+**Compact iPhone.** On 13 December 2026 the third-generation iPhone SE simulator ran iOS 27.2 with local media and muted playback. On the first pass, the Search tab had no field, the large Home artwork pushed Resume out of reach and the track selector obscured the video. Search now opens with a field. At accessibility sizes the main action comes before the details and the player uses a labelled speech bubble for tracks.
+
+All four UI cases passed in Dark Mode with Increase Contrast and the largest text size. The [browsing case](SIMULATORS.md#larger-text-and-contrast) included accessibility audits on Home, Library and Live TV. It found both the Alpine channel and the film Alpine Light with one query. The other cases selected English subtitles, changed channels, returned to the guide and connected an M3U playlist with saving disabled.
+
+Light Mode with standard text exposed low contrast in guide times and episode details. The test also tried to scroll by dragging the guide’s filter, which left labels behind the tab bar. After increasing the contrast and moving the drag into the margin, all four cases passed in Light Mode. The large-text browsing audit also passed again. These checks cover selected screens and controls. Spoken VoiceOver feedback still needs a listener.
+
+**Pause timing.** An early simulator run missed the two-second tolerance before the origin could save its position. The test now starts at 18:34 to give playback eight seconds before the target of 18:42. The app’s resume behaviour and the two-second limit are unchanged. The final standard-text run paused at 1122.097 seconds and the largest-text run at 1122.025 seconds. Each playback run made two continuous TS requests with no overlap, closed both, played the HLS control and recovered from an expired library session.
+
+**iPhone to Apple TV.** After the iPhone session ended, a fresh third-generation Apple TV 4K simulator on tvOS 27.2 resumed at 1122.025 seconds from Jellyfin. German audio was selected and “Back at the lake” was visible. The remote tests checked that the timeline cleared the caption, that the caption moved down when the controls faded and that Back restored focus to the selected channel. All three TV UI cases passed. The two TS requests were sequential and both closed.
+
+**iPad performance.** The first iPad Pro 11-inch (M4) run took 5.996 seconds to open live TV and 7.414 seconds to switch once. The Mac was under heavy load. The next run used a fresh iOS 27.2 simulator, 185 seconds for first-boot services and no concurrent Mac builds. Both runs used the same local provider. The measurements below cover selection to AVKit and app readiness. They cannot establish latency on a physical display.
+
+| iPad, local provider | Initial start | Warm median | Warm maximum |
+| --- | ---: | ---: | ---: |
+| Direct MP4, five warm starts | 0.925 s | 0.314 s | 0.491 s |
+| Continuous TS, ten changes | 2.722 s | 2.779 s | 3.298 s |
+
+The second run made eleven sequential TS requests. None was rejected and none remained open. The HLS control took 0.567 seconds. The episode paused at 1122.147 seconds.
+
+**iPad layout.** The first audit reported clipping in the three-column library and contrast problems with source status and glass buttons. Episode details can now expand vertically. The regular-width play button uses a white background and Manage Sources uses a plain label. The final browsing audit passed with these changes. The other three cases passed before the last button style changes, including live video in portrait and landscape. The compact iPhone and TV tests preceded the iPad adjustments.
+
+**Mac.** Xcode and the Swift release run each passed all 37 shared tests. The 150-station guide test checked focus and scrolling across both ends, favourite-only channel changes, recovery of saved listings and their removal on disconnect.
+
 ## Build 7 on Apple simulators
 
 On 13 December 2026 the background checks used the isolated Jellyfin and IPTV fixtures below. The iPhone 17 Pro simulator ran iOS 27.2 with a muted player. The test switched to Settings with Picture in Picture disabled. Use [the continuity check](SIMULATORS.md#background-playback-and-carplay) to repeat the two transitions.

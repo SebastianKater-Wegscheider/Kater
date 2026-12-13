@@ -30,8 +30,9 @@
                 try await capture("home")
                 let selection = Playback.Choice.film(film, account)
                 if origin {
+                    // Let the player settle before the 18:40 subtitle and the 18:42 pause.
                     playback.play(
-                        selection, audio: 1, captions: 3, at: 1120, startPaused: true, explicitSelection: true)
+                        selection, audio: 1, captions: 3, at: 1114, startPaused: true, explicitSelection: true)
                     try await picture()
                     playback.toggle()
                     try await wait { playback.player.currentTime().seconds >= 1122 }

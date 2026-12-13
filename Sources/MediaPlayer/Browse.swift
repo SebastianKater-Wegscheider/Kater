@@ -26,6 +26,22 @@ struct Browse: View {
     @Environment(Playback.self) private var playback
     @State private var query = ""
     @State var selection = GuideSelection()
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var largeText: Bool { typeSize.isAccessibilitySize }
+    #if os(iOS)
+        @Environment(\.colorSchemeContrast) private var contrast
+        @Environment(\.accessibilityReduceTransparency) private var solid
+    #endif
+
+    private var detailColor: Color {
+        #if os(iOS)
+            // Default secondary labels fall below the contrast threshold on a light guide.
+            .primary.opacity(contrast == .increased ? 0.88 : 0.72)
+        #else
+            .secondary
+        #endif
+    }
+
     @State private var compact = false
     @FocusState private var focused: String?
     @State private var now = Date()
@@ -43,14 +59,20 @@ struct Browse: View {
             } else if library.accounts.isEmpty && library.issues.isEmpty {
                 welcome
             } else if destination == .search {
-                content.searchable(text: $query, prompt: "Films, episodes and channels")
-                    #if os(macOS)
-                        .searchFocused($searching)
-                        .task(id: searchRequest) {
-                            await Task.yield()
-                            if !Task.isCancelled { searching = true }
-                        }
-                    #endif
+                #if os(iOS)
+                    content.searchable(
+                        text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: "Search")
+                #else
+                    content.searchable(text: $query, prompt: "Films, episodes and channels")
+                        #if os(macOS)
+                            .searchFocused($searching)
+                            .task(id: searchRequest) {
+                                await Task.yield()
+                                if !Task.isCancelled { searching = true }
+                            }
+                        #endif
+                #endif
             } else {
                 content
             }
@@ -96,25 +118,31 @@ struct Browse: View {
     private var welcome: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: compact ? 10 : 18) {
-                Landscape()
-                    .containerRelativeFrame(.vertical) { height, _ in
-                        compact ? max(54, min(height - 360, 152)) : min(220, height * 0.3)
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: compact ? 16 : 24))
-                    .accessibilityHidden(true)
-                Text("What do you want to watch?").font(.largeTitle.bold())
-                Text("Connect a library or live TV. You can add another source later.")
-                    .font(.title3).foregroundStyle(.secondary)
+                if !largeText {
+                    Landscape()
+                        .containerRelativeFrame(.vertical) { height, _ in
+                            compact ? max(54, min(height - 360, 152)) : min(220, height * 0.3)
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: compact ? 16 : 24))
+                        .accessibilityHidden(true)
+                }
+                Text("What do you want to watch?")
+                    .font(largeText ? .title2.bold() : .largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                let introduction = Text("Connect a library or live TV. You can add another source later.")
+                    .font(.title3).foregroundStyle(detailColor)
+                if !largeText { introduction }
                 ForEach(Source.allCases) { source in
                     Button {
                         manage(source)
                     } label: {
                         HStack(spacing: 16) {
-                            Image(
-                                systemName: source == .jellyfin
-                                    ? "film" : source == .playlist ? "list.bullet.rectangle" : "tv"
-                            )
-                            .font(.title2).foregroundStyle(.tint).frame(width: symbolWidth)
+                            if !largeText {
+                                Image(
+                                    systemName: source == .jellyfin
+                                        ? "film" : source == .playlist ? "list.bullet.rectangle" : "tv"
+                                )
+                                .font(.title2).foregroundStyle(.tint).frame(width: symbolWidth)
+                            }
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(source == .playlist ? "M3U playlist" : source.rawValue).font(.headline)
                                 Text(
@@ -123,14 +151,16 @@ struct Browse: View {
                                         : source == .playlist
                                             ? "Live TV from a playlist URL" : "Live TV with a provider sign-in"
                                 )
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(detailColor)
                             }
                             Spacer()
-                            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                            Image(systemName: "chevron.right").foregroundStyle(detailColor)
+                                .dynamicTypeSize(...DynamicTypeSize.xxxLarge).accessibilityHidden(true)
                         }.padding(.vertical, 8).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     Divider()
                 }
+                if largeText { introduction }
             }.frame(maxWidth: setupWidth, alignment: .leading).padding(compact ? 16 : 24).frame(maxWidth: .infinity)
         }
     }
@@ -192,7 +222,7 @@ struct Browse: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Label("\(source.rawValue) unavailable", systemImage: "exclamationmark.triangle")
                                 .font(.headline)
-                            Text(issue.localizedDescription).foregroundStyle(.secondary)
+                            Text(issue.localizedDescription).foregroundStyle(detailColor)
                             HStack {
                                 Button("Retry \(source.rawValue)") { Task { await library.refresh(source) } }
                                     .disabled(library.loading.contains(source))
@@ -207,10 +237,10 @@ struct Browse: View {
                                 Text(
                                     "Guide update failed. Last updated \(saved.formatted(date: .abbreviated, time: .shortened))."
                                 )
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(detailColor)
                             } else {
                                 Text("\(source.rawValue) guide unavailable. Channels are still playable.")
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(detailColor)
                             }
                             Button("Retry guide") { Task { await library.refresh(source) } }
                                 .disabled(library.loading.contains(source))
@@ -231,7 +261,13 @@ struct Browse: View {
                 case .search: results
                 }
             }.padding(compact ? 16 : 24).frame(maxWidth: 1320, alignment: .leading).frame(maxWidth: .infinity)
-        }.id(destination)
+        }
+        #if os(iOS)
+            .scrollDismissesKeyboard(.immediately)
+            .scrollEdgeEffectStyle(largeText || solid || contrast == .increased ? .hard : nil, for: .vertical)
+            .navigationBarTitleDisplayMode(largeText ? .inline : .automatic)
+        #endif
+        .id(destination)
     }
 
     private var guideChannels: [Channel] { selection.channels(in: library) }
@@ -275,7 +311,14 @@ struct Browse: View {
             manage(nil)
         } label: {
             Label("Manage Sources", systemImage: "plus.circle")
+                .font(.body.weight(.medium))
+                .foregroundStyle(.primary)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
+        #if os(iOS)
+            .buttonStyle(.plain)
+        #endif
     }
 
     @ViewBuilder private var live: some View {
@@ -284,15 +327,24 @@ struct Browse: View {
             add(.xtream)
         } else {
             let groups = Set(library.channels.map(\.group).filter { !$0.isEmpty }).sorted()
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 16) {
-                    filter
-                    Spacer(minLength: 0)
-                    groupPicker(groups)
-                }
-                VStack(alignment: .leading, spacing: 12) {
-                    filter
-                    groupPicker(groups)
+            Group {
+                if largeText {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Toggle("Favourites only", isOn: $selection.onlyFavourites)
+                        groupPicker(groups)
+                    }
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 16) {
+                            filter
+                            Spacer(minLength: 0)
+                            groupPicker(groups)
+                        }
+                        VStack(alignment: .leading, spacing: 12) {
+                            filter
+                            groupPicker(groups)
+                        }
+                    }
                 }
             }
             .onChange(of: groups) { _, available in
@@ -322,7 +374,7 @@ struct Browse: View {
                 Text("All").tag("")
                 ForEach(groups, id: \.self) { Text($0).tag($0) }
             }
-            .frame(minWidth: 120, maxWidth: 210, alignment: .trailing)
+            .frame(minWidth: 120, maxWidth: largeText ? .infinity : 210, alignment: largeText ? .leading : .trailing)
         }
     }
 
@@ -352,7 +404,7 @@ struct Browse: View {
     }
 
     private func empty(_ title: String) -> some View {
-        Text(title).font(.headline).foregroundStyle(.secondary).padding(.vertical)
+        Text(title).font(.headline).foregroundStyle(detailColor).padding(.vertical)
     }
 
     private func add(_ source: Source) -> some View {
@@ -379,8 +431,10 @@ struct Browse: View {
                                         .accessibilityHidden(true)
                                 }
                             }.clipShape(RoundedRectangle(cornerRadius: 14))
-                        Text(film.name).font(.headline).lineLimit(1)
-                        Text(film.subtitle).foregroundStyle(.secondary).lineLimit(1)
+                        Text(film.name).font(.headline).lineLimit(largeText ? nil : 2)
+                        Text(film.subtitle).foregroundStyle(detailColor)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }.buttonStyle(.plain)
                     .accessibilityLabel("\(film.name), \(film.subtitle)")
@@ -411,7 +465,7 @@ struct Browse: View {
                                 schedule(channel)
                                 upcoming(channel)
                             }
-                        }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                     }.buttonStyle(.plain).focused($focused, equals: channel.id)
                         .accessibilityIdentifier("channel." + channel.name)
                         .accessibilityHint("Watch live")
@@ -421,8 +475,10 @@ struct Browse: View {
                         Task { await library.toggle(channel) }
                     } label: {
                         Image(systemName: saved ? "star.fill" : "star")
-                            .foregroundStyle(saved ? Color.orange : .secondary).frame(
-                                minWidth: max(symbolWidth, 44), minHeight: 44)
+                            .foregroundStyle(saved ? Color.orange : detailColor).frame(
+                                minWidth: max(symbolWidth, 44), minHeight: 44
+                            )
+                            .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                         .accessibilityLabel((saved ? "Remove from favourites, " : "Add to favourites, ") + channel.name)
                 }
@@ -445,10 +501,10 @@ struct Browse: View {
         VStack(alignment: .leading, spacing: 3) {
             if let show = channel.current(at: now) {
                 Text("Now · \(show.start.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(
-                    .secondary)
+                    detailColor)
                 Text(show.title)
             } else {
-                Text("Live · Guide unavailable").foregroundStyle(.secondary)
+                Text("Live · Guide unavailable").foregroundStyle(detailColor)
             }
         }
     }
@@ -457,7 +513,7 @@ struct Browse: View {
         if let show = channel.next(at: now) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Next · \(show.start.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(
-                    .secondary)
+                    detailColor)
                 Text(show.title)
             }
         }

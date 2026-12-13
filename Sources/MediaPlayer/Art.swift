@@ -129,8 +129,17 @@ struct Hero<Art: View>: View {
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.colorSchemeContrast) private var contrast
     @ScaledMetric private var height = 265.0
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var largeText: Bool { typeSize.isAccessibilitySize }
 
     private var highContrast: Bool { solid || contrast == .increased }
+
+    #if os(iOS)
+        @Environment(\.horizontalSizeClass) private var widthClass
+        private var prominent: Bool { widthClass == .regular }
+    #else
+        private var prominent: Bool { false }
+    #endif
 
     #if os(tvOS)
         @FocusState private var actionFocused: Bool
@@ -138,15 +147,29 @@ struct Hero<Art: View>: View {
 
     private var playAction: some View {
         Button(action: action) {
-            Label(actionTitle, systemImage: "play.fill").font(.headline).padding(.horizontal, 8)
-                #if os(tvOS)
-                    .foregroundStyle(highContrast || actionFocused ? .black : .white)
-                #else
-                    .foregroundStyle(highContrast ? .black : .white)
-                #endif
+            Group {
+                if largeText {
+                    Text(actionTitle).font(.callout.bold())
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .foregroundStyle(.black)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                        .contentShape(Rectangle())
+                } else {
+                    Label(actionTitle, systemImage: "play.fill").font(.headline).padding(.horizontal, 8)
+                }
+            }
+            #if os(tvOS)
+                .foregroundStyle(highContrast || actionFocused ? .black : .white)
+            #else
+                .foregroundStyle(highContrast || prominent ? .black : .white)
+            #endif
         }
         .controlSize(.large)
         .accessibilityIdentifier("featured.play")
+        .accessibilityValue(Text(verbatim: title + ", " + detail))
         #if os(tvOS)
             .focused($actionFocused)
         #endif
@@ -163,23 +186,33 @@ struct Hero<Art: View>: View {
                 .background(.white, in: Capsule())
                 .accessibilityElement(children: .ignore).accessibilityLabel("Live")
             }
-            Spacer(minLength: compact ? 12 : 40)
-            Text(title).font(.largeTitle.bold()).lineLimit(3)
-            Text(detail).font(.headline).lineLimit(3)
-            if highContrast {
-                playAction.buttonStyle(.borderedProminent).tint(.white).foregroundStyle(.black)
+            if !largeText { Spacer(minLength: compact ? 12 : 40) }
+            Text(title).font(largeText ? .headline : .largeTitle.bold())
+                .lineLimit(largeText ? nil : 3)
+                .accessibilityAddTraits(.isHeader)
+            if largeText {
+                // Keep the main action near the top even at the largest text size.
+                playAction.buttonStyle(.plain)
+                Text(detail).font(.subheadline)
             } else {
-                playAction.buttonStyle(.glass)
-                    .background(.black.opacity(0.55), in: Capsule())
+                Text(detail).font(.headline).lineLimit(3)
+                if highContrast || prominent {
+                    playAction.buttonStyle(.borderedProminent).tint(.white).foregroundStyle(.black)
+                } else {
+                    playAction.buttonStyle(.glass)
+                        .background(.black.opacity(0.55), in: Capsule())
+                }
             }
-        }.padding(compact ? 18 : 24)
-            .frame(maxWidth: .infinity, minHeight: compact ? height * 0.70 : height, alignment: .leading)
+        }.padding(largeText ? 16 : compact ? 18 : 24)
+            .frame(
+                maxWidth: .infinity, minHeight: largeText ? nil : compact ? height * 0.70 : height, alignment: .leading
+            )
             .foregroundStyle(.white)
             .background {
                 art.overlay(
                     LinearGradient(
                         colors: [
-                            .black.opacity(highContrast ? 0.62 : 0.12),
+                            .black.opacity(highContrast || largeText ? 0.62 : 0.12),
                             .black.opacity(highContrast ? 0.83 : 0.54),
                             .black.opacity(highContrast ? 1 : 0.88),
                         ],

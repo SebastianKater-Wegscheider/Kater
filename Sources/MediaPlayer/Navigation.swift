@@ -7,6 +7,16 @@ enum Destination: String, CaseIterable, Identifiable {
     case live = "Live TV"
     case search = "Search"
     var id: String { rawValue }
+    #if !os(macOS)
+        var role: TabRole? {
+            #if os(tvOS)
+                self == .search ? .search : nil
+            #else
+                // Keep the search field in the navigation bar even in compact layouts.
+                nil
+            #endif
+        }
+    #endif
     var symbol: String {
         switch self {
         case .home: "house"
@@ -127,7 +137,7 @@ struct Root: View {
                     ForEach(Destination.allCases) { tab in
                         Tab(
                             tab.rawValue, systemImage: tab.symbol, value: tab,
-                            role: tab == .search ? .search : nil
+                            role: tab.role
                         ) {
                             NavigationStack {
                                 Browse(destination: tab, manage: manage)

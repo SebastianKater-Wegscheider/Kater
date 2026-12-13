@@ -12,13 +12,7 @@ import time
 from urllib.request import urlopen
 import uuid
 
-
-def output(*args):
-    return subprocess.check_output(args, text=True).strip()
-
-
-def sim(*args):
-    return output("xcrun", "simctl", *args)
+from simulators import destination, output, sim
 
 
 def logrun(log, *args, timeout=600):
@@ -130,13 +124,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("device", choices=["phone", "pad", "tv"])
     parser.add_argument("--skip-build", action="store_true", help="Reuse a matching build-for-testing.")
-    parser.add_argument("--only", choices=["testLiveTV", "testWelcome", "testEpisode"])
+    parser.add_argument("--only", choices=["testLiveTV", "testWelcome", "testEpisode", "testAccessibleBrowsing"])
     parser.add_argument("--playback", choices=["origin", "resume"], help="Drive the real player from inside the simulator.")
     parser.add_argument("--ui", action="store_true", help="Follow a playback check with the UI suite on the same simulator.")
     parser.add_argument("--measure", action="store_true", help="Include six MP4 starts and ten live channel changes.")
     parser.add_argument("--continuity", action="store_true", help="Check background playback and pause on iOS.")
+    parser.add_argument("--accessibility", action="store_true",
+                        help="Check large text and contrast on a compact iPhone or an iPad.")
     parser.add_argument("--settle", type=int, default=0, help="Seconds to wait for first-boot migrations after boot.")
     args = parser.parse_args()
+    if args.accessibility and not (args.playback or args.only or args.ui):
+        args.only = "testAccessibleBrowsing"
+    if (args.accessibility or args.only == "testAccessibleBrowsing") and args.device == "tv":
+        parser.error("The browsing accessibility case requires a phone or pad.")
     if args.continuity and (args.device == "tv" or not args.playback):
         parser.error("--continuity needs --playback on phone or pad.")
     if args.measure and not args.playback:
@@ -158,18 +158,9 @@ def main():
     folder = Path(tempfile.mkdtemp(prefix=args.device + "-", dir=base))
     password = root / ".local/jf/test-password"
     print("Test results", folder, flush=True)
-    if (args.playback or args.only in (None, "testEpisode")) and not password.is_file():
+    if (args.playback or args.only in (None, "testEpisode", "testAccessibleBrowsing")) and not password.is_file():
         raise SystemExit("Set up the isolated Jellyfin fixture before testing an episode.")
-    runtimes = json.loads(sim("list", "runtimes", "-j"))["runtimes"]
-    options = [r for r in runtimes if r["isAvailable"] and r.get("platform") == platform
-               and int(r["version"].split(".")[0]) >= 26]
-    if not options:
-        raise SystemExit(f"Install a compatible {platform} simulator runtime in Xcode.")
-    runtime = max(options, key=lambda r: tuple(map(int, r["version"].split("."))))
-    family = {"phone": "iPhone", "pad": "iPad", "tv": "Apple TV"}[args.device]
-    models = [d for d in runtime["supportedDeviceTypes"] if d["name"].startswith(family)]
-    preferred = {"phone": "iPhone 17 Pro", "pad": "iPad Pro 11-inch (M4)", "tv": "Apple TV 4K (3rd generation) (at 1080p)"}
-    model = next((d for d in models if d["name"] == preferred[args.device]), models[0])
+    runtime, model = destination(args.device, platform, args.accessibility)
     print("Testing", model["name"], runtime["name"], flush=True)
     if not args.skip_build:
         logrun(folder / "generate.log", "xcodegen", "generate")
@@ -190,6 +181,12 @@ def main():
         if args.settle:
             print("Waiting for first-boot services", flush=True)
             time.sleep(args.settle)
+        if args.accessibility:
+            for option, setting in [("appearance", "dark"), ("increase_contrast", "enabled"),
+                                    ("content_size", "accessibility-extra-extra-extra-large")]:
+                sim("ui", device, option, setting)
+                if sim("ui", device, option) != setting:
+                    raise SystemExit(f"Could not set {option} on the test simulator.")
         sim("install", device, bundle)
         container = Path(sim("get_app_container", device, "cloud.kater.player", "data"))
         frames = container / "Library/Caches/local-fixture-frames"

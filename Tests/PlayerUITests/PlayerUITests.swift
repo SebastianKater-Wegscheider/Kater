@@ -22,6 +22,95 @@ final class PlayerUITests: XCTestCase {
         add(shot)
     }
 
+    #if os(iOS)
+        func testAccessibleBrowsing() throws {
+            let app = try launch()
+            let play = app.buttons["featured.play"].firstMatch
+            XCTAssertTrue(play.waitForExistence(timeout: 45))
+            func audit() throws {
+                // XCTest samples pixels behind floating system bars. Audit those
+                // labels a second time after scrolling them into the readable area.
+                let nav = app.navigationBars.firstMatch
+                let tabs = app.tabBars.firstMatch
+                let top = nav.exists ? nav.frame.maxY : app.frame.minY
+                let bottom = tabs.exists && tabs.frame.midY > app.frame.midY ? tabs.frame.minY : app.frame.maxY
+                var above: [XCUIElement] = []
+                var below: [XCUIElement] = []
+                func auditContrast(collect: Bool) throws {
+                    try app.performAccessibilityAudit(for: .contrast) { issue in
+                        guard issue.auditType == .contrast, let element = issue.element,
+                            element.elementType == .staticText
+                        else { return false }
+                        let bounds = element.frame
+                        if bounds.maxY > bottom {
+                            if collect { below.append(element) }
+                        } else if bounds.minY < top {
+                            if collect { above.append(element) }
+                        } else {
+                            return false
+                        }
+                        return true
+                    }
+                }
+                func scroll(_ fraction: CGFloat) {
+                    // A drag starting on the guide's segmented control can change
+                    // the filter instead of revealing the programme below it.
+                    let margin = 1 - 12 / app.frame.width
+                    let from = app.coordinate(withNormalizedOffset: CGVector(dx: margin, dy: 0.5 + fraction / 2))
+                    let to = app.coordinate(withNormalizedOffset: CGVector(dx: margin, dy: 0.5 - fraction / 2))
+                    from.press(forDuration: 0.1, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
+                }
+                try auditContrast(collect: true)
+                for (items, distance) in [(above, -0.36), (below, 0.36)] where !items.isEmpty {
+                    scroll(distance)
+                    for item in items {
+                        XCTAssertTrue(item.exists)
+                        XCTAssertGreaterThanOrEqual(item.frame.minY, top)
+                        XCTAssertLessThanOrEqual(item.frame.maxY, bottom)
+                    }
+                    record("Contrast recheck")
+                    try auditContrast(collect: false)
+                    scroll(-distance)
+                }
+                try app.performAccessibilityAudit(
+                    for: [.textClipped, .hitRegion, .sufficientElementDescription, .trait])
+            }
+            continueAfterFailure = true
+            record("Home accessibility")
+            XCTAssertTrue(play.isHittable)
+            XCTAssertFalse((play.value as? String ?? "").isEmpty)
+            try audit()
+            app.buttons["Library"].firstMatch.tap()
+            record("Library accessibility")
+            try audit()
+            app.buttons["Live TV"].firstMatch.tap()
+            record("Guide accessibility")
+            try audit()
+            let star = app.buttons["Add to favourites, Field One"].firstMatch
+            XCTAssertTrue(star.waitForExistence(timeout: 8))
+            star.tap()
+            XCTAssertTrue(app.buttons["Remove from favourites, Field One"].waitForExistence(timeout: 8))
+            record("Channel accessibility")
+            try audit()
+            app.buttons["Search"].firstMatch.tap()
+            let search = app.searchFields.firstMatch
+            guard search.waitForExistence(timeout: 10) else {
+                record("Missing search field")
+                XCTFail("Search needs a visible field on the first tap.")
+                return
+            }
+            search.tap()
+            search.typeText("alpine\n")
+            XCTAssertTrue(app.buttons["channel.Alpine"].waitForExistence(timeout: 8))
+            record("Search accessibility")
+            let film = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Alpine Light")).firstMatch
+            for _ in 0..<5 where !film.isHittable { app.swipeUp() }
+            XCTAssertTrue(film.waitForExistence(timeout: 8))
+            XCTAssertTrue(film.isHittable)
+            record("Film search result")
+        }
+    #endif
+
     func testWelcome() throws {
         let app = try launch(fixtures: false)
         XCTAssertTrue(app.staticTexts["What do you want to watch?"].waitForExistence(timeout: 12))
@@ -32,13 +121,21 @@ final class PlayerUITests: XCTestCase {
             playlist.tap()
             let field = app.secureTextFields["Playlist URL"]
             XCTAssertTrue(field.waitForExistence(timeout: 5))
-            field.tap()
-            field.typeText("http://127.0.0.1:18791/channels.m3u")
             let remember = app.switches["Remember on this device"].firstMatch
             if (remember.value as? String) == "1" {
                 remember.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
             }
-            app.buttons["Connect"].tap()
+            XCTAssertEqual(remember.value as? String, "0")
+            field.tap()
+            field.typeText("http://127.0.0.1:18791/channels.m3u")
+            let connect = app.buttons["Connect"].firstMatch
+            for _ in 0..<4 where !connect.isHittable {
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.41))
+                let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.18))
+                from.press(forDuration: 0.08, thenDragTo: to)
+            }
+            XCTAssertTrue(connect.waitForExistence(timeout: 6))
+            connect.tap()
             XCTAssertTrue(app.buttons["channel.Field One"].waitForExistence(timeout: 12))
             XCTAssertTrue(field.waitForNonExistence(timeout: 8))
             record("Playlist alone")
@@ -58,6 +155,8 @@ final class PlayerUITests: XCTestCase {
             XCTAssertTrue(tracks.waitForExistence(timeout: 60))
             tracks.tap()
             let subtitles = app.buttons["subtitle.3"]
+            XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 8))
+            for _ in 0..<5 where !subtitles.isHittable { app.swipeUp() }
             XCTAssertTrue(subtitles.waitForExistence(timeout: 6))
             record("Audio and subtitles")
             subtitles.tap()

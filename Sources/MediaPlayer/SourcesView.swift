@@ -23,7 +23,8 @@ struct StatusRow: View {
             Text(source.rawValue)
             Spacer()
             Text(status)
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.subheadline)
+                .foregroundStyle(.primary.opacity(0.80))
         }.accessibilityElement(children: .combine)
     }
 }
@@ -92,6 +93,10 @@ struct SourcesView: View {
                         }.disabled(working != nil)
                     }
                 }
+            #endif
+            #if os(iOS)
+                .scrollDismissesKeyboard(.immediately)
+                .navigationBarTitleDisplayMode(.inline)
             #endif
             .navigationTitle(selected?.rawValue ?? "Sources")
             .interactiveDismissDisabled(working != nil)

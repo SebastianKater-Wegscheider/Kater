@@ -1,6 +1,6 @@
 # The path to a private alpha
 
-**Now** · [Run build 7 on Mac](README.md), [repeat the simulator checks](docs/SIMULATORS.md) and [review the playback evidence](docs/PLAYBACK.md)
+**Now** · [Run build 8 on Mac](README.md), [repeat the simulator checks](docs/SIMULATORS.md) and [review the playback evidence](docs/PLAYBACK.md)
 
 **Next** · [Run the same evening on physical devices](docs/FIELD-TEST.md) with an authorised library and live channel.
 
@@ -10,12 +10,12 @@
 
 > On the train I start an episode in its original language and turn on English subtitles. I pause at 18:42. On Apple TV I can resume without searching. I switch to a favourite live channel. Later, with the media server offline, I can still watch live TV on my Mac.
 
-## Where build 7 stands
+## Where build 8 stands
 
 | Area | Evidence to date | Still needed |
 | --- | --- | --- |
 | Design | Two FigCraft files cover 63 frames. The Mac app has a native sidebar, search, guide and playback controls. | Observe a first-time viewer and revise the flows they struggle with. |
-| App | Xcode 27.2 builds all three targets on Apple silicon. The iPhone, iPad and Apple TV simulators use the 27.2 runtimes. | Sign for physical devices. Check accessibility and navigation on hardware. |
+| App | Xcode 27.2 builds all three targets on Apple silicon. The [compact iPhone checks](docs/SIMULATORS.md#larger-text-and-contrast) cover the largest text setting with increased contrast. | Sign for physical devices. Check VoiceOver and navigation on hardware. |
 | Jellyfin | The Mac plays MP4 directly and negotiates a multi-track MKV with a local Jellyfin server. iPhone and Apple TV simulators resumed at 18:42 in both directions with German audio selected and English captions visible. | Repeat across devices with a real library. Listen to the result and check caption timing. |
 | IPTV | The local M3U and Xtream provider supplies XMLTV, HLS and continuous TS. Each simulator completed ten channel changes with no overlap. The iPad guide and playback ran in portrait and landscape. | Measure a real provider with an available slot. Check video and audio together for 30 minutes. |
 | Background audio and CarPlay | iOS shares one player between the app and the CarPlay menu. iPhone and iPad simulators exercised background playback, Now Playing data and audio and video menu selections. | Verify actual controls, routes, vehicle permissions and display transitions. |
@@ -74,7 +74,6 @@ Run these checks on a versioned candidate. Compare the [Mac fixture measurements
 | Live reliability | Ten sequential channel changes with no overlapping upstream sessions, followed by 30 minutes on one channel without a crash or sustained audio drift. |
 | Recovery | Each source works alone. Missing guide data leaves channels playable. A busy account explains the conflict. An expired session affects only its own source. |
 | Devices | Run the complete journey on physical iPhone, Apple TV and Mac. Repeat browsing and playback at two iPad window sizes. Label any simulator-only coverage. |
-| Background audio and CarPlay | iOS shares one player between the app and the CarPlay menu. iPhone and iPad simulators exercised background playback, Now Playing data and audio and video menu selections. | Verify actual controls, routes, vehicle permissions and display transitions. |
 | Delivery | A second person can install a signed build, connect their own source and report a problem. No known crashes in these paths, lost progress or credential leaks. |
 
 Log device, OS, build, fixture, playback method, network, timings, result and a redacted failure note per test. Start with local signed builds. Prepare [TestFlight](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/) when signing and tester access are ready. Tag the exact tested commit with release notes, known limitations and instructions to return to the preceding build.

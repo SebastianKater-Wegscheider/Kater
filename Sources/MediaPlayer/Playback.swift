@@ -70,6 +70,10 @@ final class Playback {
     #if os(iOS) || os(tvOS)
         private let movieAudio = MovieAudio()
     #endif
+    #if os(iOS)
+        @ObservationIgnored let controls = SystemPlayback()
+        weak var library: Library?
+    #endif
     private var operation: Task<Void, Never>?
     private var client: Jellyfin?
     private var relay: LiveRelay?
@@ -81,6 +85,7 @@ final class Playback {
     #endif
     #if DEBUG && targetEnvironment(simulator)
         var displayedFrame: ContinuousClock.Instant?
+        weak var displayController: AVPlayerViewController?
     #endif
     var didStop: (() -> Void)?
     var preferences: ((Film) -> TrackPreference?)?
@@ -158,6 +163,11 @@ final class Playback {
                 }
                 try Task.checkCancellation()
                 let item = AVPlayerItem(url: url)
+                #if os(iOS)
+                    player.allowsExternalPlayback = true
+                    player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
+                    controls.prepare(item, for: selection)
+                #endif
                 player.replaceCurrentItem(with: item)
                 var beganEarly = false
                 if let relay, !startPaused {
@@ -188,6 +198,9 @@ final class Playback {
                 reconnecting = false
                 if explicitSelection, let ticket { didSelectTracks?(ticket) }
                 if !startPaused && !beganEarly { player.play() }
+                #if os(iOS)
+                    controls.start(self)
+                #endif
                 began = true
                 report(.play, saveSelection: explicitSelection)
                 var lastSync = ContinuousClock.now
@@ -213,6 +226,9 @@ final class Playback {
                     if lastMovement.duration(to: .now) > .seconds(20) { throw PlaybackIssue.offline }
                     if paused != stopped || lastSync.duration(to: .now) >= .seconds(10) {
                         paused = stopped
+                        #if os(iOS)
+                            controls.update(self)
+                        #endif
                         report(.progress)
                         lastSync = .now
                     }
@@ -233,6 +249,9 @@ final class Playback {
                     report(.stop)
                     began = false
                 }
+                #if os(iOS)
+                    controls.end()
+                #endif
                 player.replaceCurrentItem(with: nil)
                 await relay?.stop()
                 #if os(iOS) || os(tvOS)
@@ -310,12 +329,17 @@ final class Playback {
     }
 
     func seek(_ delta: Double) {
-        guard ready, let ticket, let item = player.currentItem, delta.isFinite else { return }
+        guard ready, let item = player.currentItem, delta.isFinite else { return }
         let current = item.currentTime().seconds
         let base = pendingSeek ?? (current.isFinite ? current : position)
+        seek(to: base + delta)
+    }
+
+    func seek(to seconds: Double) {
+        guard ready, let ticket, let item = player.currentItem, seconds.isFinite else { return }
         let end = ticket.item.duration > 0 ? ticket.item.duration : item.duration.seconds
         guard end.isFinite, end > 0 else { return }
-        let target = min(end, max(0, base + delta))
+        let target = min(end, max(0, seconds))
         jump?.cancel()
         pendingSeek = target
         seekPreview = target
@@ -332,6 +356,9 @@ final class Playback {
             let actual = item.currentTime().seconds
             if moved, actual.isFinite, actual >= 0 {
                 position = actual
+                #if os(iOS)
+                    controls.update(self)
+                #endif
                 seekPreview = actual
                 if paused { report(.progress) }
                 try? await Task.sleep(for: .milliseconds(1200))
@@ -374,6 +401,9 @@ final class Playback {
             began = false
         }
         currentHistory = nil
+        #if os(iOS)
+            controls.end()
+        #endif
         player.pause()
         player.replaceCurrentItem(with: nil)
         captions = nil

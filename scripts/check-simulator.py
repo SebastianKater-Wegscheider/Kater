@@ -33,7 +33,7 @@ def provider():
         return json.load(response)
 
 
-def playback(device, cache, folder, role, measure):
+def playback(device, cache, folder, role, measure, continuity):
     pictures = folder / "pictures"
     pictures.mkdir()
     args = ["--local-fixtures", "--playback-check", "--muted"]
@@ -44,12 +44,17 @@ def playback(device, cache, folder, role, measure):
         raise SystemExit("Wait for the local test provider to be idle.")
     if measure:
         args.append("--measure-starts")
+    if continuity:
+        args.append("--continuity")
     sim("launch", device, "cloud.kater.player", *args)
     step = cache / "local-fixture-step"
     stages = {"home", "episode", "first", "second", "hls", "expired", "withoutGuide", "restored"}
     if measure:
         stages.update("direct" + str(i) for i in range(6))
         stages.update("switch" + str(i) for i in range(2, 11))
+    if continuity:
+        stages.add("picture")
+        stages.update(mode + state for mode in ("playing", "paused") for state in ("Leave", "Entered", "Returned"))
     timings = {}
     deadline = time.monotonic() + 180
     seen = set()
@@ -68,6 +73,10 @@ def playback(device, cache, folder, role, measure):
                     or after["opens"] - before["opens"] != expected):
                 raise SystemExit("Unexpected provider activity. Check the synthetic stream counters.")
             print(expected, "TS requests, peak one, no rejections, all closed", flush=True)
+            if continuity:
+                subprocess.run(["xcrun", "swift", "scripts/check-picture.swift",
+                                pictures / "pausedReturned.png", pictures / "picture.png"], check=True)
+                print("Verified the colour bars after both returns", flush=True)
             if measure:
                 for kind, keys in [("direct", ["direct" + str(i) for i in range(1, 6)]),
                                    ("switch", ["second"] + ["switch" + str(i) for i in range(2, 11)])]:
@@ -78,9 +87,21 @@ def playback(device, cache, folder, role, measure):
             sim("io", device, "screenshot", pictures / "failure.png")
             raise SystemExit("Failed after " + ", ".join(sorted(seen)) + ": " + name)
         seen.add(name)
-        if name == "episode":
+        if name.endswith("Leave"):
+            sim("launch", device, "com.apple.Preferences")
+            continue
+        if name.endswith("Entered"):
+            if name == "playingEntered":
+                print("Live clock after five background seconds", round(float(row[1]), 3), flush=True)
+            else:
+                time.sleep(6)
+            sim("launch", device, "cloud.kater.player")
+            continue
+        if name.endswith("Returned"):
+            print(name, "media time change (seconds)", round(float(row[1]), 3), flush=True)
+        elif name == "episode":
             print("Episode position", row[1], flush=True)
-        elif name not in {"home", "expired", "restored"}:
+        elif name not in {"home", "expired", "restored", "picture"}:
             timings[name] = float(row[1])
             (folder / "starts.json").write_text(json.dumps(timings, indent=2) + "\n")
             print("Selection to ready (seconds)", name, round(timings[name], 3), flush=True)
@@ -113,8 +134,11 @@ def main():
     parser.add_argument("--playback", choices=["origin", "resume"], help="Drive the real player from inside the simulator.")
     parser.add_argument("--ui", action="store_true", help="Follow a playback check with the UI suite on the same simulator.")
     parser.add_argument("--measure", action="store_true", help="Include six MP4 starts and ten live channel changes.")
+    parser.add_argument("--continuity", action="store_true", help="Check background playback and pause on iOS.")
     parser.add_argument("--settle", type=int, default=0, help="Seconds to wait for first-boot migrations after boot.")
     args = parser.parse_args()
+    if args.continuity and (args.device == "tv" or not args.playback):
+        parser.error("--continuity needs --playback on phone or pad.")
     if args.measure and not args.playback:
         parser.error("--measure needs --playback.")
     if args.settle < 0:
@@ -178,7 +202,7 @@ def main():
         failure = None
         if args.playback:
             try:
-                playback(device, container / "Library/Caches", folder, args.playback, args.measure)
+                playback(device, container / "Library/Caches", folder, args.playback, args.measure, args.continuity)
                 print("Playback passed on", model["name"], flush=True)
             except SystemExit as error:
                 if not args.ui or not (folder / "pictures/episode.png").exists():

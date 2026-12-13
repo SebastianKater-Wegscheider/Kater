@@ -15,8 +15,14 @@ struct PlayerApp: App {
             playback.choice == nil && reportSheet == nil && !navigation.managing && !library.accounts.isEmpty
         }
     #endif
-    @State private var library = Library()
-    @State private var playback = Playback()
+    #if os(iOS)
+        // The dashboard may connect before a phone window exists.
+        private let library = MobileSession.shared.library
+        private let playback = MobileSession.shared.playback
+    #else
+        @State private var library = Library()
+        @State private var playback = Playback()
+    #endif
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
@@ -65,7 +71,7 @@ struct PlayerApp: App {
         #endif
     }
 
-    private func connect(_ playback: Playback, to library: Library) {
+    fileprivate static func connect(_ playback: Playback, to library: Library) {
         playback.history = { [weak library] in library?.history }
         playback.didStop = { [weak library] in
             guard let history = library?.history else { return }
@@ -92,8 +98,12 @@ struct PlayerApp: App {
                         playback.player.isMuted = true
                     }
                 #endif
-                connect(playback, to: library)
-                await library.restore()
+                #if os(iOS)
+                    await MobileSession.shared.restore()
+                #else
+                    Self.connect(playback, to: library)
+                    await library.restore()
+                #endif
                 #if DEBUG && targetEnvironment(simulator)
                     let args = ProcessInfo.processInfo.arguments
                     if args.contains("--local-fixtures"), args.contains("--playback-check") {
@@ -151,6 +161,28 @@ struct PlayerApp: App {
             guard quitting else { return }
             quitting = false
             NSApp.reply(toApplicationShouldTerminate: true)
+        }
+    }
+#endif
+
+#if os(iOS)
+    @MainActor
+    final class MobileSession {
+        static let shared = MobileSession()
+        let library = Library()
+        let playback = Playback()
+        private var restoration: Task<Void, Never>?
+
+        private init() {
+            playback.library = library
+            PlayerApp.connect(playback, to: library)
+        }
+
+        func restore() async {
+            if restoration == nil {
+                restoration = Task { await library.restore() }
+            }
+            await restoration?.value
         }
     }
 #endif

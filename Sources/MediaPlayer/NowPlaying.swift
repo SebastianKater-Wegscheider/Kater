@@ -366,7 +366,77 @@ struct LanguageSheet: View {
         final class Coordinator: NSObject, @MainActor AVPlayerViewControllerDelegate {
             var observation: NSKeyValueObservation?
 
-            #if os(tvOS)
+            #if os(iOS)
+                private weak var view: AVPlayerViewController?
+                private weak var player: AVPlayer?
+                private var pictureInPicture = false
+                private var detached = false
+                var recovery: Task<Void, Never>?
+
+                func observe(_ view: AVPlayerViewController, player: AVPlayer) {
+                    self.view = view
+                    self.player = player
+                    let center = NotificationCenter.default
+                    center.addObserver(
+                        self, selector: #selector(leave),
+                        name: UIApplication.didEnterBackgroundNotification, object: nil)
+                    center.addObserver(
+                        self, selector: #selector(restore),
+                        name: UIApplication.willEnterForegroundNotification, object: nil)
+                }
+
+                func update(_ player: AVPlayer) {
+                    self.player = player
+                    if !detached, view?.player !== player { view?.player = player }
+                }
+
+                // Detach only the local presentation. Keep the stream, audio
+                // session, playback clock and remote commands alive.
+                @objc private func leave() {
+                    recovery?.cancel()
+                    guard !pictureInPicture, let player, !player.isExternalPlaybackActive else { return }
+                    detached = true
+                    view?.player = nil
+                }
+
+                @objc private func restore() {
+                    guard detached else { return }
+                    detached = false
+                    view?.player = player
+                    guard let view, let player, let item = player.currentItem else { return }
+                    recovery = Task { [weak self, weak view, weak player, weak item] in
+                        try? await Task.sleep(for: .milliseconds(850))
+                        guard !Task.isCancelled, self?.pictureInPicture == false,
+                            let view, let player, let item, view.player === player, player.currentItem === item,
+                            !view.isReadyForDisplay, !player.isExternalPlaybackActive, item.status == .readyToPlay,
+                            UIApplication.shared.applicationState == .active, player.timeControlStatus == .playing
+                        else { return }
+                        // A live decoder may keep advancing sound without producing a new picture.
+                        // Ask for the current frame on this item without a new provider request.
+                        let time = item.currentTime()
+                        if time.isNumeric {
+                            _ = await item.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
+                        }
+                    }
+                }
+
+                func playerViewControllerWillStartPictureInPicture(_ controller: AVPlayerViewController) {
+                    pictureInPicture = true
+                    restore()
+                }
+
+                func playerViewController(
+                    _ controller: AVPlayerViewController, failedToStartPictureInPictureWithError error: any Error
+                ) {
+                    pictureInPicture = false
+                    if UIApplication.shared.applicationState == .background { leave() }
+                }
+
+                func playerViewControllerDidStopPictureInPicture(_ controller: AVPlayerViewController) {
+                    pictureInPicture = false
+                    if UIApplication.shared.applicationState == .background { leave() }
+                }
+            #elseif os(tvOS)
                 weak var playback: Playback?
                 private var transition = 0
 
@@ -396,12 +466,13 @@ struct LanguageSheet: View {
 
         func makeUIViewController(context: Context) -> AVPlayerViewController {
             let view = AVPlayerViewController()
+            view.delegate = context.coordinator
             #if os(tvOS)
                 context.coordinator.playback = playback
-                view.delegate = context.coordinator
             #endif
             #if DEBUG && targetEnvironment(simulator)
                 if ProcessInfo.processInfo.arguments.contains("--local-fixtures") {
+                    playback.displayController = view
                     let start = playback.startedAt
                     context.coordinator.observation = view.observe(\.isReadyForDisplay, options: [.new]) {
                         [weak player, weak playback] _, change in
@@ -425,19 +496,36 @@ struct LanguageSheet: View {
                     }
                 }
             #endif
+            #if os(iOS)
+                // The same remote controls must work on a car-only launch.
+                view.updatesNowPlayingInfoCenter = false
+                context.coordinator.observe(view, player: player)
+            #endif
             view.player = player
             view.allowsPictureInPicturePlayback = true
             #if os(iOS)
                 view.canStartPictureInPictureAutomaticallyFromInline = true
+                #if DEBUG && targetEnvironment(simulator)
+                    if ProcessInfo.processInfo.arguments.contains("--continuity") {
+                        view.allowsPictureInPicturePlayback = false
+                    }
+                #endif
             #endif
             return view
         }
         func updateUIViewController(_ view: AVPlayerViewController, context: Context) {
-            if view.player !== player { view.player = player }
+            #if os(iOS)
+                context.coordinator.update(player)
+            #else
+                if view.player !== player { view.player = player }
+            #endif
         }
         static func dismantleUIViewController(_ view: AVPlayerViewController, coordinator: Coordinator) {
-            #if os(tvOS)
-                view.delegate = nil
+            view.delegate = nil
+            #if os(iOS)
+                coordinator.recovery?.cancel()
+                NotificationCenter.default.removeObserver(coordinator)
+            #elseif os(tvOS)
                 coordinator.playback = nil
             #endif
             coordinator.observation?.invalidate()

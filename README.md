@@ -1,6 +1,6 @@
 # Player
 
-A native Swift player for a Jellyfin library and live TV. Build 6 runs on Mac and in iPhone, iPad and Apple TV simulators. This is a private development build. The [manifesto](MANIFESTO.md) and [alpha criteria](ALPHA.md) describe the rest of the product.
+A native Swift player for a Jellyfin library and live TV. Build 7 runs on Mac and in iPhone, iPad and Apple TV simulators. This is a private development build. The [manifesto](MANIFESTO.md) and [alpha criteria](ALPHA.md) describe the rest of the product.
 
 ## Try it on Mac
 
@@ -22,6 +22,12 @@ To keep a known build, run `python3 scripts/snapshot-mac.py` from a clean Git ch
 5. In **Manage Sources**, select a connection to refresh, replace or remove it. Removal clears local access and cached listings for that source. The app attempts to revoke the Jellyfin session when online. An offline server may still list the old session.
 
 If a playing live channel loses its connection, Player closes the old stream and tries once to reconnect. Use **Cancel** to stop that attempt. If the provider is busy, refuses access or no longer has the channel, Player waits for you to take action. Switching channels closes the previous stream first.
+
+## Listening on iPhone and iPad
+
+Leaving the app during playback can keep the sound going. Pausing an episode keeps it paused. Use **Close** to end playback and release the live stream. The system media controls can show the title and programme or episode on your Lock Screen or another display. During an episode you can skip ten seconds or scrub. During live TV you can step through the channel list you started from.
+
+The [iOS playback checks](docs/SIMULATORS.md#background-playback-and-carplay) cover the player and CarPlay menu logic in Simulator. The app has no CarPlay entitlements yet. A supported display, vehicle permissions and on-device checks are still needed.
 
 ## Mac keyboard controls
 

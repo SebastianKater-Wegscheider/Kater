@@ -31,3 +31,10 @@ Measure first picture from the action to visible video. Record one initial selec
 | Expected result, actual result and steps to repeat | |
 
 For a local summary, choose **Help → Playback Report** on Mac. On iPhone, iPad or Apple TV, use **Manage Sources → Playback Report** or open the report on the failure screen before leaving playback. Record the details manually on Apple TV. Never include sign-in information, server names, media titles, playlist links, screenshots with account details or raw logs. Stop testing a build if it loses a saved position, leaks private information, interrupts another viewer or crashes. Keep the previous app available and record the failure before trying again.
+
+## Background audio and CarPlay
+
+1. On a test phone, play an episode, lock the screen and listen. Check the system title, timeline and ten-second skips. Pause from the Lock Screen, unlock and verify the time. Close playback and check that the title clears. Repeat with live TV and the channel buttons.
+2. Select a test AirPlay receiver. Listen for interruptions, check the video, subtitle placement and lip sync, then change the route back. Repeat with a relayed channel. Record the route and provider stream count if available.
+3. With the appropriate entitlement and a test display, open Player before opening it on the phone. Check that it waits for a selection. Check short lists, reconnects and a rejected library account with a working live provider.
+4. Use a stationary test setup and CarPlay Simulator to change video availability. Watch a match, withdraw video permission, listen for continuous commentary, then restore permission and check sync. Repeat with an audio-only configuration. Record the entitlement, simulator and vehicle results separately.

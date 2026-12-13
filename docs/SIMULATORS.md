@@ -1,6 +1,14 @@
 # Player in Simulator
 
-Build 6 uses Xcode 27.2, XcodeGen 2.49 and the iOS and tvOS 27.2 runtimes on Apple silicon. For interactive use, run `xcodegen generate`, open `Player.xcodeproj`, select PlayerMobile or PlayerTV and choose a simulator. A normal launch opens the source picker. The app comes with no library or channels.
+Build 7 uses Xcode 27.2, XcodeGen 2.49 and the iOS and tvOS 27.2 runtimes on Apple silicon. For interactive use, run `xcodegen generate`, open `Player.xcodeproj`, select PlayerMobile or PlayerTV and choose a simulator. A normal launch opens the source picker. The app comes with no library or channels.
+
+When the selected developer directory points to Command Line Tools, use the full Xcode installation for this shell.
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+xcodebuild -version
+xcrun simctl list runtimes
+```
 
 ## Reproduce the handoff
 
@@ -32,5 +40,19 @@ Use a new origin for each combined run because the UI tests let the episode play
 **Measurements.** The app observes the current AVPlayerViewController and waits for both AVKit display readiness and completion of the app’s loading state. It then verifies at least 0.6 seconds of playback. The timer begins with the app’s play action and includes teardown on channel changes. With `--measure`, the runner opens a direct-play MP4 six times and makes ten channel changes after the initial tune. Compare the median and maximum of the five warm direct starts and ten changes. Inspect `starts.json` for individual times. The independent `frames.txt` records AVKit callbacks, which can occur before an initial seek completes. For a stalled start, inspect `buffer.txt`. Its columns are the fixture step, elapsed second, AVPlayerItem status code, AVPlayer time control status code, app readiness, buffered duration and media time. Neither clock measures the panel, physical input or speaker output.
 
 **Interaction.** With `--ui`, XCTest launches the app again and exercises the welcome screen, Continue Watching and live TV. It uses simulated touch or a Siri Remote. For one case, add `--only testLiveTV`, `--only testWelcome` or `--only testEpisode`. Inspect the screenshots under `pictures/` and `shots/` in the printed result folder. Check the focus highlight, caption placement, timeline and actual video. Keep raw logs and result bundles local.
+
+## Background playback and CarPlay
+
+With both loopback servers running, use
+
+```sh
+python3 scripts/check-simulator.py phone --playback origin --continuity --settle 160
+```
+
+The same option works on `pad`. This check disables Picture in Picture only for the test. The runner opens Settings on the temporary simulator twice. It leaves the paused episode in the background for six seconds and checks for less than a quarter second of drift. It also checks relative skips and absolute seeking while paused. After switching to live TV it checks that the clock advances at least four seconds during five seconds entirely in the background. The same player item must survive each round trip. Inspect `playingReturned.png` for the first picture and `picture.png` for the follow-up. The runner checks the generated colour bars on the paused return and on the live follow-up. It checks the provider counters across the whole run.
+
+Both iOS playback roles verify Now Playing titles, live status and cleanup. After revoking the isolated Jellyfin login, the test creates real CarPlay list items with audio and video capability inputs. It checks their declared presentation and invokes their handlers to play a starred channel, pause it and resume it without a second tune. After sign-in it checks the Continue Watching time and duration.
+
+These are app-level checks in an ordinary iOS simulator. They cannot establish speaker output, actual Lock Screen or steering-wheel command delivery, AirPlay routing, the dashboard connection, or permission to play video in a car. See the [field checks](FIELD-TEST.md#background-audio-and-carplay).
 
 After running the checks, stop both test servers. Use [the field test](FIELD-TEST.md) to evaluate real devices, spoken audio, accessibility and a viewer’s first experience.

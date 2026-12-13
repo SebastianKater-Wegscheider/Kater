@@ -24,7 +24,7 @@ def build_simulators(source, staging, commit, env):
         app = derived / "Build/Products" / f"Release-{sdk}" / "Player.app"
         if output("plutil", "-extract", "DTPlatformName", "raw", app / "Info.plist") != sdk:
             raise SystemExit(f"Unexpected platform for {scheme}")
-        if any(flag in (app / "Player").read_bytes() for flag in (b"--local-fixtures", b"--playback-check")):
+        if any(flag in (app / "Player").read_bytes() for flag in (b"--local-fixtures", b"--playback-check", b"--continuity")):
             raise SystemExit(f"Fixture hooks in {scheme} release binary")
         run("plutil", "-insert", "PlayerRevision", "-string", commit[:12], app / "Info.plist")
         run("codesign", "--force", "--sign", "-", app)

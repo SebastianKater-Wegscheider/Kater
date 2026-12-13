@@ -2,6 +2,10 @@
     import AVKit
     import MediaCore
     import UIKit
+    #if os(iOS)
+        import CarPlay
+        import MediaPlayer
+    #endif
 
     /// A deterministic journey for the isolated loopback fixtures, independent
     /// of XCTest's UI process. Observe the actual SwiftUI root and AVKit surface.
@@ -11,7 +15,9 @@
         let playback: Playback
         private let cache = URL.cachesDirectory
         private enum Problem: String, Error {
-            case setup, timeout, clock, selection, progress, caption, switching, isolation, storage, report
+            case dashboard, metadata, background, detached, blackFrame, stalled, setup, timeout, clock, selection,
+                progress, caption, switching,
+                isolation, storage, report
         }
 
         func run(origin: Bool) async {
@@ -41,8 +47,20 @@
                     throw Problem.selection
                 }
                 guard playback.displayedCaption == "Back at the lake" else { throw Problem.caption }
+                #if os(iOS)
+                    try checkMetadata(title: film.name, live: false)
+                #endif
                 try await capture("episode", seconds: position)
+                #if os(iOS)
+                    if checkContinuity {
+                        try await background(paused: true)
+                        try await checkSeeking(from: position)
+                    }
+                #endif
                 playback.stop()
+                #if os(iOS)
+                    guard MPNowPlayingInfoCenter.default().nowPlayingInfo == nil else { throw Problem.metadata }
+                #endif
                 await library.history?.flush()
                 try await wait { playback.player.currentItem == nil }
                 let confirmed = try await library.history?.startingPosition(film.itemID)
@@ -61,7 +79,13 @@
                 let guide = GuideSelection()
                 guide.tune(list[0], within: Array(list.prefix(2)), library: library, playback: playback)
                 try await moving("first")
-                playback.step(forward: true, in: library)
+                #if os(iOS)
+                    try checkMetadata(title: list[0].name, live: true)
+                    if checkContinuity { try await background(paused: false) }
+                    playback.controls.perform(.next, on: playback)
+                #else
+                    playback.step(forward: true, in: library)
+                #endif
                 guard playback.selectedChannelID == list[1].id else { throw Problem.switching }
                 try await moving("second")
                 if measure {
@@ -113,8 +137,12 @@
             await library.refresh(.jellyfin)
             guard library.issues[.jellyfin] == .rejected else { throw Problem.isolation }
             try await capture("expired")
-            guide.tune(channel, within: library.favourites, library: library, playback: playback)
-            try await moving("withoutGuide")
+            #if os(iOS)
+                try await dashboard(channel)
+            #else
+                guide.tune(channel, within: library.favourites, library: library, playback: playback)
+                try await moving("withoutGuide")
+            #endif
             let password = try String(contentsOf: cache.appending(component: "local-fixture-password"), encoding: .utf8)
             let report = playback.reportSnapshot(library: library).text
             guard report.contains("Live stream"), report.contains("Sign in again"),
@@ -127,8 +155,139 @@
                 let resumed = library.resumed.first(where: { $0.itemID == episode.itemID }),
                 abs(resumed.position - 1122) <= 2
             else { throw Problem.isolation }
+            #if os(iOS)
+                let menu = CarMenu(library: library, playback: playback, video: true)
+                let sections = menu.sections(limit: 4, sectionLimit: 2)
+                guard sections.count == 2, let episodeRow = sections.last?.items.first as? CPListItem,
+                    episodeRow.text == episode.name
+                else { throw Problem.dashboard }
+                if #available(iOS 26.4, *) {
+                    guard let info = episodeRow.playbackConfiguration, info.duration.seconds > 1122,
+                        abs(info.elapsedTime.seconds - 1122) <= 2
+                    else { throw Problem.dashboard }
+                }
+            #endif
             try await capture("restored")
         }
+
+        #if os(iOS)
+            private var checkContinuity: Bool { ProcessInfo.processInfo.arguments.contains("--continuity") }
+
+            private func checkMetadata(title: String, live: Bool) throws {
+                let info = MPNowPlayingInfoCenter.default().nowPlayingInfo
+                guard info?[MPMediaItemPropertyTitle] as? String == title,
+                    info?[MPNowPlayingInfoPropertyIsLiveStream] as? Bool == live,
+                    (info?[MPMediaItemPropertyPlaybackDuration] == nil) == live,
+                    playback.player.allowsExternalPlayback,
+                    playback.player.audiovisualBackgroundPlaybackPolicy == .continuesIfPossible,
+                    DisplayLabels.label("live https%3A%2F%2Fexample.invalid", fallback: "Live") == "Live"
+                else { throw Problem.metadata }
+            }
+
+            private func checkSeeking(from start: Double) async throws {
+                let item = playback.player.currentItem
+                let controls = playback.controls
+                for (action, offset) in [(SystemPlayback.Action.skip, 10.0), (.back, 0), (.scrub, -3), (.scrub, 0)] {
+                    let target = start + offset
+                    controls.perform(action, on: playback, seconds: target)
+                    try await wait {
+                        let time =
+                            MPNowPlayingInfoCenter.default().nowPlayingInfo?[
+                                MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double
+                        return abs((time ?? 0) - target) < 0.25 && abs(playback.position - target) < 0.25
+                    }
+                    guard playback.paused, playback.player.currentItem === item else { throw Problem.metadata }
+                }
+            }
+
+            // The runner brings Settings forward on this disposable device.
+            // Compare AVPlayer's clock while the actual app is in background.
+            private func background(paused: Bool) async throws {
+                guard let item = playback.player.currentItem, playback.paused == paused else {
+                    throw Problem.background
+                }
+                let name = paused ? "paused" : "playing"
+                let before: Double
+                if paused {
+                    // A paused app may be suspended before its next async poll.
+                    // Write the acknowledgement on the lifecycle callback itself.
+                    before = item.currentTime().seconds
+                    let step = cache.appending(component: "local-fixture-step")
+                    let center = NotificationCenter.default
+                    let observer = center.addObserver(
+                        forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+                    ) { _ in
+                        try? "pausedEntered".write(to: step, atomically: true, encoding: .utf8)
+                    }
+                    defer { center.removeObserver(observer) }
+                    try signal("pausedLeave")
+                    try await wait {
+                        (try? String(contentsOf: step, encoding: .utf8)) == "pausedEntered"
+                            && UIApplication.shared.applicationState == .active
+                    }
+                } else {
+                    try signal("playingLeave")
+                    try await wait { UIApplication.shared.applicationState == .background }
+                    before = item.currentTime().seconds
+                    try await Task.sleep(for: .seconds(5))
+                    let change = item.currentTime().seconds - before
+                    guard UIApplication.shared.applicationState == .background,
+                        playback.player.timeControlStatus == .playing, change >= 4
+                    else { throw Problem.background }
+                    try signal("playingEntered " + String(change))
+                    try await wait { UIApplication.shared.applicationState == .active }
+                }
+                let delta = item.currentTime().seconds - before
+                guard playback.player.currentItem === item, playback.paused == paused,
+                    paused ? abs(delta) < 0.25 : delta >= 4
+                else { throw Problem.background }
+                try await capture(name + "Returned", seconds: delta)
+                if !paused {
+                    try await Task.sleep(for: .seconds(3))
+                    guard let view = playback.displayController, view.player?.currentItem === item
+                    else { throw Problem.detached }
+                    guard item.currentTime().seconds >= before + delta + 2 else { throw Problem.stalled }
+                    guard view.isReadyForDisplay else { throw Problem.blackFrame }
+                    try await capture("picture")
+                }
+            }
+
+            private func dashboard(_ channel: Channel) async throws {
+                let audio = CarMenu(library: library, playback: playback, video: false)
+                let video = CarMenu(library: library, playback: playback, video: true)
+                func row(_ menu: CarMenu) throws -> CPListItem {
+                    let sections = menu.sections(limit: 4, sectionLimit: 2)
+                    guard sections.count == 1, sections.first?.items.count == 1,
+                        let item = sections.first?.items.first as? CPListItem,
+                        item.text == channel.name, item.isEnabled, item.handler != nil
+                    else { throw Problem.dashboard }
+                    return item
+                }
+                let listen = try row(audio)
+                let watch = try row(video)
+                if #available(iOS 26.4, *) {
+                    guard listen.playbackConfiguration?.preferredPresentation == .audio,
+                        watch.playbackConfiguration?.preferredPresentation == .video,
+                        watch.playbackConfiguration?.duration == .zero,
+                        watch.playbackConfiguration?.playbackAction == .play
+                    else { throw Problem.dashboard }
+                }
+                guard playback.choice == nil else { throw Problem.dashboard }
+                watch.handler?(watch, {})
+                try await wait { playback.selectedChannelID == channel.id }
+                try await moving("withoutGuide")
+                let original = playback.player.currentItem
+                let pause = try row(video)
+                guard pause.isPlaying else { throw Problem.dashboard }
+                pause.handler?(pause, {})
+                try await wait { playback.paused }
+                let resume = try row(audio)
+                resume.handler?(resume, {})
+                try await wait { !playback.paused }
+                guard playback.player.currentItem === original else { throw Problem.dashboard }
+                try checkMetadata(title: channel.name, live: true)
+            }
+        #endif
 
         private func wait(until done: () -> Bool) async throws {
             let since = ContinuousClock.now

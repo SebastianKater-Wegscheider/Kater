@@ -1,0 +1,138 @@
+#if os(iOS)
+    import AVFoundation
+    import MediaCore
+    import MediaPlayer
+
+    /// Only media labels belong on a shared display. Some providers use the
+    /// entire stream address as a fallback channel name.
+    struct DisplayLabels: Equatable {
+        let title: String
+        let detail: String
+
+        init(_ choice: Playback.Choice, at date: Date = .now) {
+            switch choice {
+            case .channel(let channel, _):
+                title = Self.label(channel.name, fallback: "Live TV")
+                detail = Self.label(channel.current(at: date)?.title, fallback: "Live")
+            case .film(let film, _):
+                title = Self.label(film.name, fallback: film.series == nil ? "Film" : "Series")
+                detail = Self.label(film.subtitle, fallback: film.episode ?? "Film")
+            }
+        }
+
+        static func label(_ text: String?, fallback: String) -> String {
+            guard let text, !text.isEmpty else { return fallback }
+            let lower = (text.removingPercentEncoding ?? text).lowercased()
+            let sensitive = ["://", "api_key=", "token=", "username=", "password=", "/live/", "?key="]
+            guard !sensitive.contains(where: lower.contains) else { return fallback }
+            let line = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            return line.isEmpty ? fallback : String(line.prefix(180))
+        }
+    }
+
+    /// The phone, lock screen and CarPlay all operate the same AVPlayer.
+    /// No second MPNowPlayingSession is attached to AVKit's player.
+    @MainActor
+    final class SystemPlayback {
+        enum Action: Sendable { case play, pause, toggle, stop, next, previous, skip, back, scrub }
+        private var targets: [(MPRemoteCommand, Any)] = []
+        private var labels: DisplayLabels?
+
+        func prepare(_ item: AVPlayerItem, for choice: Playback.Choice) {
+            let display = DisplayLabels(choice)
+            labels = display
+            item.externalMetadata = [
+                metadata(.commonIdentifierTitle, display.title),
+                metadata(.commonIdentifierArtist, display.detail),
+            ]
+        }
+
+        private func metadata(_ key: AVMetadataIdentifier, _ value: String) -> AVMetadataItem {
+            let field = AVMutableMetadataItem()
+            field.identifier = key
+            field.value = value as NSString
+            field.extendedLanguageTag = "und"
+            return field
+        }
+
+        func start(_ playback: Playback) {
+            let center = MPRemoteCommandCenter.shared()
+            let start = playback.startedAt
+            func register(_ command: MPRemoteCommand, _ action: Action) {
+                let token = command.addTarget { @Sendable [weak playback] event in
+                    let seconds = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime
+                    Task { @MainActor in
+                        guard let playback, playback.startedAt == start, playback.ready else { return }
+                        playback.controls.perform(action, on: playback, seconds: seconds)
+                    }
+                    return .success
+                }
+                command.isEnabled = true
+                targets.append((command, token))
+            }
+            register(center.playCommand, .play)
+            register(center.pauseCommand, .pause)
+            register(center.togglePlayPauseCommand, .toggle)
+            register(center.stopCommand, .stop)
+            if playback.canStep {
+                register(center.nextTrackCommand, .next)
+                register(center.previousTrackCommand, .previous)
+            }
+            if playback.ticket != nil {
+                center.skipBackwardCommand.preferredIntervals = [10]
+                center.skipForwardCommand.preferredIntervals = [10]
+                register(center.skipBackwardCommand, .back)
+                register(center.skipForwardCommand, .skip)
+                register(center.changePlaybackPositionCommand, .scrub)
+            }
+            update(playback)
+        }
+
+        func perform(_ action: Action, on playback: Playback, seconds: Double? = nil) {
+            guard playback.ready else { return }
+            switch action {
+            case .play:
+                if playback.player.timeControlStatus == .paused { playback.player.play() }
+            case .pause: playback.player.pause()
+            case .toggle: playback.toggle()
+            case .stop: playback.stop()
+            case .next, .previous:
+                if let library = playback.library { playback.step(forward: action == .next, in: library) }
+            case .skip: playback.seek(10)
+            case .back: playback.seek(-10)
+            case .scrub:
+                guard let seconds else { return }
+                playback.seek(to: seconds)
+            }
+        }
+
+        func update(_ playback: Playback) {
+            guard playback.ready, let choice = playback.choice, let item = playback.player.currentItem else { return }
+            let display = DisplayLabels(choice)
+            if display != labels { prepare(item, for: choice) }
+            var info: [String: Any] = [
+                MPMediaItemPropertyTitle: display.title,
+                MPMediaItemPropertyArtist: display.detail,
+                MPNowPlayingInfoPropertyIsLiveStream: choice.isLive,
+                MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.video.rawValue,
+                MPNowPlayingInfoPropertyPlaybackRate: playback.player.rate,
+            ]
+            if let film = playback.ticket?.item {
+                info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = playback.position
+                if film.duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = film.duration }
+            }
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        }
+
+        func end() {
+            labels = nil
+            guard !targets.isEmpty else { return }
+            for (command, token) in targets {
+                command.removeTarget(token)
+                command.isEnabled = false
+            }
+            targets.removeAll()
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        }
+    }
+#endif

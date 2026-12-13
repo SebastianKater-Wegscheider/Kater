@@ -1,5 +1,28 @@
 # Playback checks
 
+## Build 7 on Apple simulators
+
+On 13 December 2026 the background checks used the isolated Jellyfin and IPTV fixtures below. The iPhone 17 Pro simulator ran iOS 27.2 with a muted player. The test switched to Settings with Picture in Picture disabled. Use [the continuity check](SIMULATORS.md#background-playback-and-carplay) to repeat the two transitions.
+
+**Video returning from the background.** Initial live runs showed a black surface even though the same item was still playing. One failure advanced 5.021 seconds during five background seconds and still had no picture three seconds after returning. An AVKit readiness check and a separate check for the test pattern now catch this. Player [disconnects the local presentation](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/MediaPlaybackGuide/Contents/Resources/en.lproj/RefiningTheUserExperience/RefiningTheUserExperience.html) before background playback and restores it on return. If the screen still has no picture while playback advances, it asks the current item for the current frame. The recovery skips Picture in Picture and external playback.
+
+In a focused repeat on the same live stream, three five-second background intervals advanced 5.050, 5.122 and 5.016 seconds. All three follow-up screenshots contained colour bars. The provider opened one connection, refused none and closed it at the end. This verifies the playback clock, the returned picture and the connection count. An audible gap or a delay on a receiver would require separate checks.
+
+**Full run.** On the same simulator, the episode stayed paused at 1122.018 seconds. The command handler skipped forward and back ten seconds, scrubbed three seconds back and returned to the starting position. A fresh Apple TV 4K session resumed at 1122.017 seconds with German audio selected and “Back at the lake” visible. The live clock moved 5.019 seconds in the background. The paused and live screenshots both passed the separate picture check.
+
+| iPhone 17 Pro, iOS 27.2 | Initial start | Warm median | Warm maximum |
+| --- | ---: | ---: | ---: |
+| Direct MP4, five warm starts | 1.824 s | 0.232 s | 0.497 s |
+| Live TS, ten changes | 2.699 s | 2.672 s | 4.274 s |
+
+The provider counted eleven TS requests, a peak of one, no rejections and zero left open. The Xtream HLS control took 0.455 seconds. Times are local selection to AVKit and app readiness on a previously booted simulator. The test confirmed movement after each start. The user’s network, physical panel and speaker output remain unmeasured.
+
+On a fresh iPad Pro 11-inch (M4) simulator with a 160-second settling interval, the paused return kept 1122.042 seconds. The background live check recorded 5.015 seconds in five seconds, and screenshots showed the same channel advancing after the return. The simulator used the same muted local fixtures. Both the Swift release test run and the Xcode Mac test run passed all 37 shared tests.
+
+All three UI cases passed on iPhone, Apple TV and iPad. These include playlist-only setup on touch devices, playback with English captions, channel selection and return to the guide. The iPad test also rotated to landscape and played live TV there. The iPhone UI run preceded the final foreground recovery change. The full iPhone playback run, TV handoff and iPad suite used the revised code.
+
+**CarPlay scope.** The app has an iOS template scene. The tests construct CarPlay list items and invoke selection handlers locally. They use both capability inputs, verify that a rejected library disappears from the menu, pause and resume a favourite on the same item, and check the restored episode time after sign-in. [Apple controls video presentation](https://developer.apple.com/videos/play/wwdc2026/212/). No entitlement request, dashboard connection, vehicle test or AirPlay receiver test was made. Now Playing metadata and the app’s command handlers can be exercised on the simulator. The [field sheet](FIELD-TEST.md#background-audio-and-carplay) covers the remaining checks.
+
 ## Build 6 on Apple simulators
 
 Use [the simulator guide](SIMULATORS.md) to repeat these checks. On 13 December 2026 the app ran in Xcode 27.2 on an Apple silicon Mac with 8 GB of memory. Each test used a new simulator, a muted AVPlayer, the same isolated Jellyfin 12.4.0 user and a loopback IPTV provider. The synthetic episode has a visible timecode, distinct audio tones and a known subtitle cue. No personal media or subscription was used.

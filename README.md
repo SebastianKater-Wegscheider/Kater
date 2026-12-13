@@ -13,6 +13,8 @@ open .local/Player.app
 
 The script verifies the local ad hoc signature. This build is for the Mac that built it. It has no Developer ID signature, notarization or TestFlight approval. Build again from an earlier known-good checkout to roll back. Quit Player before replacing it. Rebuilding with a different signature may prompt for Keychain access.
 
+To keep a known build, run `python3 scripts/snapshot-mac.py` from a clean Git checkout. It exports the committed app sources, builds in a temporary directory, verifies the signature and keeps the app and full Git revision in `.local/releases/<commit>/`. Existing snapshots stay untouched. Quit Player before opening another snapshot. All versions use the same local account storage. Returning to an older app does not undo changes to saved data or server history.
+
 1. Choose **Jellyfin**, **M3U playlist** or **Xtream Codes**. Enter the complete server URL, including any base path. For M3U, paste the playlist URL. Add a separate XMLTV guide if the playlist doesn't advertise one. Use HTTPS where possible. HTTP exposes requests on the network.
 2. Keep **Remember on this device** enabled to save the connection in Keychain and listings in encrypted local storage. Turn it off for a session-only test. Each source type has one connection slot.
 3. On Home, choose **Resume** or start a channel directly. Star a channel to keep it on Home. Search covers films, episodes, channels and current programmes. The guide uses the Mac's time zone. If a guide update fails, Player keeps unexpired listings for matching channels. Choose **Retry guide** in Live TV to update them.

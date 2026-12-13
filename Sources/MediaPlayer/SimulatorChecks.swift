@@ -245,7 +245,7 @@
                 try await capture(name + "Returned", seconds: delta)
                 if !paused {
                     try await Task.sleep(for: .seconds(3))
-                    guard let view = playback.displayController, view.player?.currentItem === item
+                    guard let view = playback.displayLayer, view.player?.currentItem === item
                     else { throw Problem.detached }
                     guard item.currentTime().seconds >= before + delta + 2 else { throw Problem.stalled }
                     guard view.isReadyForDisplay else { throw Problem.blackFrame }

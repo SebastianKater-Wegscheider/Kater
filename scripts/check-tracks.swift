@@ -179,6 +179,9 @@ struct CheckTracks {
                 if captions == 3 {
                     try await seek(to, steps: [10, 10], expected: 1142, caption: false)
                     try await seek(to, steps: [-10, -10], expected: 1122, caption: true)
+                    let afterSeek = try await Sample.segment(ticket.url, seconds: 1142)
+                    guard try await Sample.frequency(afterSeek) == hz else { throw Check.wrongAudio }
+                    print("Decoded the same", hz, "Hz track at 19:02 after seeking")
                     print("Rapid seeks reached 19:02 and returned to 18:42 with captions while paused")
                 }
                 await to.finish()

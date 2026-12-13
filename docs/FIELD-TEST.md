@@ -14,6 +14,10 @@ Give the viewer the tasks below without pointing out controls. Ask them to say w
 
 ## Repeat with the controls on each device
 
+On iPhone, try a movie or episode you know has distinct German and English soundtracks. Compare what you hear with the checkmark in Audio & Subtitles at the start, after a seek, on return from the background and after resuming. Change just the subtitles, then just the audio. Check that the other choice and the playback position stay put. Try an episode with the tracks in a different order. Note the title, timestamp, language labels, playback method and audio route privately if a mismatch occurs. Keep signed stream URLs out of reports.
+
+In portrait and landscape, tap the video once. Check that Close, the track picker and transport controls appear and disappear as a group. With captions on, try Picture in Picture and AirPlay on supported devices. Confirm the picture, audio and user controls return when leaving either mode.
+
 Use the Mac keyboard, the TV remote and touch. Try two iPad window widths and write down both sizes. Enable VoiceOver, Reduce Motion and Reduce Transparency one at a time. Confirm that names, progress, selected tracks, control focus and error recovery are understandable. Note any clipping, incorrect focus return, accidental playback or unreachable controls.
 
 Measure first picture from the action to visible video. Record one initial selection and five warm starts for direct playback, then one initial channel and five changes. Use a separate line for transcoding. Count active provider connections only when that information is actually available. Keep unknown measurements blank.

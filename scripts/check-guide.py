@@ -20,7 +20,7 @@ class GuideServer(BaseHTTPRequestHandler):
         if path == "/stations.m3u":
             reply = "#EXTM3U\n" + "".join(
                 f'#EXTINF:-1 group-title="Group {i%2}",Station {i:03d}\n/empty/{i}.ts\n'
-                for i in range(1, 151))
+                for i in range(1, 10001))
         elif path == "/tv/list.m3u":
             GuideServer.loads += 1
             reply = ('#EXTM3U x-tvg-url="../guide.xml"\n'

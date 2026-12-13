@@ -1,5 +1,31 @@
 # Playback checks
 
+## Build 12 verification
+
+All 51 shared tests passed. The iOS release passed strict signature verification. Its local development profile includes the test iPhone. The iPhone and Apple TV runs below used simulators. No physical device installation or real IPTV provider was part of this run. AirPlay and Picture in Picture still need a device check.
+
+### Guide performance and discovery
+
+On 13 December 2026 a release-mode run of `scripts/check-scale.sh` used 10,000 synthetic M3U channels, 100 groups and 240,000 hourly XMLTV entries. The Mac parsed the playlist in 419 ms, parsed and applied the guide in 946 ms, and indexed it in 38 ms. An exact station-name substring took 5.9 ms. A future title at the end of the schedule took 52 ms. The times exclude network access, the input debounce and rendering. The harness also verifies a search matching all 10,000 channels.
+
+A separate offscreen SwiftUI test scrolled from 1 to 10,000 and back, stepped between favourites 20 and 79 and applied a group filter. Changing a favourite left the encrypted guide file unchanged. A new read restored the favourite. Failed XMLTV refresh preserved still-valid listings while updating the station URL. Removing the source cleared the favourites file.
+
+A temporary read-only library session returned 2,135 items, including 190 movies and 41 series. 226 of the 231 titles had a logo. Six image requests including a logo and a backdrop were served from memory on the second pass. This check made no viewing-history changes.
+
+### Playback
+
+With the local test provider the Mac ran eleven HD transport streams in sequence. Peak concurrency was one and all were closed at the end. Separate window, floating mode and docking kept the same AVPlayerItem. The recovery test restored a paused position across a process restart and expired sign-in, played HLS independently and synced after reauthentication.
+
+The Apple TV 4K simulator on tvOS 27.2 opened the guide by remote, moved the timeline forward and back, tuned a station and restored focus to it. A second test opened the player’s episode list and switched from the first to the second episode.
+
+On the iPhone 17 Pro simulator the player uses AVPlayerLayer and one SwiftUI Liquid Glass overlay. The test paused an episode, selected the English AAC menu entry, checked that playback stayed paused and the displayed audio matched, then repeated the check for German. The controls only become accessible after opening. Both audio selections retained the English subtitle checkmark. The close button returned to an enabled Home play button. The episode picker switched seasons and selected the second episode without leaving the player. A discovery test changed the Home highlight, selected a genre, cleared it and found a programme in a later time slot.
+
+An early Live TV run timed out during the first tune. Another run found a misplaced close target after switching channels. The close button now has an independent 48-point target. The last three iPhone tests passed, including returning to the channel list after stepping and to the selected guide station after using the in-player picker.
+
+On the iPhone simulator the origin run paused at 1122.092 s. The clock stayed stationary across a background round trip. Live TV advanced 5.021 s in five seconds in the background. Both return screenshots passed the colour-bar check. The player released both transport streams, kept peak concurrency at one and played HLS after sign-out. The saved position and favourite returned on reauthentication. In a previous run a stale test session stopped at 19:11 after a successful 18:42 stop, replacing the resume value. Let older test sessions finish before measuring a handoff with the same account.
+
+The local two-language sample uses distinct tones. The Mac test resumed at 18:42 with English at 880 Hz and German at 440 Hz, verified by decoding the corresponding Jellyfin HLS audio. The decoded English signal also measured 880 Hz at 19:02 after seeking. A language test covers a changed original flag, reordered indices and the German codes ger, deu and de-DE. The specific user-reported language mix-up still needs a retest on the affected title and phone.
+
 ## Build 11 verification
 
 All 48 shared tests passed. The macOS release and the tvOS simulator test target compiled. The signed iOS release passed strict verification and the development profile covers the test iPhone. Installation was deferred. This run used no physical Apple TV or real IPTV provider.

@@ -187,6 +187,7 @@ final class Guide: NSObject, XMLParserDelegate {
     private var logos: [String: URL] = [:]
     private var source: URL?
     private var root: String?
+    private var dates = [String: Date]()
     private let formatter = DateFormatter()
 
     init(ids: Set<String>, now: Date) {
@@ -217,10 +218,13 @@ final class Guide: NSObject, XMLParserDelegate {
     }
 
     private func date(_ string: String) -> Date? {
+        if let date = dates[string] { return date }
         let parts = string.split(separator: " ")
         guard let value = parts.first else { return nil }
         let digits = String(value) + (value.count == 12 ? "00" : "")
-        return formatter.date(from: digits + " " + (parts.count > 1 ? String(parts[1]) : "+0000"))
+        let result = formatter.date(from: digits + " " + (parts.count > 1 ? String(parts[1]) : "+0000"))
+        if dates.count < 8192 { dates[string] = result }
+        return result
     }
 
     func parser(

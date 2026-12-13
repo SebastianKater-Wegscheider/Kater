@@ -18,8 +18,9 @@ struct LibraryGrid: View {
     @Environment(\.dynamicTypeSize) private var type
     @State private var shows: Bool?
     @State private var newest = false
-    @State private var hideWatched = false
-    @State private var collections: [Jellyfin.Collection] = []
+    @State private var filter = LibraryFilter()
+    private var collections: [Jellyfin.Collection] { library.folders + library.boxSets }
+    init(initialFolder: String = "") { _folder = State(initialValue: initialFolder) }
     @State private var folder = ""
     @State private var loadedFolder = ""
     @State private var members: Set<String>?
@@ -28,7 +29,7 @@ struct LibraryGrid: View {
     private var catalogue: Catalogue {
         guard let members else { return library.catalogue }
         return Catalogue(
-            library.films.filter { members.contains($0.itemID) },
+            library.films.filter { members.contains($0.itemID) || members.contains($0.titleItemID) },
             resumeIDs: library.shelves[.jellyfin]?.resumeIDs ?? [])
     }
 
@@ -48,11 +49,18 @@ struct LibraryGrid: View {
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
                 : AnyLayout(HStackLayout(spacing: 10))
             controls {
-                if collections.count > 1 {
+                if !collections.isEmpty {
                     Menu {
                         Picker("Jellyfin library", selection: $folder) {
                             Text("All Libraries").tag("")
-                            ForEach(collections) { item in Text(item.name).tag(item.id) }
+                            Section("Libraries") {
+                                ForEach(library.folders) { item in Text(item.name).tag(item.id) }
+                            }
+                            if !library.boxSets.isEmpty {
+                                Section("Collections") {
+                                    ForEach(library.boxSets) { item in Text(item.name).tag(item.id) }
+                                }
+                            }
                         }
                     } label: {
                         Label(active?.name ?? "All Libraries", systemImage: "books.vertical")
@@ -74,11 +82,39 @@ struct LibraryGrid: View {
                             Text("Title").tag(false)
                             Text("Release year").tag(true)
                         }
-                        Toggle("Hide watched", isOn: $hideWatched)
+                        Divider()
+                        Menu("Genre") {
+                            Picker("Genre", selection: $filter.genre) {
+                                Text("All genres").tag("")
+                                ForEach(library.discovery.genres, id: \.self) { Text($0).tag($0) }
+                            }
+                        }
+                        Menu("Year") {
+                            Picker("Release year", selection: $filter.year) {
+                                Text("All years").tag(0)
+                                ForEach(library.discovery.years, id: \.self) { Text(String($0)).tag($0) }
+                            }
+                        }
+                        Menu("Minimum rating") {
+                            Picker("Minimum rating", selection: $filter.rating) {
+                                Text("All ratings").tag(0)
+                                ForEach(1...9, id: \.self) { Text("\($0)+ / 10").tag($0) }
+                            }
+                        }
+                        Menu("Watched") {
+                            Picker("Watched", selection: $filter.status) {
+                                ForEach(WatchedFilter.allCases) { Text($0.rawValue).tag($0) }
+                            }
+                        }
+                        Divider()
+                        Button("Clear filters") {
+                            filter = LibraryFilter()
+                            newest = false
+                        }
                     } label: {
                         Label(
                             "Sort and Filter",
-                            systemImage: hideWatched || newest
+                            systemImage: filter != LibraryFilter() || newest
                                 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle"
                         )
                         .labelStyle(.iconOnly).font(.title2).frame(minWidth: 44, minHeight: 44)
@@ -97,15 +133,9 @@ struct LibraryGrid: View {
                 ContentUnavailableView(
                     isTV ? "No TV shows" : "No movies", systemImage: isTV ? "tv" : "film",
                     description: Text(
-                        hideWatched ? "Try turning off Hide watched." : "Try another library or category."))
+                        filter != LibraryFilter() ? "Try clearing the filters." : "Try another library or category."))
             } else {
                 PosterGrid(titles: titles)
-            }
-        }
-        .task {
-            guard let account = library.accounts[.jellyfin], collections.isEmpty else { return }
-            if let views = try? await Jellyfin(account).collections(), !Task.isCancelled {
-                collections = views
             }
         }
         .task(id: folder) {
@@ -114,9 +144,10 @@ struct LibraryGrid: View {
             shows = nil
             loadedFolder = ""
             failed = false
-            guard let active, let account = library.accounts[.jellyfin] else { return }
+            guard let active else { return }
+            members = library.shelves[.jellyfin]?.membership?[active.id]
             do {
-                let ids = try await Jellyfin(account).members(of: active)
+                let ids = try await library.members(of: active)
                 guard !Task.isCancelled else { return }
                 members = ids
                 loadedFolder = active.id
@@ -128,8 +159,17 @@ struct LibraryGrid: View {
     }
 
     private func sorted(_ titles: [Catalogue.Title]) -> [Catalogue.Title] {
-        let items = hideWatched ? titles.filter { !$0.finished } : titles
-        return newest ? items.sorted { ($0.year ?? 0) > ($1.year ?? 0) } : items
+        let items =
+            filter == LibraryFilter()
+            ? titles
+            : titles.filter {
+                filter.includes($0, metadata: library.discovery.metadata[$0.itemID])
+            }
+        return newest
+            ? items.sorted {
+                (library.discovery.metadata[$0.itemID]?.year ?? $0.year ?? 0)
+                    > (library.discovery.metadata[$1.itemID]?.year ?? $1.year ?? 0)
+            } : items
     }
 }
 
@@ -194,6 +234,7 @@ private struct PosterLink: View {
                 }
             }.multilineTextAlignment(.leading).contentShape(Rectangle())
         }.buttonStyle(.plain)
+            .contextMenu { FilmActions(film: title.suggested) }
             .accessibilityLabel(title.name)
             .accessibilityValue(title.detail + (title.finished ? ", watched" : ""))
     }
@@ -262,8 +303,7 @@ struct TitleDetail: View {
             if let genres = info?.genres, !genres.isEmpty {
                 Text(genres.prefix(3).joined(separator: "  ·  ")).font(.subheadline.weight(.semibold))
             }
-            Text(title.name).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                .fixedSize(horizontal: false, vertical: true)
+            TitleWordmark(film: title.artwork, text: title.name)
             if !metadata.isEmpty { Text(metadata).font(.subheadline.weight(.medium)) }
         }
         .padding(.horizontal, 22).padding(.bottom, 22)
@@ -295,6 +335,7 @@ struct TitleDetail: View {
                 Label(action, systemImage: "play.fill").font(.headline)
                     .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).padding(.vertical, 4)
             }.buttonStyle(.glassProminent).controlSize(.large).accessibilityIdentifier("title.play")
+                .contextMenu { FilmActions(film: title.suggested) }
             Button {
                 Task {
                     do { try await library.toggleSaved(title) } catch { saveFailed = true }
@@ -466,6 +507,7 @@ private struct EpisodeRow: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }.multilineTextAlignment(.leading).contentShape(Rectangle())
         }.buttonStyle(.plain)
+            .contextMenu { FilmActions(film: film) }
             .accessibilityLabel(film.subtitle)
             .accessibilityValue(
                 film.hasProgress ? "Resume at \(film.position.timestamp)" : film.played == true ? "Replay" : "Play"

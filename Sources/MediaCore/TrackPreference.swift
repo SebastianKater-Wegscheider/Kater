@@ -1,5 +1,22 @@
 import Foundation
 
+extension Track {
+    /// Matroska files often use ISO 639-2/B while AVFoundation returns BCP 47.
+    public static func languageCode(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let tag = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !tag.isEmpty, tag != "und" else { return nil }
+        let prefix = String(tag.prefix { $0 != "-" && $0 != "_" })
+        let aliases = [
+            "ger": "deu", "fre": "fra", "dut": "nld", "cze": "ces", "chi": "zho", "gre": "ell",
+            "rum": "ron", "slo": "slk", "wel": "cym", "alb": "sqi", "arm": "hye", "baq": "eus",
+            "bur": "mya", "geo": "kat", "ice": "isl", "mac": "mkd", "mao": "mri", "may": "msa",
+            "per": "fas", "tib": "bod",
+        ]
+        return aliases[prefix] ?? Locale.Language(identifier: tag).languageCode?.identifier(.alpha3)
+    }
+}
+
 /// A new episode can reorder streams. Never carry a numerical stream index between titles.
 public struct TrackPreference: Codable, Equatable, Sendable {
     private struct Role: Codable, Equatable, Sendable {
@@ -9,9 +26,8 @@ public struct TrackPreference: Codable, Equatable, Sendable {
         let original: Bool
 
         init?(_ track: Track?) {
-            guard let track, let language = track.Language, !language.isEmpty, language != "und" else { return nil }
-            self.language =
-                Locale.Language(identifier: language).languageCode?.identifier(.alpha3) ?? language.lowercased()
+            guard let track, let code = Track.languageCode(track.Language) else { return nil }
+            language = code
             forced = track.IsForced == true
             descriptive = track.IsHearingImpaired == true
             original = track.IsOriginal == true
@@ -29,7 +45,17 @@ public struct TrackPreference: Codable, Equatable, Sendable {
     }
 
     public func resolve(audio tracks: [Track], captions: [Track]) -> (audio: Int?, captions: Int?, missing: Bool) {
-        let selected = audio.flatMap { role in tracks.first { Role($0) == role }?.id }
+        let selected = audio.flatMap { role -> Int? in
+            // Some releases omit the original flag or use a different stream order.
+            guard let code = Track.languageCode(role.language) else { return nil }
+            let candidates = tracks.filter { track in
+                guard let other = Role(track) else { return false }
+                return other.language == code && other.descriptive == role.descriptive && other.forced == role.forced
+            }
+            return
+                (candidates.first { ($0.IsOriginal == true) == role.original }
+                ?? candidates.first { $0.IsDefault == true } ?? candidates.first)?.id
+        }
         let text = subtitle.flatMap { role in captions.first { Role($0) == role }?.id }
         let missing = (audio != nil && selected == nil) || (!subtitlesOff && text == nil)
         return (selected, subtitlesOff ? -1 : text, missing)

@@ -237,11 +237,20 @@ func liveCatalogues() async throws {
 }
 
 @Test func languageMatchingAcrossEpisodes() throws {
-    func track(_ index: Int, _ type: String, _ language: String, forced: Bool = false) -> Track {
+    func track(_ index: Int, _ type: String, _ language: String, forced: Bool = false, original: Bool = false) -> Track
+    {
         Track(
             Index: index, Type: type, Language: language, DisplayTitle: nil,
-            IsOriginal: nil, IsForced: forced, IsDefault: nil, IsHearingImpaired: nil, IsTextSubtitleStream: true)
+            IsOriginal: original, IsForced: forced, IsDefault: nil, IsHearingImpaired: nil, IsTextSubtitleStream: true)
     }
+    let marked = TrackPreference(audio: track(1, "Audio", "ger", original: true), subtitle: nil)
+    let reordered = marked.resolve(
+        audio: [track(1, "Audio", "eng", original: true), track(3, "Audio", "de-DE")], captions: [])
+    #expect(reordered.audio == 3)
+    #expect(!reordered.missing)
+    #expect(Track.languageCode("und") == nil)
+    #expect(Track.languageCode("ger") == Track.languageCode("deu"))
+    #expect(Track.languageCode("eng") != Track.languageCode("ger"))
     let german = track(1, "Audio", "deu")
     let english = track(2, "Subtitle", "eng")
     let preference = TrackPreference(audio: german, subtitle: english)

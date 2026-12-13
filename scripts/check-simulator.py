@@ -125,8 +125,8 @@ def main():
     parser.add_argument("device", choices=["phone", "pad", "tv"])
     parser.add_argument("--skip-build", action="store_true", help="Reuse a matching build-for-testing.")
     mobile_only = ("testAccessibleBrowsing", "testLibrary", "testOpening", "testNextEpisode", "testWatchlist",
-                   "testBrowsePlayer", "testSchedule", "testSampleGuide")
-    parser.add_argument("--only", choices=["testLiveTV", "testWelcome", "testEpisode", *mobile_only])
+                   "testBrowsePlayer", "testSchedule", "testSampleGuide", "testDiscovery", "testGlassPlayer")
+    parser.add_argument("--only", choices=["testLiveTV", "testRemoteGuide", "testRemoteEpisodes", "testWelcome", "testEpisode", *mobile_only])
     parser.add_argument("--playback", choices=["origin", "resume"], help="Drive the real player from inside the simulator.")
     parser.add_argument("--ui", action="store_true", help="Follow a playback check with the UI suite on the same simulator.")
     parser.add_argument("--measure", action="store_true", help="Include six MP4 starts and ten live channel changes.")
@@ -139,6 +139,8 @@ def main():
         args.only = "testAccessibleBrowsing"
     if (args.accessibility or args.only in mobile_only) and args.device == "tv":
         parser.error("This browsing case requires a phone or pad.")
+    if args.only in ("testRemoteGuide", "testRemoteEpisodes") and args.device != "tv":
+        parser.error("Remote checks require tvOS.")
     if args.continuity and (args.device == "tv" or not args.playback):
         parser.error("--continuity needs --playback on phone or pad.")
     if args.measure and not args.playback:

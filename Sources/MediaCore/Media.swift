@@ -129,6 +129,10 @@ public struct Film: Codable, Hashable, Identifiable, Sendable {
     public internal(set) var episodeNumber: Int?
     public internal(set) var stillID: String?
     public internal(set) var played: Bool?
+    public mutating func setWatched(_ flag: Bool) {
+        played = flag
+        position = 0
+    }
     public internal(set) var added: String?
     public internal(set) var lastPlayed: String?
     public internal(set) var backdropID: String?
@@ -152,6 +156,10 @@ public struct Shelf: Codable, Sendable {
     public var films: [Film] = []
     public var channels: [Channel] = []
     public var resumeIDs: [String] = []
+    public var metadata: [String: TitleMetadata]?
+    public var folders: [Jellyfin.Collection]?
+    public var boxSets: [Jellyfin.Collection]?
+    public var membership: [String: Set<String>]?
     public var savedTitles: Set<String>?
     public var nextIDs: [String]?
     public var favourites = Set<String>()
@@ -166,7 +174,12 @@ public struct Shelf: Codable, Sendable {
 /// Keep stepping within the guide that launched playback, including a favourites-only view.
 public struct ChannelOrder: Sendable {
     private let ids: [String]
-    public init(_ channels: [Channel] = []) { ids = channels.map(\.id) }
+    private let positions: [String: Int]
+    public init(_ channels: [Channel] = []) {
+        ids = channels.map(\.id)
+        positions = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+    public func ordered(in index: StationIndex) -> [Channel] { ids.compactMap { index[$0] } }
     public var canStep: Bool { ids.count > 1 }
 
     public func ordered(in channels: [Channel]) -> [Channel] {
@@ -175,7 +188,7 @@ public struct ChannelOrder: Sendable {
     }
 
     public func neighbour(of id: String, forward: Bool) -> String? {
-        guard canStep, let index = ids.firstIndex(of: id) else { return nil }
+        guard canStep, let index = positions[id] else { return nil }
         return ids[(index + (forward ? 1 : ids.count - 1)) % ids.count]
     }
 }

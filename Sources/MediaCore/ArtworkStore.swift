@@ -7,16 +7,18 @@ public struct ArtworkKey: Codable, Hashable, Sendable {
     let id: String
     let tag: String?
     let backdrop: Bool
+    let logo: Bool?
     let width: Int
 
-    public init(_ id: String, tag: String? = nil, backdrop: Bool = false, width: Int = 640) {
+    public init(_ id: String, tag: String? = nil, backdrop: Bool = false, width: Int = 640, logo: Bool = false) {
         self.id = id
         self.tag = tag
         self.backdrop = backdrop
         self.width = width
+        self.logo = logo ? true : nil
     }
 
-    var cacheKey: NSString { "\(backdrop)/\(width)/\(id)/\(tag ?? "")" as NSString }
+    var cacheKey: NSString { "\(logo == true)/\(backdrop)/\(width)/\(id)/\(tag ?? "")" as NSString }
 
     public static func images(for film: Film, still: Bool = false, cinematic: Bool = false) -> [Self] {
         var images = [Self]()
@@ -74,7 +76,7 @@ public final class ArtworkStore {
                 Task { (try? await vault.artwork(account.id)) ?? [:] }
             }
         ) { key in
-            try await client.image(key.id, backdrop: key.backdrop, width: key.width)
+            try await client.image(key.id, backdrop: key.backdrop, width: key.width, logo: key.logo == true)
         }
     }
 

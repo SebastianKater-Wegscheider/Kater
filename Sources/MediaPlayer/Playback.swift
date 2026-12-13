@@ -42,6 +42,10 @@ final class Playback {
             case .channel(let channel, _): channel.name
             }
         }
+        var filmID: String? {
+            if case .film(let film, _) = self { return film.id }
+            return nil
+        }
         var isLive: Bool {
             if case .channel = self { return true }
             return false
@@ -88,7 +92,24 @@ final class Playback {
     #endif
     #if DEBUG && targetEnvironment(simulator)
         var displayedFrame: ContinuousClock.Instant?
-        weak var displayController: AVPlayerViewController?
+        #if os(iOS)
+            weak var displayLayer: AVPlayerLayer?
+        #endif
+
+        func recordFrame(start: ContinuousClock.Instant) {
+            guard ProcessInfo.processInfo.arguments.contains("--local-fixtures"), startedAt == start,
+                displayedFrame != start, let item = player.currentItem
+            else { return }
+            displayedFrame = start
+            let elapsed = start.duration(to: .now).components
+            let ms = elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000
+            let seconds = item.currentTime().seconds
+            guard seconds.isFinite else { return }
+            let location = URL.cachesDirectory.appending(component: "local-fixture-frames")
+            var frames = (try? String(contentsOf: location, encoding: .utf8)) ?? ""
+            frames += "\(ticket?.method ?? "Live") \(ms) \(seconds)\n"
+            try? frames.write(to: location, atomically: true, encoding: .utf8)
+        }
     #endif
     var following: ((Film) -> Film?)?
     private(set) var nextEpisode: Film?
@@ -119,12 +140,24 @@ final class Playback {
         _ selection: Choice, audio: Int? = nil, captions: Int? = nil, at seconds: Double? = nil,
         startPaused: Bool = false, explicitSelection: Bool = false, afterInterruption: Bool = false
     ) {
+        let replaced: String?
+        if began, case .film(let previous, _) = choice {
+            if case .film(let current, _) = selection, previous.id == current.id {
+                replaced = nil
+            } else {
+                replaced = previous.itemID
+            }
+        } else {
+            replaced = nil
+        }
+        let version = ticket?.item.id == selection.filmID ? ticket?.mediaSource : nil
         nextEpisode = nil
         startedAt = .now
         #if os(tvOS)
             showsTimeline = false
         #endif
         let old = shutdown()
+        if let replaced { didStop?(replaced) }
         generation = UUID()
         let id = generation
         choice = selection
@@ -167,7 +200,7 @@ final class Playback {
                     let bitrate = ViewingPreferences.maxBitrate
                     var result = try await server.prepare(
                         film, audio: audio, captions: captions,
-                        transcode: audio != nil || captions != nil, maxBitrate: bitrate)
+                        transcode: audio != nil || captions != nil, maxBitrate: bitrate, mediaSource: version)
                     try Task.checkCancellation()
                     if audio == nil, captions == nil, film.position == 0 {
                         let match =
@@ -178,7 +211,8 @@ final class Playback {
                         let preferredText = match.captions ?? result.captionIndex
                         if preferredAudio != result.audioIndex || preferredText != result.captionIndex {
                             result = try await server.prepare(
-                                film, audio: preferredAudio, captions: preferredText, maxBitrate: bitrate)
+                                film, audio: preferredAudio, captions: preferredText, maxBitrate: bitrate,
+                                mediaSource: result.mediaSource)
                             try Task.checkCancellation()
                         }
                     }
@@ -206,7 +240,28 @@ final class Playback {
                     }
                 }
                 try Task.checkCancellation()
-                let item = AVPlayerItem(url: url)
+                // Do not let device locale or a route change reselect a Jellyfin audio track.
+                player.appliesMediaSelectionCriteriaAutomatically = selection.isLive
+                var item = AVPlayerItem(url: url)
+                if let original = ticket, original.direct, original.audio.count > 1, let client,
+                    let track = original.audio.first(where: { $0.id == original.audioIndex })
+                {
+                    // Independent MP4 tracks can play simultaneously if there is no alternate group.
+                    // Ambiguous/missing language tags also require one explicitly selected server stream.
+                    let group = try await item.asset.loadMediaSelectionGroup(for: .audible)
+                    try Task.checkCancellation()
+                    if let group, group.options.count == original.audio.count, let option = Self.option(group, track) {
+                        item.select(option, in: group)
+                    } else {
+                        let single = try await client.prepare(
+                            original.item, audio: track.id,
+                            captions: original.captionIndex, transcode: true, maxBitrate: ViewingPreferences.maxBitrate,
+                            mediaSource: original.mediaSource)
+                        try Task.checkCancellation()
+                        ticket = single
+                        item = AVPlayerItem(url: single.url)
+                    }
+                }
                 #if os(iOS)
                     player.allowsExternalPlayback = true
                     player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
@@ -350,17 +405,18 @@ final class Playback {
     }
 
     private static func option(_ group: AVMediaSelectionGroup, _ track: Track) -> AVMediaSelectionOption? {
-        guard let language = track.Language else { return nil }
-        let code = Locale.Language(identifier: language).languageCode?.identifier(.alpha3)
+        guard let code = Track.languageCode(track.Language) else { return nil }
         let candidates = group.options.filter { option in
             guard let tag = option.extendedLanguageTag ?? option.locale?.identifier else { return false }
-            return Locale.Language(identifier: tag).languageCode?.identifier(.alpha3) == code
+            return Track.languageCode(tag) == code
         }
-        return candidates.first(where: { option in
+        let exact = candidates.filter { option in
             option.hasMediaCharacteristic(.containsOnlyForcedSubtitles) == (track.IsForced == true)
                 && option.hasMediaCharacteristic(.transcribesSpokenDialogForAccessibility)
                     == (track.IsHearingImpaired == true)
-        }) ?? candidates.first
+        }
+        if track.Type == "Audio" { return exact.count == 1 ? exact.first : nil }
+        return exact.first ?? candidates.first
     }
 
     private static func playbackError(_ item: AVPlayerItem) -> PlaybackIssue {
@@ -428,9 +484,16 @@ final class Playback {
     }
 
     func changeTracks(audio: Int?, captions: Int) {
-        guard let choice else { return }
+        guard ready, let choice, let ticket else { return }
+        if audio == ticket.audioIndex && captions == ticket.captionIndex {
+            didSelectTracks?(ticket)
+            report(.progress, saveSelection: true)
+            return
+        }
+        let current = player.currentTime().seconds
+        let target = pendingSeek ?? (current.isFinite && current >= 0 ? current : position)
         play(
-            choice, audio: audio, captions: captions, at: pendingSeek ?? position, startPaused: paused,
+            choice, audio: audio, captions: captions, at: target, startPaused: player.timeControlStatus == .paused,
             explicitSelection: true)
     }
 
@@ -498,7 +561,6 @@ final class Playback {
         else { return }
         // play() captures and reports the previous position synchronously.
         play(.film(next, account))
-        didStop?(current.itemID)
     }
 
     func advance() {
@@ -549,10 +611,10 @@ enum ViewingPreferences {
         let sound = UserDefaults.standard.string(forKey: audio) ?? "original"
         let text = UserDefaults.standard.string(forKey: subtitles) ?? "server"
         func choose(_ language: String, from tracks: [Track]) -> Int? {
-            let code = Locale.Language(identifier: language).languageCode?.identifier(.alpha3)
+            let code = Track.languageCode(language)
             return tracks.first {
                 guard let lang = $0.Language, let code else { return false }
-                return Locale.Language(identifier: lang).languageCode?.identifier(.alpha3) == code
+                return Track.languageCode(lang) == code
             }?.id
         }
         let audioID = sound == "original" ? nil : choose(sound, from: ticket.audio)

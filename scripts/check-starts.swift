@@ -18,6 +18,7 @@ struct CheckStarts {
     }
 
     let playback = Playback()
+    let navigation = MacNavigation()
     let library = Library(vault: Vault(service: "cloud.kater.starts." + UUID().uuidString))
     let window = NSWindow(
         contentRect: NSRect(x: -5000, y: -5000, width: 900, height: 600),
@@ -109,7 +110,7 @@ struct CheckStarts {
         else { throw Check.fixture }
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(
-            rootView: Root().environment(library).environment(playback).environment(MacNavigation())
+            rootView: Root().environment(library).environment(playback).environment(navigation)
                 .frame(width: 900, height: 600))
         window.orderBack(nil)
         window.displayIfNeeded()
@@ -117,6 +118,22 @@ struct CheckStarts {
         for _ in 0...5 {
             direct.append(try await measure { playback.play(.film(film, account), at: 0) })
             guard playback.ticket?.direct == true else { throw Check.selection }
+            if direct.count == 6 {
+                let item = playback.player.currentItem
+                navigation.present(playback, library: library, compact: false, activate: false)
+                try await Task.sleep(for: .milliseconds(450))
+                guard navigation.detached, let separate = navigation.videoWindow, surface(separate.contentView) != nil
+                else { throw Check.stalePlayer }
+                navigation.present(playback, library: library, compact: true, activate: false)
+                guard navigation.mini, separate.level == .floating, separate.frame.width <= 405,
+                    playback.player.currentItem === item
+                else { throw Check.selection }
+                navigation.dock()
+                try await Task.sleep(for: .milliseconds(450))
+                guard !navigation.detached, surface(window.contentView) != nil, playback.player.currentItem === item
+                else { throw Check.stalePlayer }
+                print("Detached, floated and docked the same AVPlayerItem")
+            }
             await playback.finish()
             try await Task.sleep(for: .milliseconds(120))
         }

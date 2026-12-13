@@ -4,7 +4,8 @@ import XCTest
 @MainActor
 final class PlayerUITests: XCTestCase {
     private func launch(
-        fixtures: Bool = true, slow: Bool = false, finishEpisode: Bool = false, jellyfinOnly: Bool = false
+        fixtures: Bool = true, slow: Bool = false, finishEpisode: Bool = false, jellyfinOnly: Bool = false,
+        live: Bool = false
     ) throws
         -> XCUIApplication
     {
@@ -12,8 +13,12 @@ final class PlayerUITests: XCTestCase {
             throw XCTSkip("These checks require the Mac loopback test servers in Simulator.")
         #else
             continueAfterFailure = false
+            #if os(iOS)
+                if XCUIDevice.shared.orientation.isLandscape { XCUIDevice.shared.orientation = .portrait }
+            #endif
             let app = XCUIApplication()
             if fixtures { app.launchArguments = ["--local-fixtures", "--muted"] }
+            if live { app.launchArguments.append("--live-tab") }
             if jellyfinOnly { app.launchArguments.append("--jellyfin-only") }
             if slow { app.launchArguments.append("--slow-open") }
             if finishEpisode { app.launchArguments += ["--end-episode", "-playback.autoplay", "YES"] }
@@ -30,6 +35,80 @@ final class PlayerUITests: XCTestCase {
     }
 
     #if os(iOS)
+        func testGlassPlayer() throws {
+            let app = try launch()
+            let resume = app.buttons["featured.play"].firstMatch
+            XCTAssertTrue(resume.waitForExistence(timeout: 45))
+            resume.tap()
+            let tracks = app.buttons["playback.tracks"]
+            let close = app.buttons["playback.close"]
+            let toggle = app.buttons["playback.toggle"]
+            XCTAssertTrue(toggle.wait(for: \.isHittable, toEqual: true, timeout: 45))
+            toggle.tap()
+            XCTAssertTrue(toggle.wait(for: \.label, toEqual: "Play", timeout: 8))
+            XCTAssertTrue(close.isHittable && tracks.isHittable)
+            XCTAssertFalse(app.navigationBars.firstMatch.exists && app.navigationBars.firstMatch.isHittable)
+            record("Glass player")
+            defer { XCUIDevice.shared.orientation = .portrait }
+            XCUIDevice.shared.orientation = .landscapeLeft
+            XCTAssertTrue(tracks.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            record("Landscape controls")
+            // UIKit menu actions expose the actual media label to VoiceOver.
+            for language in ["English", "German"] {
+                tracks.tap()
+                let option = app.buttons.matching(
+                    NSPredicate(
+                        format: "label BEGINSWITH[c] %@ AND label CONTAINS[c] 'AAC'", language
+                    )
+                ).firstMatch
+                XCTAssertTrue(option.waitForExistence(timeout: 10))
+                record("Audio choices " + language)
+                let expected = option.label
+                option.tap()
+                XCTAssertTrue(tracks.waitForExistence(timeout: 25))
+                XCTAssertTrue(tracks.wait(for: \.isEnabled, toEqual: true, timeout: 25))
+                XCTAssertEqual(tracks.value as? String, expected)
+                XCTAssertEqual(toggle.label, "Play")
+            }
+            close.tap()
+            XCTAssertTrue(resume.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            XCTAssertTrue(resume.isEnabled)
+        }
+
+        func testDiscovery() throws {
+            let app = try launch()
+            let next = app.buttons["highlight.next"]
+            XCTAssertTrue(next.waitForExistence(timeout: 45))
+            record("Home highlights")
+            next.tap()
+            XCTAssertTrue(app.buttons["featured.details"].firstMatch.waitForExistence(timeout: 8))
+            record("Second highlight")
+            app.buttons["Library"].firstMatch.tap()
+            let menu = app.buttons["library.sort"]
+            XCTAssertTrue(menu.waitForExistence(timeout: 8))
+            menu.tap()
+            XCTAssertTrue(app.buttons["Genre"].firstMatch.waitForExistence(timeout: 8))
+            record("Library filters")
+            app.buttons["Genre"].firstMatch.tap()
+            let genre = app.buttons["Drama"].firstMatch
+            XCTAssertTrue(genre.waitForExistence(timeout: 10))
+            genre.tap()
+            XCTAssertTrue(menu.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            menu.tap()
+            app.buttons["Clear filters"].firstMatch.tap()
+            app.buttons["Search"].firstMatch.tap()
+            let search = app.searchFields.firstMatch
+            XCTAssertTrue(search.waitForExistence(timeout: 10))
+            search.tap()
+            search.typeText("Weekend review\n")
+            let result = app.descendants(matching: .any).matching(
+                NSPredicate(format: "label CONTAINS[c] %@", "Weekend review")
+            ).firstMatch
+            XCTAssertTrue(result.waitForExistence(timeout: 10))
+            XCTAssertTrue(app.staticTexts["Programmes"].waitForExistence(timeout: 8))
+            record("Future programme results")
+        }
+
         func testBrowsePlayer() throws {
             let app = try launch()
             let details = app.buttons["featured.details"].firstMatch
@@ -40,8 +119,8 @@ final class PlayerUITests: XCTestCase {
             if !first.isHittable { app.swipeUp() }
             first.tap()
             let picker = app.buttons["playback.browse"]
-            XCTAssertTrue(picker.waitForExistence(timeout: 40))
-            XCTAssertTrue(picker.wait(for: \.isEnabled, toEqual: true, timeout: 25))
+            XCTAssertTrue(picker.wait(for: \.isHittable, toEqual: true, timeout: 45))
+            record("Episode controls")
             picker.tap()
             let next = app.buttons["switch.S1 E2"]
             XCTAssertTrue(next.waitForExistence(timeout: 8))
@@ -129,9 +208,13 @@ final class PlayerUITests: XCTestCase {
             alpine.tap()
             XCTAssertTrue(app.staticTexts["Alpine"].waitForExistence(timeout: 25))
             XCTAssertTrue(picker.wait(for: \.isEnabled, toEqual: true, timeout: 25))
-            app.buttons["playback.close"].tap()
-            XCTAssertTrue(app.buttons["station.Alpine"].waitForExistence(timeout: 6))
-            XCTAssertTrue(app.buttons["station.Alpine"].isSelected)
+            let close = app.buttons["playback.close"]
+            XCTAssertTrue(close.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            XCTAssertLessThan(close.frame.midX, app.windows.firstMatch.frame.width * 0.3)
+            close.tap()
+            let station = app.buttons["station.Alpine"]
+            XCTAssertTrue(station.wait(for: \.isSelected, toEqual: true, timeout: 8))
+            XCTAssertTrue(station.isEnabled && station.isHittable)
             record("Return to schedule")
         }
 
@@ -251,7 +334,7 @@ final class PlayerUITests: XCTestCase {
             if !next.isHittable { app.swipeUp() }
             next.tap()
             let close = app.buttons["playback.close"]
-            XCTAssertTrue(close.waitForExistence(timeout: 45))
+            XCTAssertTrue(close.wait(for: \.isHittable, toEqual: true, timeout: 45))
             record("Episode player")
             close.tap()
             XCTAssertTrue(next.waitForExistence(timeout: 8))
@@ -389,9 +472,7 @@ final class PlayerUITests: XCTestCase {
             let tracks = app.buttons["playback.tracks"]
             XCTAssertTrue(tracks.waitForExistence(timeout: 60))
             tracks.tap()
-            let subtitles = app.buttons["subtitle.3"]
-            XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 8))
-            for _ in 0..<5 where !subtitles.isHittable { app.swipeUp() }
+            let subtitles = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'SUBRIP'")).firstMatch
             XCTAssertTrue(subtitles.waitForExistence(timeout: 6))
             record("Audio and subtitles")
             subtitles.tap()
@@ -423,6 +504,67 @@ final class PlayerUITests: XCTestCase {
         XCTAssertTrue(resume.waitForExistence(timeout: 6))
     }
 
+    #if os(tvOS)
+        func testRemoteEpisodes() throws {
+            let app = try launch()
+            let remote = XCUIRemote.shared
+            let play = app.buttons["featured.play"].firstMatch
+            XCTAssertTrue(play.waitForExistence(timeout: 45))
+            for _ in 0..<3 where !play.hasFocus { remote.press(.down) }
+            XCTAssertTrue(play.hasFocus)
+            remote.press(.select)
+            let browse = app.buttons["playback.browse"]
+            XCTAssertTrue(browse.wait(for: \.isHittable, toEqual: true, timeout: 45))
+            if !browse.hasFocus { remote.press(.up) }
+            if app.buttons["playback.close"].hasFocus { remote.press(.right) }
+            if app.buttons["playback.tracks"].hasFocus { remote.press(.left) }
+            record("TV episode controls")
+            XCTAssertTrue(browse.hasFocus)
+            remote.press(.select)
+            let next = app.buttons["switch.S1 E2"]
+            XCTAssertTrue(next.waitForExistence(timeout: 10))
+            for _ in 0..<4 where !next.hasFocus { remote.press(.down) }
+            record("TV episode picker")
+            XCTAssertTrue(next.hasFocus)
+            remote.press(.select)
+            XCTAssertTrue(next.waitForNonExistence(timeout: 10))
+            XCTAssertTrue(browse.wait(for: \.isHittable, toEqual: true, timeout: 35))
+            remote.press(.menu)
+            XCTAssertTrue(play.waitForExistence(timeout: 10))
+        }
+
+        func testRemoteGuide() throws {
+            let app = try launch(live: true)
+            let remote = XCUIRemote.shared
+            let guide = app.buttons["guide.open"]
+            XCTAssertTrue(guide.waitForExistence(timeout: 45))
+            record("Remote live tab")
+            for step in 0..<7 where !guide.hasFocus {
+                remote.press(.down)
+                if step == 2 || step == 6 { record("Remote focus " + String(step)) }
+            }
+            XCTAssertTrue(guide.hasFocus)
+            remote.press(.select)
+            let station = app.buttons["station.Field One"]
+            XCTAssertTrue(station.waitForExistence(timeout: 12))
+            for _ in 0..<5 where !station.hasFocus { remote.press(.down) }
+            XCTAssertTrue(station.hasFocus)
+            record("TV timeline")
+            remote.press(.right)
+            record("Remote later")
+            remote.press(.left)
+            remote.press(.select)
+            XCTAssertTrue(app.buttons["playback.close"].waitForExistence(timeout: 35))
+            XCTAssertTrue(app.buttons["playback.close"].wait(for: \.isHittable, toEqual: true, timeout: 10))
+            record("TV playback")
+            remote.press(.menu)
+            XCTAssertTrue(station.waitForExistence(timeout: 10))
+            let restored = station.wait(for: \.hasFocus, toEqual: true, timeout: 5)
+            record("Restored station")
+            XCTAssertTrue(restored)
+        }
+    #endif
+
     func testLiveTV() async throws {
         let app = try launch()
         let field = app.buttons["channel.Field One"]
@@ -439,14 +581,18 @@ final class PlayerUITests: XCTestCase {
             record("Guide")
             field.tap()
             let close = app.buttons["playback.close"]
-            XCTAssertTrue(close.waitForExistence(timeout: 35))
+            XCTAssertTrue(app.buttons["Next channel"].wait(for: \.isHittable, toEqual: true, timeout: 35))
+            XCTAssertTrue(close.isHittable)
             record("Playing live")
             app.buttons["Next channel"].tap()
             XCTAssertTrue(app.staticTexts["Alpine"].waitForExistence(timeout: 12))
-            XCTAssertTrue(close.waitForExistence(timeout: 35))
+            XCTAssertTrue(app.buttons["Next channel"].wait(for: \.isHittable, toEqual: true, timeout: 35))
             record("Second live channel")
+            XCTAssertLessThan(close.frame.midX, app.windows.firstMatch.frame.width * 0.3)
             close.tap()
-            XCTAssertTrue(app.buttons["channel.Alpine"].waitForExistence(timeout: 6))
+            let station = app.buttons["channel.Alpine"]
+            XCTAssertTrue(station.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            XCTAssertTrue(station.isEnabled)
             record("Return to guide")
             if UIDevice.current.userInterfaceIdiom == .pad {
                 let window = app.windows.firstMatch

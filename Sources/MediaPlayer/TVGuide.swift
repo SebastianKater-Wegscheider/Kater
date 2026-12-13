@@ -1,4 +1,4 @@
-#if os(iOS)
+#if !os(tvOS)
     import MediaCore
     import SwiftUI
 
@@ -18,6 +18,14 @@
         @State private var date: Date?
         @State private var now = Date()
         @State private var search = ""
+        @State private var matches: [StationIndex.Match] = []
+        @State private var searching = false
+        private struct SearchRequest: Equatable {
+            let query: String
+            let revision: UUID
+            let count: Int
+            let minute: Int
+        }
         @State private var detail: Listing?
         @State private var pending: Channel?
         @State private var sample: [Channel] = []
@@ -27,7 +35,7 @@
 
         var body: some View {
             let stations = preview ? sample : selection.channels(in: library)
-            let end = stations.compactMap { $0.programmes.last?.end }.max() ?? now
+            let end = (preview ? sample.first?.programmes.last?.end : library.stations.end) ?? now
             GeometryReader { bounds in
                 let columns = max(2, min(8, Int((bounds.size.width - gutter - 24) / 88)))
                 let window = GuideWindow(at: max(date ?? now, now), columns: columns)
@@ -55,7 +63,9 @@
                 }
             }
             .navigationTitle(preview ? "Sample Guide" : "TV Guide")
-            .navigationBarTitleDisplayMode(.inline)
+            #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+            #endif
             .searchable(text: $search, prompt: "Channels and programmes")
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
@@ -88,8 +98,30 @@
                 ProgrammeInfo(listing: listing, preview: preview, now: now) {
                     pending = listing.channel
                     detail = nil
-                }.presentationDetents(type.isAccessibilitySize ? [.large] : [.medium, .large])
+                }
+                #if os(iOS)
+                    .presentationDetents(type.isAccessibilitySize ? [.large] : [.medium, .large])
                     .presentationDragIndicator(.visible)
+                #else
+                    .frame(width: 440, height: 440)
+                #endif
+            }
+            .task(
+                id: SearchRequest(
+                    query: query, revision: library.stations.revision, count: stations.count,
+                    minute: Int(now.timeIntervalSince1970 / 60))
+            ) {
+                matches = []
+                searching = !query.isEmpty
+                guard !query.isEmpty else { return }
+                do {
+                    try await Task.sleep(for: .milliseconds(170))
+                    let index = preview ? StationIndex(sample) : library.stations
+                    let found = try await index.search(query, in: stations, now: now, includeChannelSchedule: true)
+                    try Task.checkCancellation()
+                    matches = found
+                    searching = false
+                } catch {}
             }
             .task {
                 while !Task.isCancelled {
@@ -103,7 +135,7 @@
         }
 
         private func tune(_ station: Channel, stations: [Channel]) {
-            guard !preview, let current = stations.first(where: { $0.id == station.id }) else { return }
+            guard !preview, let current = library.stations[station.id] else { return }
             selection.tune(current, within: stations, library: library, playback: playback)
         }
 
@@ -189,7 +221,9 @@
                         guard abs(delta.width) > abs(delta.height) * 1.6 else { return }
                         if delta.width > 0 {
                             moveBack(window)
-                        } else if stations.contains(where: { ($0.programmes.last?.end ?? now) > window.end }) {
+                        } else if (preview ? sample.first?.programmes.last?.end : library.stations.end) ?? now
+                            > window.end
+                        {
                             date = window.end
                         }
                     })
@@ -246,44 +280,46 @@
 
         private func agenda(_ stations: [Channel], window: GuideWindow) -> some View {
             let term = query
-            let results: [(Channel, [Programme])] = stations.compactMap { station in
-                if term.isEmpty { return (station, window.slots(station.programmes).map(\.show)) }
-                let stationMatch = station.name.localizedStandardContains(term)
-                let shows = station.programmes.filter {
-                    $0.end > now
-                        && (stationMatch || $0.title.localizedStandardContains(term)
-                            || $0.subtitle?.localizedStandardContains(term) == true)
-                }
-                return stationMatch || !shows.isEmpty ? (station, shows) : nil
-            }
-            return List {
-                ForEach(results, id: \.0.id) { station, shows in
-                    Section {
-                        if !preview {
-                            Button {
-                                tune(station, stations: stations)
-                            } label: {
-                                Label("Watch \(station.name) live", systemImage: "play.fill")
-                            }
-                        }
-                        ForEach(shows, id: \.self) { show in
-                            Button {
-                                detail = Listing(channel: station, show: show)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text((show.start..<show.end).formatted(date: .abbreviated, time: .shortened))
-                                        .font(.subheadline).foregroundStyle(.secondary)
-                                    Text(show.title).font(.headline)
+            let snapshot = matches
+            let results = term.isEmpty ? stations : snapshot.map(\.channel)
+            return ScrollView {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    ForEach(results.enumerated(), id: \.element.id) { index, station in
+                        VStack(alignment: .leading, spacing: 10) {
+                            let shows =
+                                term.isEmpty ? window.slots(station.programmes).map(\.show) : snapshot[index].shows
+                            Text(station.name).font(.headline)
+                            if !preview {
+                                Button {
+                                    tune(station, stations: stations)
+                                } label: {
+                                    Label("Watch \(station.name) live", systemImage: "play.fill")
                                 }
-                            }.buttonStyle(.plain).accessibilityIdentifier("show." + show.title)
+                            }
+                            ForEach(shows, id: \.self) { show in
+                                Button {
+                                    detail = Listing(channel: station, show: show)
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        Text((show.start..<show.end).formatted(date: .abbreviated, time: .shortened))
+                                            .font(.subheadline).foregroundStyle(.secondary)
+                                        Text(show.title).font(.headline)
+                                    }
+                                }.buttonStyle(.plain).accessibilityIdentifier("show." + show.title)
+                            }
+                            if shows.isEmpty { Text("No listings").foregroundStyle(.secondary) }
+                            Divider()
                         }
-                        if shows.isEmpty { Text("No listings").foregroundStyle(.secondary) }
-                    } header: {
-                        Text(station.name).font(.headline)
+                    }
+                }.padding()
+            }.scrollDismissesKeyboard(.immediately)
+                .overlay {
+                    if searching {
+                        ProgressView()
+                    } else if results.isEmpty {
+                        ContentUnavailableView.search(text: term)
                     }
                 }
-            }.listStyle(.plain).scrollDismissesKeyboard(.immediately)
-                .overlay { if results.isEmpty { ContentUnavailableView.search(text: term) } }
         }
     }
 
@@ -328,7 +364,9 @@
                 .navigationTitle(
                     preview ? "Sample Programme" : live ? "On Now" : show.start > now ? "Upcoming" : "Ended"
                 )
-                .navigationBarTitleDisplayMode(.inline)
+                #if os(iOS)
+                    .navigationBarTitleDisplayMode(.inline)
+                #endif
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }.accessibilityIdentifier("guide.done")

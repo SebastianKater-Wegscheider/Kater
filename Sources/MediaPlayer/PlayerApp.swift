@@ -12,7 +12,8 @@ struct PlayerApp: App {
         @State private var reportSheet: ReportSheet?
         @State private var navigation = MacNavigation()
         private var canBrowse: Bool {
-            playback.choice == nil && reportSheet == nil && !navigation.managing && !library.accounts.isEmpty
+            (playback.choice == nil || navigation.detached) && reportSheet == nil && !navigation.managing
+                && !library.accounts.isEmpty
         }
     #endif
     #if os(iOS)
@@ -50,20 +51,32 @@ struct PlayerApp: App {
                         .keyboardShortcut("f").disabled(!canBrowse)
                 }
                 CommandMenu("Playback") {
+                    Button(navigation.detached ? "Return to Main Window" : "Open in Separate Window") {
+                        if navigation.detached {
+                            navigation.dock()
+                        } else {
+                            navigation.present(playback, library: library, compact: false)
+                        }
+                    }.keyboardShortcut("p", modifiers: [.command, .shift]).disabled(playback.choice == nil)
+                    Button(navigation.mini ? "Expand Player" : "Mini Player") {
+                        navigation.present(playback, library: library, compact: !navigation.mini)
+                    }.keyboardShortcut("m", modifiers: [.command, .shift]).disabled(playback.choice == nil)
+                    Divider()
+                    let inactive = navigation.detached && !navigation.videoKey
                     Button(playback.paused ? "Play" : "Pause") { playback.toggle() }
-                        .keyboardShortcut(.space, modifiers: []).disabled(!playback.ready)
+                        .keyboardShortcut(.space, modifiers: []).disabled(inactive || !playback.ready)
                     Button("Back 10 Seconds") { playback.seek(-10) }
-                        .keyboardShortcut(.leftArrow, modifiers: []).disabled(playback.ticket == nil)
+                        .keyboardShortcut(.leftArrow, modifiers: []).disabled(inactive || playback.ticket == nil)
                     Button("Forward 10 Seconds") { playback.seek(10) }
-                        .keyboardShortcut(.rightArrow, modifiers: []).disabled(playback.ticket == nil)
+                        .keyboardShortcut(.rightArrow, modifiers: []).disabled(inactive || playback.ticket == nil)
                     Button("Previous Channel") { playback.step(forward: false, in: library) }
-                        .keyboardShortcut(.upArrow, modifiers: []).disabled(!playback.canStep)
+                        .keyboardShortcut(.upArrow, modifiers: []).disabled(inactive || !playback.canStep)
                     Button("Next Channel") { playback.step(forward: true, in: library) }
-                        .keyboardShortcut(.downArrow, modifiers: []).disabled(!playback.canStep)
+                        .keyboardShortcut(.downArrow, modifiers: []).disabled(inactive || !playback.canStep)
                     Button("Full Screen") { NSApp.keyWindow?.toggleFullScreen(nil) }
-                        .keyboardShortcut("f", modifiers: []).disabled(!playback.ready)
+                        .keyboardShortcut("f", modifiers: []).disabled(inactive || !playback.ready)
                     Button("Close Player") { playback.stop() }
-                        .keyboardShortcut(.escape, modifiers: []).disabled(playback.choice == nil)
+                        .keyboardShortcut(.escape, modifiers: []).disabled(inactive || playback.choice == nil)
                 }
             }
         #else

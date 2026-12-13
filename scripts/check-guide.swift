@@ -5,18 +5,28 @@ import SwiftUI
 struct CheckGuide {
     enum Check: Error { case setup, timing, preserved, replaced, removed, selection, scroll, filter, timeout }
     static func main() async {
+        let service = "cloud.kater.player.check-" + UUID().uuidString
+        let vault = Vault(service: service)
+        let folder = URL.applicationSupportDirectory.appending(component: service)
         do {
             guard CommandLine.arguments.count == 2, let port = UInt16(CommandLine.arguments[1]) else {
                 throw Check.setup
             }
             let source = try Account(source: .playlist, address: "http://127.0.0.1:\(port)/tv/list.m3u")
-            let library = Library(vault: Vault(service: "cloud.kater.player.check-" + UUID().uuidString))
-            try await library.connect(source, remember: false)
+            let library = Library(vault: vault)
+            try await library.connect(source, remember: true)
             guard let first = library.channels.first, first.current(at: .now)?.title == "Before",
                 let cached = library.shelves[.playlist]?.guideLastUpdated,
                 let due = library.shelves[.playlist]?.guideRefreshAfter
             else { throw Check.setup }
+            let listing = folder.appending(component: source.id.uuidString)
+            let original = try Data(contentsOf: listing)
             await library.toggle(first)
+            let restored = try await vault.restore(.playlist)
+            guard restored?.1.favourites == [first.id], try Data(contentsOf: listing) == original else {
+                throw Check.preserved
+            }
+            print("Favourites survived restore without rewriting the guide")
             await library.refreshDueGuides(at: due.addingTimeInterval(-1))
             guard library.favourites.first?.url.query == "revision=1" else { throw Check.timing }
             await library.refreshDueGuides(at: due)
@@ -34,12 +44,18 @@ struct CheckGuide {
                 library.shelves[.playlist]?.guideFailed == false
             else { throw Check.replaced }
             await library.disconnect(.playlist)
-            guard library.channels.isEmpty, library.favourites.isEmpty, library.accounts.isEmpty else {
+            guard try await vault.restore(.playlist) == nil,
+                !FileManager.default.fileExists(atPath: listing.appendingPathExtension("stars").path),
+                library.channels.isEmpty, library.favourites.isEmpty, library.accounts.isEmpty
+            else {
                 throw Check.removed
             }
             print("An explicit retry replaced the saved listing and removing the source cleared it")
             try await navigation(library: library, port: port)
+            try? FileManager.default.removeItem(at: folder)
         } catch {
+            try? await vault.remove(.playlist)
+            try? FileManager.default.removeItem(at: folder)
             if let error = error as? Check { print("Failed", error) } else { print("Failed", type(of: error)) }
             exit(1)
         }
@@ -55,7 +71,7 @@ struct CheckGuide {
         let input = try Account(source: .playlist, address: "http://127.0.0.1:\(port)/stations.m3u")
         try await library.connect(input, remember: false)
         let channels = library.channels
-        guard channels.count == 150 else { throw Check.setup }
+        guard channels.count == 10000 else { throw Check.setup }
         let player = Playback()
         player.player.isMuted = true
         let selection = GuideSelection()
@@ -77,14 +93,19 @@ struct CheckGuide {
             for sub in view.subviews { if let result = scroll(sub) { return result } }
             return nil
         }
-        func wait(_ condition: () -> Bool) async throws {
+        func wait(_ condition: () -> Bool, line: Int = #line) async throws {
             let start = ContinuousClock.now
             repeat {
                 host.layoutSubtreeIfNeeded()
                 window.displayIfNeeded()
                 CATransaction.flush()
                 try await Task.sleep(for: .milliseconds(50))
-                if start.duration(to: .now) > .seconds(5) { throw Check.timeout }
+                if start.duration(to: .now) > .seconds(5) {
+                    print(
+                        "Wait timed out at line", line, "position", scroll(host)?.documentVisibleRect.maxY ?? 0,
+                        "total", scroll(host)?.documentView?.bounds.height ?? 0)
+                    throw Check.timeout
+                }
             } while !condition()
         }
         func step(_ from: Int, forward: Bool, to: Int) async throws {
@@ -99,11 +120,11 @@ struct CheckGuide {
         }
         try await wait { (scroll(host)?.documentView?.bounds.height ?? 0) > 4000 }
         guard let guide = scroll(host) else { throw Check.scroll }
-        try await step(1, forward: false, to: 150)
+        try await step(1, forward: false, to: 10000)
         try await wait { guide.documentVisibleRect.maxY >= (guide.documentView?.bounds.height ?? .infinity) - 60 }
-        try await step(150, forward: true, to: 1)
+        try await step(10000, forward: true, to: 1)
         try await wait { guide.documentVisibleRect.minY < 400 }
-        print("Guide scrolled to station 150 and back to 1 after closing the player")
+        print("Guide scrolled to station 10000 and back to 1 after closing the player")
         await library.toggle(channels[19])
         await library.toggle(channels[78])
         selection.onlyFavourites = true

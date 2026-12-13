@@ -9,8 +9,7 @@ final class GuideSelection {
     var onlyFavourites = false
 
     func channels(in library: Library) -> [Channel] {
-        let options = onlyFavourites ? library.favourites : library.channels
-        return group.isEmpty ? options : options.filter { $0.group == group }
+        library.stations.stations(group: group, favourites: onlyFavourites ? library.favouriteIDs : nil)
     }
 
     func tune(_ channel: Channel, within choices: [Channel], library: Library, playback: Playback) {
@@ -24,7 +23,23 @@ final class GuideSelection {
 struct Browse: View {
     @Environment(Library.self) private var library
     @Environment(Playback.self) private var playback
+    @AppStorage("browse.rows") private var rowOrder = ""
+    @AppStorage("browse.search") private var preferredScope = SearchScope.all
+    @State private var selectedScope: SearchScope?
     @State private var query = ""
+    @State private var mediaResults = LibraryDiscovery.Results()
+    @State private var stationResults = [StationIndex.Match]()
+    @State private var looking = false
+    @State private var limit = 30
+    private var scope: SearchScope { selectedScope ?? preferredScope }
+    private struct SearchRequest: Equatable {
+        let term: String
+        let scope: SearchScope
+        let media: UUID
+        let stations: UUID
+        let minute: Int
+    }
+    var initialFolder = ""
     @State var selection = GuideSelection()
     @Environment(\.dynamicTypeSize) private var typeSize
     private var largeText: Bool { typeSize.isAccessibilitySize }
@@ -94,7 +109,37 @@ struct Browse: View {
         .task(id: library.shelves[.jellyfin]?.updated) {
             if destination == .home, library.restored { await library.updateHome() }
         }
-        .onChange(of: destination) { _, _ in query = "" }
+        .onChange(of: destination) { _, _ in
+            query = ""
+            selectedScope = nil
+        }
+        .onChange(of: preferredScope) { _, _ in selectedScope = nil }
+        .task(
+            id: SearchRequest(
+                term: query, scope: scope, media: library.filmGeneration, stations: library.stations.revision,
+                minute: Int(now.timeIntervalSince1970 / 60))
+        ) {
+            guard destination == .search else { return }
+            let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            mediaResults = .init()
+            stationResults = []
+            limit = 30
+            looking = !term.isEmpty
+            guard looking else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(160))
+                let results = try await library.discovery.search(term, scope: scope)
+                try Task.checkCancellation()
+                mediaResults = results
+                if scope.includes(.channels) || scope.includes(.programmes) {
+                    let matches = try await library.stations.search(
+                        term, now: now, programmes: scope.includes(.programmes))
+                    try Task.checkCancellation()
+                    stationResults = matches
+                }
+                looking = false
+            } catch {}
+        }
         .task {
             while !Task.isCancelled {
                 now = .now
@@ -185,7 +230,11 @@ struct Browse: View {
                     selection.lastChannel = selected
                     // A remote or keyboard change can put the selected channel
                     // outside the guide's lazily instantiated rows.
-                    reader.scrollTo(selected)
+                    if destination == .live, selected == guideChannels.last?.id {
+                        reader.scrollTo("live.end", anchor: .bottom)
+                    } else {
+                        reader.scrollTo(selected, anchor: .center)
+                    }
                     focused = selected
                 }
         }
@@ -201,11 +250,7 @@ struct Browse: View {
                 }
                 if destination == .home || destination == .live {
                     if destination == .home, let film = library.featuredFilm {
-                        Hero(
-                            title: film.name, detail: film.subtitle,
-                            actionTitle: film.position > 0 ? "Resume  \(film.position.timestamp)" : "Play",
-                            action: { play(film) }, compact: compact, featured: film
-                        ) { Artwork(film: film, cinematic: true) }
+                        Highlights(first: film, compact: compact, play: play).id(film.id)
                     } else if let channel = featured {
                         Hero(
                             title: channel.current(at: now)?.title ?? channel.name,
@@ -266,7 +311,7 @@ struct Browse: View {
                     } else if library.films.isEmpty {
                         empty("No films or episodes yet")
                     } else {
-                        LibraryGrid().id(library.accounts[.jellyfin]?.id)
+                        LibraryGrid(initialFolder: initialFolder).id(library.accounts[.jellyfin]?.id)
                     }
                 case .search: results
                 }
@@ -289,7 +334,17 @@ struct Browse: View {
 
     private var featured: Channel? {
         let options = destination == .live ? guideChannels : homeChannels
-        return options.first { $0.id == selection.lastChannel } ?? options.first { library.isFavourite($0) }
+        if let id = selection.lastChannel, let selected = library.stations[id],
+            destination == .live
+                ? ((selection.group.isEmpty || selected.group == selection.group)
+                    && (!selection.onlyFavourites || library.isFavourite(selected)))
+                : options.contains(where: { $0.id == id })
+        {
+            return selected
+        }
+        return library.favourites.first {
+            destination != .live || selection.group.isEmpty || $0.group == selection.group
+        }
             ?? options.first
     }
 
@@ -299,6 +354,7 @@ struct Browse: View {
                 ForEach(films) { film in
                     playable(film).frame(width: posterWidth)
                         .contextMenu {
+                            FilmActions(film: film)
                             if let title = library.catalogue.title(for: film) {
                                 NavigationLink("Show Details", value: TitleRoute(id: title.id))
                             }
@@ -308,39 +364,43 @@ struct Browse: View {
         }.scrollIndicators(.hidden).scrollTargetBehavior(.viewAligned).scrollClipDisabled()
     }
 
+    @ViewBuilder private func posterRow(_ row: ShelfRow, _ titles: [Catalogue.Title]) -> some View {
+        if !titles.isEmpty {
+            heading(row.rawValue)
+            PosterRail(titles: titles)
+        }
+    }
+
     @ViewBuilder private var home: some View {
-        let catalogue = library.catalogue
-        let live = homeChannels
         let resume = library.continueWatching
-        let featuredID = library.featuredFilm?.id
-        let upcoming = catalogue.nextUp.filter { $0.id != featuredID }
-        if resume.count > 1 {
-            heading("Continue Watching")
-            rail(Array(resume.dropFirst()))
-        }
-        if !upcoming.isEmpty {
-            heading("Up Next")
-            rail(upcoming)
-        }
-        if !live.isEmpty {
-            heading(library.favourites.isEmpty ? "Live Now" : "Favourite Channels")
-            channels(live)
-        }
-        if !library.watchlist.isEmpty {
-            heading("Watchlist")
-            PosterRail(titles: library.watchlist)
-        }
-        if !catalogue.recentlyAdded.isEmpty {
-            heading("Recently Added")
-            PosterRail(titles: catalogue.recentlyAdded)
-        } else {
-            if !catalogue.movies.isEmpty {
-                heading("Movies")
-                PosterRail(titles: catalogue.movies)
-            }
-            if !catalogue.shows.isEmpty {
-                heading("TV Shows")
-                PosterRail(titles: catalogue.shows)
+        let upcoming = library.catalogue.nextUp.filter { $0.id != library.featuredFilm?.id }
+        ForEach(ShelfRow.ordered(rowOrder)) { row in
+            switch row {
+            case .resume:
+                if resume.count > 1 {
+                    heading(row.rawValue)
+                    rail(Array(resume.dropFirst()))
+                }
+            case .next:
+                if !upcoming.isEmpty {
+                    heading(row.rawValue)
+                    rail(upcoming)
+                }
+            case .live:
+                let live = homeChannels
+                if !live.isEmpty {
+                    heading(library.favourites.isEmpty ? "Live Now" : "Favourite Channels")
+                    channels(live)
+                }
+            case .saved: posterRow(row, library.watchlist)
+            case .picks: posterRow(row, library.discovery.recommendations)
+            case .movies: posterRow(row, library.discovery.movies)
+            case .shows: posterRow(row, library.discovery.shows)
+            case .episodes:
+                if !library.discovery.episodes.isEmpty {
+                    heading(row.rawValue)
+                    rail(library.discovery.episodes)
+                }
             }
         }
         heading("Your sources")
@@ -371,7 +431,7 @@ struct Browse: View {
         if library.accounts[.playlist] == nil && library.accounts[.xtream] == nil {
             add(.playlist)
             add(.xtream)
-            #if os(iOS)
+            #if !os(tvOS)
                 NavigationLink {
                     TVGuide(selection: selection, preview: true)
                 } label: {
@@ -382,7 +442,7 @@ struct Browse: View {
                     .font(.subheadline).foregroundStyle(detailColor)
             #endif
         } else {
-            let groups = Set(library.channels.map(\.group).filter { !$0.isEmpty }).sorted()
+            let groups = library.stations.groups
             Group {
                 if largeText {
                     VStack(alignment: .leading, spacing: 12) {
@@ -410,7 +470,16 @@ struct Browse: View {
             if filtered.isEmpty {
                 empty(selection.onlyFavourites ? "Star a channel to see it here" : "No channels in this group")
             }
-            #if os(iOS)
+            #if os(tvOS)
+                if !filtered.isEmpty {
+                    NavigationLink {
+                        RemoteGuide(selection: selection)
+                    } label: {
+                        Label("TV Guide", systemImage: "calendar.day.timeline.left")
+                            .frame(maxWidth: .infinity, minHeight: 54)
+                    }.accessibilityIdentifier("guide.open").focusSection()
+                }
+            #else
                 if !filtered.isEmpty {
                     NavigationLink {
                         TVGuide(selection: selection)
@@ -421,6 +490,7 @@ struct Browse: View {
                 }
             #endif
             channels(filtered)
+            Color.clear.frame(height: 1).id("live.end").accessibilityHidden(true)
         }
     }
 
@@ -440,38 +510,91 @@ struct Browse: View {
                 Text("All").tag("")
                 ForEach(groups, id: \.self) { Text($0).tag($0) }
             }
+            #if os(tvOS)
+                .pickerStyle(.menu)
+            #endif
             .frame(minWidth: 120, maxWidth: largeText ? .infinity : 210, alignment: largeText ? .leading : .trailing)
         }
     }
 
     @ViewBuilder private var results: some View {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        Picker("Search in", selection: Binding(get: { scope }, set: { selectedScope = $0 })) {
+            ForEach(SearchScope.allCases) { Text($0.rawValue).tag($0) }
+        }
+        #if !os(tvOS)
+            .pickerStyle(.menu)
+        #endif
+        .accessibilityIdentifier("search.scope")
         if term.isEmpty {
             empty("Search your library and live channels")
+        } else if looking {
+            ProgressView()
         } else {
-            let titles = (library.catalogue.movies + library.catalogue.shows).filter {
-                $0.name.localizedCaseInsensitiveContains(term)
+            let stations = scope.includes(.channels) ? stationResults.filter(\.nameMatch).map(\.channel) : []
+            let shows = scope.includes(.programmes) ? stationResults.filter { !$0.shows.isEmpty } : []
+            if stations.isEmpty && shows.isEmpty && mediaResults.titles.isEmpty && mediaResults.episodes.isEmpty
+                && mediaResults.people.isEmpty
+            {
+                ContentUnavailableView.search(text: term)
             }
-            let media = library.films.filter { $0.isEpisode && $0.subtitle.localizedCaseInsensitiveContains(term) }
-            let matches = library.channels.filter {
-                ($0.name + " " + ($0.current(at: now)?.title ?? "")).localizedCaseInsensitiveContains(term)
-            }
-            if titles.isEmpty && media.isEmpty && matches.isEmpty { ContentUnavailableView.search(text: term) }
-            if !matches.isEmpty {
+            if !stations.isEmpty {
                 heading("Live TV")
-                channels(matches)
+                channels(Array(stations.prefix(limit)))
             }
-            if !titles.isEmpty {
+            if !mediaResults.titles.isEmpty {
                 heading("Library")
-                PosterGrid(titles: titles)
+                PosterGrid(titles: Array(mediaResults.titles.prefix(limit)))
             }
-            if !media.isEmpty {
+            if !shows.isEmpty {
+                heading("Programmes")
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    ForEach(Array(shows.prefix(limit))) { row in
+                        ForEach(row.shows, id: \.self) { show in
+                            let live = show.start <= now && now < show.end
+                            Button {
+                                if live { tune(row.channel, within: shows.map(\.channel)) }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Label(show.title, systemImage: live ? "play.circle.fill" : "calendar")
+                                        .font(.headline)
+                                    Text(
+                                        row.channel.name + " · "
+                                            + (show.start..<show.end).formatted(date: .abbreviated, time: .shortened)
+                                    )
+                                    .font(.subheadline)
+                                    if let text = show.summary { Text(text).font(.subheadline).lineLimit(3) }
+                                }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                            }.buttonStyle(.plain).disabled(!live)
+                        }
+                    }
+                }
+            }
+            if !mediaResults.people.isEmpty {
+                heading("People")
+                ForEach(Array(mediaResults.people.prefix(limit))) { person in
+                    NavigationLink {
+                        ScrollView { PosterGrid(titles: person.titles).padding(24) }.navigationTitle(person.name)
+                    } label: {
+                        Label(person.name, systemImage: "person.crop.circle").frame(minHeight: 44)
+                    }
+                }
+            }
+            if !mediaResults.episodes.isEmpty {
                 heading("Episodes")
                 LazyVGrid(
                     columns: [GridItem(.adaptive(minimum: posterWidth), spacing: 24)], alignment: .leading, spacing: 24
                 ) {
-                    ForEach(media) { film in playable(film) }
+                    ForEach(Array(mediaResults.episodes.prefix(limit))) { film in
+                        playable(film).contextMenu { FilmActions(film: film) }
+                    }
                 }
+            }
+            if [
+                stations.count, shows.count, mediaResults.people.count, mediaResults.titles.count,
+                mediaResults.episodes.count,
+            ].contains(where: { $0 > limit }) {
+                Button("Show More") { limit += 60 }
             }
         }
     }
@@ -524,7 +647,7 @@ struct Browse: View {
                         tune(channel, within: items)
                     } label: {
                         HStack(spacing: 12) {
-                            #if os(iOS)
+                            #if !os(tvOS)
                                 if channel.logo != nil && !largeText { StationMark(channel: channel) }
                             #endif
                             ViewThatFits(in: .horizontal) {

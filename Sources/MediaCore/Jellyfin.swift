@@ -40,10 +40,12 @@ public struct Jellyfin: Sendable, ProgressServer {
         return account.userID.isEmpty ? base : base + ", Token=\"\(account.secret)\""
     }
 
-    func request(_ path: String, _ query: [String: String] = [:], post: Data? = nil) async throws -> Data {
+    func request(_ path: String, _ query: [String: String] = [:], post: Data? = nil, delete: Bool = false) async throws
+        -> Data
+    {
         let base = account.address.appending(path: path)
         let url = query.isEmpty ? base : try HTTP.query(base, query)
-        return try await HTTP.data(url, authorization: authorization, post: post)
+        return try await HTTP.data(url, authorization: authorization, post: post, delete: delete)
     }
 
     public func login() async throws -> Account {
@@ -109,6 +111,9 @@ public struct Jellyfin: Sendable, ProgressServer {
 
     public func library() async throws -> Shelf {
         var shelf = Shelf()
+        async let metadata = try? titleMetadata()
+        async let folders = try? collections()
+        async let sets = try? boxSets()
         let fields = "OriginalTitle,Overview,DateCreated"
         var index = 0
         repeat {
@@ -126,6 +131,9 @@ public struct Jellyfin: Sendable, ProgressServer {
             if page.Items.isEmpty || index >= (page.TotalRecordCount ?? index) { break }
         } while true
         try await refreshResume(&shelf)
+        shelf.metadata = await metadata
+        shelf.folders = await folders
+        shelf.boxSets = await sets
         return shelf
     }
 
@@ -157,7 +165,7 @@ public struct Jellyfin: Sendable, ProgressServer {
         shelf.films = updates + shelf.films.filter { !ids.contains($0.id) }
     }
 
-    public struct Collection: Identifiable, Sendable, Decodable {
+    public struct Collection: Identifiable, Sendable, Codable {
         public let id: String
         public let name: String
         private let kind: String?
@@ -192,7 +200,7 @@ public struct Jellyfin: Sendable, ProgressServer {
                 "Items",
                 [
                     "userId": account.userID, "parentId": collection.id, "recursive": "true",
-                    "includeItemTypes": "Movie,Episode", "enableImages": "false", "enableUserData": "false",
+                    "includeItemTypes": "Movie,Episode,Series", "enableImages": "false", "enableUserData": "false",
                     "startIndex": String(offset), "limit": "400",
                 ])
             let page = try JSONDecoder().decode(Page.self, from: data)
@@ -205,7 +213,8 @@ public struct Jellyfin: Sendable, ProgressServer {
         return ids
     }
 
-    public func image(_ id: String, backdrop: Bool = false, width: Int = 640) async throws -> Data {
+    public func image(_ id: String, backdrop: Bool = false, width: Int = 640, logo: Bool = false) async throws -> Data {
+        if logo { return try await request("Items/\(id)/Images/Logo", ["maxWidth": String(width), "format": "Png"]) }
         let path = backdrop ? "Backdrop/0" : "Primary"
         return try await request("Items/\(id)/Images/\(path)", ["maxWidth": String(width), "quality": "85"])
     }
@@ -237,7 +246,8 @@ public struct Jellyfin: Sendable, ProgressServer {
         """.utf8)
 
     public func prepare(
-        _ film: Film, audio: Int? = nil, captions: Int? = nil, transcode: Bool = false, maxBitrate: Int? = nil
+        _ film: Film, audio: Int? = nil, captions: Int? = nil, transcode: Bool = false, maxBitrate: Int? = nil,
+        mediaSource: String? = nil
     ) async throws
         -> Ticket
     {
@@ -245,16 +255,21 @@ public struct Jellyfin: Sendable, ProgressServer {
             "userId": account.userID, "enableDirectPlay": transcode ? "false" : "true",
             "enableDirectStream": transcode ? "false" : "true",
         ]
+        if let mediaSource { parameters["mediaSourceId"] = mediaSource }
         if let maxBitrate { parameters["maxStreamingBitrate"] = String(maxBitrate) }
         if let audio { parameters["audioStreamIndex"] = String(audio) }
         if let captions { parameters["subtitleStreamIndex"] = String(captions) }
         let body = Data("{\"DeviceProfile\":".utf8) + Self.profile + Data("}".utf8)
         let data = try await request("Items/\(film.itemID)/PlaybackInfo", parameters, post: body)
         let info = try JSONDecoder().decode(Response.self, from: data)
-        guard let source = info.MediaSources.first else { throw PlaybackIssue.missing }
+        guard let source = info.MediaSources.first(where: { mediaSource == nil || $0.Id == mediaSource }) else {
+            throw PlaybackIssue.missing
+        }
         let tracks = source.MediaStreams ?? []
         let sound = tracks.filter { $0.Type == "Audio" }
         let text = tracks.filter { $0.Type == "Subtitle" }
+        if let audio, !sound.contains(where: { $0.id == audio }) { throw PlaybackIssue.missing }
+        if let captions, captions >= 0, !text.contains(where: { $0.id == captions }) { throw PlaybackIssue.missing }
         // A resumed item carries the viewer's choice from Jellyfin. Only
         // prefer an original-language track when starting a new item.
         let original = sound.first(where: { $0.IsOriginal == true })?.id
@@ -264,7 +279,8 @@ public struct Jellyfin: Sendable, ProgressServer {
         let captionIndex = captions ?? source.DefaultSubtitleStreamIndex ?? -1
         if audio == nil, let audioIndex, audioIndex != source.DefaultAudioStreamIndex {
             return try await prepare(
-                film, audio: audioIndex, captions: captionIndex, transcode: transcode, maxBitrate: maxBitrate)
+                film, audio: audioIndex, captions: captionIndex, transcode: transcode, maxBitrate: maxBitrate,
+                mediaSource: source.Id)
         }
         let direct = source.SupportsDirectPlay == true && !transcode
         let url: URL
@@ -280,6 +296,14 @@ public struct Jellyfin: Sendable, ProgressServer {
                 parts.scheme == nil, parts.host == nil,
                 var resolved = URLComponents(url: account.address, resolvingAgainstBaseURL: false)
             else {
+                throw PlaybackIssue.unsupported
+            }
+            // A server-side audio selection must refer to the same track as the controls.
+            if let audioIndex,
+                let advertised = parts.queryItems?.first(where: {
+                    $0.name.caseInsensitiveCompare("AudioStreamIndex") == .orderedSame
+                })?.value, Int(advertised) != audioIndex
+            {
                 throw PlaybackIssue.unsupported
             }
             let base = resolved.percentEncodedPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))

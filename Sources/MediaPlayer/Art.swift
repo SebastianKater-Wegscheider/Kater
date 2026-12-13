@@ -177,9 +177,12 @@ struct Hero<Art: View>: View {
                 .accessibilityElement(children: .ignore).accessibilityLabel("Live")
             }
             if !largeText { Spacer(minLength: compact ? 12 : 40) }
-            Text(title).font(largeText ? .headline : .largeTitle.bold())
-                .lineLimit(largeText ? nil : 3)
-                .accessibilityAddTraits(.isHeader)
+            if let featured {
+                TitleWordmark(film: featured, text: title)
+            } else {
+                Text(title).font(largeText ? .headline : .largeTitle.bold())
+                    .lineLimit(largeText ? nil : 3).accessibilityAddTraits(.isHeader)
+            }
             if largeText {
                 // Keep the main action near the top even at the largest text size.
                 playAction.buttonStyle(.plain)

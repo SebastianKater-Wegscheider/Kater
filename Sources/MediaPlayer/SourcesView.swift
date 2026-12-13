@@ -30,6 +30,7 @@ struct StatusRow: View {
 }
 
 struct SourcesView: View {
+    @Environment(Playback.self) private var playback
     @Environment(\.dismiss) private var dismiss
     @Environment(Library.self) private var library
     @State private var selected: Source?
@@ -52,7 +53,9 @@ struct SourcesView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let source = selected {
+                if selected != nil, playback.choice != nil {
+                    Text("Stop playback before changing sources.")
+                } else if let source = selected {
                     if needsLogin, let account = library.accounts[source] {
                         renew(account)
                     } else {
@@ -79,6 +82,11 @@ struct SourcesView: View {
                             PlaybackSettings()
                         } label: {
                             Label("Playback", systemImage: "play.rectangle")
+                        }
+                        NavigationLink {
+                            BrowseSettings()
+                        } label: {
+                            Label("Home & Search", systemImage: "slider.horizontal.3")
                         }
                     }
                     Text("Connect a Jellyfin library, a live TV provider, or both. Each works on its own.")

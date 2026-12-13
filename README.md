@@ -1,6 +1,6 @@
 # Player
 
-A native Swift player for a Jellyfin library and live TV. Build 11 preloads Jellyfin artwork and adds an interactive TV guide and in-player episode and channel lists on iPhone and iPad. This is a private development build. The [manifesto](MANIFESTO.md) and [alpha criteria](ALPHA.md) describe the rest of the product.
+A native Swift player for a Jellyfin library and live TV. Build 12 adds a customisable Home, library filters, a searchable guide for large playlists and one set of Liquid Glass playback controls on iOS. This is a private development build. The [manifesto](MANIFESTO.md) and [alpha criteria](ALPHA.md) describe the rest of the product.
 
 ## Try it on Mac
 
@@ -17,16 +17,18 @@ To keep a known build, run `python3 scripts/snapshot-mac.py` from a clean Git ch
 
 1. Choose **Jellyfin**, **M3U playlist** or **Xtream Codes**. Enter the complete server URL, including any base path. For M3U, paste the playlist URL. Add a separate XMLTV guide if the playlist doesn't advertise one. Use HTTPS where possible. HTTP exposes requests on the network.
 2. Keep **Remember on this device** enabled to save the connection in Keychain and listings in encrypted local storage. Turn it off for a session-only test. Each source type has one connection slot.
-3. On Home, choose **Resume** or start a channel directly. Star a channel to keep it on Home. Search covers films, episodes, channels and current programmes. The guide uses the Mac's time zone. If a guide update fails, Player keeps unexpired listings for matching channels. Choose **Retry guide** in Live TV to update them.
-4. In **Library**, choose **Movies** or **TV Shows**. The books menu filters by Jellyfin library when more than one is available. The filter menu can sort by release year or hide watched titles. Open a movie for its synopsis, or open a series and choose a season. Tap an episode to play it. The main button resumes the most recent unfinished episode or selects the first unwatched one. Specials follow the numbered seasons.
+3. On Home, choose **Resume** or start a channel directly. Star a channel to keep it on Home. Search covers movies, series, episodes, cast and crew, channels, and current and upcoming programmes. Choose a default under **Sources → Home & Search → Default Search Focus**. The guide uses the Mac's time zone. If a guide update fails, Player keeps unexpired listings for matching channels. Choose **Retry guide** in Live TV to update them.
+4. In **Library**, choose **Movies** or **TV Shows**. Choose a Jellyfin library or collection. Combine genre, year, minimum community rating and watch status in the filter menu. The sidebar on the Mac provides direct access to libraries and collections. Open a movie for its synopsis, or open a series and choose a season. Tap an episode to play it. The main button resumes the most recent unfinished episode or selects the first unwatched one. Specials follow the numbered seasons.
 5. During playback, use **Audio & Subtitles** for Jellyfin track changes. New episodes can reuse the series’ last explicit track choice by language and role. A resumed item uses the server selection.
 6. In **Manage Sources**, select a connection to refresh, replace or remove it. Removal clears local access and cached listings for that source. The app attempts to revoke the Jellyfin session when online. An offline server may still list the old session.
 
-If a playing live channel loses its connection, Player closes the old stream and tries once to reconnect. Use **Cancel** to stop that attempt. If the provider is busy, refuses access or no longer has the channel, Player waits for you to take action. Switching channels closes the previous stream first.
+If a playing live channel loses its connection, Player closes the old stream and tries once to reconnect. Use **Close** on iPhone or iPad, or **Cancel** on Mac or Apple TV, to stop that attempt. If the provider is busy, refuses access or no longer has the channel, Player waits for you to take action. Switching channels closes the previous stream first.
 
 ## Home and watching a series
 
 Player preloads the Home artwork and a few upcoming posters as you scroll through Library. Reopening a title reuses available images. When an image is missing, a neutral background stays in place. Saved Jellyfin accounts can keep up to 14 first-screen images (4 MiB of image data) in an encrypted cache. Temporary connections keep artwork in memory only. Removing the saved account removes its artwork.
+
+Under **Sources → Home & Search**, reorder the rows or turn off highlight rotation. New Movies, New TV Shows and Recently Added Episodes have separate rows. For You ranks unwatched titles by the genres in your watchlist and viewing history on this device. Empty rows disappear. The title logo comes from Jellyfin when available. Use a title’s context menu to manage the watchlist, play from the beginning or mark a movie or episode watched.
 
 Home puts the most recent unfinished title first. Tap **Resume** to continue or the information button for details. Continue Watching keeps one entry per show. Up Next follows Jellyfin’s order, with a fallback based on watched episodes. Recently Added groups new episodes by series. Only shelves with content appear.
 
@@ -38,19 +40,23 @@ Under **Sources → Playback**, turn on automatic continuation if desired. The t
 
 ## Watching on iPhone and iPad
 
-**Change episodes.** Start a Jellyfin episode. Tap the list button in the inline player's navigation bar to see the current season. Use the season picker to jump to another season or specials, then tap an episode. A saved position takes precedence when available. Tap the playing episode to dismiss the list.
+**Change episodes.** Start a Jellyfin episode. Tap the list button over the video to see the current season. Use the season picker to jump to another season or specials, then tap an episode. A saved position takes precedence when available. Tap the playing episode to dismiss the list.
 
 **Explore the schedule.** In Live TV, choose a group or filter to favourites, then open **TV Guide**. Swipe across the grid or use the arrows to move through the schedule. Tap the date to jump ahead or **Now** to return. The list button shows the same time range as an agenda. Larger accessibility sizes use this layout automatically. Search covers channels and programme titles across the downloaded schedule, up to 48 hours. The provider determines the available listings, artwork and descriptions.
 
-Tap a programme for its details. **Watch live** is available while it airs. Tapping the station name plays the live channel even when guide data is missing. In the inline player, the list button lets you search and switch within the channel list you started from. Closing playback brings you back to the guide.
+Tap a programme for its details. **Watch live** is available while it airs. Tapping the station name plays the live channel even when guide data is missing. During playback, the list button lets you search and switch within the channel list you started from. Closing playback brings you back to the guide.
 
 With only Jellyfin connected, open **Live TV → Preview TV Guide** for a read-only sample schedule. Its stations have no streams, make no network requests and never enter your library.
 
-Open **Search** to find both channels and titles. With larger accessibility text, Home puts the play button ahead of the episode details. In Live TV use **Favourites only** to narrow the guide. The current page stays visible as the stream opens. A small progress indicator with a cancel button appears for slower starts. Close and the speech bubble for audio and subtitles sit in the navigation bar. Use the video’s native full-screen control to expand the picture. Return to the inline player for the Jellyfin track picker. Closing playback returns you to the page you opened it from.
+Open **Search** to find both channels and titles. With larger accessibility text, Home puts the play button ahead of the episode details. In Live TV use **Favourites only** to narrow the guide. The current page stays visible as the stream opens. A small progress indicator with a cancel button appears for slower starts. Tap the picture to show or hide all controls together. Use the speech bubble to change audio or subtitles directly over the video. A checkmark shows the active track. Double-tap or pinch to change the video fit. The More menu offers speed and Picture in Picture when available. Closing playback returns you to the page you opened it from.
 
 Leaving the app during playback can keep the sound going. Pausing an episode keeps it paused. Use **Close** to end playback and release the live stream. The system media controls can show the title and programme or episode on your Lock Screen or another display. During an episode you can skip ten seconds or scrub. During live TV you can step through the channel list you started from.
 
 The [iOS playback checks](docs/SIMULATORS.md#background-playback-and-carplay) cover the player and CarPlay menu logic in Simulator. The app has no CarPlay entitlements yet. A supported display, vehicle permissions and on-device checks are still needed.
+
+## Watching on Apple TV
+
+Open **Live TV → TV Guide**. Move up and down to select a channel. Move left or right to shift the timeline by two hours. Select plays the live channel. Press Back to return to the guide. During an episode, use the list button to browse seasons and episodes.
 
 ## Mac keyboard controls
 
@@ -58,6 +64,8 @@ The [iOS playback checks](docs/SIMULATORS.md#background-playback-and-carplay) co
 | --- | --- |
 | Open Home, Library or Live TV | ⌘1, ⌘2 or ⌘3 |
 | Focus the search field | ⌘F |
+| Open a separate player window or dock it again | ⇧⌘P |
+| Toggle the floating Mini Player | ⇧⌘M |
 | Pause or resume | Space |
 | Jump back or forward ten seconds in Jellyfin | ← or → |
 | Previous or next live channel in the current list | ↑ or ↓ |
@@ -76,7 +84,7 @@ A session-only connection loses unsynced positions at quit. Removing Jellyfin de
 
 Run `scripts/test.sh` for offline tests. See [playback checks](docs/PLAYBACK.md) for the isolated integration environment, measurements and known gaps.
 
-The Swift package contains the shared MediaCore library, the app and a local playback probe. There are no external Swift package dependencies. The Mac app uses AVPlayerView. iOS, iPadOS and tvOS use AVPlayerViewController. With XcodeGen 2.49 and full Xcode configured, run `xcodegen generate` and open `Player.xcodeproj`. Generated files stay local. Select PlayerMac, PlayerMobile or PlayerTV. PlayerMac includes CoreTests. PlayerMobile and PlayerTV include UI tests for disposable simulators. Deployment version 26 is provisional. A Personal Team build launched on [an iPhone 16](docs/PLAYBACK.md#build-8-on-a-physical-iphone). Physical Apple TV and distribution signing are still pending.
+The Swift package contains the shared MediaCore library, the app and a local playback probe. There are no external Swift package dependencies. The Mac app uses AVPlayerView. iOS and iPadOS use AVPlayerLayer with a single SwiftUI overlay, AVRoutePickerView and AVPictureInPictureController. tvOS uses AVPlayerViewController. With XcodeGen 2.49 and full Xcode configured, run `xcodegen generate` and open `Player.xcodeproj`. Generated files stay local. Select PlayerMac, PlayerMobile or PlayerTV. PlayerMac includes CoreTests. PlayerMobile and PlayerTV include UI tests for disposable simulators. Deployment version 26 is provisional. A Personal Team build launched on [an iPhone 16](docs/PLAYBACK.md#build-8-on-a-physical-iphone). Physical Apple TV and distribution signing are still pending.
 
 See [the simulator guide](docs/SIMULATORS.md) to reproduce an iPhone to Apple TV handoff, check channel changes and run touch and remote tests. For local release builds of all three targets, run `python3 scripts/snapshot-mac.py --simulators` from a clean checkout before saving a Mac-only snapshot of that commit. Run [`python3 scripts/open-simulator.py phone`](docs/SIMULATORS.md#open-a-release-in-simulator) to open the saved release. Use `pad` for iPad or `tv` for Apple TV. Keep the top-level `Player.app` for Mac.
 

@@ -29,12 +29,82 @@ enum Destination: String, CaseIterable, Identifiable {
 
 #if os(macOS)
     @Observable @MainActor
-    final class MacNavigation {
+    final class MacNavigation: NSObject, NSWindowDelegate {
+        var folder = ""
+        var detached = false
+        var mini = false
+        var videoKey = false
+        @ObservationIgnored private(set) var videoWindow: NSWindow?
+        @ObservationIgnored private weak var session: Playback?
+        @ObservationIgnored private var regularFrame: NSRect?
+
+        func present(_ playback: Playback, library: Library, compact: Bool, activate: Bool = true) {
+            guard playback.choice != nil else { return }
+            if videoWindow == nil {
+                let window = NSWindow(
+                    contentRect: NSRect(x: 0, y: 0, width: 900, height: 560),
+                    styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.identifier = NSUserInterfaceItemIdentifier("player.video")
+                window.minSize = NSSize(width: 350, height: 218)
+                window.title = "Now Playing"
+                window.backgroundColor = .black
+                window.delegate = self
+                session = playback
+                videoWindow = window
+                detached = true
+                window.contentView = NSHostingView(
+                    rootView:
+                        DetachedPlayer().environment(self).environment(library).environment(playback))
+                window.center()
+            }
+            guard let window = videoWindow else { return }
+            if !window.styleMask.contains(.fullScreen) {
+                if compact && !mini {
+                    regularFrame = window.frame
+                    var rect = window.frame
+                    rect.origin.y = rect.maxY - 250
+                    rect.size = NSSize(width: 400, height: 250)
+                    window.setFrame(window.constrainFrameRect(rect, to: window.screen), display: true)
+                } else if !compact && mini, let regularFrame {
+                    window.setFrame(regularFrame, display: true)
+                }
+                mini = compact
+                window.level = compact ? .floating : .normal
+                window.collectionBehavior = compact ? [.canJoinAllSpaces, .fullScreenAuxiliary] : [.fullScreenPrimary]
+            }
+            if activate {
+                window.makeKeyAndOrderFront(nil)
+            } else {
+                window.setFrameOrigin(NSPoint(x: -5000, y: -5000))
+                window.orderBack(nil)
+            }
+        }
+
+        func dock() {
+            detached = false
+            videoWindow?.close()
+        }
+
+        func windowDidBecomeKey(_ notification: Notification) { videoKey = true }
+        func windowDidResignKey(_ notification: Notification) { videoKey = false }
+        func windowWillClose(_ notification: Notification) {
+            let stop = detached
+            videoWindow?.contentView = nil
+            videoWindow = nil
+            detached = false
+            mini = false
+            videoKey = false
+            if stop && session?.choice != nil { session?.stop() }
+            session = nil
+        }
+
         var destination: Destination = .home
         var searchRequest = UUID()
         var managing = false
 
-        func open(_ destination: Destination) {
+        func open(_ destination: Destination, folder: String = "") {
+            self.folder = folder
             self.destination = destination
             if destination == .search { searchRequest = UUID() }
         }
@@ -46,8 +116,15 @@ struct Root: View {
     @Environment(Playback.self) private var playback
     #if os(macOS)
         @Environment(MacNavigation.self) private var mac
+        @State private var librariesOpen = true
+        @State private var setsOpen = false
     #else
-        @State private var destination: Destination = .home
+        #if DEBUG && targetEnvironment(simulator)
+            @State private var destination: Destination =
+                ProcessInfo.processInfo.arguments.contains("--live-tab") ? .live : .home
+        #else
+            @State private var destination: Destination = .home
+        #endif
     #endif
     struct SourceSheet: Identifiable {
         let id = UUID()
@@ -57,6 +134,14 @@ struct Root: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var entered = false
 
+    private var inline: Bool {
+        #if os(macOS)
+            playback.choice != nil && !mac.detached
+        #else
+            playback.choice != nil
+        #endif
+    }
+
     private var opening: Bool {
         playback.choice != nil && playback.issue == nil && !entered
     }
@@ -64,13 +149,13 @@ struct Root: View {
     var body: some View {
         ZStack {
             navigation
-                .disabled(playback.choice != nil)
-                .accessibilityHidden(playback.choice != nil)
-                .opacity(playback.choice == nil || opening ? 1 : 0)
-            if let next = playback.nextEpisode {
+                .disabled(inline)
+                .accessibilityHidden(inline)
+                .opacity(!inline || opening ? 1 : 0)
+            if inline, let next = playback.nextEpisode {
                 NextEpisodeView(film: next).id(next.id)
-            } else if playback.choice != nil {
-                NowPlaying {
+            } else if inline {
+                NowPlaying(opening: opening) {
                     let issue = playback.issue
                     playback.stop()
                     #if os(macOS)
@@ -106,6 +191,18 @@ struct Root: View {
                 if playback.ready && start == playback.startedAt { entered = true }
             }
         #endif
+        .alert(
+            "Couldn’t update Jellyfin",
+            isPresented: Binding(
+                get: { library.actionError != nil },
+                set: {
+                    if !$0 { library.actionError = nil }
+                })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(library.actionError ?? "")
+        }
         .sheet(item: $sheet) { selected in
             SourcesView(initial: selected.source)
                 #if os(macOS)
@@ -116,7 +213,7 @@ struct Root: View {
             .onChange(of: sheet != nil) { _, open in mac.managing = open }
             .onDisappear {
                 mac.managing = false
-                if playback.choice != nil { playback.stop() }
+                if inline { playback.stop() }
             }
         #endif
     }
@@ -132,6 +229,31 @@ struct Root: View {
                 List(selection: $mac.destination) {
                     Section("Browse") {
                         ForEach(Destination.allCases) { tab in Label(tab.rawValue, systemImage: tab.symbol).tag(tab) }
+                    }
+                    if !library.folders.isEmpty {
+                        Section("Libraries", isExpanded: $librariesOpen) {
+                            ForEach(library.folders) { item in
+                                Button {
+                                    mac.open(.library, folder: item.id)
+                                } label: {
+                                    Label(
+                                        item.name,
+                                        systemImage: mac.folder == item.id && mac.destination == .library
+                                            ? "folder.fill" : "folder")
+                                }.buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    if !library.boxSets.isEmpty {
+                        Section("Collections", isExpanded: $setsOpen) {
+                            ForEach(library.boxSets) { item in
+                                Button {
+                                    mac.open(.library, folder: item.id)
+                                } label: {
+                                    Label(item.name, systemImage: "square.stack")
+                                }.buttonStyle(.plain)
+                            }
+                        }
                     }
                     Section("Sources") {
                         ForEach(Source.allCases) { item in
@@ -151,13 +273,19 @@ struct Root: View {
                         .buttonStyle(.plain)
                     }
                 }
+                .onChange(of: mac.destination) { _, value in
+                    if value != .library { mac.folder = "" }
+                }
                 .navigationSplitViewColumnWidth(min: 185, ideal: 215, max: 270)
             } detail: {
                 NavigationStack {
-                    Browse(destination: mac.destination, manage: manage, searchRequest: mac.searchRequest)
-                        .navigationTitle(playback.choice?.title ?? mac.destination.rawValue)
-                }.id(mac.destination)
-                    .toolbar(playback.choice == nil ? .automatic : .hidden, for: .windowToolbar)
+                    Browse(
+                        initialFolder: mac.folder, destination: mac.destination, manage: manage,
+                        searchRequest: mac.searchRequest
+                    )
+                    .navigationTitle(inline ? playback.choice?.title ?? "Player" : mac.destination.rawValue)
+                }.id(mac.destination.rawValue + mac.folder)
+                    .toolbar(inline ? .hidden : .automatic, for: .windowToolbar)
             }
         #else
             if !library.restored {
@@ -189,6 +317,33 @@ struct Root: View {
         #endif
     }
 }
+
+#if os(macOS)
+    private struct DetachedPlayer: View {
+        @Environment(Playback.self) private var playback
+        @Environment(MacNavigation.self) private var mac
+        var body: some View {
+            ZStack {
+                Color.black
+                if let next = playback.nextEpisode {
+                    NextEpisodeView(film: next).id(next.id)
+                } else if playback.choice != nil {
+                    NowPlaying {
+                        playback.stop()
+                        mac.open(.home)
+                    }
+                    if playback.issue == nil && !playback.ready { OpeningIndicator() }
+                }
+            }
+            .onChange(of: playback.choice != nil) { _, active in
+                if !active { mac.dock() }
+            }
+            .onChange(of: playback.choice?.title, initial: true) { _, title in
+                mac.videoWindow?.title = title ?? "Now Playing"
+            }
+        }
+    }
+#endif
 
 private struct OpeningIndicator: View {
     @Environment(Playback.self) private var playback

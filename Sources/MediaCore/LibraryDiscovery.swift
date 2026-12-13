@@ -1,0 +1,224 @@
+import Foundation
+
+public struct TitleMetadata: Codable, Sendable {
+    public let genres: [String]
+    public let people: [String]
+    public let rating: Double?
+    public let year: Int?
+    public let logo: String?
+    public let added: String?
+    public let alias: String?
+}
+
+public enum SearchScope: String, CaseIterable, Identifiable, Sendable {
+    case all = "All"
+    case movies = "Movies"
+    case series = "TV Shows"
+    case episodes = "Episodes"
+    case people = "People"
+    case channels = "Channels"
+    case programmes = "Programmes"
+    public var id: String { rawValue }
+    public func includes(_ scope: Self) -> Bool { self == .all || self == scope }
+}
+
+public enum WatchedFilter: String, CaseIterable, Identifiable, Sendable {
+    case any = "Any status"
+    case unwatched = "Unwatched"
+    case started = "In progress"
+    case watched = "Watched"
+    public var id: String { rawValue }
+}
+
+public struct LibraryFilter: Sendable, Equatable {
+    public var genre = ""
+    public var year = 0
+    public var rating = 0
+    public var status = WatchedFilter.any
+    public init() {}
+
+    public func includes(_ title: Catalogue.Title, metadata: TitleMetadata?) -> Bool {
+        guard genre.isEmpty || metadata?.genres.contains(genre) == true,
+            year == 0 || (metadata?.year ?? title.year) == year,
+            rating == 0 || (metadata?.rating ?? -1) >= Double(rating)
+        else { return false }
+        switch status {
+        case .any: return true
+        case .watched: return title.finished
+        case .unwatched: return !title.finished && !title.inProgress
+        case .started: return title.inProgress
+        }
+    }
+}
+
+extension Catalogue.Title {
+    public var inProgress: Bool {
+        guard series else { return artwork.hasProgress }
+        return !finished && seasons.contains { $0.episodes.contains { $0.played == true || $0.hasProgress } }
+    }
+}
+
+/// A compact, offline index. Only title-level people are downloaded, once
+/// per movie or series rather than repeating the entire cast on each episode.
+public struct LibraryDiscovery: Sendable {
+    public let metadata: [String: TitleMetadata]
+    public let genres: [String]
+    public let years: [Int]
+    public let movies: [Catalogue.Title]
+    public let shows: [Catalogue.Title]
+    public let episodes: [Film]
+    public let recommendations: [Catalogue.Title]
+    private let titleKeys: [(Catalogue.Title, String)]
+    private let people: [(String, String, [Catalogue.Title])]
+    private let episodeKeys: [(Film, String)]
+
+    public init(
+        catalogue: Catalogue = Catalogue(), films: [Film] = [], metadata: [String: TitleMetadata] = [:],
+        saved: Set<String> = []
+    ) {
+        self.metadata = metadata
+        let titles = catalogue.movies + catalogue.shows
+        genres = Set(metadata.values.flatMap(\.genres)).sorted()
+        years = Set(titles.compactMap { metadata[$0.itemID]?.year ?? $0.year }).sorted(by: >)
+        func newest(_ input: [Catalogue.Title]) -> [Catalogue.Title] {
+            Array(
+                input.sorted {
+                    (metadata[$0.itemID]?.added ?? $0.artwork.added ?? "")
+                        > (metadata[$1.itemID]?.added ?? $1.artwork.added ?? "")
+                }.prefix(18))
+        }
+        movies = newest(catalogue.movies)
+        shows = newest(catalogue.shows)
+        let allEpisodes = films.filter(\.isEpisode)
+        episodes = Array(allEpisodes.sorted { ($0.added ?? "") > ($1.added ?? "") }.prefix(18))
+        titleKeys = titles.map { ($0, ($0.name + " " + (metadata[$0.itemID]?.alias ?? "")).searchKey) }
+        episodeKeys = allEpisodes.map { ($0, ($0.name + " " + $0.subtitle).searchKey) }
+        var cast = [String: [Catalogue.Title]]()
+        var weights = [String: Int]()
+        for title in titles {
+            let item = metadata[title.itemID]
+            for person in Set(item?.people ?? []) { cast[person, default: []].append(title) }
+            let weight = (saved.contains(title.itemID) ? 3 : 0) + (title.finished || title.inProgress ? 1 : 0)
+            if weight > 0 {
+                for genre in item?.genres ?? [] { weights[genre, default: 0] += weight }
+            }
+        }
+        people = cast.map { ($0.key, $0.key.searchKey, $0.value) }.sorted { $0.0 < $1.0 }
+        var scored = [(Catalogue.Title, Int)]()
+        for title in titles where !title.finished && !title.inProgress && !saved.contains(title.itemID) {
+            let genres = metadata[title.itemID]?.genres ?? []
+            let score = genres.reduce(0) { $0 + (weights[$1] ?? 0) }
+            if score > 0 { scored.append((title, score)) }
+        }
+        recommendations = scored.sorted {
+            if $0.1 != $1.1 { return $0.1 > $1.1 }
+            return (metadata[$0.0.itemID]?.rating ?? 0) > (metadata[$1.0.itemID]?.rating ?? 0)
+        }.prefix(16).map(\.0)
+    }
+
+    public struct Person: Identifiable, Sendable {
+        public let name: String
+        public let titles: [Catalogue.Title]
+        public var id: String { name }
+    }
+    public struct Results: Sendable {
+        public var titles = [Catalogue.Title]()
+        public var episodes = [Film]()
+        public var people = [Person]()
+        public init() {}
+    }
+
+    public func search(_ query: String, scope: SearchScope) async throws -> Results {
+        let term = query.searchKey
+        var results = Results()
+        if scope.includes(.movies) || scope.includes(.series) {
+            results.titles = titleKeys.compactMap { title, text in
+                scope.includes(title.series ? .series : .movies) && text.contains(term) ? title : nil
+            }
+        }
+        try Task.checkCancellation()
+        if scope.includes(.people) {
+            results.people = people.compactMap { name, key, titles in
+                key.contains(term) ? Person(name: name, titles: titles) : nil
+            }
+        }
+        try Task.checkCancellation()
+        if scope.includes(.episodes) {
+            results.episodes = episodeKeys.compactMap { film, text in text.contains(term) ? film : nil }
+        }
+        return results
+    }
+}
+
+extension Jellyfin {
+    private struct MetadataPage: Decodable {
+        struct Item: Decodable {
+            struct Person: Decodable { let Name: String? }
+            let Id: String
+            let Name: String?
+            let DateCreated: String?
+            let ProductionYear: Int?
+            let CommunityRating: Double?
+            let Genres: [String]?
+            let People: [Person]?
+            let ImageTags: [String: String]?
+        }
+        let Items: [Item]
+        let TotalRecordCount: Int?
+    }
+
+    func titleMetadata() async throws -> [String: TitleMetadata] {
+        var result = [String: TitleMetadata]()
+        var offset = 0
+        repeat {
+            try Task.checkCancellation()
+            let data = try await request(
+                "Items",
+                [
+                    "userId": account.userID, "recursive": "true", "includeItemTypes": "Movie,Series",
+                    "fields": "People,Genres,DateCreated", "startIndex": String(offset), "limit": "250",
+                    "enableUserData": "false", "enableImageTypes": "Logo",
+                ])
+            let page = try JSONDecoder().decode(MetadataPage.self, from: data)
+            let previous = result.count
+            for row in page.Items {
+                result[row.Id] = TitleMetadata(
+                    genres: row.Genres ?? [], people: row.People?.compactMap(\.Name) ?? [],
+                    rating: row.CommunityRating, year: row.ProductionYear, logo: row.ImageTags?["Logo"],
+                    added: row.DateCreated, alias: row.Name)
+            }
+            offset += page.Items.count
+            if page.Items.isEmpty || offset >= (page.TotalRecordCount ?? offset) { break }
+            guard previous < result.count else { throw PlaybackIssue.invalidData }
+        } while true
+        return result
+    }
+
+    func boxSets() async throws -> [Collection] {
+        struct Page: Decodable {
+            let Items: [Collection]
+            let TotalRecordCount: Int?
+        }
+        var sets = [Collection]()
+        repeat {
+            let data = try await request(
+                "Items",
+                [
+                    "userId": account.userID, "recursive": "true", "includeItemTypes": "BoxSet",
+                    "enableImages": "false", "enableUserData": "false", "sortBy": "SortName",
+                    "startIndex": String(sets.count), "limit": "250",
+                ])
+            let page = try JSONDecoder().decode(Page.self, from: data)
+            sets.append(contentsOf: page.Items)
+            if page.Items.isEmpty || sets.count >= (page.TotalRecordCount ?? sets.count) { break }
+        } while true
+        return sets
+    }
+
+    public func mark(_ film: Film, played: Bool) async throws {
+        guard film.id.hasPrefix(account.id.uuidString + "/") else { throw PlaybackIssue.rejected }
+        _ = try await request(
+            "UserPlayedItems/\(film.itemID)", ["userId": account.userID],
+            post: played ? Data("{}".utf8) : nil, delete: !played)
+    }
+}

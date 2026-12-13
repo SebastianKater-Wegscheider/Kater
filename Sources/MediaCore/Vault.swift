@@ -40,8 +40,27 @@ public actor Vault {
     public func restore(_ source: Source) throws -> (Account, Shelf)? {
         guard let entry = try entry(source) else { return nil }
         let url = directory.appending(component: entry.account.id.uuidString)
-        let shelf = (try? Self.open(Data(contentsOf: url), key: entry.key)) ?? Shelf()
+        var shelf = (try? Self.open(Data(contentsOf: url), key: entry.key)) ?? Shelf()
+        if source != .jellyfin, let data = try? Data(contentsOf: url.appendingPathExtension("stars")),
+            let box = try? AES.GCM.SealedBox(combined: data),
+            let clear = try? AES.GCM.open(
+                box, using: SymmetricKey(data: entry.key), authenticating: Data("stars".utf8)),
+            let ids = try? JSONDecoder().decode(Set<String>.self, from: clear)
+        {
+            shelf.favourites = ids
+        }
         return (entry.account, shelf)
+    }
+
+    /// Changing one star must not re-encode or re-encrypt an entire guide.
+    public func saveFavourites(_ ids: Set<String>, for account: Account) throws {
+        guard account.source != .jellyfin else { throw PlaybackIssue.invalidData }
+        let secret = try key(account.source, account.id)
+        let box = try AES.GCM.seal(
+            JSONEncoder().encode(ids), using: SymmetricKey(data: secret),
+            authenticating: Data("stars".utf8))
+        guard let data = box.combined else { throw PlaybackIssue.keychain }
+        try store(data, at: cache(account.id).appendingPathExtension("stars"))
     }
 
     private func cache(_ accountID: UUID) -> URL {
@@ -50,6 +69,7 @@ public actor Vault {
 
     private func discard(_ account: Account) {
         try? FileManager.default.removeItem(at: cache(account.id))
+        try? FileManager.default.removeItem(at: cache(account.id).appendingPathExtension("stars"))
         try? FileManager.default.removeItem(at: artworkURL(account.id))
         try? FileManager.default.removeItem(at: cache(account.id).appendingPathExtension("progress"))
     }

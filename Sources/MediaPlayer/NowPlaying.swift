@@ -17,6 +17,23 @@ struct NowPlaying: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
+            // The HD live path can begin playback before a late AVPlayerView
+            // attaches. Install the rendering surface during the initial tune.
+            if playback.issue == nil, playback.ready || playback.choice?.isLive == true {
+                NativePlayer(player: playback.player)
+                    .id(playback.startedAt)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(playback.ready)
+                    .accessibilityHidden(!playback.ready)
+                    .onChange(of: playback.ready, initial: true) { _, ready in
+                        if ready { showControls() }
+                    }
+                    #if os(macOS)
+                        .onContinuousHover { event in if case .active = event { showControls() } }
+                    #elseif os(iOS)
+                        .simultaneousGesture(TapGesture().onEnded { showControls() })
+                    #endif
+            }
             if let error = playback.issue {
                 VStack(spacing: 20) {
                     Image(systemName: "exclamationmark.triangle").font(.largeTitle)
@@ -33,20 +50,12 @@ struct NowPlaying: View {
                         }
                     }
                 }.padding(28)
-            } else if playback.ready {
-                NativePlayer(player: playback.player)
-                    .id(playback.startedAt)
-                    .ignoresSafeArea()
-                    .onAppear { showControls() }
-                    #if os(macOS)
-                        .onContinuousHover { event in if case .active = event { showControls() } }
-                    #elseif os(iOS)
-                        .simultaneousGesture(TapGesture().onEnded { showControls() })
-                    #endif
-            } else {
+            } else if !playback.ready {
+                Color.black.ignoresSafeArea()
                 VStack(spacing: 20) {
                     ProgressView().controlSize(.large)
                     Text(playback.choice?.title ?? "Opening…").font(.headline)
+                    if playback.reconnecting { Text("Connection lost. Reconnecting…").foregroundStyle(.secondary) }
                     Button("Cancel") { playback.stop() }
                 }
             }

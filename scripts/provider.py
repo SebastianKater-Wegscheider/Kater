@@ -14,7 +14,8 @@ port = 18791
 base = f"http://127.0.0.1:{port}"
 lock = threading.Lock()
 started = time.monotonic()
-stats = dict(active=0, peak=0, opens=0, busy=0)
+stats = dict(active=0, peak=0, opens=0, busy=0, interruptions=0, cancellations=0)
+interrupted = set()
 channels = ["Field One", "Alpine", "City News"]
 
 
@@ -87,6 +88,36 @@ class Provider(BaseHTTPRequestHandler):
                     self.stream(filename)
                 else:
                     self.send("Run scripts/hd-fixtures.sh", "text/plain", 404)
+            elif path == "/interruptions.m3u":
+                run = query.get("run", ["fixture"])[0]
+                if not re.fullmatch(r"[a-zA-Z0-9-]{1,60}", run):
+                    return self.send("Invalid run", "text/plain", 400)
+                lines = ["#EXTM3U"]
+                for action in ["once", "always", "stable", "busy", "missing", "reject", "unmarked"]:
+                    lines += [f"#EXTINF:-1,{action}", f"{base}/cases/{action}.ts?run={run}"]
+                self.send("\n".join(lines), "audio/x-mpegurl")
+            elif path == "/cases/busy.ts":
+                with lock:
+                    stats["busy"] += 1
+                self.send("Busy", "text/plain", 429)
+            elif path == "/cases/reject.ts":
+                self.send("Rejected", "text/plain", 401)
+            elif path in ["/cases/once.ts", "/cases/always.ts", "/cases/stable.ts"]:
+                run = query.get("run", ["fixture"])[0]
+                with lock:
+                    drop = path == "/cases/always.ts" or (path == "/cases/once.ts" and run not in interrupted)
+                    if drop:
+                        interrupted.add(run)
+                self.stream("movie.mp4", drop=drop)
+            elif path == "/cases/unmarked.ts" or re.fullmatch(r"/join/(regular|unmarked)/[0-3]\d{3}\.ts", path):
+                if path == "/cases/unmarked.ts":
+                    filename, offset = "paced-unmarked.ts", 2500
+                else:
+                    _, _, mode, millis = path.split("/")
+                    filename, offset = f"paced-{mode}.ts", int(millis[:-3])
+                if not (root / filename).is_file():
+                    return self.send("Run scripts/hd-fixtures.sh", "text/plain", 404)
+                self.stream(filename, offset=offset)
             elif path == "/movie.mp4":
                 size = (root / "movie.mp4").stat().st_size
                 match = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
@@ -107,7 +138,7 @@ class Provider(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-    def stream(self, filename):
+    def stream(self, filename, *, offset=None, drop=False):
         with lock:
             if stats["active"]:
                 stats["busy"] += 1
@@ -120,14 +151,33 @@ class Provider(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "video/mp2t")
             self.end_headers()
             if self.command != "HEAD":
+                if offset is not None:
+                    # Intentionally start off a packet boundary, as a streaming proxy can.
+                    with (root / filename).open("rb") as media:
+                        media.seek(offset * 1500)
+                        start = time.monotonic()
+                        count = 0
+                        while chunk := media.read(188 * 64):
+                            self.wfile.write(chunk)
+                            count += len(chunk)
+                            time.sleep(max(0, start + count / 1_500_000 - time.monotonic()))
+                    return
                 with subprocess.Popen(["ffmpeg", "-v", "error", "-re", "-stream_loop", "-1",
                                        "-i", str(root / filename), "-c", "copy", "-muxdelay", "0",
                                        "-f", "mpegts", "pipe:1"], stdout=subprocess.PIPE) as proc:
                     try:
+                        started_at = time.monotonic()
                         while data := proc.stdout.read1(1316):
                             self.wfile.write(data)
+                            if drop and time.monotonic() - started_at >= 5:
+                                with lock:
+                                    stats["interruptions"] += 1
+                                return
                     finally:
                         proc.terminate()
+        except (BrokenPipeError, ConnectionResetError):
+            with lock:
+                stats["cancellations"] += 1
         finally:
             with lock:
                 stats["active"] -= 1

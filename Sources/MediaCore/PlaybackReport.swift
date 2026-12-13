@@ -14,6 +14,7 @@ public struct PlaybackReport: Sendable {
     public enum State: String, Sendable {
         case idle = "Idle"
         case opening = "Opening"
+        case reconnecting = "Reconnecting"
         case playing = "Playing"
         case paused = "Paused"
         case failed = "Failed"

@@ -16,3 +16,14 @@ for seconds in 2 4; do
         -of compact "$file"
     ffprobe -v error -skip_frame nokey -select_streams v:0 -show_entries frame=pts_time -of csv=p=0 "$file" | sed -n '1,6p'
 done
+
+# A paced constant-rate mux lets the loopback server start at an arbitrary byte
+# position. Remove the random access flag in the second file while preserving
+# the H.264 keyframes, timestamps and interleaved audio.
+for mode in regular unmarked; do
+    flags=0
+    if [[ "$mode" == unmarked ]]; then flags=+omit_rai; fi
+    ffmpeg -y -v error -i hd-4.mp4 -map 0:v -map 0:a -c copy \
+        -muxrate 12000000 -muxdelay 0.7 -mpegts_flags "$flags" -f mpegts "paced-$mode.ts.partial"
+    mv "paced-$mode.ts.partial" "paced-$mode.ts"
+done

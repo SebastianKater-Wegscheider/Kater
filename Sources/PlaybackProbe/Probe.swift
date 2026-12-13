@@ -12,8 +12,20 @@ struct Probe {
     static func main() async {
         let soak = CommandLine.arguments.contains("--soak")
         let hd = CommandLine.arguments.contains("--hd")
+        let join = CommandLine.arguments.contains("--joins")
+        let unmarked = CommandLine.arguments.contains("--unmarked")
         let plan: [String]
-        if hd {
+        if join && soak {
+            print("A join fixture lasts 24 seconds. Use --hd --soak for a continuous channel.")
+            exit(2)
+        } else if join {
+            let mode = unmarked ? "unmarked" : "regular"
+            let offsets =
+                CommandLine.arguments.contains("--repeat") ? ["0125", "1000", "2000", "3000", "3875"] : ["2000"]
+            plan = offsets.map { "join/" + mode + "/" + $0 + ".ts" }
+        } else if hd && soak {
+            plan = (0...10).map { $0.isMultiple(of: 2) ? "hd/4.ts" : "hd/2.ts" }
+        } else if hd {
             let count = CommandLine.arguments.contains("--repeat") ? 5 : 1
             plan = Array(repeating: ["hd/2.ts", "hd/4.ts"], count: count).flatMap { $0 }
         } else if soak {
@@ -23,9 +35,19 @@ struct Probe {
         }
         do {
             let before = try await stats()
+            guard before["active"] == 0 else { throw PlaybackIssue.busy }
             for (index, path) in plan.enumerated() {
-                let hold = hd ? (index >= plan.count - 2 ? 14 : 6) : (soak && index == plan.count - 1 ? 1800 : 0)
-                if hd { print("HD", path, "hold", hold) }
+                let hold: Int
+                if soak && index == plan.count - 1 {
+                    hold = 1800
+                } else if join {
+                    hold = 7
+                } else if hd {
+                    hold = index >= plan.count - 2 ? 14 : 6
+                } else {
+                    hold = 0
+                }
+                if hd || join { print("HD", path, "hold", hold) }
                 try await play(path, hold: hold)
                 try await Task.sleep(for: .milliseconds(300))
             }
@@ -55,7 +77,8 @@ struct Probe {
         item.add(output)
         let player = AVPlayer(playerItem: item)
         player.isMuted = true
-        if path.hasSuffix(".ts") {
+        let partial = try await LiveStart.beginParts(player: player, item: item, relay: relay)
+        if path.hasSuffix(".ts") && !partial {
             while item.status == .unknown && start.duration(to: .now) < .seconds(12) {
                 try await Task.sleep(for: .milliseconds(20))
             }
@@ -65,7 +88,7 @@ struct Probe {
             }
             try await relay.prepareForPlayback()
         }
-        player.play()
+        if !partial { player.play() }
         var lastStatus = -1
         var firstFrame: ContinuousClock.Instant?
         var lastFrame = start
@@ -74,6 +97,7 @@ struct Probe {
         var firstTime = 0.0
         var report = 60
         var success = false
+        var peakFootprint = UInt64(0)
         while lastFrame.duration(to: .now) < .seconds(firstFrame == nil ? 15 : 6) {
             if item.status == .failed { break }
             if CommandLine.arguments.contains("--trace"), player.timeControlStatus.rawValue != lastStatus {
@@ -109,13 +133,25 @@ struct Probe {
                         break
                     }
                     if firstFrame.duration(to: lastFrame) >= .seconds(report) {
-                        print(report, "s in, frames sampled", count, "media time", time.seconds)
+                        var usage = rusage()
+                        getrusage(RUSAGE_SELF, &usage)
+                        peakFootprint = max(peakFootprint, UInt64(usage.ru_maxrss))
+                        print(
+                            report, "s in, frames sampled", count, "media time", time.seconds,
+                            "largest gap", maxGap, "peak resident MiB", peakFootprint / (1024 * 1024))
                         fflush(stdout)
                         report += 60
                     }
                 }
             }
             try await Task.sleep(for: .milliseconds(firstFrame == nil ? 16 : 200))
+        }
+        if !success && CommandLine.arguments.contains("--trace") {
+            print(
+                "Status", item.status.rawValue, "time", item.currentTime().seconds,
+                "buffer end", item.loadedTimeRanges.last?.timeRangeValue.end.seconds ?? -1,
+                "relay", await relay.issue?.localizedDescription ?? "available",
+                "player code", (item.error as NSError?)?.code ?? 0)
         }
         player.pause()
         player.replaceCurrentItem(with: nil)

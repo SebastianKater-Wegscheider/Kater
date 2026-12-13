@@ -17,6 +17,8 @@ extension Playback {
             state = .idle
         } else if issue != nil {
             state = .failed
+        } else if reconnecting {
+            state = .reconnecting
         } else if !ready {
             state = .opening
         } else {

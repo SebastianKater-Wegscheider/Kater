@@ -28,6 +28,7 @@ final class Playback {
     var history: (() -> ProgressJournal?)?
     private var currentHistory: ProgressJournal?
     private(set) var ready = false
+    private(set) var reconnecting = false
     private(set) var position = 0.0
     private(set) var paused = false
     private(set) var fallback: String?
@@ -46,13 +47,14 @@ final class Playback {
 
     func play(
         _ selection: Choice, audio: Int? = nil, captions: Int? = nil, at seconds: Double? = nil,
-        startPaused: Bool = false, explicitSelection: Bool = false
+        startPaused: Bool = false, explicitSelection: Bool = false, afterInterruption: Bool = false
     ) {
         startedAt = .now
         let old = shutdown()
         generation = UUID()
         let id = generation
         choice = selection
+        reconnecting = afterInterruption
         if case .channel(let channel, _) = selection {
             selectedChannelID = channel.id
         } else {
@@ -67,6 +69,7 @@ final class Playback {
             await old.value
             guard !Task.isCancelled, generation == id else { return }
             do {
+                if afterInterruption { try await Task.sleep(for: .milliseconds(700)) }
                 #if os(iOS) || os(tvOS)
                     let audioSession = AVAudioSession.sharedInstance()
                     try audioSession.setCategory(.playback, mode: .moviePlayback)
@@ -113,6 +116,10 @@ final class Playback {
                 try Task.checkCancellation()
                 let item = AVPlayerItem(url: url)
                 player.replaceCurrentItem(with: item)
+                var beganEarly = false
+                if let relay, !startPaused {
+                    beganEarly = try await LiveStart.beginParts(player: player, item: item, relay: relay)
+                }
                 let since = ContinuousClock.now
                 while item.status == .unknown {
                     guard since.duration(to: .now) < .seconds(20) else { throw PlaybackIssue.offline }
@@ -120,7 +127,7 @@ final class Playback {
                 }
                 try Task.checkCancellation()
                 guard item.status == .readyToPlay else { throw Self.playbackError(item) }
-                if let relay {
+                if let relay, !beganEarly {
                     try await relay.prepareForPlayback()
                     try Task.checkCancellation()
                 }
@@ -133,17 +140,18 @@ final class Playback {
                 if let ticket { try await applyTracks(to: item, ticket: ticket) }
                 try Task.checkCancellation()
                 ready = true
+                reconnecting = false
                 if explicitSelection, let ticket { didSelectTracks?(ticket) }
-                if !startPaused { player.play() }
+                if !startPaused && !beganEarly { player.play() }
                 began = true
                 report(.play)
                 var lastSync = ContinuousClock.now
                 var lastMovement = ContinuousClock.now
                 while !Task.isCancelled {
                     try await Task.sleep(for: .milliseconds(self.captions == nil ? 250 : 80))
-                    if item.status == .failed { throw Self.playbackError(item) }
                     if let relay, let issue = await relay.issue { throw issue }
                     try Task.checkCancellation()
+                    if item.status == .failed { throw Self.playbackError(item) }
                     let time = item.currentTime().seconds
                     if time.isFinite, time >= 0, time != position {
                         lastMovement = .now
@@ -166,7 +174,15 @@ final class Playback {
                 }
             } catch {
                 guard !Task.isCancelled, generation == id else { return }
-                self.issue = error as? PlaybackIssue ?? .offline
+                let failure = error as? PlaybackIssue ?? .offline
+                // One reconnect only after an established, playing channel drops.
+                // Busy, missing and rejected sources always need an explicit action.
+                if selection.isLive, began, !paused, !afterInterruption, failure == .offline {
+                    play(selection, afterInterruption: true)
+                    return
+                }
+                self.issue = failure
+                reconnecting = false
                 ready = false
                 if began {
                     report(.stop)
@@ -301,6 +317,7 @@ final class Playback {
         let ended = shutdown()
         let hadEpisode = choice?.isLive == false
         choice = nil
+        reconnecting = false
         channelOrder = ChannelOrder()
         operation = Task {
             await ended.value

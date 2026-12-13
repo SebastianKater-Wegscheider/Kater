@@ -12,12 +12,15 @@ public actor LiveRelay {
     private var failure: PlaybackIssue?
     private var connections: [ObjectIdentifier: NWConnection] = [:]
     private var running = false
+    private var used = false
     public init() {}
 
     public func start(url: URL) async throws -> URL {
-        guard !running, ["http", "https"].contains(url.scheme?.lowercased()) else {
+        guard !used, ["http", "https"].contains(url.scheme?.lowercased()) else {
             throw PlaybackIssue.invalidAddress
         }
+        // Each session owns a unique route and upstream task, including during teardown.
+        used = true
         running = true
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
@@ -76,11 +79,9 @@ public actor LiveRelay {
         }
     }
 
-    /// Call once after the local player item is ready. With only one segment
-    /// available, leave enough time for AVPlayer's next manifest refresh to
-    /// arrive before it runs out of buffered frames.
+    /// Classic HLS with only one full segment needs time for a playlist refresh.
     public func prepareForPlayback() async throws {
-        if transport.segments.count == 1 {
+        if !transport.streamsParts, transport.segments.count == 1 {
             try await Task.sleep(for: .milliseconds(600))
         }
         try Task.checkCancellation()
@@ -103,6 +104,7 @@ public actor LiveRelay {
         transport = TransportStream()
     }
 
+    public var streamsParts: Bool { transport.streamsParts }
     public var issue: PlaybackIssue? { failure }
 
     private func receive(_ connection: NWConnection) {
@@ -140,21 +142,51 @@ public actor LiveRelay {
         }
     }
 
-    private func respond(_ connection: NWConnection, request: String) {
+    private func waitForPart(sequence: Int, part: Int, connection: NWConnection) async {
+        let start = ContinuousClock.now
+        while running && failure == nil && transport.shouldWait(sequence: sequence, part: part)
+            && connections[ObjectIdentifier(connection)] != nil && start.duration(to: .now) < .seconds(4)
+        {
+            do { try await Task.sleep(for: .milliseconds(20)) } catch { return }
+        }
+    }
+
+    private func respond(_ connection: NWConnection, request: String) async {
         let fields = request.split(separator: " ", maxSplits: 2)
         var body = Data()
         var type = "text/plain"
         var status = "404 Not Found"
         if fields.count == 3, fields[1].hasPrefix(route), ["GET", "HEAD"].contains(fields[0]) {
-            let path = fields[1].dropFirst(route.count)
-            if path == "channel.m3u8", failure == nil {
-                type = "application/vnd.apple.mpegurl"
-                status = "200 OK"
-                body = transport.manifest
-            } else if let segment = transport.segments.first(where: { path == "\($0.sequence).ts" }) {
-                type = "video/mp2t"
-                status = "200 OK"
-                body = segment.bytes
+            let resource = String(fields[1].dropFirst(route.count))
+            let components = URLComponents(string: resource)
+            let path = components?.path ?? ""
+            let query = components?.queryItems ?? []
+            func field(_ name: String) -> Int? {
+                query.first { $0.name == name }?.value.flatMap { Int($0) }
+            }
+            if path == "channel.m3u8" {
+                if let sequence = field("_HLS_msn") {
+                    await waitForPart(sequence: sequence, part: field("_HLS_part") ?? 0, connection: connection)
+                }
+                if failure == nil && running {
+                    type = "application/vnd.apple.mpegurl"
+                    status = "200 OK"
+                    body = transport.manifest
+                }
+            } else if path.hasSuffix(".ts") {
+                let parts = path.dropLast(3).split(separator: "-", omittingEmptySubsequences: false)
+                var bytes: Data?
+                if parts.count == 2, let sequence = Int(parts[0]), let part = Int(parts[1]) {
+                    await waitForPart(sequence: sequence, part: part, connection: connection)
+                    bytes = transport.part(sequence: sequence, index: part)
+                } else if parts.count == 1, let sequence = Int(parts[0]) {
+                    bytes = transport.segments.first { $0.sequence == sequence }?.bytes
+                }
+                if let bytes {
+                    type = "video/mp2t"
+                    status = "200 OK"
+                    body = bytes
+                }
             }
         }
         var packet = Data(

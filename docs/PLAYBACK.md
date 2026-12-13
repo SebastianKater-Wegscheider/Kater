@@ -31,7 +31,7 @@ The Mac view observes AVPlayerView's ready-for-display signal from the selection
 
 ## Remaining checks
 
-Exercise joins between keyframes, variable bitrate transport streams, provider-specific URLs, interruptions and sustained audio sync on real content. Verify recovery during a prolonged network outage, language preferences when tracks change order on a real library, native full screen and accessibility. Run a fresh-viewer walkthrough, real server and provider tests with permission, and the full physical-device matrix in [ALPHA.md](../ALPHA.md). Keep video in a vehicle subject to system permission. CarPlay entitlements and real vehicle checks remain separate.
+Exercise joins between keyframes on a real provider, variable bitrate transport streams, provider-specific URLs, interruptions and sustained audio sync on real content. Verify recovery during a prolonged network outage, language preferences when tracks change order on a real library, native full screen and accessibility. Run a fresh-viewer walkthrough, real server and provider tests with permission, and the full physical-device matrix in [ALPHA.md](../ALPHA.md). Keep video in a vehicle subject to system permission. CarPlay entitlements and real vehicle checks remain separate.
 
 ### Recovery and state
 
@@ -57,11 +57,11 @@ In the optimized app, M3U setup loaded both guide entries after midnight. Field 
 
 A release-mode probe repeated MP4, HLS and continuous TS five times on this Mac with a peak of one upstream TS connection and no busy responses. An integration check feeds the relay deliberately unaligned chunks, compares each compressed audio and video packet and its presentation timestamp to the matching contiguous input, and checks that old segments roll out of memory. This verifies timestamp preservation on the fixture. The vehicle, TV speakers and external audio routes still need listening tests.
 
-### HD live switching
+### HD live switching in build 2
 
 Run `scripts/hd-fixtures.sh` to create two optional 24-second H.264/AAC samples. Start the updated loopback provider, leave the app idle and run `swift run -c release PlaybackProbe --hd --repeat`. Add `--trace` to log player state, media time and the buffered end time. The probe alternates between both channels, samples decoded frames and verifies the provider counters. It holds each start for six seconds and the last two for fourteen seconds. Each hold must advance media time to within one second of its intended length and have no gap of one second or more between sampled frames.
 
-The Mac release probe used colour bars with motion at 1920 × 1080, 25 fps, approximately 8 Mbit/s H.264 and 128 kbit/s AAC. Both channels start at a keyframe on loopback. The original two-segment threshold took 4.10 seconds and 7.83 seconds respectively in the initial check. Simply starting after one longer segment caused a pause near the segment boundary. The final player waits for AVPlayer readiness, then gives the playlist a 600 ms lead if only one long segment is available. Short segments keep the previous two-segment threshold.
+The Mac release probe used colour bars with motion at 1920 × 1080, 25 fps, approximately 8 Mbit/s H.264 and 128 kbit/s AAC. Both channels start at a keyframe on loopback. The original two-segment threshold took 4.10 seconds and 7.83 seconds respectively in the initial check. Simply starting after one longer segment caused a pause near the segment boundary. Build 2 waits for AVPlayer readiness, then gives the playlist a 600 ms lead if only one long segment is available. Short segments keep the previous two-segment threshold.
 
 | Keyframe interval | Five first decoded frames, in seconds | Median | Slowest |
 | --- | --- | ---: | ---: |
@@ -70,4 +70,36 @@ The Mac release probe used colour bars with motion at 1920 × 1080, 25 fps, appr
 
 The ten opens had a peak of one upstream connection, zero busy responses and zero connections after teardown. The largest interval between sampled frames was 0.214 seconds at a nominal 0.2-second sampling interval. The final holds advanced 13.94 and 14.01 seconds. The timings start after the previous player has stopped and exclude the 300 ms teardown delay. A provider joining partway through a group of pictures can add up to another keyframe interval. These results do not establish end-to-end remote-control latency, recovery on a lossy network or audio sync.
 
-A follow-up with the original 240p, one-second keyframe fixture produced a 3.020-second median over five starts. The revised TS probe waits for AVPlayer item readiness before calling play, matching the app. The earlier probe called play immediately after assigning the item. The 30-minute result above belongs to that earlier probe. The latest run reconfirmed sequential switching and did not repeat the full soak.
+A follow-up with the original 240p, one-second keyframe fixture produced a 3.020-second median over five starts. The revised TS probe waits for AVPlayer item readiness before calling play, matching the app. The earlier probe called play immediately after assigning the item. The 30-minute result above belongs to that earlier probe. The build 2 run reconfirmed sequential switching and did not repeat the full soak.
+
+### HD channel joins in build 3
+
+Use the same loopback provider and rerun `scripts/hd-fixtures.sh` to make the two paced 12 Mbit/s transport streams. Run each playback check separately with the test provider idle.
+
+```sh
+PLAYER_HD_FIXTURES=1 scripts/test.sh -c release --filter pacedTransportBytes
+swift run -c release PlaybackProbe --joins --repeat --trace
+swift run -c release PlaybackProbe --joins --unmarked --repeat --trace
+scripts/check-live.sh
+swift run -c release PlaybackProbe --hd --soak --trace
+```
+
+The provider cuts into a 1080p H.264/AAC stream at five byte offsets in a four-second keyframe interval. The second fixture omits the transport stream random access flags. At the two-second offset the earlier relay took 7.19 seconds on the marked channel and failed on the unmarked one. The new relay looks for an IDR in the selected video payload when the flag is missing. It keeps whole segments aligned to independent frames and publishes short parts for longer H.264 intervals. It waits until AVPlayer has buffered at least 1.65 seconds before requesting immediate playback. The design follows the [Apple HLS authoring guidance](https://developer.apple.com/streaming/hls-authoring-specification-for-apple-devices.html) for part hold-back and [RFC 8216](https://www.rfc-editor.org/rfc/rfc8216) for TS segmentation. This private loopback playlist has only been checked with AVPlayer on this Mac.
+
+| Join offset after a keyframe | Marked, seconds to decoded frame | Unmarked, seconds to decoded frame |
+| ---: | ---: | ---: |
+| 0.125 s | 5.933 | 5.950 |
+| 1 s | 5.064 | 5.065 |
+| 2 s | 4.065 | 4.069 |
+| 3 s | 3.053 | 3.064 |
+| 3.875 s | 2.176 | 2.172 |
+
+Each run held for seven seconds after the first decoded frame. The largest gap between sampled frames across the ten starts was 0.225 seconds, including the nominal 0.2-second sampling interval. The peak upstream count stayed at one and returned to zero after each run. These figures exclude teardown and UI presentation. The five offsets cover different join positions, so they do not replace five identical warm start measurements. A join just after a keyframe still has to wait for the next one.
+
+The HD packet check reconstructed each completed segment from its parts, removed only the prepended programme tables and compared all remaining bytes in order against the original stream. This includes the interleaved audio, video and timestamps. Separate tests simulate a timestamp reset and a sliding window, checking that already published URLs never point to replacement bytes. HEVC IDR recognition has a synthetic header test only. Multi-programme streams, long programme tables and streams without usable keyframes remain unverified.
+
+### Reconnecting and rendering on Mac
+
+`scripts/check-live.sh` compiles the app's Playback class and runs it against a fresh, synthetic playlist. The provider disconnects on cue, reports active streams and can return a busy account, rejected credentials or a missing channel. The check looks for moving video, selection retention and a complete teardown. The player allows one automatic reconnect after a playing channel drops, with a new availability check for Xtream. It does not loop on a second failure. A manual retry starts a new attempt.
+
+To isolate native presentation, run `scripts/check-live.sh --hd-only`. The test uses a muted AVPlayer and a non-key AppKit window. In the first version, installing the native view after playback started left it without a ready-for-display signal despite the media clock advancing by six seconds. Installing it during tuning produced that signal in 3.62 seconds on the same unmarked HD channel. Player now mounts the live video view under the loading screen and enables controls when ready. This tests AVKit's signal, not the colours or frame timing on an external screen.

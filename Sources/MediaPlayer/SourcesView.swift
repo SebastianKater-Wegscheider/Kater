@@ -22,7 +22,7 @@ struct StatusRow: View {
             }
             Text(source.rawValue)
             Spacer()
-            Text(status)
+            Text(LocalizedStringKey(status))
                 .font(.subheadline)
                 .foregroundStyle(.primary.opacity(0.80))
         }.accessibilityElement(children: .combine)
@@ -82,6 +82,11 @@ struct SourcesView: View {
                             PlaybackSettings()
                         } label: {
                             Label("Playback", systemImage: "play.rectangle")
+                        }
+                        NavigationLink {
+                            LanguageSettings()
+                        } label: {
+                            Label("Language", systemImage: "globe")
                         }
                         NavigationLink {
                             BrowseSettings()

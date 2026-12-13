@@ -65,15 +65,16 @@ struct LibraryImage: View {
                     if fitBackdrop {
                         // Fade the actual image edge, including portrait fallbacks and
                         // ultrawide backdrops. Keep the entire source inside the stage.
+                        let wide = geo.size.width > geo.size.height * 1.8
                         artwork.scaledToFit()
                             .mask {
                                 LinearGradient(
                                     stops: [
                                         .init(color: .clear, location: 0),
                                         .init(color: .black, location: 0.28),
-                                    ], startPoint: .leading, endPoint: .trailing)
+                                    ], startPoint: wide ? .leading : .bottom, endPoint: wide ? .trailing : .top)
                             }
-                            .frame(width: geo.size.width, height: geo.size.height, alignment: .trailing)
+                            .frame(width: geo.size.width, height: geo.size.height, alignment: wide ? .trailing : .top)
                             .background(.black).transition(.opacity)
                     } else {
                         artwork.scaledToFill().transition(.opacity)
@@ -117,9 +118,9 @@ struct Hero<Art: View>: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @ScaledMetric private var height = 265.0
     #if os(tvOS)
-        @ScaledMetric(relativeTo: .largeTitle) private var wordmarkHeight = 126.0
+        @ScaledMetric(relativeTo: .largeTitle) private var titleHeight = 126.0
     #else
-        @ScaledMetric(relativeTo: .largeTitle) private var wordmarkHeight = 82.0
+        @ScaledMetric(relativeTo: .largeTitle) private var titleHeight = 82.0
     #endif
     @Environment(\.dynamicTypeSize) private var typeSize
     private var largeText: Bool { typeSize.isAccessibilitySize }
@@ -182,7 +183,7 @@ struct Hero<Art: View>: View {
         VStack(alignment: .leading, spacing: compact ? 6 : 9) {
             if let featured, !largeText {
                 Label(
-                    featured.hasProgress ? "Continue Watching" : featured.isEpisode ? "Up Next" : "Featured",
+                    LocalizedStringKey(featured.hasProgress ? "Continue Watching" : featured.isEpisode ? "Up Next" : "Featured"),
                     systemImage: featured.hasProgress ? "play.circle.fill" : "sparkles.tv"
                 )
                 .font(.subheadline.weight(.semibold)).lineLimit(1)
@@ -199,15 +200,9 @@ struct Hero<Art: View>: View {
                 .accessibilityElement(children: .ignore).accessibilityLabel("Live")
             }
             if !largeText { Spacer(minLength: featured != nil ? 0 : compact ? 12 : 40) }
-            if let featured {
-                // A late logo, a text fallback and a tall wordmark share the same space.
-                // Accessibility sizes keep natural text height and never auto-rotate.
-                TitleWordmark(film: featured, text: title, highlight: true)
-                    .frame(height: largeText ? nil : wordmarkHeight * (compact ? 0.8 : 1), alignment: .bottomLeading)
-            } else {
-                Text(title).font(largeText ? .headline : .largeTitle.bold())
-                    .lineLimit(largeText ? nil : 3).accessibilityAddTraits(.isHeader)
-            }
+            HeroTitle(text: title)
+                .frame(height: largeText || featured == nil ? nil : titleHeight * (compact ? 0.8 : 1),
+                    alignment: .bottomLeading)
             if largeText {
                 // Keep the main action near the top even at the largest text size.
                 playAction.buttonStyle(.plain)

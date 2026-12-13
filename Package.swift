@@ -11,7 +11,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "MediaCore"),
-        .executableTarget(name: "MediaPlayer", dependencies: ["MediaCore"]),
+        .executableTarget(name: "MediaPlayer", dependencies: ["MediaCore"], exclude: ["Localizable.xcstrings"]),
         .executableTarget(name: "PlaybackProbe", dependencies: ["MediaCore"]),
         .testTarget(name: "MediaCoreTests", dependencies: ["MediaCore"])
     ]

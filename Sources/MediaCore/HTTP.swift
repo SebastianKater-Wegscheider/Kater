@@ -45,11 +45,13 @@ enum HTTP {
         return data
     }
 
-    static func data(_ url: URL, authorization: String? = nil, post: Data? = nil, delete: Bool = false) async throws
+    static func data(_ url: URL, authorization: String? = nil, post: Data? = nil, delete: Bool = false,
+        language: String? = nil) async throws
         -> Data
     {
         var request = URLRequest(url: url)
         if let authorization { request.setValue(authorization, forHTTPHeaderField: "Authorization") }
+        if let language { request.setValue(language, forHTTPHeaderField: "Accept-Language") }
         if delete {
             request.httpMethod = "DELETE"
         } else if let post {

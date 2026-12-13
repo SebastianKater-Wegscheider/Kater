@@ -27,8 +27,8 @@
     }
 
     struct TVStage<Pages: View>: View {
+        @Environment(\.locale) private var locale
         @Environment(Library.self) private var library
-        @Environment(\.dynamicTypeSize) private var type
         @FocusState private var playFocused: Bool
         let film: Film
         let title: Catalogue.Title?
@@ -40,7 +40,7 @@
 
         private var action: String {
             let verb = film.position > 0 ? "Resume" : film.played == true ? "Replay" : "Play"
-            return [verb, film.episode].compactMap { $0 }.joined(separator: " ")
+            return [locale.label(verb), film.episode].compactMap { $0 }.joined(separator: " ")
         }
 
         private var metadata: String {
@@ -48,7 +48,7 @@
             let genres = (info?.genres ?? cached?.genres ?? []).prefix(2).joined(separator: ", ")
             let year = info?.year ?? cached?.year ?? film.year
             return [
-                genres, year.map(String.init), detail && film.isEpisode ? title?.detail : film.runningTime,
+                genres, year.map(String.init), detail && film.isEpisode ? title.map(locale.detail) : film.runningTime,
                 info?.rating,
             ]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "   ·   ")
@@ -58,12 +58,8 @@
             VStack(alignment: .leading, spacing: 22) {
                 Spacer(minLength: 80)
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(film.name)
-                        .font(type.isAccessibilitySize ? .largeTitle.bold() : .system(size: 84, weight: .bold))
-                        .lineLimit(type.isAccessibilitySize ? nil : 2)
-                        .minimumScaleFactor(0.58)
+                    HeroTitle(text: film.name)
                         .frame(maxWidth: 870, alignment: .leading)
-                        .accessibilityAddTraits(.isHeader)
                     if !metadata.isEmpty {
                         Text(metadata).font(.callout.weight(.semibold))
                             .foregroundStyle(.white.opacity(0.85)).lineLimit(1)

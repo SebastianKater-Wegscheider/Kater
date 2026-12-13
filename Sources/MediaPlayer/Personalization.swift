@@ -27,7 +27,7 @@ struct BrowseSettings: View {
         Form {
             Section("Search") {
                 Picker("Default Search Focus", selection: $scope) {
-                    ForEach(SearchScope.allCases) { Text($0.rawValue).tag($0) }
+                    ForEach(SearchScope.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
                 }
             }
             Section {
@@ -35,7 +35,7 @@ struct BrowseSettings: View {
                 let rows = ShelfRow.ordered(order)
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     HStack {
-                        Text(row.rawValue)
+                        Text(LocalizedStringKey(row.rawValue))
                         Spacer()
                         Button {
                             move(index, -1)
@@ -109,41 +109,25 @@ struct FilmActions: View {
     }
 }
 
-struct TitleWordmark: View {
-    @Environment(Library.self) private var library
+/// One text treatment on every device. The background never dictates title size.
+struct HeroTitle: View {
     @Environment(\.dynamicTypeSize) private var type
-    let film: Film
     let text: String
-    var highlight = false
-    @State private var displayed: (ArtworkKey, CGImage)?
     var body: some View {
-        let key = library.logoKey(for: film)
-        Group {
-            if let key, !type.isAccessibilitySize,
-                let image = (displayed?.0 == key ? displayed?.1 : nil) ?? library.artwork?.cached(key)
-            {
-                Image(decorative: image, scale: 2).resizable().scaledToFit()
-                    .frame(maxWidth: 320, maxHeight: 88, alignment: .leading).shadow(
-                        color: .black.opacity(0.7), radius: 5
-                    )
-                    .accessibilityElement(children: .ignore).accessibilityLabel(text)
-            } else if highlight && !type.isAccessibilitySize {
-                Text(text).font(.largeTitle.bold()).lineLimit(2).minimumScaleFactor(0.65)
-            } else {
-                Text(text).font(type.isAccessibilitySize ? .headline : .largeTitle.bold())
-                    .lineLimit(type.isAccessibilitySize ? nil : 3).fixedSize(horizontal: false, vertical: true)
-            }
-        }.accessibilityAddTraits(.isHeader)
-            .task(id: key) {
-                guard let key, !type.isAccessibilitySize, let image = await library.artwork?.image([key]),
-                    !Task.isCancelled
-                else { return }
-                displayed = (key, image)
-            }
+        Text(verbatim: text)
+            #if os(tvOS)
+                .font(type.isAccessibilitySize ? .largeTitle.bold() : .system(size: 84, weight: .bold))
+            #else
+                .font(type.isAccessibilitySize ? .headline : .largeTitle.bold())
+            #endif
+            .lineLimit(type.isAccessibilitySize ? nil : 2)
+            .minimumScaleFactor(type.isAccessibilitySize ? 1 : 0.58)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
 struct Highlights: View {
+    @Environment(\.locale) private var locale
     @Environment(Library.self) private var library
     @Environment(Playback.self) private var playback
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -184,10 +168,11 @@ struct Highlights: View {
             #else
                 Hero(
                     title: film.name, detail: film.subtitle,
-                    actionTitle: film.hasProgress ? "Resume  \(film.position.timestamp)" : "Play",
+                    actionTitle: film.hasProgress ? locale.label("Resume") + "  " + film.position.timestamp : locale.label("Play"),
                     action: { play(film) }, compact: compact, featured: film
                 ) {
-                    Artwork(film: film, cinematic: true).id(film.id).transition(.opacity)
+                    LibraryImage(keys: ArtworkKey.images(for: film, cinematic: true), seed: film.titleItemID,
+                        fitBackdrop: true).id(film.id).transition(.opacity)
                 }
                 .overlay(alignment: .topTrailing) {
                     if films.count > 1 && type <= .large {
@@ -218,8 +203,6 @@ struct Highlights: View {
             guard films.count > 1, type <= .large else { return }
             try? await Task.sleep(for: .milliseconds(500))
             guard !Task.isCancelled, playback.choice == nil, let store = library.artwork else { return }
-            if let logo = library.logoKey(for: next) { _ = await store.image([logo]) }
-            guard !Task.isCancelled, playback.choice == nil, store === library.artwork else { return }
             _ = await store.image(ArtworkKey.images(for: next, cinematic: true))
         }
         .task(id: visible && rotate && !manual && !voiceOver && !reduceMotion && phase == .active && playback.choice == nil) {

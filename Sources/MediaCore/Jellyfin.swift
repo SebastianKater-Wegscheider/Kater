@@ -45,7 +45,11 @@ public struct Ticket: Sendable {
 
 public struct Jellyfin: Sendable, ProgressServer {
     public let account: Account
-    public init(_ account: Account) { self.account = account }
+    private let metadataLanguage: String?
+    public init(_ account: Account, metadataLanguage: String? = nil) {
+        self.account = account
+        self.metadataLanguage = metadataLanguage.flatMap(MediaLanguage.validTag)
+    }
     private var authorization: String {
         let base =
             "MediaBrowser Client=\"Player\", Device=\"Apple\", DeviceId=\"\(account.id.uuidString)\", Version=\"0.1.0\""
@@ -57,7 +61,8 @@ public struct Jellyfin: Sendable, ProgressServer {
     {
         let base = account.address.appending(path: path)
         let url = query.isEmpty ? base : try HTTP.query(base, query)
-        return try await HTTP.data(url, authorization: authorization, post: post, delete: delete)
+        let language = (post == nil && !delete) ? metadataLanguage : nil
+        return try await HTTP.data(url, authorization: authorization, post: post, delete: delete, language: language)
     }
 
     public func login() async throws -> Account {
@@ -102,7 +107,7 @@ public struct Jellyfin: Sendable, ProgressServer {
         let UserData: Progress?
 
         func film(_ account: Account) -> Film {
-            let title = OriginalTitle?.isEmpty == false ? OriginalTitle : Name
+            let title = MediaLanguage.first(Name, OriginalTitle)
             let episodic = self.Type == "Episode" || SeriesId != nil || SeriesName != nil
             let episode = episodic ? IndexNumber.map { "S\(ParentIndexNumber ?? 1) E\($0)" } ?? "Episode" : nil
             let image = SeriesPrimaryImageTag != nil ? SeriesId : (ImageTags?["Primary"] != nil ? Id : nil)
@@ -117,7 +122,8 @@ public struct Jellyfin: Sendable, ProgressServer {
                 backdropID: ParentBackdropItemId ?? (BackdropImageTags?.isEmpty == false ? Id : nil),
                 imageTag: SeriesPrimaryImageTag ?? ImageTags?["Primary"],
                 stillTag: episodic ? ImageTags?["Primary"] : nil,
-                backdropTag: ParentBackdropItemId != nil ? ParentBackdropImageTags?.first : BackdropImageTags?.first)
+                backdropTag: ParentBackdropItemId != nil ? ParentBackdropImageTags?.first : BackdropImageTags?.first,
+                originalTitle: MediaLanguage.first(OriginalTitle))
         }
     }
 

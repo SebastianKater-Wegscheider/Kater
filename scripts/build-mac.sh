@@ -31,6 +31,8 @@ if revision="$(git rev-parse --short=12 HEAD 2>/dev/null)" && [[ "$revision" =~ 
     fi
     plutil -insert PlayerRevision -string "$revision" "$bundle/Contents/Info.plist"
 fi
+DEVELOPER_DIR="${developer:-${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}}" xcrun xcstringstool compile Sources/MediaPlayer/Localizable.xcstrings \
+    --output-directory "$bundle/Contents/Resources"
 plutil -lint "$bundle/Contents/Info.plist"
 codesign --force --sign - "$bundle"
 codesign --verify --strict "$bundle"

@@ -14,6 +14,7 @@ struct TitleRoute: Hashable {
 #endif
 
 struct LibraryGrid: View {
+    @Environment(\.locale) private var locale
     @Environment(Library.self) private var library
     @Environment(\.dynamicTypeSize) private var type
     @State private var shows: Bool?
@@ -68,7 +69,7 @@ struct LibraryGrid: View {
                             }
                         }
                     } label: {
-                        Label(active?.name ?? "All Libraries", systemImage: "books.vertical")
+                        Label(active?.name ?? locale.label("All Libraries"), systemImage: "books.vertical")
                             .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
@@ -79,7 +80,7 @@ struct LibraryGrid: View {
                     if members != nil || folder.isEmpty {
                         let count = titles.count
                         let noun = isTV ? (count == 1 ? "show" : "shows") : (count == 1 ? "movie" : "movies")
-                        Text("\(count) \(noun)").font(.subheadline).monospacedDigit()
+                        Text("\(count) \(locale.label(noun))").font(.subheadline).monospacedDigit()
                             .foregroundStyle(.primary.opacity(0.75)).fixedSize(horizontal: false, vertical: true)
                     }
                     Menu {
@@ -108,7 +109,7 @@ struct LibraryGrid: View {
                         }
                         Menu("Watched") {
                             Picker("Watched", selection: $filter.status) {
-                                ForEach(WatchedFilter.allCases) { Text($0.rawValue).tag($0) }
+                                ForEach(WatchedFilter.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
                             }
                         }
                         Divider()
@@ -215,6 +216,7 @@ struct PosterGrid: View {
 }
 
 private struct PosterLink: View {
+    @Environment(\.locale) private var locale
     let title: Catalogue.Title
     var body: some View {
         #if os(tvOS)
@@ -237,14 +239,14 @@ private struct PosterLink: View {
                     .padding(.bottom, 3)
                 Text(title.name).font(.headline).fixedSize(horizontal: false, vertical: true)
                 if !title.detail.isEmpty {
-                    Text(title.detail).font(.subheadline).foregroundStyle(.primary.opacity(0.75))
+                    Text(locale.detail(title)).font(.subheadline).foregroundStyle(.primary.opacity(0.75))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }.multilineTextAlignment(.leading).contentShape(Rectangle())
         }.buttonStyle(.plain)
             .contextMenu { FilmActions(film: title.suggested) }
             .accessibilityLabel(title.name)
-            .accessibilityValue(title.detail + (title.finished ? ", watched" : ""))
+            .accessibilityValue(locale.detail(title) + (title.finished ? ", watched" : ""))
         #endif
     }
 }
@@ -260,6 +262,7 @@ struct WatchProgress: View {
 }
 
 struct TitleDetail: View {
+    @Environment(\.locale) private var locale
     let title: Catalogue.Title
     let play: (Film) -> Void
     @State private var selectedSeason: Int?
@@ -268,7 +271,7 @@ struct TitleDetail: View {
     private var action: String {
         let film = title.suggested
         let prefix = film.hasProgress ? "Resume" : film.played == true ? "Replay" : "Play"
-        return [prefix, film.episode, film.hasProgress ? film.position.timestamp : nil].compactMap { $0 }
+        return [locale.label(prefix), film.episode, film.hasProgress ? film.position.timestamp : nil].compactMap { $0 }
             .joined(separator: "  ")
     }
 
@@ -281,7 +284,7 @@ struct TitleDetail: View {
     private var metadata: String {
         var labels = [String]()
         if title.series, let year = info?.year { labels.append(String(year)) }
-        if !title.detail.isEmpty { labels.append(title.detail) }
+        if !title.detail.isEmpty { labels.append(locale.detail(title)) }
         if let rating = info?.rating, !rating.isEmpty { labels.append(rating) }
         if let score = info?.score, score > 0 {
             labels.append("★ " + score.formatted(.number.precision(.fractionLength(1))) + "/10")
@@ -312,13 +315,13 @@ struct TitleDetail: View {
             if let genres = info?.genres, !genres.isEmpty {
                 Text(genres.prefix(3).joined(separator: "  ·  ")).font(.subheadline.weight(.semibold))
             }
-            TitleWordmark(film: title.artwork, text: title.name)
+            HeroTitle(text: title.name)
             if !metadata.isEmpty { Text(metadata).font(.subheadline.weight(.medium)) }
         }
         .padding(.horizontal, 22).padding(.bottom, 22)
         .frame(maxWidth: .infinity, minHeight: 295, alignment: .bottomLeading)
         .background {
-            LibraryImage(keys: bannerImages, seed: title.id)
+            LibraryImage(keys: bannerImages, seed: title.id, fitBackdrop: true)
                 .overlay {
                     LinearGradient(
                         stops: [
@@ -437,20 +440,20 @@ struct TitleDetail: View {
                                         Picker("Season", selection: Binding(
                                             get: { season.id }, set: { selectedSeason = $0 }
                                         )) {
-                                            ForEach(title.seasons) { item in Text(item.name).tag(item.id) }
+                                            ForEach(title.seasons) { item in Text(locale.season(item)).tag(item.id) }
                                         }
                                     } label: {
                                         HStack {
-                                            Text(season.name).font(.headline)
+                                            Text(locale.season(season)).font(.headline)
                                             Image(systemName: "chevron.down").font(.caption)
                                         }
                                     }.buttonStyle(.glass).accessibilityIdentifier("season.picker")
                                 } else {
-                                    Text(season.name).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                                    Text(locale.season(season)).font(.title3.bold()).accessibilityAddTraits(.isHeader)
                                 }
                                 Spacer()
                                 let count = season.episodes.count
-                                Text(count == 1 ? "1 episode" : "\(count) episodes")
+                                Text(count == 1 ? locale.label("1 episode") : String(format: locale.label("%lld episodes"), Int64(count)))
                                     .font(.callout).foregroundStyle(.secondary)
                             }
                             TVFilmRail(films: season.episodes, season: true, play: play).id(season.id)
@@ -517,20 +520,20 @@ struct TitleDetail: View {
                                     Picker(
                                         "Season", selection: Binding(get: { season.id }, set: { selectedSeason = $0 })
                                     ) {
-                                        ForEach(title.seasons) { item in Text(item.name).tag(item.id) }
+                                        ForEach(title.seasons) { item in Text(locale.season(item)).tag(item.id) }
                                     }
                                 } label: {
                                     HStack {
-                                        Text(season.name).font(.title3.bold())
+                                        Text(locale.season(season)).font(.title3.bold())
                                         Image(systemName: "chevron.up.chevron.down").font(.subheadline)
                                     }.frame(minHeight: 44)
                                 }.accessibilityIdentifier("season.picker")
                             } else {
-                                Text(season.name).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                                Text(locale.season(season)).font(.title3.bold()).accessibilityAddTraits(.isHeader)
                             }
                             Spacer()
                             let count = season.episodes.count
-                            Text(count == 1 ? "1 episode" : "\(count) episodes")
+                            Text(count == 1 ? locale.label("1 episode") : String(format: locale.label("%lld episodes"), Int64(count)))
                                 .font(.subheadline).foregroundStyle(.primary.opacity(0.75))
                         }
                         LazyVStack(alignment: .leading, spacing: 16) {
@@ -552,7 +555,7 @@ struct TitleDetail: View {
         .task(id: title.id) {
             guard let account = library.accounts[.jellyfin], title.artwork.id.hasPrefix(account.id.uuidString + "/")
             else { return }
-            let client = Jellyfin(account)
+            let client = Jellyfin(account, metadataLanguage: library.presentation.language)
             async let matches = try? client.similar(to: title.itemID)
             let details = try? await client.titleInfo(title.itemID)
             guard !Task.isCancelled else { return }

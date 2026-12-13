@@ -8,7 +8,7 @@
 
         var body: some View {
             VStack(alignment: .leading, spacing: 26) {
-                Text(title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text(LocalizedStringKey(title)).font(.title3.bold()).accessibilityAddTraits(.isHeader)
                 content()
             }.focusSection()
         }
@@ -62,6 +62,7 @@
     }
 
     struct TVPoster: View {
+        @Environment(\.locale) private var locale
         let title: Catalogue.Title
 
         var body: some View {
@@ -74,8 +75,8 @@
                 .buttonBorderShape(.roundedRectangle(radius: TVLayout.corner))
                 .contextMenu { FilmActions(film: title.suggested) }
                 .accessibilityLabel(title.name)
-                .accessibilityValue(title.detail + (title.finished ? ", watched" : ""))
-                TVCaption(title: title.name, detail: title.detail)
+                .accessibilityValue(locale.detail(title) + (title.finished ? ", watched" : ""))
+                TVCaption(title: title.name, detail: locale.detail(title))
             }
         }
     }
@@ -213,6 +214,11 @@
                     } label: {
                         Label("Home & Search", systemImage: "slider.horizontal.3").frame(
                             maxWidth: .infinity, alignment: .leading)
+                    }
+                    NavigationLink {
+                        LanguageSettings()
+                    } label: {
+                        Label("Language", systemImage: "globe").frame(maxWidth: .infinity, alignment: .leading)
                     }
                     ReportButton()
                 }

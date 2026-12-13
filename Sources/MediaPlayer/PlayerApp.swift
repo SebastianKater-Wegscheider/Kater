@@ -102,7 +102,7 @@ struct PlayerApp: App {
     }
 
     var screen: some View {
-        Root().environment(library).environment(playback)
+        Root().modifier(LanguageContext()).environment(library).environment(playback)
             .task {
                 #if os(macOS)
                     lifecycle.playback = playback

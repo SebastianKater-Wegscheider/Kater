@@ -14,23 +14,12 @@ final class Library {
         preloadArtwork(account)
     }
 
-    func logoKey(for film: Film) -> ArtworkKey? {
-        #if os(tvOS)
-            nil
-        #else
-            discovery.metadata[film.titleItemID]?.logo.map {
-                ArtworkKey(film.titleItemID, tag: $0, width: 720, logo: true)
-            }
-        #endif
-    }
-
     private func preloadArtwork(_ account: Account) {
         guard let artwork else { return }
         let catalogue = catalogue
         var requests = [[ArtworkKey]]()
         if let hero = featuredFilm {
             requests.append(ArtworkKey.images(for: hero, cinematic: true))
-            if let key = logoKey(for: hero) { requests.append([key]) }
         }
         #if os(tvOS)
             let firstRow = continueWatching.prefix(5)
@@ -82,11 +71,25 @@ final class Library {
         }
     }
 
+    private(set) var presentation = MediaLanguage()
+    private var displayedFilms: [Film] = []
+
+    func configure(_ preference: MediaLanguage) {
+        guard preference != presentation else { return }
+        let reload = preference.language != presentation.language
+        presentation = preference
+        indexFilms()
+        if reload && restored && accounts[.jellyfin] != nil {
+            Task { await refresh(.jellyfin) }
+        }
+    }
+
     private func indexFilms() {
         let shelf = shelves[.jellyfin]
-        index = Catalogue(shelf?.films ?? [], resumeIDs: shelf?.resumeIDs ?? [], nextIDs: shelf?.nextIDs)
+        displayedFilms = shelf?.films.map { presentation.display($0, metadata: shelf?.metadata?[$0.titleItemID]) } ?? []
+        index = Catalogue(displayedFilms, resumeIDs: shelf?.resumeIDs ?? [], nextIDs: shelf?.nextIDs)
         discovery = LibraryDiscovery(
-            catalogue: index, films: shelf?.films ?? [], metadata: shelf?.metadata ?? [:],
+            catalogue: index, films: displayedFilms, metadata: shelf?.metadata ?? [:],
             saved: shelf?.savedTitles ?? [])
         filmGeneration = UUID()
     }
@@ -98,7 +101,7 @@ final class Library {
     private var revision: [Source: UUID] = [:]
 
     var films: [Film] {
-        let saved = shelves[.jellyfin]?.films ?? []
+        let saved = displayedFilms
         guard let positions = history?.positions, !positions.isEmpty else { return saved }
         let pending = Dictionary(uniqueKeysWithValues: positions.map { ($0.item, $0.local) })
         var updated = saved
@@ -329,7 +332,7 @@ final class Library {
     }
 
     private func load(_ account: Account) async throws -> Shelf {
-        if account.source == .jellyfin { return try await Jellyfin(account).library() }
+        if account.source == .jellyfin { return try await Jellyfin(account, metadataLanguage: presentation.language).library() }
         return try await IPTV(account).load()
     }
 
@@ -346,7 +349,7 @@ final class Library {
             }
             var shelf: Shelf
             if resumeOnly, source == .jellyfin, var current = shelves[source], !current.films.isEmpty {
-                try await Jellyfin(account).refreshResume(&current, stopped: stopped)
+                try await Jellyfin(account, metadataLanguage: presentation.language).refreshResume(&current, stopped: stopped)
                 shelf = current
             } else {
                 shelf = try await load(account)

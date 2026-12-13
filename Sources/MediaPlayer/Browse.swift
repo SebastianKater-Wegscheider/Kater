@@ -21,6 +21,7 @@ final class GuideSelection {
 }
 
 struct Browse: View {
+    @Environment(\.locale) private var locale
     @Environment(Library.self) private var library
     @Environment(Playback.self) private var playback
     @AppStorage("browse.rows") private var rowOrder = ""
@@ -203,7 +204,7 @@ struct Browse: View {
                                 .font(.title2).foregroundStyle(.tint).frame(width: symbolWidth)
                             }
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(source == .playlist ? "M3U playlist" : source.rawValue).font(.headline)
+                                Text(LocalizedStringKey(source == .playlist ? "M3U playlist" : source.rawValue)).font(.headline)
                                 Text(
                                     source == .jellyfin
                                         ? "Films and series from your server"
@@ -310,7 +311,7 @@ struct Browse: View {
                                 detail: channel.current(at: now).map {
                                     "\(channel.name)  ·  \($0.start.formatted(date: .omitted, time: .shortened)) – \($0.end.formatted(date: .omitted, time: .shortened))"
                                 } ?? "Live TV",
-                                actionTitle: "Watch live",
+                                actionTitle: locale.label("Watch live"),
                                 action: { tune(channel, within: destination == .live ? guideChannels : homeChannels) },
                                 live: true, compact: compact
                             ) { ArtworkPlaceholder(seed: channel.id) }
@@ -356,7 +357,7 @@ struct Browse: View {
                         liveHeader(channel).padding(.top, 60)
                     }
                 } else if destination != .search {
-                    Text(destination.rawValue).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                    Text(LocalizedStringKey(destination.rawValue)).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
                 }
                 pendingPositions
                 if destination != .settings { notices }
@@ -624,7 +625,7 @@ struct Browse: View {
     @ViewBuilder private var results: some View {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         Picker("Search in", selection: Binding(get: { scope }, set: { selectedScope = $0 })) {
-            ForEach(SearchScope.allCases) { Text($0.rawValue).tag($0) }
+            ForEach(SearchScope.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
         }
         #if !os(tvOS)
             .pickerStyle(.menu)
@@ -718,11 +719,11 @@ struct Browse: View {
     }
 
     private func heading(_ title: String) -> some View {
-        Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+        Text(LocalizedStringKey(title)).font(.title2.bold()).accessibilityAddTraits(.isHeader)
     }
 
     private func empty(_ title: String) -> some View {
-        Text(title).font(.headline).foregroundStyle(detailColor).padding(.vertical)
+        Text(LocalizedStringKey(title)).font(.headline).foregroundStyle(detailColor).padding(.vertical)
     }
 
     private func add(_ source: Source) -> some View {

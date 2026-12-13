@@ -67,8 +67,8 @@
                     .font(.title2).frame(width: 64)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(item.title).font(.headline)
-                    Text(item.detail).font(.callout).foregroundStyle(.secondary)
+                    Text(LocalizedStringKey(item.title)).font(.headline)
+                    Text(LocalizedStringKey(item.detail)).font(.callout).foregroundStyle(.secondary)
                 }
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)

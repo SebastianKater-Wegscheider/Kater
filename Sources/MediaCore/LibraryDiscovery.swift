@@ -8,6 +8,7 @@ public struct TitleMetadata: Codable, Sendable {
     public let logo: String?
     public let added: String?
     public let alias: String?
+    public internal(set) var originalTitle: String?
 }
 
 public enum SearchScope: String, CaseIterable, Identifiable, Sendable {
@@ -91,8 +92,16 @@ public struct LibraryDiscovery: Sendable {
         shows = newest(catalogue.shows)
         let allEpisodes = films.filter(\.isEpisode)
         episodes = Array(allEpisodes.sorted { ($0.added ?? "") > ($1.added ?? "") }.prefix(18))
-        titleKeys = titles.map { ($0, ($0.name + " " + (metadata[$0.itemID]?.alias ?? "")).searchKey) }
-        episodeKeys = allEpisodes.map { ($0, ($0.name + " " + $0.subtitle).searchKey) }
+        titleKeys = titles.map { title in
+            let names = metadata[title.itemID]
+            let aliases = [title.name, names?.alias, names?.originalTitle, title.series ? nil : title.artwork.originalTitle]
+            return (title, aliases.compactMap { $0 }.joined(separator: " ").searchKey)
+        }
+        episodeKeys = allEpisodes.map { film in
+            let series = metadata[film.titleItemID]
+            let aliases = [film.name, film.subtitle, film.originalTitle, series?.originalTitle, series?.alias]
+            return (film, aliases.compactMap { $0 }.joined(separator: " ").searchKey)
+        }
         var cast = [String: [Catalogue.Title]]()
         var weights = [String: Int]()
         for title in titles {
@@ -156,6 +165,7 @@ extension Jellyfin {
             struct Person: Decodable { let Name: String? }
             let Id: String
             let Name: String?
+            let OriginalTitle: String?
             let DateCreated: String?
             let ProductionYear: Int?
             let CommunityRating: Double?
@@ -176,8 +186,8 @@ extension Jellyfin {
                 "Items",
                 [
                     "userId": account.userID, "recursive": "true", "includeItemTypes": "Movie,Series",
-                    "fields": "People,Genres,DateCreated", "startIndex": String(offset), "limit": "250",
-                    "enableUserData": "false", "enableImageTypes": "Logo",
+                    "fields": "People,Genres,DateCreated,OriginalTitle", "startIndex": String(offset), "limit": "250",
+                    "enableUserData": "false", "enableImages": "false",
                 ])
             let page = try JSONDecoder().decode(MetadataPage.self, from: data)
             let previous = result.count
@@ -185,7 +195,7 @@ extension Jellyfin {
                 result[row.Id] = TitleMetadata(
                     genres: row.Genres ?? [], people: row.People?.compactMap(\.Name) ?? [],
                     rating: row.CommunityRating, year: row.ProductionYear, logo: row.ImageTags?["Logo"],
-                    added: row.DateCreated, alias: row.Name)
+                    added: row.DateCreated, alias: row.Name, originalTitle: row.OriginalTitle)
             }
             offset += page.Items.count
             if page.Items.isEmpty || offset >= (page.TotalRecordCount ?? offset) { break }

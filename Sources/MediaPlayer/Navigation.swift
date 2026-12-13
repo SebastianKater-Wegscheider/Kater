@@ -120,6 +120,7 @@ enum Destination: String, CaseIterable, Identifiable {
 #endif
 
 struct Root: View {
+    @Environment(\.locale) private var locale
     @Environment(Library.self) private var library
     @Environment(Playback.self) private var playback
     #if os(macOS)
@@ -236,7 +237,7 @@ struct Root: View {
             NavigationSplitView {
                 List(selection: $mac.destination) {
                     Section("Browse") {
-                        ForEach(Destination.allCases) { tab in Label(tab.rawValue, systemImage: tab.symbol).tag(tab) }
+                        ForEach(Destination.allCases) { tab in Label(LocalizedStringKey(tab.rawValue), systemImage: tab.symbol).tag(tab) }
                     }
                     if !library.folders.isEmpty {
                         Section("Libraries", isExpanded: $librariesOpen) {
@@ -291,7 +292,7 @@ struct Root: View {
                         initialFolder: mac.folder, destination: mac.destination, manage: manage,
                         searchRequest: mac.searchRequest
                     )
-                    .navigationTitle(inline ? playback.choice?.title ?? "Player" : mac.destination.rawValue)
+                    .navigationTitle(inline ? playback.choice?.title ?? "Player" : locale.label(mac.destination.rawValue))
                 }.id(mac.destination.rawValue + mac.folder)
                     .toolbar(inline ? .hidden : .automatic, for: .windowToolbar)
             }
@@ -306,13 +307,13 @@ struct Root: View {
                 TabView(selection: $destination) {
                     ForEach(Destination.allCases) { tab in
                         Tab(
-                            tab.rawValue, systemImage: tab.symbol, value: tab,
+                            LocalizedStringKey(tab.rawValue), systemImage: tab.symbol, value: tab,
                             role: tab.role
                         ) {
                             NavigationStack {
                                 Browse(destination: tab, manage: manage)
                                     #if !os(tvOS)
-                                        .navigationTitle(tab.rawValue)
+                                        .navigationTitle(LocalizedStringKey(tab.rawValue))
                                     #endif
                             }
                         }

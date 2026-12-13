@@ -18,6 +18,8 @@ Live TV deserves equal care. Add an M3U playlist or Xtream Codes account directl
 
 Share the playback engine, source integrations and viewing state. Design the controls around the person holding them.
 
+Apply product and design changes across all supported devices by default. Check each affected screen on every platform and document any exceptions. For example, show film and series titles in the system typeface on Home and detail pages. Keep the whole featured image in view and adapt the layout to the screen.
+
 - **Apple TV** should work by feel. Focus moves predictably, Back takes you where you expect, and playback controls fade away cleanly.
 - **iPhone and iPad** should make it easy to browse by touch, take a download on a trip and keep watching in Picture in Picture.
 - **Mac** should feel at home alongside other Mac apps, with real windows, menus, keyboard shortcuts and a player that stays light on the battery.
@@ -27,7 +29,9 @@ VoiceOver, readable captions, sensible contrast and reduced motion belong in the
 
 ## The viewer decides
 
-Preserve original titles and audio when available. Remember language and subtitle choices. Let people choose where search starts, what appears on Home and whether the next item plays. A queue someone built is a different decision from autoplaying a recommendation.
+Follow the device language by default. Let people choose the interface language, the language of titles and descriptions, and whether to show original titles. Keep the library text when a translation is missing. Remember audio and subtitle choices independently.
+
+Let people choose where search starts, what appears on Home and whether the next item plays. A queue someone built is a different decision from autoplaying a recommendation.
 
 The player should open quickly, seek accurately and get out of the picture. Prefer direct playback when the device can handle it. When a stream fails, explain what happened and give the viewer a useful next step.
 

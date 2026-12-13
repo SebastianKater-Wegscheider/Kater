@@ -7,6 +7,7 @@ Move right from the sidebar to browse. In a row, move left or right between titl
 - Home has a featured title and the rows configured in Settings → Home & Search. The first Continue Watching item stays in its row even while highlights rotate.
 - Select a landscape thumbnail to play it. Hold Select for playback and library actions. Select a poster or the information button to open the title. Choose a season above the episode row.
 - Watchlist uses Jellyfin favourites. Settings contains source management, playback preferences and the playback report.
+- Settings → Language follows the device by default. Choose a separate metadata language or enable original titles here. Jellyfin can return the same library text for multiple languages. Audio and subtitle preferences are independent.
 - Live TV has channel filters and the programme guide. The guide moves through two-hour windows with Left and Right.
 
 ## Checking frame rate on a TV

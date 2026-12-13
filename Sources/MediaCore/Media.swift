@@ -121,8 +121,8 @@ public struct Channel: Codable, Identifiable, Hashable, Sendable {
 public struct Film: Codable, Hashable, Identifiable, Sendable {
     public let id: String
     public let itemID: String
-    public let title: String
-    public let series: String?
+    public internal(set) var title: String
+    public internal(set) var series: String?
     public let seriesID: String?
     public let episode: String?
     public let overview: String
@@ -145,6 +145,7 @@ public struct Film: Codable, Hashable, Identifiable, Sendable {
     public internal(set) var imageTag: String?
     public internal(set) var stillTag: String?
     public internal(set) var backdropTag: String?
+    public internal(set) var originalTitle: String?
     public var titleItemID: String { seriesID ?? itemID }
     public var isEpisode: Bool {
         episode != nil || seriesID != nil || series != nil || episodeNumber != nil

@@ -88,6 +88,11 @@ class Provider(BaseHTTPRequestHandler):
                     self.stream(filename)
                 else:
                     self.send("Run scripts/hd-fixtures.sh", "text/plain", 404)
+            elif path == "/hd.m3u":
+                lines = ["#EXTM3U"]
+                for interval in [4, 2]:
+                    lines += [f"#EXTINF:-1,HD {interval}", f"{base}/hd/{interval}.ts"]
+                self.send("\n".join(lines), "audio/x-mpegurl")
             elif path == "/interruptions.m3u":
                 run = query.get("run", ["fixture"])[0]
                 if not re.fullmatch(r"[a-zA-Z0-9-]{1,60}", run):

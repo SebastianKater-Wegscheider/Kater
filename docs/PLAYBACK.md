@@ -135,3 +135,17 @@ During a separate HD run, `scripts/check-live.sh --check-occupied` read the Xtre
 The release probe from `f2fa9c8` alternated between the two 1080p H.264/AAC fixtures with two- and four-second keyframe intervals, starting at an independent picture. The transport stream parser, relay, live startup logic and probe remained unchanged through build 5. The first decoded frame arrived in 2.073 seconds. The following ten starts took 2.051, 2.054, 2.039, 2.037, 2.063, 2.061, 2.034, 2.018, 2.051 and 2.060 seconds. The median was 2.051 seconds and the slowest was 2.063 seconds, excluding the previous stream's teardown.
 
 The final channel advanced 1,800.015 seconds in a 30-minute real-time hold. The longest gap between sampled pictures was 0.246 seconds at a nominal 0.2-second sampling interval. The highest resident memory reading at the minute marks was 143 MiB for the probe process. The provider counted eleven new streams, at most one at once, no new busy responses and zero active streams after teardown. This was a muted loopback experiment with generated media. It can catch long stalls and overlapping connections. It cannot count individual dropped frames or measure audio heard by the viewer.
+
+### Selection to AVKit on Mac, build 5
+
+With both local servers running, the HD fixtures present and the provider idle, run `scripts/check-starts.sh`. The script compiles the app's library, root view, native player view and playback code with optimizations. It opens a non-key AppKit window at 900 × 600, mutes the player and makes synthetic selections. Use `--direct-only` for the Jellyfin portion alone. None of the temporary connections are remembered.
+
+The clock starts just before the playback or next-channel action. Each measurement requires a different AVPlayerItem and AVPlayerView from the previous selection, the loading state to clear and AVKit to report ready for display. It then verifies that media time advances. Channel steps include the previous player's teardown, the 300 ms delay and the availability check for Xtream. Results from the Mac on loopback with app code from `8e1cc05` were as follows.
+
+| Playback path | Initial selection | Warm starts or changes in seconds | Warm median | Warm maximum |
+| --- | ---: | --- | ---: | ---: |
+| Jellyfin MP4, direct play | 0.336 | 0.148, 0.136, 0.142, 0.119, 0.139 | 0.139 | 0.148 |
+| Xtream HLS | 0.295 | 0.514, 0.518, 0.532, 0.533, 0.541 | 0.532 | 0.541 |
+| M3U 1080p TS, alternating keyframe intervals | 2.150 | 2.495, 2.489, 2.504, 2.499, 2.478, 2.491, 2.511, 2.515, 2.475, 2.486 | 2.493 | 2.515 |
+
+The median for five changes into the two-second keyframe channel was 2.495 seconds. The five changes back into the four-second channel had a median of 2.491 seconds. The provider counted eleven TS connections, a peak of one, no rejections and zero remaining after closing. The HLS fixture uses a rolling playlist shared by the test channel URLs. Its requests are outside the provider's continuous-stream counter. The test does not measure a physical keypress, app startup or the panel's first visible pixel.

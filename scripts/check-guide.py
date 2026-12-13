@@ -2,7 +2,6 @@
 import datetime
 import os
 import pathlib
-import platform
 import subprocess
 import threading
 import urllib.parse
@@ -52,11 +51,7 @@ class GuideServer(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     os.chdir(pathlib.Path(__file__).resolve().parents[1])
     pathlib.Path(".local").mkdir(exist_ok=True)
-    subprocess.run(["swift", "build", "--target", "MediaCore"], check=True)
-    root = pathlib.Path(subprocess.check_output(["swift", "build", "--show-bin-path"], text=True).strip())
-    subprocess.run(["swiftc", "-parse-as-library", "-swift-version", "6",
-                    "-target", f"{platform.machine()}-apple-macos26.0", "-I", root / "Modules",
-                    *(root / "MediaCore.build").glob("*.swift.o"),
+    subprocess.run(["scripts/compile-check.sh", "debug",
                     *(p for p in pathlib.Path("Sources/MediaPlayer").glob("*.swift")
                       if p.name != "PlayerApp.swift"),
                     "scripts/check-guide.swift",

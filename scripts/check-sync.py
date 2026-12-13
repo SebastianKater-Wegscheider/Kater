@@ -1,7 +1,6 @@
 """Decode timed flashes and beeps on either side of the Swift segmenter. No system audio."""
 import os
 import pathlib
-import platform
 import re
 import subprocess
 import tempfile
@@ -30,15 +29,10 @@ def markers(path):
 def main():
     os.chdir(pathlib.Path(__file__).resolve().parents[1])
     pathlib.Path(".local").mkdir(exist_ok=True)
-    subprocess.run(["swift", "build", "--target", "MediaCore"], check=True)
-    root = pathlib.Path(subprocess.check_output(["swift", "build", "--show-bin-path"], text=True).strip())
     with tempfile.TemporaryDirectory(dir=".local") as tmp:
         folder = pathlib.Path(tmp)
         app, original, sliced = folder / "CheckSync", folder / "source.ts", folder / "relayed.ts"
-        subprocess.run(["swiftc", "-parse-as-library", "-swift-version", "6",
-                        "-target", f"{platform.machine()}-apple-macos26.0", "-I", root / "Modules",
-                        *(root / "MediaCore.build").glob("*.swift.o"),
-                        "scripts/check-sync.swift", "-o", app], check=True)
+        subprocess.run(["scripts/compile-check.sh", "debug", "scripts/check-sync.swift", "-o", app], check=True)
         subprocess.run([
             "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=black:s=160x90:r=25:d=1800",
             "-f", "lavfi", "-i", "aevalsrc='if(between(mod(t,60),2,2.2),0.2*sin(2*PI*880*t),0)':s=48000:d=1800",

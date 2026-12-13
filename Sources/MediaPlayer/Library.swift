@@ -146,6 +146,9 @@ final class Library {
                 shelf = try await load(account)
             }
             guard revision[source] == request else { return }
+            if source != .jellyfin, let previous = shelves[source] {
+                shelf.keepAvailableListings(from: previous)
+            }
             shelf.favourites = shelves[source]?.favourites ?? []
             shelf.languages = shelves[source]?.languages
             shelves[source] = shelf
@@ -153,6 +156,17 @@ final class Library {
             try await persist(source)
         } catch {
             if revision[source] == request { issues[source] = error as? PlaybackIssue ?? .invalidData }
+        }
+    }
+
+    /// Reuse the normal refresh path, including the guard against a source
+    /// being replaced or removed while its response is in flight.
+    func refreshDueGuides(at now: Date = Date()) async {
+        for source in [Source.playlist, .xtream] {
+            guard !Task.isCancelled else { return }
+            if issues[source] == nil, let after = shelves[source]?.guideRefreshAfter, after <= now {
+                await refresh(source)
+            }
         }
     }
 

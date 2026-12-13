@@ -132,9 +132,22 @@ struct Browse: View {
                                 Button("Manage") { manage(source) }
                             }
                         }
-                    } else if library.shelves[source]?.guideFailed == true, destination == .live {
-                        Text("Guide unavailable. Channels are still playable.").foregroundStyle(.secondary)
-                        Button("Retry guide") { Task { await library.refresh(source) } }
+                    } else if let shelf = library.shelves[source], shelf.guideFailed, destination == .live {
+                        VStack(alignment: .leading, spacing: 6) {
+                            if let saved = shelf.guideLastUpdated {
+                                Label("Showing saved \(source.rawValue) listings", systemImage: "clock")
+                                    .font(.headline)
+                                Text(
+                                    "Guide update failed. Last updated \(saved.formatted(date: .abbreviated, time: .shortened))."
+                                )
+                                .foregroundStyle(.secondary)
+                            } else {
+                                Text("\(source.rawValue) guide unavailable. Channels are still playable.")
+                                    .foregroundStyle(.secondary)
+                            }
+                            Button("Retry guide") { Task { await library.refresh(source) } }
+                                .disabled(library.loading.contains(source))
+                        }
                     }
                 }
                 switch destination {

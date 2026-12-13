@@ -125,6 +125,8 @@ public struct Shelf: Codable, Sendable {
     public var favourites = Set<String>()
     public var languages: [String: TrackPreference]?
     public var guideFailed = false
+    public internal(set) var guideRefreshAfter: Date?
+    public internal(set) var guideLastUpdated: Date?
     public var updated = Date()
     public init() {}
 }

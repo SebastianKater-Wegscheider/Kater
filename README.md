@@ -15,7 +15,7 @@ The script verifies the local ad hoc signature. This build is for the Mac that b
 
 1. Choose **Jellyfin**, **M3U playlist** or **Xtream Codes**. Enter the complete server URL, including any base path. For M3U, paste the playlist URL. Add a separate XMLTV guide if the playlist doesn't advertise one. Use HTTPS where possible. HTTP exposes requests on the network.
 2. Keep **Remember on this device** enabled to save the connection in Keychain and listings in encrypted local storage. Turn it off for a session-only test. Each source type has one connection slot.
-3. On Home, choose **Resume** or start a channel directly. Star a channel to keep it on Home. Search covers films, episodes, channels and current programmes. The guide uses the Mac's time zone.
+3. On Home, choose **Resume** or start a channel directly. Star a channel to keep it on Home. Search covers films, episodes, channels and current programmes. The guide uses the Mac's time zone. If a guide update fails, Player keeps unexpired listings for matching channels. Choose **Retry guide** in Live TV to update them.
 4. In playback, use **Space** to pause, **←** and **→** to seek ten seconds, **F** for full screen and **Esc** to return. Use **Audio & Subtitles** for Jellyfin track changes. New episodes can reuse the series’ last explicit track choice by language and role. A resumed item uses the server selection. The live player steps within the current Live TV group or favourites filter.
 5. In **Manage Sources**, select a connection to refresh, replace or remove it. Removal clears local access and cached listings for that source. The app attempts to revoke the Jellyfin session when online. An offline server may still list the old session.
 

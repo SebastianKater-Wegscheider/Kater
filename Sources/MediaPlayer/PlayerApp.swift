@@ -69,6 +69,9 @@ struct PlayerApp: App {
                 guard phase == .active else { return }
                 while !Task.isCancelled {
                     do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                    if library.restored, playback.choice == nil {
+                        await library.refreshDueGuides()
+                    }
                     if library.restored, playback.choice == nil, library.history?.needsRetry == true,
                         library.issues[.jellyfin] != .rejected, !library.resolving
                     {

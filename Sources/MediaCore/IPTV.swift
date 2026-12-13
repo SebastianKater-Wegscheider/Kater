@@ -28,9 +28,7 @@ public struct IPTV: Sendable {
                 let data = try await HTTP.data(guide)
                 let ids = Set(shelf.channels.map(\.guideID)).subtracting([""])
                 let schedule = try Guide.read(data, ids: ids)
-                for i in shelf.channels.indices {
-                    shelf.channels[i].programmes = schedule[shelf.channels[i].guideID] ?? []
-                }
+                shelf.applyGuide(schedule, now: Date())
             } catch {
                 try Task.checkCancellation()
                 shelf.guideFailed = true
@@ -61,7 +59,10 @@ public struct IPTV: Sendable {
             if line.hasPrefix("#EXTM3U") {
                 for key in ["x-tvg-url", "url-tvg", "tvg-url"] {
                     if let first = field(line, key).split(separator: ",").first,
-                        let address = try? HTTP.address(String(first))
+                        let link = URL(
+                            string: first.trimmingCharacters(in: .whitespaces),
+                            relativeTo: account.address)?.absoluteURL,
+                        let address = try? HTTP.address(link.absoluteString)
                     {
                         guide = address
                         break
@@ -161,6 +162,7 @@ final class Guide: NSObject, XMLParserDelegate {
     private var slot: (String, Date, Date)?
     private var title = ""
     private var reading = false
+    private var root: String?
     private let formatter = DateFormatter()
 
     init(ids: Set<String>, now: Date) {
@@ -177,7 +179,9 @@ final class Guide: NSObject, XMLParserDelegate {
         parser.delegate = guide
         parser.shouldResolveExternalEntities = false
         parser.externalEntityResolvingPolicy = .never
-        guard parser.parse() else { throw PlaybackIssue.invalidData }
+        let parsed = parser.parse()
+        try Task.checkCancellation()
+        guard parsed, guide.root == "tv" else { throw PlaybackIssue.invalidData }
         return guide.shows.mapValues { $0.sorted { $0.start < $1.start } }
     }
 
@@ -192,6 +196,11 @@ final class Guide: NSObject, XMLParserDelegate {
         _ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
         qualifiedName qName: String?, attributes a: [String: String]
     ) {
+        if Task.isCancelled {
+            parser.abortParsing()
+            return
+        }
+        if root == nil { root = elementName }
         if elementName == "programme" {
             slot = nil
             title = ""

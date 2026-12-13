@@ -6,7 +6,7 @@ struct TitleRoute: Hashable {
 }
 
 #if os(tvOS)
-    private let posterSize: CGFloat = 260
+    private let posterSize: CGFloat = 250
     private let posterGap: CGFloat = 40
 #else
     private let posterSize: CGFloat = 138
@@ -38,7 +38,12 @@ struct LibraryGrid: View {
         let isTV = shows ?? index.movies.isEmpty
         let titles = sorted(isTV ? index.shows : index.movies)
         let active = collections.first { $0.id == folder }
-        VStack(alignment: .leading, spacing: 18) {
+        #if os(tvOS)
+            let gap: CGFloat = 40
+        #else
+            let gap: CGFloat = 18
+        #endif
+        VStack(alignment: .leading, spacing: gap) {
             Picker("Library", selection: Binding(get: { isTV }, set: { shows = $0 })) {
                 Text("Movies").tag(false)
                 Text("TV Shows").tag(true)
@@ -212,6 +217,9 @@ struct PosterGrid: View {
 private struct PosterLink: View {
     let title: Catalogue.Title
     var body: some View {
+        #if os(tvOS)
+            TVPoster(title: title)
+        #else
         NavigationLink(value: TitleRoute(id: title.id)) {
             VStack(alignment: .leading, spacing: 5) {
                 Artwork(film: title.artwork)
@@ -237,6 +245,7 @@ private struct PosterLink: View {
             .contextMenu { FilmActions(film: title.suggested) }
             .accessibilityLabel(title.name)
             .accessibilityValue(title.detail + (title.finished ? ", watched" : ""))
+        #endif
     }
 }
 
@@ -412,7 +421,86 @@ struct TitleDetail: View {
         }
     }
 
-    var body: some View {
+    #if os(tvOS)
+        private var television: some View {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 48) {
+                    TVStage(film: title.suggested, title: title, detail: true, info: info,
+                        images: bannerImages, play: play) { EmptyView() }
+
+                    if let season = title.seasons.first(where: { $0.id == (selectedSeason ?? title.startingSeason) })
+                        ?? title.seasons.first {
+                        VStack(alignment: .leading, spacing: 36) {
+                            HStack {
+                                if title.seasons.count > 1 {
+                                    Menu {
+                                        Picker("Season", selection: Binding(
+                                            get: { season.id }, set: { selectedSeason = $0 }
+                                        )) {
+                                            ForEach(title.seasons) { item in Text(item.name).tag(item.id) }
+                                        }
+                                    } label: {
+                                        HStack {
+                                            Text(season.name).font(.headline)
+                                            Image(systemName: "chevron.down").font(.caption)
+                                        }
+                                    }.buttonStyle(.glass).accessibilityIdentifier("season.picker")
+                                } else {
+                                    Text(season.name).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                                }
+                                Spacer()
+                                let count = season.episodes.count
+                                Text(count == 1 ? "1 episode" : "\(count) episodes")
+                                    .font(.callout).foregroundStyle(.secondary)
+                            }
+                            TVFilmRail(films: season.episodes, season: true, play: play).id(season.id)
+                        }.focusSection()
+                    }
+
+                    if let people = info?.people, !people.isEmpty {
+                        TVShelf(title: "Cast & Crew") {
+                            TVRail {
+                                ForEach(Array(people.prefix(18).enumerated()), id: \.offset) { _, person in
+                                    VStack(spacing: 10) {
+                                        LibraryImage(
+                                            keys: person.image.map { [ArtworkKey(person.id, tag: $0, width: 240)] } ?? [],
+                                            seed: person.id, symbol: "person.fill"
+                                        ).frame(width: 186, height: 186).clipShape(Circle())
+                                        Text(person.name).font(.callout.weight(.semibold)).lineLimit(1)
+                                        Text(person.role ?? person.kind ?? "").font(.caption)
+                                            .foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                    .frame(width: 250).accessibilityElement(children: .combine).focusable()
+                                }
+                            }
+                        }
+                    }
+                    if !related.isEmpty {
+                        TVShelf(title: "More Like This") { PosterRail(titles: related) }
+                    }
+                    TVShelf(title: "About") {
+                        VStack(alignment: .leading, spacing: 18) {
+                            Text(title.name).font(.title3.bold())
+                            if !metadata.isEmpty { Text(metadata).font(.callout).foregroundStyle(.secondary) }
+                            synopsis
+                        }
+                        .frame(maxWidth: 1300, alignment: .leading).padding(36)
+                        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 24))
+                        .focusable()
+                    }
+                }
+                .padding(.horizontal, TVLayout.margin).padding(.bottom, 80)
+            }
+            .background(Color.black.ignoresSafeArea())
+            .scrollIndicators(.hidden)
+            .ignoresSafeArea(.container, edges: [.top, .horizontal])
+        }
+    #endif
+
+    @ViewBuilder private var page: some View {
+        #if os(tvOS)
+            television
+        #else
         ScrollView {
             VStack(spacing: 0) {
                 banner
@@ -456,6 +544,11 @@ struct TitleDetail: View {
                 }.padding(20)
             }.frame(maxWidth: 1000, alignment: .leading).frame(maxWidth: .infinity)
         }
+        #endif
+    }
+
+    var body: some View {
+        page
         .task(id: title.id) {
             guard let account = library.accounts[.jellyfin], title.artwork.id.hasPrefix(account.id.uuidString + "/")
             else { return }

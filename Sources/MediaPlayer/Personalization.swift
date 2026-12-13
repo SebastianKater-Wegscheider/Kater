@@ -153,6 +153,7 @@ struct Highlights: View {
     @Environment(\.dynamicTypeSize) private var type
     @State private var offset = 0
     @State private var manual = false
+    @State private var visible = true
     let first: Film
     let compact: Bool
     let play: (Film) -> Void
@@ -169,35 +170,47 @@ struct Highlights: View {
         let index = offset % films.count
         let film = films[index]
         let next = films[(index + 1) % films.count]
-        Hero(
-            title: film.name, detail: film.subtitle,
-            actionTitle: film.hasProgress ? "Resume  \(film.position.timestamp)" : "Play",
-            action: { play(film) }, compact: compact, featured: film
-        ) {
-            Artwork(film: film, cinematic: true).id(film.id).transition(.opacity)
-        }
-        .overlay(alignment: .topTrailing) {
-            if films.count > 1 && type <= .large {
-                HStack(spacing: 0) {
-                    Button {
-                        manual = true
-                        offset = (index + films.count - 1) % films.count
-                    } label: {
-                        Image(systemName: "chevron.left").frame(minWidth: 44, minHeight: 44)
-                    }.accessibilityLabel("Previous highlight")
-                    Text("\(index + 1)/\(films.count)").font(.caption.monospacedDigit())
-                    Button {
-                        manual = true
-                        offset = (index + 1) % films.count
-                    } label: {
-                        Image(systemName: "chevron.right").frame(minWidth: 44, minHeight: 44)
-                    }.accessibilityLabel("Next highlight").accessibilityIdentifier("highlight.next")
-                }.foregroundStyle(.white)
-                    #if !os(tvOS)
-                        .buttonStyle(.plain)
-                    #endif
-                    .background(.black.opacity(0.55), in: Capsule()).padding(14)
-            }
+        Group {
+            #if os(tvOS)
+                TVStage(film: film, title: library.catalogue.title(for: film), play: play) {
+                    if films.count > 1 {
+                        TVPages(index: index, count: films.count) { change in
+                            manual = true
+                            offset = (index + films.count + change) % films.count
+                        }
+                    }
+                }
+                .onScrollVisibilityChange(threshold: 0.6) { visible = $0 }
+            #else
+                Hero(
+                    title: film.name, detail: film.subtitle,
+                    actionTitle: film.hasProgress ? "Resume  \(film.position.timestamp)" : "Play",
+                    action: { play(film) }, compact: compact, featured: film
+                ) {
+                    Artwork(film: film, cinematic: true).id(film.id).transition(.opacity)
+                }
+                .overlay(alignment: .topTrailing) {
+                    if films.count > 1 && type <= .large {
+                        HStack(spacing: 0) {
+                            Button {
+                                manual = true
+                                offset = (index + films.count - 1) % films.count
+                            } label: {
+                                Image(systemName: "chevron.left").frame(minWidth: 44, minHeight: 44)
+                            }.accessibilityLabel("Previous highlight")
+                            Text("\(index + 1)/\(films.count)").font(.caption.monospacedDigit())
+                            Button {
+                                manual = true
+                                offset = (index + 1) % films.count
+                            } label: {
+                                Image(systemName: "chevron.right").frame(minWidth: 44, minHeight: 44)
+                            }.accessibilityLabel("Next highlight").accessibilityIdentifier("highlight.next")
+                        }.foregroundStyle(.white)
+                            .buttonStyle(.plain)
+                            .background(.black.opacity(0.55), in: Capsule()).padding(14)
+                    }
+                }
+            #endif
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: index)
         .contextMenu { FilmActions(film: film) }
@@ -209,13 +222,13 @@ struct Highlights: View {
             guard !Task.isCancelled, playback.choice == nil, store === library.artwork else { return }
             _ = await store.image(ArtworkKey.images(for: next, cinematic: true))
         }
-        .task(id: rotate && !manual && !voiceOver && !reduceMotion && phase == .active && playback.choice == nil) {
-            guard type <= .large, rotate, !manual, !voiceOver, !reduceMotion, phase == .active, playback.choice == nil,
+        .task(id: visible && rotate && !manual && !voiceOver && !reduceMotion && phase == .active && playback.choice == nil) {
+            guard visible, type <= .large, rotate, !manual, !voiceOver, !reduceMotion, phase == .active, playback.choice == nil,
                 films.count > 1
             else { return }
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(first.hasProgress && offset == 0 ? 30 : 12)) } catch { return }
-                offset = (offset + 1) % films.count
+                offset += 1
             }
         }
     }

@@ -543,6 +543,9 @@ struct LanguageSheet: View {
 
         func makeUIViewController(context: Context) -> AVPlayerViewController {
             let view = AVPlayerViewController()
+            // AVKit negotiates the asset's refresh rate and dynamic range when the
+            // Apple TV's Match Content settings and the display allow a mode change.
+            view.appliesPreferredDisplayCriteriaAutomatically = true
             view.delegate = context.coordinator
             context.coordinator.playback = playback
             #if DEBUG && targetEnvironment(simulator)

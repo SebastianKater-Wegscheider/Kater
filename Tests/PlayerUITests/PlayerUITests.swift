@@ -487,7 +487,7 @@ final class PlayerUITests: XCTestCase {
             app.buttons["playback.close"].tap()
         #elseif os(tvOS)
             let remote = XCUIRemote.shared
-            if !resume.hasFocus { remote.press(.down) }
+            if !resume.hasFocus { remote.press(.right) }
             XCTAssertTrue(resume.hasFocus)
             record("Focused resume")
             remote.press(.select)
@@ -511,12 +511,42 @@ final class PlayerUITests: XCTestCase {
     }
 
     #if os(tvOS)
+        func testRemoteLibrary() throws {
+            let app = try launch(jellyfinOnly: true)
+            let remote = XCUIRemote.shared
+            let play = app.buttons["featured.play"].firstMatch
+            XCTAssertTrue(play.waitForExistence(timeout: 45))
+            record("TV Home")
+            if !play.hasFocus { remote.press(.right) }
+            XCTAssertTrue(play.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+            remote.press(.right)
+            let details = app.buttons["featured.details"].firstMatch
+            XCTAssertTrue(details.wait(for: \.hasFocus, toEqual: true, timeout: 4))
+            remote.press(.select)
+            XCTAssertTrue(app.buttons["title.play"].waitForExistence(timeout: 8))
+            let season = app.buttons["season.picker"].firstMatch
+            record("TV series")
+            remote.press(.down)
+            XCTAssertTrue(season.wait(for: \.hasFocus, toEqual: true, timeout: 4))
+            remote.press(.down)
+            let first = app.buttons["episode.S1 E1"].firstMatch
+            XCTAssertTrue(first.wait(for: \.hasFocus, toEqual: true, timeout: 4))
+            remote.press(.right)
+            XCTAssertTrue(app.buttons["episode.S1 E2"].wait(for: \.hasFocus, toEqual: true, timeout: 4))
+            record("TV season")
+            remote.press(.menu)
+            XCTAssertTrue(details.wait(for: \.hasFocus, toEqual: true, timeout: 6))
+            remote.press(.menu)
+            XCTAssertTrue(app.descendants(matching: .any)["Library"].firstMatch.waitForExistence(timeout: 6))
+            record("TV sidebar")
+        }
+
         func testRemoteEpisodes() throws {
             let app = try launch()
             let remote = XCUIRemote.shared
             let play = app.buttons["featured.play"].firstMatch
             XCTAssertTrue(play.waitForExistence(timeout: 45))
-            for _ in 0..<3 where !play.hasFocus { remote.press(.down) }
+            if !play.hasFocus { remote.press(.right) }
             XCTAssertTrue(play.hasFocus)
             remote.press(.select)
             let browse = app.buttons["playback.browse"]
@@ -545,6 +575,7 @@ final class PlayerUITests: XCTestCase {
             let guide = app.buttons["guide.open"]
             XCTAssertTrue(guide.waitForExistence(timeout: 45))
             record("Remote live tab")
+            if !guide.hasFocus && !app.buttons["featured.play"].hasFocus { remote.press(.right) }
             for step in 0..<7 where !guide.hasFocus {
                 remote.press(.down)
                 if step == 2 || step == 6 { record("Remote focus " + String(step)) }

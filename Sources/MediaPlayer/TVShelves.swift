@@ -1,0 +1,222 @@
+#if os(tvOS)
+    import MediaCore
+    import SwiftUI
+
+    struct TVShelf<Content: View>: View {
+        let title: String
+        @ViewBuilder let content: () -> Content
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 26) {
+                Text(title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                content()
+            }.focusSection()
+        }
+    }
+
+    struct TVRail<Content: View>: View {
+        @ViewBuilder let content: () -> Content
+        var body: some View {
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: TVLayout.gap) {
+                    content()
+                }.scrollTargetLayout()
+            }
+            .scrollIndicators(.hidden).scrollTargetBehavior(.viewAligned).scrollClipDisabled()
+            .focusSection()
+        }
+    }
+
+    private struct TVProgress: View {
+        let film: Film
+        let watched: Bool
+        var body: some View {
+            if watched && film.position <= 0 {
+                Image(systemName: "checkmark.circle.fill")
+                    .symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.7))
+                    .padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            } else if film.position > 0 && film.duration > 0 {
+                VStack(spacing: 0) {
+                    Spacer()
+                    ProgressView(value: min(1, film.position / film.duration)).progressViewStyle(.linear)
+                        .tint(.white).padding(16)
+                        .background(
+                            LinearGradient(colors: [.clear, .black.opacity(0.78)], startPoint: .top, endPoint: .bottom))
+                }
+            }
+        }
+    }
+
+    private struct TVCaption: View {
+        let title: String
+        let detail: String
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.callout.weight(.semibold))
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+            .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityHidden(true)
+        }
+    }
+
+    struct TVPoster: View {
+        let title: Catalogue.Title
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 20) {
+                NavigationLink(value: TitleRoute(id: title.id)) {
+                    Artwork(film: title.artwork).aspectRatio(2.0 / 3, contentMode: .fit)
+                        .overlay { TVProgress(film: title.suggested, watched: title.finished) }
+                }
+                .buttonStyle(.card)
+                .buttonBorderShape(.roundedRectangle(radius: TVLayout.corner))
+                .contextMenu { FilmActions(film: title.suggested) }
+                .accessibilityLabel(title.name)
+                .accessibilityValue(title.detail + (title.finished ? ", watched" : ""))
+                TVCaption(title: title.name, detail: title.detail)
+            }
+        }
+    }
+
+    struct TVFilmRail: View {
+        @Environment(Library.self) private var library
+        let films: [Film]
+        var season = false
+        let play: (Film) -> Void
+
+        var body: some View {
+            TVRail {
+                ForEach(films) { film in
+                    VStack(alignment: .leading, spacing: 20) {
+                        Button {
+                            play(film)
+                        } label: {
+                            Artwork(film: film, still: film.isEpisode, cinematic: !film.isEpisode)
+                                .aspectRatio(16.0 / 9, contentMode: .fit)
+                                .overlay { TVProgress(film: film, watched: film.played == true) }
+                        }
+                        .buttonStyle(.card)
+                        .buttonBorderShape(.roundedRectangle(radius: TVLayout.corner))
+                        .contextMenu {
+                            FilmActions(film: film)
+                            if !season, let title = library.catalogue.title(for: film) {
+                                NavigationLink("Show Details", value: TitleRoute(id: title.id))
+                            }
+                        }
+                        .accessibilityLabel("\(film.name), \(film.subtitle)")
+                        .accessibilityValue(film.position > 0 ? "Resume at \(film.position.timestamp)" : "Play")
+                        .accessibilityIdentifier(
+                            season ? "episode." + (film.episode ?? film.itemID) : "film." + film.itemID)
+
+                        if season {
+                            TVCaption(
+                                title: film.title,
+                                detail: [film.episode, film.runningTime].compactMap { $0 }.joined(separator: " · "))
+                            Text(film.overview).font(.caption).foregroundStyle(.secondary).lineLimit(
+                                3, reservesSpace: true)
+                        } else {
+                            TVCaption(title: film.name, detail: film.subtitle)
+                        }
+                    }.frame(width: TVLayout.tile)
+                }
+            }
+        }
+    }
+
+    struct TVHome: View {
+        @Environment(Library.self) private var library
+        @AppStorage("browse.rows") private var order = ""
+        let channels: [Channel]
+        let now: Date
+        let tune: (Channel, [Channel]) -> Void
+        let play: (Film) -> Void
+
+        var body: some View {
+            ForEach(ShelfRow.ordered(order)) { row in
+                switch row {
+                case .resume: landscape(row, library.continueWatching)
+                case .next: landscape(row, library.catalogue.nextUp)
+                case .episodes: landscape(row, library.discovery.episodes)
+                case .saved: posters(row, library.watchlist)
+                case .picks: posters(row, library.discovery.recommendations)
+                case .movies: posters(row, library.discovery.movies)
+                case .shows: posters(row, library.discovery.shows)
+                case .live:
+                    if !channels.isEmpty {
+                        TVShelf(title: library.favourites.isEmpty ? "Live Now" : "Favourite Channels") {
+                            TVRail {
+                                ForEach(channels) { station in
+                                    Button {
+                                        tune(station, channels)
+                                    } label: {
+                                        VStack(alignment: .leading, spacing: 14) {
+                                            HStack {
+                                                StationMark(channel: station)
+                                                Text(station.name).font(.headline).lineLimit(1)
+                                            }
+                                            Text(station.current(at: now)?.title ?? "Watch live")
+                                                .font(.callout).lineLimit(2, reservesSpace: true)
+                                        }
+                                        .frame(width: TVLayout.tile - 56, alignment: .leading).padding(28)
+                                    }.buttonStyle(.card).id(station.id)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        @ViewBuilder private func posters(_ row: ShelfRow, _ titles: [Catalogue.Title]) -> some View {
+            if !titles.isEmpty {
+                TVShelf(title: row.rawValue) { PosterRail(titles: titles) }
+            }
+        }
+
+        @ViewBuilder private func landscape(_ row: ShelfRow, _ films: [Film]) -> some View {
+            if !films.isEmpty {
+                TVShelf(title: row.rawValue) { TVFilmRail(films: films, play: play) }
+            }
+        }
+    }
+
+    struct TVPreferences: View {
+        @Environment(Library.self) private var library
+        let manage: (Source?) -> Void
+
+        var body: some View {
+            HStack(alignment: .top, spacing: 100) {
+                TVShelf(title: "Sources") {
+                    ForEach(Source.allCases) { source in
+                        Button {
+                            manage(source)
+                        } label: {
+                            if library.accounts[source] != nil {
+                                StatusRow(source: source)
+                            } else {
+                                Label("Connect \(source.rawValue)", systemImage: "plus.circle")
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
+                }
+                TVShelf(title: "Preferences") {
+                    NavigationLink {
+                        PlaybackSettings()
+                    } label: {
+                        Label("Playback", systemImage: "play.rectangle").frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    NavigationLink {
+                        BrowseSettings()
+                    } label: {
+                        Label("Home & Search", systemImage: "slider.horizontal.3").frame(
+                            maxWidth: .infinity, alignment: .leading)
+                    }
+                    ReportButton()
+                }
+            }.buttonBorderShape(.roundedRectangle(radius: 18))
+        }
+    }
+#endif

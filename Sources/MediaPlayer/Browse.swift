@@ -244,71 +244,125 @@ struct Browse: View {
         }
     }
 
+    @ViewBuilder private var notices: some View {
+        ForEach(Source.allCases) { source in
+            if source == .jellyfin, library.issues[source] == .rejected {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(
+                        "Your Jellyfin sign-in has expired",
+                        systemImage: "person.crop.circle.badge.exclamationmark"
+                    )
+                    .font(.headline)
+                    Button("Sign In Again") { manage(.jellyfin) }
+                }
+            } else if let issue = library.issues[source] {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("\(source.rawValue) unavailable", systemImage: "exclamationmark.triangle")
+                        .font(.headline)
+                    Text(issue.localizedDescription).foregroundStyle(detailColor)
+                    HStack {
+                        Button("Retry \(source.rawValue)") { Task { await library.refresh(source) } }
+                            .disabled(library.loading.contains(source))
+                        Button("Manage") { manage(source) }
+                    }
+                }
+            } else if let shelf = library.shelves[source], shelf.guideFailed, destination == .live {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let saved = shelf.guideLastUpdated {
+                        Label("Showing saved \(source.rawValue) listings", systemImage: "clock")
+                            .font(.headline)
+                        Text(
+                            "Guide update failed. Last updated \(saved.formatted(date: .abbreviated, time: .shortened))."
+                        )
+                        .foregroundStyle(detailColor)
+                    } else {
+                        Text("\(source.rawValue) guide unavailable. Channels are still playable.")
+                            .foregroundStyle(detailColor)
+                    }
+                    Button("Retry guide") { Task { await library.refresh(source) } }
+                        .disabled(library.loading.contains(source))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var pendingPositions: some View {
+        if destination == .home, let history = library.history {
+            ForEach(history.positions) { position in
+                SavedPosition(position: position, onDisk: history.keepsOnDisk)
+            }
+        }
+    }
+
     private var catalogue: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: compact ? 15 : 22) {
-                if destination == .home, let history = library.history {
-                    ForEach(history.positions) { position in
-                        SavedPosition(position: position, onDisk: history.keepsOnDisk)
+            #if os(tvOS)
+                television
+            #else
+                VStack(alignment: .leading, spacing: compact ? 15 : 22) {
+                    pendingPositions
+                    if destination == .home || destination == .live {
+                        if destination == .home, let film = library.featuredFilm {
+                            Highlights(first: film, compact: compact, play: play).id(film.id)
+                        } else if let channel = featured {
+                            Hero(
+                                title: channel.current(at: now)?.title ?? channel.name,
+                                detail: channel.current(at: now).map {
+                                    "\(channel.name)  ·  \($0.start.formatted(date: .omitted, time: .shortened)) – \($0.end.formatted(date: .omitted, time: .shortened))"
+                                } ?? "Live TV",
+                                actionTitle: "Watch live",
+                                action: { tune(channel, within: destination == .live ? guideChannels : homeChannels) },
+                                live: true, compact: compact
+                            ) { ArtworkPlaceholder(seed: channel.id) }
+                        }
                     }
-                }
-                if destination == .home || destination == .live {
-                    if destination == .home, let film = library.featuredFilm {
-                        Highlights(first: film, compact: compact, play: play).id(film.id)
+                    notices
+                    switch destination {
+                    case .home: home
+                    case .live: live
+                    case .library:
+                        if library.accounts[.jellyfin] == nil {
+                            add(.jellyfin)
+                        } else if library.films.isEmpty {
+                            empty("No films or episodes yet")
+                        } else {
+                            LibraryGrid(initialFolder: initialFolder).id(library.accounts[.jellyfin]?.id)
+                        }
+                    case .search: results
+                    }
+                }.padding(compact ? 16 : 24).frame(maxWidth: 1320, alignment: .leading).frame(maxWidth: .infinity)
+            #endif
+        }
+        #if os(tvOS)
+            .scrollIndicators(.hidden)
+            .background(Color.black.ignoresSafeArea())
+            .ignoresSafeArea(.container, edges: destination == .home ? [.top, .horizontal] : [])
+        #endif
+        #if os(iOS)
+            .scrollDismissesKeyboard(.immediately)
+            .scrollEdgeEffectStyle(largeText || solid || contrast == .increased ? .hard : nil, for: .vertical)
+            .navigationBarTitleDisplayMode(largeText ? .inline : .automatic)
+        #endif
+        .id(destination)
+    }
+
+    #if os(tvOS)
+        @ViewBuilder private var television: some View {
+            VStack(alignment: .leading, spacing: 48) {
+                if destination == .home {
+                    if let film = library.featuredFilm {
+                        Highlights(first: film, compact: false, play: play).id(film.id)
                     } else if let channel = featured {
-                        Hero(
-                            title: channel.current(at: now)?.title ?? channel.name,
-                            detail: channel.current(at: now).map {
-                                "\(channel.name)  ·  \($0.start.formatted(date: .omitted, time: .shortened)) – \($0.end.formatted(date: .omitted, time: .shortened))"
-                            } ?? "Live TV",
-                            actionTitle: "Watch live",
-                            action: { tune(channel, within: destination == .live ? guideChannels : homeChannels) },
-                            live: true, compact: compact
-                        ) { ArtworkPlaceholder(seed: channel.id) }
+                        liveHeader(channel).padding(.top, 60)
                     }
+                } else if destination != .search {
+                    Text(destination.rawValue).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
                 }
-                ForEach(Source.allCases) { source in
-                    if source == .jellyfin, library.issues[source] == .rejected {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Label(
-                                "Your Jellyfin sign-in has expired",
-                                systemImage: "person.crop.circle.badge.exclamationmark"
-                            )
-                            .font(.headline)
-                            Button("Sign In Again") { manage(.jellyfin) }
-                        }
-                    } else if let issue = library.issues[source] {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Label("\(source.rawValue) unavailable", systemImage: "exclamationmark.triangle")
-                                .font(.headline)
-                            Text(issue.localizedDescription).foregroundStyle(detailColor)
-                            HStack {
-                                Button("Retry \(source.rawValue)") { Task { await library.refresh(source) } }
-                                    .disabled(library.loading.contains(source))
-                                Button("Manage") { manage(source) }
-                            }
-                        }
-                    } else if let shelf = library.shelves[source], shelf.guideFailed, destination == .live {
-                        VStack(alignment: .leading, spacing: 6) {
-                            if let saved = shelf.guideLastUpdated {
-                                Label("Showing saved \(source.rawValue) listings", systemImage: "clock")
-                                    .font(.headline)
-                                Text(
-                                    "Guide update failed. Last updated \(saved.formatted(date: .abbreviated, time: .shortened))."
-                                )
-                                .foregroundStyle(detailColor)
-                            } else {
-                                Text("\(source.rawValue) guide unavailable. Channels are still playable.")
-                                    .foregroundStyle(detailColor)
-                            }
-                            Button("Retry guide") { Task { await library.refresh(source) } }
-                                .disabled(library.loading.contains(source))
-                        }
-                    }
-                }
+                pendingPositions
+                if destination != .settings { notices }
                 switch destination {
-                case .home: home
-                case .live: live
+                case .home:
+                    TVHome(channels: homeChannels, now: now, tune: tune, play: play)
                 case .library:
                     if library.accounts[.jellyfin] == nil {
                         add(.jellyfin)
@@ -317,17 +371,50 @@ struct Browse: View {
                     } else {
                         LibraryGrid(initialFolder: initialFolder).id(library.accounts[.jellyfin]?.id)
                     }
+                case .watchlist:
+                    if library.accounts[.jellyfin] == nil {
+                        add(.jellyfin)
+                    } else if library.watchlist.isEmpty {
+                        ContentUnavailableView("Your Watchlist is empty", systemImage: "bookmark",
+                            description: Text("Use + on a movie or series to save it to your Jellyfin favourites."))
+                            .frame(minHeight: 540)
+                    } else {
+                        PosterGrid(titles: library.watchlist)
+                    }
                 case .search: results
+                case .live:
+                    if let channel = featured { liveHeader(channel) }
+                    live
+                case .settings:
+                    TVPreferences(manage: manage)
                 }
-            }.padding(compact ? 16 : 24).frame(maxWidth: 1320, alignment: .leading).frame(maxWidth: .infinity)
+            }
+            .padding(.horizontal, destination == .home ? TVLayout.margin : 0)
+            .padding(.bottom, 80)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        #if os(iOS)
-            .scrollDismissesKeyboard(.immediately)
-            .scrollEdgeEffectStyle(largeText || solid || contrast == .increased ? .hard : nil, for: .vertical)
-            .navigationBarTitleDisplayMode(largeText ? .inline : .automatic)
-        #endif
-        .id(destination)
-    }
+
+        private func liveHeader(_ channel: Channel) -> some View {
+            VStack(alignment: .leading, spacing: 25) {
+                HStack(spacing: 18) {
+                    StationMark(channel: channel)
+                    Text(channel.name).font(.headline)
+                    if let show = channel.current(at: now) {
+                        Text((show.start..<show.end).formatted(date: .omitted, time: .shortened))
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                if let show = channel.current(at: now) {
+                    Text(show.title).font(.title.bold()).lineLimit(2)
+                }
+                Button {
+                    tune(channel, within: destination == .live ? guideChannels : homeChannels)
+                } label: {
+                    Label("Watch live", systemImage: "play.fill")
+                }.buttonStyle(.glass).buttonBorderShape(.capsule).accessibilityIdentifier("featured.play")
+            }.focusSection()
+        }
+    #endif
 
     private var guideChannels: [Channel] { selection.channels(in: library) }
 
@@ -433,8 +520,21 @@ struct Browse: View {
 
     @ViewBuilder private var live: some View {
         if library.accounts[.playlist] == nil && library.accounts[.xtream] == nil {
-            add(.playlist)
-            add(.xtream)
+            #if os(tvOS)
+                ContentUnavailableView {
+                    Label("Connect Live TV", systemImage: "antenna.radiowaves.left.and.right")
+                } description: {
+                    Text("Add your provider to browse channels and see what’s on now.")
+                } actions: {
+                    HStack(spacing: 36) {
+                        add(.playlist)
+                        add(.xtream)
+                    }.buttonStyle(.glass)
+                }.frame(minHeight: 640)
+            #else
+                add(.playlist)
+                add(.xtream)
+            #endif
             #if !os(tvOS)
                 NavigationLink {
                     TVGuide(selection: selection, preview: true)
@@ -531,7 +631,17 @@ struct Browse: View {
         #endif
         .accessibilityIdentifier("search.scope")
         if term.isEmpty {
-            empty("Search your library and live channels")
+            #if os(tvOS)
+                if !library.catalogue.recentlyAdded.isEmpty && scope == .all {
+                    TVShelf(title: "Recently Added") {
+                        PosterRail(titles: library.catalogue.recentlyAdded)
+                    }
+                } else {
+                    empty("Search your library and live channels")
+                }
+            #else
+                empty("Search your library and live channels")
+            #endif
         } else if looking {
             ProgressView()
         } else {
@@ -586,6 +696,9 @@ struct Browse: View {
             }
             if !mediaResults.episodes.isEmpty {
                 heading("Episodes")
+                #if os(tvOS)
+                    TVFilmRail(films: Array(mediaResults.episodes.prefix(limit)), play: play)
+                #else
                 LazyVGrid(
                     columns: [GridItem(.adaptive(minimum: posterWidth), spacing: 24)], alignment: .leading, spacing: 24
                 ) {
@@ -593,6 +706,7 @@ struct Browse: View {
                         playable(film).contextMenu { FilmActions(film: film) }
                     }
                 }
+                #endif
             }
             if [
                 stations.count, shows.count, mediaResults.people.count, mediaResults.titles.count,
@@ -651,9 +765,7 @@ struct Browse: View {
                         tune(channel, within: items)
                     } label: {
                         HStack(spacing: 12) {
-                            #if !os(tvOS)
-                                if channel.logo != nil && !largeText { StationMark(channel: channel) }
-                            #endif
+                            if channel.logo != nil && !largeText { StationMark(channel: channel) }
                             ViewThatFits(in: .horizontal) {
                                 HStack(spacing: 16) {
                                     Text(channel.name).font(.headline).frame(

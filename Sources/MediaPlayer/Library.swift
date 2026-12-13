@@ -15,9 +15,13 @@ final class Library {
     }
 
     func logoKey(for film: Film) -> ArtworkKey? {
-        discovery.metadata[film.titleItemID]?.logo.map {
-            ArtworkKey(film.titleItemID, tag: $0, width: 720, logo: true)
-        }
+        #if os(tvOS)
+            nil
+        #else
+            discovery.metadata[film.titleItemID]?.logo.map {
+                ArtworkKey(film.titleItemID, tag: $0, width: 720, logo: true)
+            }
+        #endif
     }
 
     private func preloadArtwork(_ account: Account) {
@@ -28,7 +32,12 @@ final class Library {
             requests.append(ArtworkKey.images(for: hero, cinematic: true))
             if let key = logoKey(for: hero) { requests.append([key]) }
         }
-        for item in (Array(continueWatching.dropFirst().prefix(3)) + catalogue.nextUp.prefix(2)) {
+        #if os(tvOS)
+            let firstRow = continueWatching.prefix(5)
+        #else
+            let firstRow = continueWatching.dropFirst().prefix(3)
+        #endif
+        for item in (Array(firstRow) + catalogue.nextUp.prefix(2)) {
             requests.append(ArtworkKey.images(for: item, still: item.isEpisode))
         }
         let covers =

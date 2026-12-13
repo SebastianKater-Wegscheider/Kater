@@ -6,6 +6,10 @@ enum Destination: String, CaseIterable, Identifiable {
     case library = "Library"
     case live = "Live TV"
     case search = "Search"
+    #if os(tvOS)
+        case watchlist = "Watchlist"
+        case settings = "Settings"
+    #endif
     var id: String { rawValue }
     #if !os(macOS)
         var role: TabRole? {
@@ -23,6 +27,10 @@ enum Destination: String, CaseIterable, Identifiable {
         case .library: "books.vertical"
         case .live: "tv"
         case .search: "magnifyingglass"
+        #if os(tvOS)
+            case .watchlist: "bookmark"
+            case .settings: "gearshape"
+        #endif
         }
     }
 }
@@ -160,7 +168,7 @@ struct Root: View {
                     playback.stop()
                     #if os(macOS)
                         mac.open(.home)
-                    #else
+                    #elseif os(iOS)
                         destination = .home
                     #endif
                     if issue == .rejected { manage(.jellyfin) }
@@ -310,8 +318,10 @@ struct Root: View {
                         }
                     }
                 }
-                #if os(iOS)
-                    .tabViewStyle(.sidebarAdaptable)
+                .tabViewStyle(.sidebarAdaptable)
+                #if os(tvOS)
+                    .preferredColorScheme(.dark)
+                    .modifier(TVSidebar())
                 #endif
             }
         #endif

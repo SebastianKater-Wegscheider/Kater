@@ -42,6 +42,7 @@ struct LibraryImage: View {
     let keys: [ArtworkKey]
     let seed: String
     var symbol: String?
+    var fitBackdrop = false
     private struct Request: Equatable {
         let account: UUID?
         let keys: [ArtworkKey]
@@ -60,7 +61,23 @@ struct LibraryImage: View {
             ZStack {
                 ArtworkPlaceholder(seed: seed, symbol: (keys.isEmpty || current) && image == nil ? symbol : nil)
                 if let image {
-                    Image(decorative: image, scale: 1).resizable().scaledToFill().transition(.opacity)
+                    let artwork = Image(decorative: image, scale: 1).resizable()
+                    if fitBackdrop {
+                        // Fade the actual image edge, including portrait fallbacks and
+                        // ultrawide backdrops. Keep the entire source inside the stage.
+                        artwork.scaledToFit()
+                            .mask {
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .clear, location: 0),
+                                        .init(color: .black, location: 0.28),
+                                    ], startPoint: .leading, endPoint: .trailing)
+                            }
+                            .frame(width: geo.size.width, height: geo.size.height, alignment: .trailing)
+                            .background(.black).transition(.opacity)
+                    } else {
+                        artwork.scaledToFill().transition(.opacity)
+                    }
                 }
             }.frame(width: geo.size.width, height: geo.size.height).clipped()
         }

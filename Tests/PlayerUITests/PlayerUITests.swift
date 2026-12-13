@@ -3,13 +3,14 @@ import XCTest
 /// Run only on a disposable simulator with the development loopback servers.
 @MainActor
 final class PlayerUITests: XCTestCase {
-    private func launch(fixtures: Bool = true) throws -> XCUIApplication {
+    private func launch(fixtures: Bool = true, slow: Bool = false) throws -> XCUIApplication {
         #if !targetEnvironment(simulator)
             throw XCTSkip("These checks require the Mac loopback test servers in Simulator.")
         #else
             continueAfterFailure = false
             let app = XCUIApplication()
             if fixtures { app.launchArguments = ["--local-fixtures", "--muted"] }
+            if slow { app.launchArguments.append("--slow-open") }
             app.launch()
             return app
         #endif
@@ -23,6 +24,69 @@ final class PlayerUITests: XCTestCase {
     }
 
     #if os(iOS)
+        func testOpening() throws {
+            let app = try launch(slow: true)
+            XCTAssertTrue(app.buttons["featured.play"].firstMatch.waitForExistence(timeout: 45))
+            app.buttons["Library"].firstMatch.tap()
+            let folders = app.buttons["library.folders"].firstMatch
+            XCTAssertTrue(folders.waitForExistence(timeout: 10))
+            folders.tap()
+            app.buttons["Shows"].firstMatch.tap()
+            let show = app.buttons["North Lake"].firstMatch
+            XCTAssertTrue(show.waitForExistence(timeout: 10))
+            record("Filtered library")
+            show.tap()
+            let play = app.buttons["title.play"]
+            XCTAssertTrue(play.waitForExistence(timeout: 8))
+            play.tap()
+            let cancel = app.buttons["playback.cancel"]
+            XCTAssertTrue(cancel.waitForExistence(timeout: 8))
+            XCTAssertFalse(app.buttons["playback.close"].exists)
+            record("Opening episode")
+            cancel.tap()
+            XCTAssertTrue(play.waitForExistence(timeout: 8))
+            XCTAssertTrue(play.isEnabled)
+            XCTAssertFalse(cancel.exists)
+        }
+
+        func testLibrary() throws {
+            let app = try launch()
+            XCTAssertTrue(app.buttons["featured.play"].firstMatch.waitForExistence(timeout: 45))
+            app.buttons["Library"].firstMatch.tap()
+            let movie = app.buttons["Alpine Light"].firstMatch
+            XCTAssertTrue(movie.waitForExistence(timeout: 10))
+            record("Movies")
+            movie.tap()
+            XCTAssertTrue(app.buttons["title.play"].waitForExistence(timeout: 10))
+            record("Movie details")
+            app.navigationBars.buttons.firstMatch.tap()
+            app.buttons["TV Shows"].firstMatch.tap()
+            let series = app.buttons["North Lake"].firstMatch
+            XCTAssertTrue(series.waitForExistence(timeout: 8))
+            record("TV Shows")
+            series.tap()
+            XCTAssertTrue(app.buttons["episode.S1 E1"].waitForExistence(timeout: 10))
+            let next = app.buttons["episode.S1 E2"]
+            XCTAssertTrue(next.waitForExistence(timeout: 8))
+            record("Season and episodes")
+            if app.buttons["season.picker"].exists {
+                app.buttons["season.picker"].tap()
+                app.buttons["Season 2"].firstMatch.tap()
+                XCTAssertTrue(app.buttons["episode.S2 E1"].waitForExistence(timeout: 6))
+                record("Second season")
+                app.buttons["season.picker"].tap()
+                app.buttons["Season 1"].firstMatch.tap()
+            }
+            if !next.isHittable { app.swipeUp() }
+            next.tap()
+            let close = app.buttons["playback.close"]
+            XCTAssertTrue(close.waitForExistence(timeout: 45))
+            record("Episode player")
+            close.tap()
+            XCTAssertTrue(next.waitForExistence(timeout: 8))
+            record("Return to season")
+        }
+
         func testAccessibleBrowsing() throws {
             let app = try launch()
             let play = app.buttons["featured.play"].firstMatch

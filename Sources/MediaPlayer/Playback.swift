@@ -57,6 +57,9 @@ final class Playback {
     var history: (() -> ProgressJournal?)?
     private var currentHistory: ProgressJournal?
     private(set) var ready = false
+    #if os(iOS)
+        var firstPicture: ContinuousClock.Instant?
+    #endif
     private(set) var reconnecting = false
     private(set) var position = 0.0
     private(set) var seekPreview: Double?
@@ -87,7 +90,7 @@ final class Playback {
         var displayedFrame: ContinuousClock.Instant?
         weak var displayController: AVPlayerViewController?
     #endif
-    var didStop: (() -> Void)?
+    var didStop: ((String) -> Void)?
     var preferences: ((Film) -> TrackPreference?)?
     var didSelectTracks: ((Ticket) -> Void)?
 
@@ -118,6 +121,13 @@ final class Playback {
             await old.value
             guard !Task.isCancelled, generation == id else { return }
             do {
+                #if DEBUG && targetEnvironment(simulator)
+                    if ProcessInfo.processInfo.arguments.contains("--local-fixtures"),
+                        ProcessInfo.processInfo.arguments.contains("--slow-open")
+                    {
+                        try await Task.sleep(for: .seconds(30))
+                    }
+                #endif
                 if afterInterruption { try await Task.sleep(for: .milliseconds(700)) }
                 #if os(iOS) || os(tvOS)
                     try await movieAudio.activate()
@@ -428,7 +438,7 @@ final class Playback {
     func stop() {
         generation = UUID()
         let ended = shutdown()
-        let hadEpisode = choice?.isLive == false
+        let endedItem = if case .film(let film, _) = choice { film.itemID } else { nil as String? }
         choice = nil
         reconnecting = false
         channelOrder = ChannelOrder()
@@ -437,7 +447,7 @@ final class Playback {
             #if os(iOS) || os(tvOS)
                 await movieAudio.release()
             #endif
-            if hadEpisode { didStop?() }
+            if let endedItem { didStop?(endedItem) }
         }
     }
 }

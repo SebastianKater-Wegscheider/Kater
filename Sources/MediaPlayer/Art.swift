@@ -80,6 +80,8 @@ struct Landscape: View {
 struct Artwork: View {
     @Environment(Library.self) private var library
     let film: Film
+    var still = false
+    private var imageID: String? { still ? film.stillID ?? film.imageID : film.imageID }
     @State private var bytes: Data?
 
     var body: some View {
@@ -99,9 +101,9 @@ struct Artwork: View {
                     }
                 #endif
             }.frame(width: geo.size.width, height: geo.size.height).clipped()
-        }.task(id: film.id) {
+        }.task(id: imageID) {
             bytes = nil
-            guard let account = library.accounts[.jellyfin], let id = film.imageID else { return }
+            guard let account = library.accounts[.jellyfin], let id = imageID else { return }
             let image = try? await Jellyfin(account).image(id)
             if !Task.isCancelled { bytes = image }
         }.accessibilityHidden(true)

@@ -84,6 +84,13 @@ struct Browse: View {
                 compact = $0
             }
         #endif
+        .navigationDestination(for: TitleRoute.self) { route in
+            if let title = library.catalogue[route.id] {
+                TitleDetail(title: title, play: play)
+            } else {
+                ContentUnavailableView("Title unavailable", systemImage: "film")
+            }
+        }
         .onChange(of: destination) { _, _ in query = "" }
         .task {
             while !Task.isCancelled {
@@ -256,7 +263,7 @@ struct Browse: View {
                     } else if library.films.isEmpty {
                         empty("No films or episodes yet")
                     } else {
-                        films(library.films)
+                        LibraryGrid().id(library.accounts[.jellyfin]?.id)
                     }
                 case .search: results
                 }
@@ -291,11 +298,21 @@ struct Browse: View {
         }
         if library.resumed.count > 1 {
             heading("Continue watching")
-            films(Array(library.resumed.dropFirst()))
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 16) {
+                    ForEach(library.resumed.dropFirst()) { film in
+                        playable(film).frame(width: posterWidth)
+                    }
+                }
+            }.scrollIndicators(.hidden).scrollClipDisabled()
         }
-        if !library.films.isEmpty {
-            heading("In your library")
-            films(Array(library.films.prefix(6)))
+        if !library.catalogue.movies.isEmpty {
+            heading("Movies")
+            PosterRail(titles: library.catalogue.movies)
+        }
+        if !library.catalogue.shows.isEmpty {
+            heading("TV Shows")
+            PosterRail(titles: library.catalogue.shows)
         }
         heading("Your sources")
         ForEach(Source.allCases) { source in
@@ -383,18 +400,29 @@ struct Browse: View {
         if term.isEmpty {
             empty("Search your library and live channels")
         } else {
-            let media = library.films.filter { ($0.name + " " + $0.subtitle).localizedCaseInsensitiveContains(term) }
+            let titles = (library.catalogue.movies + library.catalogue.shows).filter {
+                $0.name.localizedCaseInsensitiveContains(term)
+            }
+            let media = library.films.filter { $0.isEpisode && $0.subtitle.localizedCaseInsensitiveContains(term) }
             let matches = library.channels.filter {
                 ($0.name + " " + ($0.current(at: now)?.title ?? "")).localizedCaseInsensitiveContains(term)
             }
-            if media.isEmpty && matches.isEmpty { ContentUnavailableView.search(text: term) }
+            if titles.isEmpty && media.isEmpty && matches.isEmpty { ContentUnavailableView.search(text: term) }
             if !matches.isEmpty {
                 heading("Live TV")
                 channels(matches)
             }
-            if !media.isEmpty {
+            if !titles.isEmpty {
                 heading("Library")
-                films(media)
+                PosterGrid(titles: titles)
+            }
+            if !media.isEmpty {
+                heading("Episodes")
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: posterWidth), spacing: 24)], alignment: .leading, spacing: 24
+                ) {
+                    ForEach(media) { film in playable(film) }
+                }
             }
         }
     }
@@ -415,32 +443,28 @@ struct Browse: View {
         }
     }
 
-    private func films(_ items: [Film]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: posterWidth), spacing: 24)], alignment: .leading, spacing: 24) {
-            ForEach(items) { film in
-                Button {
-                    play(film)
-                } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Artwork(film: film)
-                            .aspectRatio(16 / 9, contentMode: .fit)
-                            .overlay(alignment: .bottomLeading) {
-                                if film.position > 0 {
-                                    ProgressView(value: min(1, film.position / max(1, film.duration)))
-                                        .progressViewStyle(.linear).tint(.orange)
-                                        .accessibilityHidden(true)
-                                }
-                            }.clipShape(RoundedRectangle(cornerRadius: 14))
-                        Text(film.name).font(.headline).lineLimit(largeText ? nil : 2)
-                        Text(film.subtitle).foregroundStyle(detailColor)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                }.buttonStyle(.plain)
-                    .accessibilityLabel("\(film.name), \(film.subtitle)")
-                    .accessibilityValue(film.position > 0 ? "Resume at \(film.position.timestamp)" : "Play")
-            }
-        }
+    private func playable(_ film: Film) -> some View {
+        Button {
+            play(film)
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Artwork(film: film, still: film.isEpisode)
+                    .aspectRatio(16 / 9, contentMode: .fit)
+                    .overlay(alignment: .bottomLeading) {
+                        if film.position > 0 {
+                            ProgressView(value: min(1, film.position / max(1, film.duration)))
+                                .progressViewStyle(.linear).tint(.orange)
+                                .accessibilityHidden(true)
+                        }
+                    }.clipShape(RoundedRectangle(cornerRadius: 14))
+                Text(film.name).font(.headline).lineLimit(largeText ? nil : 2)
+                Text(film.subtitle).foregroundStyle(detailColor)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityLabel("\(film.name), \(film.subtitle)")
+            .accessibilityValue(film.position > 0 ? "Resume at \(film.position.timestamp)" : "Play")
     }
 
     @ViewBuilder private func channels(_ items: [Channel]) -> some View {

@@ -1,6 +1,6 @@
 # Player in Simulator
 
-Build 8 uses Xcode 27.2, XcodeGen 2.49 and the iOS and tvOS 27.2 runtimes on Apple silicon. For interactive use, run `xcodegen generate`, open `Player.xcodeproj`, select PlayerMobile or PlayerTV and choose a simulator. A normal launch opens the source picker. The app comes with no library or channels.
+Build 9 uses Xcode 27.2, XcodeGen 2.49 and the iOS and tvOS 27.2 runtimes on Apple silicon. For interactive use, run `xcodegen generate`, open `Player.xcodeproj`, select PlayerMobile or PlayerTV and choose a simulator. A normal launch opens the source picker. The app comes with no library or channels.
 
 When the selected developer directory points to Command Line Tools, use the full Xcode installation for this shell.
 
@@ -56,6 +56,10 @@ Use a new origin for each combined run because the UI tests let the episode play
 **Interaction.** With `--ui`, XCTest launches the app again and exercises the welcome screen, Continue Watching and live TV. It uses simulated touch or a Siri Remote. For one case, add `--only testLiveTV`, `--only testWelcome` or `--only testEpisode`. Inspect the screenshots under `pictures/` and `shots/` in the printed result folder. Check the focus highlight, caption placement, timeline and actual video. Keep raw logs and result bundles local.
 
 ## Larger text and contrast
+
+On iOS, `--only testLibrary` opens a movie, returns to Library, opens North Lake, switches seasons when available, plays the second episode and returns to the list. A fresh fixture setup includes both seasons. If the local server was created before build 9, restart the fixture script and rescan its Shows library for the second season.
+
+The iOS case `--only testOpening` filters to the Shows library and cancels a deliberately delayed start. The delay is compiled only for debug builds in Simulator and requires both fixture flags.
 
 The iOS UI suite includes `testAccessibleBrowsing`. It checks that Resume is reachable and describes the episode, stars a channel and searches for “alpine”. Both a channel and a film should appear. The search field must be available on the first visit to Search. To run just this case at the default size, use `--only testAccessibleBrowsing`.
 

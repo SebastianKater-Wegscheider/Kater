@@ -78,7 +78,7 @@ public struct Jellyfin: Sendable, ProgressServer {
             let Played: Bool?
         }
         let Id: String
-        let Name, OriginalTitle, SeriesName, Overview, SeriesId, SeriesPrimaryImageTag: String?
+        let Name, OriginalTitle, SeriesName, Overview, SeriesId, SeriesPrimaryImageTag, `Type`: String?
         let ImageTags: [String: String]?
         let IndexNumber, ParentIndexNumber, ProductionYear: Int?
         let RunTimeTicks: Int64?
@@ -86,13 +86,16 @@ public struct Jellyfin: Sendable, ProgressServer {
 
         func film(_ account: Account) -> Film {
             let title = OriginalTitle?.isEmpty == false ? OriginalTitle : Name
-            let episode = IndexNumber.map { "S\(ParentIndexNumber ?? 1) E\($0)" }
+            let episodic = self.Type == "Episode" || SeriesId != nil || SeriesName != nil
+            let episode = episodic ? IndexNumber.map { "S\(ParentIndexNumber ?? 1) E\($0)" } ?? "Episode" : nil
             let image = SeriesPrimaryImageTag != nil ? SeriesId : (ImageTags?["Primary"] != nil ? Id : nil)
             return Film(
                 id: account.id.uuidString + "/" + Id, itemID: Id, title: title ?? "Untitled",
                 series: SeriesName, seriesID: SeriesId, episode: episode, overview: Overview ?? "",
                 position: Double(UserData?.PlaybackPositionTicks ?? 0) / 10_000_000,
-                duration: Double(RunTimeTicks ?? 0) / 10_000_000, imageID: image, year: ProductionYear)
+                duration: Double(RunTimeTicks ?? 0) / 10_000_000, imageID: image, year: ProductionYear,
+                seasonNumber: episodic ? ParentIndexNumber : nil, episodeNumber: episodic ? IndexNumber : nil,
+                stillID: episodic && ImageTags?["Primary"] != nil ? Id : nil, played: UserData?.Played)
         }
     }
 
@@ -118,7 +121,7 @@ public struct Jellyfin: Sendable, ProgressServer {
         return shelf
     }
 
-    public func refreshResume(_ shelf: inout Shelf) async throws {
+    public func refreshResume(_ shelf: inout Shelf, stopped: String? = nil) async throws {
         let data = try await request(
             "UserItems/Resume",
             [
@@ -134,8 +137,64 @@ public struct Jellyfin: Sendable, ProgressServer {
                 shelf.films[index].position = 0
             }
         }
+        // Completed episodes disappear from Resume. Consult their actual watched
+        // flag before deciding which episode to suggest next.
+        if let stopped, let index = shelf.films.firstIndex(where: { $0.itemID == stopped }),
+            !ids.contains(shelf.films[index].id), let state = try? await watchState(stopped)
+        {
+            shelf.films[index].played = state.Played
+            shelf.films[index].position = state.seconds
+        }
         shelf.resumeIDs = updates.map(\.id)
         shelf.films = updates + shelf.films.filter { !ids.contains($0.id) }
+    }
+
+    public struct Collection: Identifiable, Sendable, Decodable {
+        public let id: String
+        public let name: String
+        private let kind: String?
+        enum CodingKeys: String, CodingKey {
+            case id = "Id"
+            case name = "Name"
+            case kind = "CollectionType"
+        }
+        fileprivate var videos: Bool {
+            ["", "mixed", "movies", "tvshows", "homevideos"].contains(kind?.lowercased() ?? "")
+        }
+    }
+
+    /// Fetch folder membership only when a viewer chooses a particular server library.
+    public func collections() async throws -> [Collection] {
+        struct Views: Decodable { let Items: [Collection] }
+        let data = try await request("UserViews", ["userId": account.userID])
+        return try JSONDecoder().decode(Views.self, from: data).Items.filter(\.videos)
+    }
+
+    public func members(of collection: Collection) async throws -> Set<String> {
+        struct Member: Decodable { let Id: String }
+        struct Page: Decodable {
+            let Items: [Member]
+            let TotalRecordCount: Int?
+        }
+        var ids = Set<String>()
+        var offset = 0
+        repeat {
+            try Task.checkCancellation()
+            let data = try await request(
+                "Items",
+                [
+                    "userId": account.userID, "parentId": collection.id, "recursive": "true",
+                    "includeItemTypes": "Movie,Episode", "enableImages": "false", "enableUserData": "false",
+                    "startIndex": String(offset), "limit": "400",
+                ])
+            let page = try JSONDecoder().decode(Page.self, from: data)
+            let previous = ids.count
+            ids.formUnion(page.Items.map(\.Id))
+            offset += page.Items.count
+            if page.Items.isEmpty || offset >= (page.TotalRecordCount ?? offset) { break }
+            guard ids.count > previous else { throw PlaybackIssue.invalidData }
+        } while true
+        return ids
     }
 
     public func image(_ id: String) async throws -> Data {

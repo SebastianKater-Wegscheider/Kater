@@ -1,6 +1,6 @@
 # Player
 
-A native Swift player for a Jellyfin library and live TV. Build 8 runs on Mac, on a physical iPhone and in iPhone, iPad and Apple TV simulators. This is a private development build. The [manifesto](MANIFESTO.md) and [alpha criteria](ALPHA.md) describe the rest of the product.
+A native Swift player for a Jellyfin library and live TV. Build 9 adds movie and series pages and a new iPhone and iPad player layout. This is a private development build. The [manifesto](MANIFESTO.md) and [alpha criteria](ALPHA.md) describe the rest of the product.
 
 ## Try it on Mac
 
@@ -18,14 +18,15 @@ To keep a known build, run `python3 scripts/snapshot-mac.py` from a clean Git ch
 1. Choose **Jellyfin**, **M3U playlist** or **Xtream Codes**. Enter the complete server URL, including any base path. For M3U, paste the playlist URL. Add a separate XMLTV guide if the playlist doesn't advertise one. Use HTTPS where possible. HTTP exposes requests on the network.
 2. Keep **Remember on this device** enabled to save the connection in Keychain and listings in encrypted local storage. Turn it off for a session-only test. Each source type has one connection slot.
 3. On Home, choose **Resume** or start a channel directly. Star a channel to keep it on Home. Search covers films, episodes, channels and current programmes. The guide uses the Mac's time zone. If a guide update fails, Player keeps unexpired listings for matching channels. Choose **Retry guide** in Live TV to update them.
-4. During playback, use **Audio & Subtitles** for Jellyfin track changes. New episodes can reuse the series’ last explicit track choice by language and role. A resumed item uses the server selection.
-5. In **Manage Sources**, select a connection to refresh, replace or remove it. Removal clears local access and cached listings for that source. The app attempts to revoke the Jellyfin session when online. An offline server may still list the old session.
+4. In **Library**, choose **Movies** or **TV Shows**. The books menu filters by Jellyfin library when more than one is available. The filter menu can sort by release year or hide watched titles. Open a movie for its synopsis, or open a series and choose a season. Tap an episode to play it. The main button resumes the most recent unfinished episode or selects the first unwatched one. Specials follow the numbered seasons.
+5. During playback, use **Audio & Subtitles** for Jellyfin track changes. New episodes can reuse the series’ last explicit track choice by language and role. A resumed item uses the server selection.
+6. In **Manage Sources**, select a connection to refresh, replace or remove it. Removal clears local access and cached listings for that source. The app attempts to revoke the Jellyfin session when online. An offline server may still list the old session.
 
 If a playing live channel loses its connection, Player closes the old stream and tries once to reconnect. Use **Cancel** to stop that attempt. If the provider is busy, refuses access or no longer has the channel, Player waits for you to take action. Switching channels closes the previous stream first.
 
 ## Watching on iPhone and iPad
 
-Open **Search** to find both channels and titles. With larger accessibility text, Home puts the play button ahead of the episode details. In Live TV use **Favourites only** to narrow the guide. During an episode tap the speech bubble for audio and subtitle tracks.
+Open **Search** to find both channels and titles. With larger accessibility text, Home puts the play button ahead of the episode details. In Live TV use **Favourites only** to narrow the guide. The current page stays visible as the stream opens. A small progress indicator with a cancel button appears for slower starts. Close and the speech bubble for audio and subtitles sit in the navigation bar. Use the video’s native full-screen control to expand the picture. Return to the inline player for the Jellyfin track picker. Closing playback returns you to the page you opened it from.
 
 Leaving the app during playback can keep the sound going. Pausing an episode keeps it paused. Use **Close** to end playback and release the live stream. The system media controls can show the title and programme or episode on your Lock Screen or another display. During an episode you can skip ten seconds or scrub. During live TV you can step through the channel list you started from.
 

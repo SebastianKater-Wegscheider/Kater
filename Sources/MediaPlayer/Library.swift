@@ -8,7 +8,17 @@ final class Library {
     private(set) var resolving = false
     init(vault: Vault = Vault()) { self.vault = vault }
     private(set) var accounts: [Source: Account] = [:]
-    private(set) var shelves: [Source: Shelf] = [:]
+    private var index = Catalogue()
+    var catalogue: Catalogue {
+        guard let pending = history?.positions, !pending.isEmpty else { return index }
+        return Catalogue(films, resumeIDs: resumed.map(\.id))
+    }
+    private(set) var shelves: [Source: Shelf] = [:] {
+        didSet {
+            let shelf = shelves[.jellyfin]
+            index = Catalogue(shelf?.films ?? [], resumeIDs: shelf?.resumeIDs ?? [])
+        }
+    }
     private(set) var issues: [Source: PlaybackIssue] = [:]
     private(set) var loading: Set<Source> = []
     private(set) var restored = false
@@ -131,7 +141,7 @@ final class Library {
         return try await IPTV(account).load()
     }
 
-    func refresh(_ source: Source, resumeOnly: Bool = false) async {
+    func refresh(_ source: Source, resumeOnly: Bool = false, stopped: String? = nil) async {
         guard let account = accounts[source], !loading.contains(source) else { return }
         let request = UUID()
         revision[source] = request
@@ -144,7 +154,7 @@ final class Library {
             }
             var shelf: Shelf
             if resumeOnly, source == .jellyfin, var current = shelves[source], !current.films.isEmpty {
-                try await Jellyfin(account).refreshResume(&current)
+                try await Jellyfin(account).refreshResume(&current, stopped: stopped)
                 shelf = current
             } else {
                 shelf = try await load(account)

@@ -50,23 +50,23 @@ struct NowPlaying: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            // Attach the video surface before an initial seek or a live tune.
-            // Keep the loading screen above it until the item is ready.
-            if playback.issue == nil, attachSurface {
-                NativePlayer(player: playback.player)
-                    .id(playback.startedAt)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(playback.ready)
-                    .accessibilityHidden(!playback.ready)
-                    .onChange(of: playback.ready, initial: true) { _, ready in
-                        if ready { showControls() }
-                    }
-                    #if os(macOS)
-                        .onContinuousHover { event in if case .active = event { showControls() } }
-                    #elseif os(iOS)
-                        .simultaneousGesture(TapGesture().onEnded { showControls() })
-                    #endif
-            }
+            #if os(iOS)
+                if playback.issue == nil { mobilePlayer }
+            #else
+                if playback.issue == nil, attachSurface {
+                    NativePlayer(player: playback.player)
+                        .id(playback.startedAt)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(playback.ready)
+                        .accessibilityHidden(!playback.ready)
+                        .onChange(of: playback.ready, initial: true) { _, ready in
+                            if ready { showControls() }
+                        }
+                        #if os(macOS)
+                            .onContinuousHover { event in if case .active = event { showControls() } }
+                        #endif
+                }
+            #endif
             if let error = playback.issue {
                 status {
                     VStack(spacing: 20) {
@@ -90,14 +90,12 @@ struct NowPlaying: View {
                     }.padding(28)
                 }
             } else if !playback.ready {
-                Color.black.ignoresSafeArea()
-                status {
-                    VStack(spacing: 20) {
-                        ProgressView().controlSize(.large)
-                        Text(playback.choice?.title ?? "Opening…").font(.headline)
-                        if playback.reconnecting { Text("Connection lost. Reconnecting…").foregroundStyle(.secondary) }
+                VStack(spacing: 12) {
+                    ProgressView()
+                    if playback.reconnecting { Text("Reconnecting…") }
+                    #if !os(iOS)
                         Button("Cancel") { playback.stop() }
-                    }.padding(16)
+                    #endif
                 }
             }
             if let time = playback.seekPreview, playback.ready {
@@ -107,80 +105,82 @@ struct NowPlaying: View {
                     .accessibilityLabel("Playback position " + time.timestamp)
                     .allowsHitTesting(false)
             }
-            if let text = playback.displayedCaption, playback.ready {
-                VStack {
-                    Spacer()
-                    Text(text).font(.title2.weight(.semibold))
-                        .multilineTextAlignment(.center).foregroundStyle(.white)
-                        .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(.black.opacity(0.90), in: RoundedRectangle(cornerRadius: 5))
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, captionInset)
-                }.allowsHitTesting(false)
-            }
-            if showingControls {
-                if !solid {
-                    LinearGradient(colors: [.black.opacity(0.75), .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: controlShadeHeight)
-                        .frame(maxHeight: .infinity, alignment: .top)
-                        .ignoresSafeArea()
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
+            #if !os(iOS)
+                if let text = playback.displayedCaption, playback.ready {
+                    VStack {
+                        Spacer()
+                        Text(text).font(.title2.weight(.semibold))
+                            .multilineTextAlignment(.center).foregroundStyle(.white)
+                            .padding(.horizontal, 10).padding(.vertical, 4)
+                            .background(.black.opacity(0.90), in: RoundedRectangle(cornerRadius: 5))
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, captionInset)
+                    }.allowsHitTesting(false)
                 }
-                VStack {
-                    HStack {
-                        Button {
-                            playback.stop()
-                        } label: {
-                            Label("Close", systemImage: "xmark").labelStyle(.iconOnly)
-                        }.accessibilityIdentifier("playback.close")
-                        if !largeText, case .channel(let channel, _) = playback.choice {
-                            LiveTitle(channel: channel).allowsHitTesting(false)
-                        }
-                        Spacer(minLength: 0)
-                        if playback.ticket != nil {
-                            Button {
-                                languages = true
-                            } label: {
-                                if largeText {
-                                    Label("Audio & Subtitles", systemImage: "captions.bubble").labelStyle(.iconOnly)
-                                } else {
-                                    Label("Audio & Subtitles", systemImage: "captions.bubble")
-                                }
-                            }.accessibilityIdentifier("playback.tracks")
-                        } else if playback.channelOrder.canStep {
-                            Button {
-                                playback.step(forward: false, in: library)
-                            } label: {
-                                Label("Previous channel", systemImage: "backward.end").labelStyle(.iconOnly)
-                            }
-                            Button {
-                                playback.step(forward: true, in: library)
-                            } label: {
-                                Label("Next channel", systemImage: "forward.end").labelStyle(.iconOnly)
-                            }
-                        }
-                    }.buttonStyle(.glass).controlSize(.large)
-                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                        .padding(.vertical, 6).padding(.horizontal, 8)
-                        .background(alignment: .top) {
-                            if solid {
-                                RoundedRectangle(cornerRadius: 24).fill(.black)
-                            }
-                        }
-                    if largeText, case .channel(let channel, _) = playback.choice {
-                        Text(channel.name).font(.subheadline.bold()).lineLimit(1)
-                            .padding(.horizontal, 12).padding(.vertical, 4)
-                            .background(.black.opacity(solid ? 1 : 0.88), in: RoundedRectangle(cornerRadius: 12))
+                if showingControls {
+                    if !solid {
+                        LinearGradient(colors: [.black.opacity(0.75), .clear], startPoint: .top, endPoint: .bottom)
+                            .frame(height: controlShadeHeight)
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .ignoresSafeArea()
                             .allowsHitTesting(false)
+                            .transition(.opacity)
                     }
-                    if let fallback = playback.fallback { Text(fallback).padding().background(.black.opacity(0.8)) }
-                    if playback.reportFailed {
-                        Text("Progress hasn’t synced.").padding().background(.black.opacity(0.8))
-                    }
-                    Spacer()
-                }.padding(18).transition(.opacity)
-            }
+                    VStack {
+                        HStack {
+                            Button {
+                                playback.stop()
+                            } label: {
+                                Label("Close", systemImage: "xmark").labelStyle(.iconOnly)
+                            }.accessibilityIdentifier("playback.close")
+                            if !largeText, case .channel(let channel, _) = playback.choice {
+                                LiveTitle(channel: channel).allowsHitTesting(false)
+                            }
+                            Spacer(minLength: 0)
+                            if playback.ticket != nil {
+                                Button {
+                                    languages = true
+                                } label: {
+                                    if largeText {
+                                        Label("Audio & Subtitles", systemImage: "captions.bubble").labelStyle(.iconOnly)
+                                    } else {
+                                        Label("Audio & Subtitles", systemImage: "captions.bubble")
+                                    }
+                                }.accessibilityIdentifier("playback.tracks")
+                            } else if playback.channelOrder.canStep {
+                                Button {
+                                    playback.step(forward: false, in: library)
+                                } label: {
+                                    Label("Previous channel", systemImage: "backward.end").labelStyle(.iconOnly)
+                                }
+                                Button {
+                                    playback.step(forward: true, in: library)
+                                } label: {
+                                    Label("Next channel", systemImage: "forward.end").labelStyle(.iconOnly)
+                                }
+                            }
+                        }.buttonStyle(.glass).controlSize(.large)
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                            .padding(.vertical, 6).padding(.horizontal, 8)
+                            .background(alignment: .top) {
+                                if solid {
+                                    RoundedRectangle(cornerRadius: 24).fill(.black)
+                                }
+                            }
+                        if largeText, case .channel(let channel, _) = playback.choice {
+                            Text(channel.name).font(.subheadline.bold()).lineLimit(1)
+                                .padding(.horizontal, 12).padding(.vertical, 4)
+                                .background(.black.opacity(solid ? 1 : 0.88), in: RoundedRectangle(cornerRadius: 12))
+                                .allowsHitTesting(false)
+                        }
+                        if let fallback = playback.fallback { Text(fallback).padding().background(.black.opacity(0.8)) }
+                        if playback.reportFailed {
+                            Text("Progress hasn’t synced.").padding().background(.black.opacity(0.8))
+                        }
+                        Spacer()
+                    }.padding(18).transition(.opacity)
+                }
+            #endif
         }
         .environment(\.colorScheme, .dark)
         .onChange(of: playback.issue) { _, issue in
@@ -193,6 +193,9 @@ struct NowPlaying: View {
                 LanguageSheet(ticket: ticket)
                     #if os(macOS)
                         .frame(width: 440, height: 420)
+                    #elseif os(iOS)
+                        .presentationDetents(largeText ? [.large] : [.medium, .large])
+                        .presentationDragIndicator(.visible)
                     #endif
             }
         }
@@ -204,10 +207,12 @@ struct NowPlaying: View {
             }
             .onMoveCommand { _ in showControls() }
         #endif
-        .onChange(of: playback.paused) { _, _ in showControls() }
-        .onChange(of: languages) { _, open in
-            if open { timer?.cancel() } else { showControls() }
-        }
+        #if !os(iOS)
+            .onChange(of: playback.paused) { _, _ in showControls() }
+            .onChange(of: languages) { _, open in
+                if open { timer?.cancel() } else { showControls() }
+            }
+        #endif
         #if os(macOS)
             .onAppear {
                 shortcuts = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
@@ -244,6 +249,82 @@ struct NowPlaying: View {
             #endif
         }
     }
+
+    #if os(iOS)
+        // The toolbar belongs to the navigation bar. AVKit owns the entire video
+        // area, including its native full-screen and Picture in Picture controls.
+        private var mobilePlayer: some View {
+            NavigationStack {
+                GeometryReader { bounds in
+                    let portrait = bounds.size.height > bounds.size.width
+                    VStack(alignment: .leading, spacing: 0) {
+                        NativePlayer(player: playback.player)
+                            .id(playback.startedAt)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .allowsHitTesting(playback.ready)
+                            .accessibilityHidden(!playback.ready)
+                        if portrait || playback.fallback != nil || playback.reportFailed {
+                            ScrollView {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    if let fallback = playback.fallback { Text(fallback) }
+                                    if playback.reportFailed { Text("Progress hasn’t synced.") }
+                                    if portrait {
+                                        switch playback.choice {
+                                        case .film(let film, _):
+                                            Text(film.title).font(.title2.bold())
+                                            Text(
+                                                [film.episode, film.year.map(String.init), film.runningTime]
+                                                    .compactMap { $0 }.joined(separator: " · ")
+                                            )
+                                            .font(.subheadline).foregroundStyle(.secondary)
+                                            if !film.overview.isEmpty { Text(film.overview).lineSpacing(3) }
+                                        case .channel(let channel, _):
+                                            LiveTitle(channel: channel)
+                                        case nil: EmptyView()
+                                        }
+                                    }
+                                }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
+                            }.scrollBounceBehavior(.basedOnSize)
+                                .frame(maxHeight: portrait ? bounds.size.height * 0.39 : 58)
+                        }
+                    }
+                }
+                .background(.black)
+                .navigationTitle(playback.choice?.title ?? "")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(.visible, for: .navigationBar)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button {
+                            playback.stop()
+                        } label: {
+                            Label("Close", systemImage: "xmark")
+                        }.accessibilityIdentifier("playback.close")
+                    }
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        if let ticket = playback.ticket, ticket.audio.count > 1 || !ticket.captions.isEmpty {
+                            Button {
+                                languages = true
+                            } label: {
+                                Label("Audio & Subtitles", systemImage: "captions.bubble")
+                            }.accessibilityIdentifier("playback.tracks").disabled(!playback.ready)
+                        } else if playback.canStep {
+                            Button {
+                                playback.step(forward: false, in: library)
+                            } label: {
+                                Label("Previous channel", systemImage: "backward.end")
+                            }
+                            Button {
+                                playback.step(forward: true, in: library)
+                            } label: {
+                                Label("Next channel", systemImage: "forward.end")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    #endif
 
     @ViewBuilder private func status<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         #if os(iOS)
@@ -401,9 +482,7 @@ struct LanguageSheet: View {
 #else
     private struct NativePlayer: UIViewControllerRepresentable {
         let player: AVPlayer
-        #if os(tvOS) || (DEBUG && targetEnvironment(simulator))
-            @Environment(Playback.self) private var playback
-        #endif
+        @Environment(Playback.self) private var playback
 
         @MainActor
         final class Coordinator: NSObject, @MainActor AVPlayerViewControllerDelegate {
@@ -415,6 +494,49 @@ struct LanguageSheet: View {
                 private var pictureInPicture = false
                 private var detached = false
                 var recovery: Task<Void, Never>?
+
+                private weak var caption: UILabel?
+                var pictureObservation: NSKeyValueObservation?
+
+                func installOverlay(in controller: AVPlayerViewController, playback: Playback) {
+                    let start = playback.startedAt
+                    pictureObservation = controller.observe(\.isReadyForDisplay, options: [.initial, .new]) {
+                        [weak playback] _, change in
+                        guard change.newValue == true else { return }
+                        Task { @MainActor in
+                            if playback?.startedAt == start { playback?.firstPicture = start }
+                        }
+                    }
+                    guard let overlay = controller.contentOverlayView else { return }
+                    // Server-delivered text travels with the video in AVKit full screen.
+                    let label = UILabel()
+                    label.translatesAutoresizingMaskIntoConstraints = false
+                    label.numberOfLines = 0
+                    label.font = .preferredFont(forTextStyle: .headline)
+                    label.adjustsFontForContentSizeCategory = true
+                    label.textAlignment = .center
+                    label.textColor = .white
+                    label.backgroundColor = UIColor.black.withAlphaComponent(0.82)
+                    label.layer.cornerRadius = 4
+                    label.clipsToBounds = true
+                    label.isUserInteractionEnabled = false
+                    label.isAccessibilityElement = true
+                    label.accessibilityTraits = .staticText
+                    overlay.addSubview(label)
+                    let safe = overlay.safeAreaLayoutGuide
+                    NSLayoutConstraint.activate([
+                        label.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+                        label.widthAnchor.constraint(lessThanOrEqualTo: safe.widthAnchor, multiplier: 0.92),
+                        label.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -80),
+                    ])
+                    caption = label
+                    updateCaption(playback.displayedCaption)
+                }
+
+                func updateCaption(_ text: String?) {
+                    caption?.text = text
+                    caption?.isHidden = text == nil
+                }
 
                 func observe(_ view: AVPlayerViewController, player: AVPlayer) {
                     self.view = view
@@ -543,6 +665,7 @@ struct LanguageSheet: View {
                 // The same remote controls must work on a car-only launch.
                 view.updatesNowPlayingInfoCenter = false
                 context.coordinator.observe(view, player: player)
+                context.coordinator.installOverlay(in: view, playback: playback)
             #endif
             view.player = player
             view.allowsPictureInPicturePlayback = true
@@ -559,6 +682,7 @@ struct LanguageSheet: View {
         func updateUIViewController(_ view: AVPlayerViewController, context: Context) {
             #if os(iOS)
                 context.coordinator.update(player)
+                context.coordinator.updateCaption(playback.ready ? playback.displayedCaption : nil)
             #else
                 if view.player !== player { view.player = player }
             #endif
@@ -567,6 +691,7 @@ struct LanguageSheet: View {
             view.delegate = nil
             #if os(iOS)
                 coordinator.recovery?.cancel()
+                coordinator.pictureObservation?.invalidate()
                 NotificationCenter.default.removeObserver(coordinator)
             #elseif os(tvOS)
                 coordinator.playback = nil

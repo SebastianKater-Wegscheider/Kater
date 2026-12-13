@@ -9,6 +9,10 @@ test -s .local/media/episode.mkv
 umask 077
 mkdir -p .local/jf/{config,data,cache,log,Movies,Shows/'North Lake'/'Season 01'}
 cd .local/jf
+mkdir -p 'Shows/North Lake/Season 02'
+if [[ ! -e 'Shows/North Lake/Season 02/North Lake S02E01.mp4' ]]; then
+  ln ../media/movie.mp4 'Shows/North Lake/Season 02/North Lake S02E01.mp4'
+fi
 if [[ ! -e config/network.xml ]]; then
   ln ../media/movie.mp4 'Movies/Alpine Light (2026).mp4'
   ln ../media/episode.mkv 'Shows/North Lake/Season 01/North Lake S01E01.mkv'

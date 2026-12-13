@@ -110,6 +110,15 @@ public struct Film: Codable, Hashable, Identifiable, Sendable {
     public let duration: Double
     public let imageID: String?
     public let year: Int?
+    // Older encrypted shelves lack these values until the next successful refresh.
+    public internal(set) var seasonNumber: Int?
+    public internal(set) var episodeNumber: Int?
+    public internal(set) var stillID: String?
+    public internal(set) var played: Bool?
+    public var isEpisode: Bool {
+        episode != nil || seriesID != nil || series != nil || episodeNumber != nil
+    }
+    public var hasProgress: Bool { position > 0 && played != true }
     public var name: String { series ?? title }
     public var subtitle: String {
         if let episode { return episode + " · " + title }

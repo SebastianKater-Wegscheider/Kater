@@ -1,5 +1,13 @@
 # Playback checks
 
+## Build 9 browsing and playback
+
+On 13 December 2026 the signed iOS build updated build 8 in place on an iPhone 16 running iOS 26.6.2. The encrypted library file was present before and after the install. Tests used the loopback fixtures to avoid changing the viewer’s real history.
+
+On an iPhone 17 Pro simulator with iOS 27.2, Player resumed a generated episode at 18:42 with English subtitles. It played two continuous transport streams one at a time and closed both, then played HLS. The expiry, missing guide and recovery checks passed.
+
+The touch tests opened movie details, browsed two seasons, started the second episode and returned to the same list. They also selected a subtitle through the toolbar, switched live channels and connected a playlist. The first accessibility pass flagged low contrast and a small tap area on the library picker, and a clipped title count. The rerun passed after changing the label, touch target and count layout. The slow-start test selected the Shows library on the server, opened a series and cancelled while the episodes remained visible. After screenshot review the progress control moved 40 points higher to clear the tab bar.
+
 ## Build 8 on a physical iPhone
 
 On 13 December 2026 an iPhone 16 running iOS 26.6.2 installed and launched the development-signed Player 0.1.0 build 8 from `7953e26`. Xcode 27.2 used a Personal Team. USB carried the installation and test commands. The app reached an authorised Jellyfin 12.4.0 server over HTTPS. Network speed was not measured.

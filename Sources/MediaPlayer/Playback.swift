@@ -90,6 +90,27 @@ final class Playback {
         var displayedFrame: ContinuousClock.Instant?
         weak var displayController: AVPlayerViewController?
     #endif
+    var following: ((Film) -> Film?)?
+    private(set) var nextEpisode: Film?
+    private var segments: [MediaSegment] = []
+    private var segmentRequest: Task<Void, Never>?
+    var skipMarker: MediaSegment? {
+        guard ready, let ticket else { return nil }
+        return segments.first { $0.contains(position, duration: ticket.item.duration) }
+    }
+    var canPlayNext: Bool {
+        guard ready, let film = ticket?.item, film.isEpisode,
+            skipMarker?.kind == "Outro" || (film.duration > 30 && position >= film.duration - 30)
+        else { return false }
+        return following?(film) != nil
+    }
+
+    func playNextNow() {
+        guard canPlayNext, let film = ticket?.item, let next = following?(film) else { return }
+        offer(next, after: film)
+        advance()
+    }
+
     var didStop: ((String) -> Void)?
     var preferences: ((Film) -> TrackPreference?)?
     var didSelectTracks: ((Ticket) -> Void)?
@@ -98,6 +119,7 @@ final class Playback {
         _ selection: Choice, audio: Int? = nil, captions: Int? = nil, at seconds: Double? = nil,
         startPaused: Bool = false, explicitSelection: Bool = false, afterInterruption: Bool = false
     ) {
+        nextEpisode = nil
         startedAt = .now
         #if os(tvOS)
             showsTimeline = false
@@ -142,23 +164,35 @@ final class Playback {
                     try Task.checkCancellation()
                     currentHistory = journal
                     let server = Jellyfin(account)
+                    let bitrate = ViewingPreferences.maxBitrate
                     var result = try await server.prepare(
                         film, audio: audio, captions: captions,
-                        transcode: audio != nil || captions != nil)
+                        transcode: audio != nil || captions != nil, maxBitrate: bitrate)
                     try Task.checkCancellation()
-                    if audio == nil, captions == nil, let saved = preferences?(film) {
-                        let match = saved.resolve(audio: result.audio, captions: result.captions)
+                    if audio == nil, captions == nil, film.position == 0 {
+                        let match =
+                            preferences?(film)?.resolve(audio: result.audio, captions: result.captions)
+                            ?? ViewingPreferences.tracks(for: result)
                         if match.missing { fallback = "A saved track is unavailable. Check Audio & Subtitles." }
                         let preferredAudio = match.audio ?? result.audioIndex
                         let preferredText = match.captions ?? result.captionIndex
                         if preferredAudio != result.audioIndex || preferredText != result.captionIndex {
-                            result = try await server.prepare(film, audio: preferredAudio, captions: preferredText)
+                            result = try await server.prepare(
+                                film, audio: preferredAudio, captions: preferredText, maxBitrate: bitrate)
                             try Task.checkCancellation()
                         }
                     }
                     client = server
                     ticket = result
                     position = seconds ?? film.position
+                    #if DEBUG && targetEnvironment(simulator)
+                        if ProcessInfo.processInfo.arguments.contains("--local-fixtures"),
+                            ProcessInfo.processInfo.arguments.contains("--end-episode"),
+                            film.episode == "S1 E2"
+                        {
+                            position = max(0, film.duration - 3)
+                        }
+                    #endif
                     url = result.url
                 case .channel(let channel, let account):
                     try await IPTV(account).checkAvailability()
@@ -213,6 +247,12 @@ final class Playback {
                 #endif
                 began = true
                 report(.play, saveSelection: explicitSelection)
+                if let client, let itemID = ticket?.item.itemID {
+                    segmentRequest = Task { [weak owner = self] in
+                        let markers = try? await client.segments(for: itemID)
+                        if !Task.isCancelled && owner?.generation == id { owner?.segments = markers ?? [] }
+                    }
+                }
                 var lastSync = ContinuousClock.now
                 var lastMovement = ContinuousClock.now
                 while !Task.isCancelled {
@@ -229,7 +269,11 @@ final class Playback {
                     if stopped, !selection.isLive, item.duration.seconds.isFinite,
                         time + 0.2 >= item.duration.seconds
                     {
-                        stop()
+                        if case .film(let film, _) = selection, let next = following?(film) {
+                            offer(next, after: film)
+                        } else {
+                            stop()
+                        }
                         return
                     }
                     if stopped || (paused && !stopped) { lastMovement = .now }
@@ -393,6 +437,9 @@ final class Playback {
     @discardableResult private func shutdown() -> Task<Void, Never> {
         let old = operation
         old?.cancel()
+        segmentRequest?.cancel()
+        segmentRequest = nil
+        segments = []
         jump?.cancel()
         jump = nil
         let requested = pendingSeek
@@ -428,6 +475,28 @@ final class Playback {
         }
     }
 
+    // Finish reporting the old episode exactly once, even if the viewer
+    // stays on the end card or closes it without starting another stream.
+    private func offer(_ next: Film, after previous: Film) {
+        let ended = shutdown()
+        generation = UUID()
+        nextEpisode = next
+        operation = Task {
+            await ended.value
+            #if os(iOS) || os(tvOS)
+                await movieAudio.release()
+            #endif
+            didStop?(previous.itemID)
+        }
+    }
+
+    func advance() {
+        guard let nextEpisode, case .film(_, let account) = choice,
+            nextEpisode.id.hasPrefix(account.id.uuidString + "/")
+        else { return }
+        play(.film(nextEpisode, account))
+    }
+
     func finish() async {
         didStop = nil
         if choice != nil { stop() }
@@ -438,7 +507,8 @@ final class Playback {
     func stop() {
         generation = UUID()
         let ended = shutdown()
-        let endedItem = if case .film(let film, _) = choice { film.itemID } else { nil as String? }
+        let endedItem = if case .film(let film, _) = choice, nextEpisode == nil { film.itemID } else { nil as String? }
+        nextEpisode = nil
         choice = nil
         reconnecting = false
         channelOrder = ChannelOrder()
@@ -449,5 +519,33 @@ final class Playback {
             #endif
             if let endedItem { didStop?(endedItem) }
         }
+    }
+}
+
+enum ViewingPreferences {
+    static let autoplay = "playback.autoplay"
+    static let audio = "playback.audio"
+    static let subtitles = "playback.subtitles"
+    static let bitrate = "playback.bitrate"
+    static let languages = ["en", "de", "fr", "it", "es", "pt", "nl", "ja", "ko", "zh", "pl", "sv", "tr", "ar", "hi"]
+
+    static var maxBitrate: Int? {
+        let rate = UserDefaults.standard.integer(forKey: bitrate)
+        return rate > 0 ? rate : nil
+    }
+
+    static func tracks(for ticket: Ticket) -> (audio: Int?, captions: Int?, missing: Bool) {
+        let sound = UserDefaults.standard.string(forKey: audio) ?? "original"
+        let text = UserDefaults.standard.string(forKey: subtitles) ?? "server"
+        func choose(_ language: String, from tracks: [Track]) -> Int? {
+            let code = Locale.Language(identifier: language).languageCode?.identifier(.alpha3)
+            return tracks.first {
+                guard let lang = $0.Language, let code else { return false }
+                return Locale.Language(identifier: lang).languageCode?.identifier(.alpha3) == code
+            }?.id
+        }
+        let audioID = sound == "original" ? nil : choose(sound, from: ticket.audio)
+        let subtitleID = text == "off" ? -1 : (text == "server" ? nil : choose(text, from: ticket.captions))
+        return (audioID, subtitleID, (sound != "original" && audioID == nil) || (text != "server" && subtitleID == nil))
     }
 }

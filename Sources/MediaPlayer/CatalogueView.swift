@@ -213,72 +213,206 @@ struct TitleDetail: View {
             .joined(separator: "  ")
     }
 
+    @Environment(Library.self) private var library
+    @State private var info: TitleInfo?
+    @State private var similar: [String] = []
+    @State private var expanded = false
+    @State private var saveFailed = false
+
+    private var metadata: String {
+        var labels = [String]()
+        if title.series, let year = info?.year { labels.append(String(year)) }
+        if !title.detail.isEmpty { labels.append(title.detail) }
+        if let rating = info?.rating, !rating.isEmpty { labels.append(rating) }
+        if let score = info?.score, score > 0 {
+            labels.append("★ " + score.formatted(.number.precision(.fractionLength(1))) + "/10")
+        }
+        return labels.joined(separator: "  ·  ")
+    }
+
+    private var related: [Catalogue.Title] {
+        let catalogue = library.catalogue
+        let pool = title.series ? catalogue.shows : catalogue.movies
+        return similar.compactMap { id in pool.first { $0.itemID == id && $0.id != title.id } }
+    }
+
+    private var banner: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Spacer(minLength: type.isAccessibilitySize ? 100 : 150)
+            if let genres = info?.genres, !genres.isEmpty {
+                Text(genres.prefix(3).joined(separator: "  ·  ")).font(.subheadline.weight(.semibold))
+            }
+            Text(title.name).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                .fixedSize(horizontal: false, vertical: true)
+            if !metadata.isEmpty { Text(metadata).font(.subheadline.weight(.medium)) }
+        }
+        .padding(.horizontal, 22).padding(.bottom, 22)
+        .frame(maxWidth: .infinity, minHeight: 295, alignment: .bottomLeading)
+        .background {
+            LibraryImage(
+                imageID: title.artwork.imageID,
+                backdropID: info?.backdrops?.isEmpty == false
+                    ? title.itemID : title.artwork.backdropID ?? title.artwork.seriesID,
+                width: 1280
+            )
+            .overlay {
+                LinearGradient(
+                    stops: [
+                        .init(color: .black.opacity(0.24), location: 0),
+                        .init(color: .clear, location: 0.26),
+                        .init(color: .black.opacity(0.65), location: 0.67),
+                        .init(color: .black.opacity(0.94), location: 1),
+                    ], startPoint: .top, endPoint: .bottom)
+            }
+        }
+        .foregroundStyle(.white)
+        #if !os(iOS)
+            .clipShape(RoundedRectangle(cornerRadius: 22))
+        #endif
+    }
+
+    private var actions: some View {
+        let saved = library.shelves[.jellyfin]?.savedTitles?.contains(title.itemID) == true
+        return HStack(spacing: 12) {
+            Button {
+                play(title.suggested)
+            } label: {
+                Label(action, systemImage: "play.fill").font(.headline)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).padding(.vertical, 4)
+            }.buttonStyle(.glassProminent).controlSize(.large).accessibilityIdentifier("title.play")
+            Button {
+                Task {
+                    do { try await library.toggleSaved(title) } catch { saveFailed = true }
+                }
+            } label: {
+                Image(systemName: saved ? "checkmark" : "plus")
+                    .font(.headline).frame(minWidth: 26, minHeight: 26)
+                    .contentTransition(.symbolEffect(.replace))
+            }.buttonStyle(.glass).controlSize(.large)
+                .disabled(library.saving.contains(title.id))
+                .accessibilityLabel(saved ? "Remove from Watchlist" : "Add to Watchlist")
+                .accessibilityHint("Updates Jellyfin favourites")
+                .accessibilityIdentifier("title.watchlist")
+        }
+        .alert("Couldn’t update your Jellyfin favourites", isPresented: $saveFailed) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+
+    @ViewBuilder private var synopsis: some View {
+        if title.series {
+            Text(title.suggested.subtitle).font(.headline)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        let summary = info?.overview ?? (title.series ? "" : title.artwork.overview)
+        if !summary.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(summary).lineSpacing(3)
+                    .lineLimit(expanded || type.isAccessibilitySize || summary.count < 105 ? nil : 3)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !type.isAccessibilitySize && summary.count >= 105 {
+                    Button(expanded ? "Show Less" : "Read More") { expanded.toggle() }
+                        .font(.subheadline.weight(.semibold))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var extras: some View {
+        if let people = info?.people, !people.isEmpty {
+            Text("Cast & Crew").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 18) {
+                    ForEach(Array(people.prefix(18).enumerated()), id: \.offset) { _, person in
+                        VStack(spacing: 6) {
+                            Group {
+                                if person.image != nil {
+                                    LibraryImage(imageID: person.id, width: 240)
+                                } else {
+                                    Circle().fill(.quaternary).overlay {
+                                        Image(systemName: "person.fill").font(.largeTitle).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }.aspectRatio(1, contentMode: .fit).clipShape(Circle()).accessibilityHidden(true)
+                            Text(person.name).font(.subheadline.bold()).fixedSize(horizontal: false, vertical: true)
+                            if let role = person.role ?? person.kind {
+                                Text(role).font(.caption).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }.multilineTextAlignment(.center).frame(width: posterSize * 0.8)
+                            .accessibilityElement(children: .combine)
+                            #if os(tvOS)
+                                .focusable()
+                            #endif
+                    }
+                }
+            }.scrollIndicators(.hidden)
+        }
+        if !related.isEmpty {
+            Text("More Like This").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            PosterRail(titles: related)
+        }
+    }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                let layout =
-                    type.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
-                    : AnyLayout(HStackLayout(spacing: 18))
-                layout {
-                    Artwork(film: title.artwork).aspectRatio(2.0 / 3, contentMode: .fit)
-                        .frame(maxWidth: posterSize).clipShape(RoundedRectangle(cornerRadius: 14))
-                        .shadow(color: .black.opacity(0.18), radius: 10, y: 5)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(title.name).font(.title.bold()).accessibilityAddTraits(.isHeader)
-                        if !title.detail.isEmpty { Text(title.detail).foregroundStyle(.primary.opacity(0.75)) }
-                        if title.series {
-                            Text(title.suggested.title).font(.subheadline.weight(.medium))
+            VStack(spacing: 0) {
+                banner
+                VStack(alignment: .leading, spacing: 16) {
+                    actions
+                    synopsis
+                    if let season = title.seasons.first(where: { $0.id == (selectedSeason ?? title.startingSeason) })
+                        ?? title.seasons.first
+                    {
+                        Divider()
+                        HStack {
+                            if title.seasons.count > 1 {
+                                Menu {
+                                    Picker(
+                                        "Season", selection: Binding(get: { season.id }, set: { selectedSeason = $0 })
+                                    ) {
+                                        ForEach(title.seasons) { item in Text(item.name).tag(item.id) }
+                                    }
+                                } label: {
+                                    HStack {
+                                        Text(season.name).font(.title3.bold())
+                                        Image(systemName: "chevron.up.chevron.down").font(.subheadline)
+                                    }.frame(minHeight: 44)
+                                }.accessibilityIdentifier("season.picker")
+                            } else {
+                                Text(season.name).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                            }
+                            Spacer()
+                            let count = season.episodes.count
+                            Text(count == 1 ? "1 episode" : "\(count) episodes")
+                                .font(.subheadline).foregroundStyle(.primary.opacity(0.75))
                         }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                }.fixedSize(horizontal: false, vertical: true)
-                Button {
-                    play(title.suggested)
-                } label: {
-                    Label(action, systemImage: "play.fill").font(.headline)
-                        .frame(maxWidth: .infinity).padding(.vertical, 4)
-                }.buttonStyle(.glassProminent).controlSize(.large).accessibilityIdentifier("title.play")
-                if !title.series && !title.artwork.overview.isEmpty {
-                    Text(title.artwork.overview).lineSpacing(4)
-                        #if !os(tvOS)
-                            .textSelection(.enabled)
-                        #endif
-                }
-                if let season = title.seasons.first(where: { $0.id == (selectedSeason ?? title.startingSeason) })
-                    ?? title.seasons.first
-                {
-                    Divider()
-                    HStack {
-                        if title.seasons.count > 1 {
-                            Menu {
-                                Picker("Season", selection: Binding(get: { season.id }, set: { selectedSeason = $0 })) {
-                                    ForEach(title.seasons) { item in Text(item.name).tag(item.id) }
-                                }
-                            } label: {
-                                HStack {
-                                    Text(season.name).font(.title3.bold())
-                                    Image(systemName: "chevron.up.chevron.down").font(.subheadline)
-                                }.frame(minHeight: 44)
-                            }.accessibilityIdentifier("season.picker")
-                        } else {
-                            Text(season.name).font(.title3.bold()).accessibilityAddTraits(.isHeader)
-                        }
-                        Spacer()
-                        let count = season.episodes.count
-                        Text(count == 1 ? "1 episode" : "\(count) episodes")
-                            .font(.subheadline).foregroundStyle(.primary.opacity(0.75))
-                    }
-                    LazyVStack(alignment: .leading, spacing: 16) {
-                        ForEach(season.episodes) { episode in
-                            EpisodeRow(film: episode, play: play)
-                            Divider()
+                        LazyVStack(alignment: .leading, spacing: 16) {
+                            ForEach(season.episodes) { episode in
+                                EpisodeRow(film: episode, play: play)
+                                Divider()
+                            }
                         }
                     }
-                }
-            }.padding(20).frame(maxWidth: 940, alignment: .leading).frame(maxWidth: .infinity)
+                    extras
+                }.padding(20)
+            }.frame(maxWidth: 1000, alignment: .leading).frame(maxWidth: .infinity)
+        }
+        .task(id: title.id) {
+            guard let account = library.accounts[.jellyfin], title.artwork.id.hasPrefix(account.id.uuidString + "/")
+            else { return }
+            let client = Jellyfin(account)
+            async let matches = try? client.similar(to: title.itemID)
+            let details = try? await client.titleInfo(title.itemID)
+            guard !Task.isCancelled else { return }
+            info = details
+            let ids = await matches
+            if !Task.isCancelled { similar = ids ?? [] }
         }
         #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .ignoresSafeArea(edges: .top)
         #elseif os(macOS)
             .navigationTitle(title.name)
         #endif

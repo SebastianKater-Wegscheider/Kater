@@ -78,10 +78,22 @@ struct Landscape: View {
 }
 
 struct Artwork: View {
-    @Environment(Library.self) private var library
     let film: Film
     var still = false
-    private var imageID: String? { still ? film.stillID ?? film.imageID : film.imageID }
+    var cinematic = false
+    var body: some View {
+        LibraryImage(
+            imageID: still || cinematic ? film.stillID ?? film.imageID : film.imageID,
+            backdropID: cinematic ? film.backdropID ?? film.seriesID : nil,
+            width: cinematic ? 1280 : 640)
+    }
+}
+
+struct LibraryImage: View {
+    @Environment(Library.self) private var library
+    let imageID: String?
+    var backdropID: String?
+    var width = 640
     @State private var bytes: Data?
 
     var body: some View {
@@ -101,11 +113,17 @@ struct Artwork: View {
                     }
                 #endif
             }.frame(width: geo.size.width, height: geo.size.height).clipped()
-        }.task(id: imageID) {
+        }.task(id: [library.accounts[.jellyfin]?.id.uuidString, backdropID, imageID]) {
             bytes = nil
-            guard let account = library.accounts[.jellyfin], let id = imageID else { return }
-            let image = try? await Jellyfin(account).image(id)
-            if !Task.isCancelled { bytes = image }
+            guard let account = library.accounts[.jellyfin] else { return }
+            let client = Jellyfin(account)
+            if let backdropID, let data = try? await client.image(backdropID, backdrop: true, width: 1440) {
+                if !Task.isCancelled { bytes = data }
+                return
+            }
+            guard !Task.isCancelled, let imageID else { return }
+            let data = try? await client.image(imageID, width: width)
+            if !Task.isCancelled { bytes = data }
         }.accessibilityHidden(true)
     }
 }
@@ -127,6 +145,7 @@ struct Hero<Art: View>: View {
     let action: () -> Void
     var live = false
     var compact = false
+    var featured: Film?
     @ViewBuilder let art: Art
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.colorSchemeContrast) private var contrast
@@ -164,9 +183,9 @@ struct Hero<Art: View>: View {
                 }
             }
             #if os(tvOS)
-                .foregroundStyle(highContrast || actionFocused ? .black : .white)
+                .foregroundStyle(highContrast || actionFocused || featured != nil ? .black : .white)
             #else
-                .foregroundStyle(highContrast || prominent ? .black : .white)
+                .foregroundStyle(highContrast || prominent || featured != nil ? .black : .white)
             #endif
         }
         .controlSize(.large)
@@ -177,8 +196,28 @@ struct Hero<Art: View>: View {
         #endif
     }
 
+    @Environment(Library.self) private var library
+    @ViewBuilder private var detailsLink: some View {
+        if let featured, let title = library.catalogue.title(for: featured) {
+            NavigationLink(value: TitleRoute(id: title.id)) {
+                Label("Details", systemImage: "info.circle").labelStyle(.iconOnly)
+                    .frame(minWidth: 28, minHeight: 28)
+            }.buttonStyle(.glass).controlSize(.large).accessibilityLabel("Details for \(title.name)")
+                .accessibilityIdentifier("featured.details")
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 6 : 9) {
+            if let featured, !largeText {
+                Label(
+                    featured.hasProgress ? "Continue Watching" : featured.isEpisode ? "Up Next" : "Featured",
+                    systemImage: featured.hasProgress ? "play.circle.fill" : "sparkles.tv"
+                )
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(.black.opacity(0.62), in: Capsule())
+            }
             if live {
                 HStack(spacing: 5) {
                     Circle().fill(Color(red: 0.79, green: 0.09, blue: 0.12)).frame(width: 7, height: 7)
@@ -196,13 +235,17 @@ struct Hero<Art: View>: View {
                 // Keep the main action near the top even at the largest text size.
                 playAction.buttonStyle(.plain)
                 Text(detail).font(.subheadline)
+                detailsLink
             } else {
                 Text(detail).font(.headline).lineLimit(3)
-                if highContrast || prominent {
-                    playAction.buttonStyle(.borderedProminent).tint(.white).foregroundStyle(.black)
-                } else {
-                    playAction.buttonStyle(.glass)
-                        .background(.black.opacity(0.55), in: Capsule())
+                HStack(spacing: 12) {
+                    if highContrast || prominent || featured != nil {
+                        playAction.buttonStyle(.borderedProminent).tint(.white).foregroundStyle(.black)
+                    } else {
+                        playAction.buttonStyle(.glass)
+                            .background(.black.opacity(0.55), in: Capsule())
+                    }
+                    detailsLink
                 }
             }
         }.padding(largeText ? 16 : compact ? 18 : 24)
@@ -219,6 +262,12 @@ struct Hero<Art: View>: View {
                             .black.opacity(highContrast ? 1 : 0.88),
                         ],
                         startPoint: .top, endPoint: .bottom))
+            }
+            .overlay(alignment: .bottom) {
+                if let featured, featured.hasProgress && featured.duration > 0 {
+                    ProgressView(value: min(1, featured.position / featured.duration))
+                        .progressViewStyle(.linear).tint(.white).accessibilityHidden(true)
+                }
             }
             .clipShape(RoundedRectangle(cornerRadius: 24))
             .environment(\.colorScheme, .dark)

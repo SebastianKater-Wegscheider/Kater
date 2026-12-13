@@ -30,10 +30,14 @@ enum HTTP {
         return URLSession(configuration: config, delegate: RedirectPolicy(), delegateQueue: nil)
     }()
 
-    static func data(_ url: URL, authorization: String? = nil, post: Data? = nil) async throws -> Data {
+    static func data(_ url: URL, authorization: String? = nil, post: Data? = nil, delete: Bool = false) async throws
+        -> Data
+    {
         var request = URLRequest(url: url)
         if let authorization { request.setValue(authorization, forHTTPHeaderField: "Authorization") }
-        if let post {
+        if delete {
+            request.httpMethod = "DELETE"
+        } else if let post {
             request.httpMethod = "POST"
             request.httpBody = post
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")

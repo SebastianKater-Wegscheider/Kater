@@ -73,11 +73,15 @@ struct PlayerApp: App {
 
     fileprivate static func connect(_ playback: Playback, to library: Library) {
         playback.history = { [weak library] in library?.history }
+        playback.following = { [weak library] film in library?.catalogue.following(film) }
         playback.didStop = { [weak library] item in
             guard let history = library?.history else { return }
             Task {
                 await history.flush()
-                if library?.history === history { await library?.refresh(.jellyfin, resumeOnly: true, stopped: item) }
+                if library?.history === history {
+                    await library?.refresh(.jellyfin, resumeOnly: true, stopped: item)
+                    if library?.history === history { await library?.updateHome() }
+                }
             }
         }
         playback.preferences = { [weak library] film in library?.preferences(for: film) }

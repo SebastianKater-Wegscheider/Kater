@@ -40,7 +40,7 @@ public struct Jellyfin: Sendable, ProgressServer {
         return account.userID.isEmpty ? base : base + ", Token=\"\(account.secret)\""
     }
 
-    private func request(_ path: String, _ query: [String: String] = [:], post: Data? = nil) async throws -> Data {
+    func request(_ path: String, _ query: [String: String] = [:], post: Data? = nil) async throws -> Data {
         let base = account.address.appending(path: path)
         let url = query.isEmpty ? base : try HTTP.query(base, query)
         return try await HTTP.data(url, authorization: authorization, post: post)
@@ -76,10 +76,13 @@ public struct Jellyfin: Sendable, ProgressServer {
         struct Progress: Decodable {
             let PlaybackPositionTicks: Int64?
             let Played: Bool?
+            let LastPlayedDate: String?
         }
         let Id: String
         let Name, OriginalTitle, SeriesName, Overview, SeriesId, SeriesPrimaryImageTag, `Type`: String?
         let ImageTags: [String: String]?
+        let DateCreated, ParentBackdropItemId: String?
+        let BackdropImageTags: [String]?
         let IndexNumber, ParentIndexNumber, ProductionYear: Int?
         let RunTimeTicks: Int64?
         let UserData: Progress?
@@ -95,13 +98,15 @@ public struct Jellyfin: Sendable, ProgressServer {
                 position: Double(UserData?.PlaybackPositionTicks ?? 0) / 10_000_000,
                 duration: Double(RunTimeTicks ?? 0) / 10_000_000, imageID: image, year: ProductionYear,
                 seasonNumber: episodic ? ParentIndexNumber : nil, episodeNumber: episodic ? IndexNumber : nil,
-                stillID: episodic && ImageTags?["Primary"] != nil ? Id : nil, played: UserData?.Played)
+                stillID: episodic && ImageTags?["Primary"] != nil ? Id : nil, played: UserData?.Played,
+                added: DateCreated, lastPlayed: UserData?.LastPlayedDate,
+                backdropID: ParentBackdropItemId ?? (BackdropImageTags?.isEmpty == false ? Id : nil))
         }
     }
 
     public func library() async throws -> Shelf {
         var shelf = Shelf()
-        let fields = "OriginalTitle,Overview"
+        let fields = "OriginalTitle,Overview,DateCreated"
         var index = 0
         repeat {
             try Task.checkCancellation()
@@ -126,7 +131,7 @@ public struct Jellyfin: Sendable, ProgressServer {
             "UserItems/Resume",
             [
                 "userId": account.userID, "mediaTypes": "Video",
-                "fields": "OriginalTitle,Overview", "limit": "50",
+                "fields": "OriginalTitle,Overview,DateCreated", "limit": "50",
             ])
         let page = try JSONDecoder().decode(ResultPage.self, from: data)
         let updates = page.Items.map { $0.film(account) }
@@ -197,8 +202,14 @@ public struct Jellyfin: Sendable, ProgressServer {
         return ids
     }
 
-    public func image(_ id: String) async throws -> Data {
-        try await request("Items/\(id)/Images/Primary", ["maxWidth": "640", "quality": "85"])
+    public func image(_ id: String, backdrop: Bool = false, width: Int = 640) async throws -> Data {
+        let path = backdrop ? "Backdrop/0" : "Primary"
+        return try await request("Items/\(id)/Images/\(path)", ["maxWidth": String(width), "quality": "85"])
+    }
+
+    public func setFavourite(_ id: String, saved: Bool) async throws {
+        let url = try HTTP.query(account.address.appending(path: "UserFavoriteItems/\(id)"), ["userId": account.userID])
+        _ = try await HTTP.data(url, authorization: authorization, post: saved ? Data("{}".utf8) : nil, delete: !saved)
     }
 
     private struct Response: Decodable {
@@ -222,13 +233,16 @@ public struct Jellyfin: Sendable, ProgressServer {
          "SubtitleProfiles":[{"Format":"vtt","Method":"Hls"}]}
         """.utf8)
 
-    public func prepare(_ film: Film, audio: Int? = nil, captions: Int? = nil, transcode: Bool = false) async throws
+    public func prepare(
+        _ film: Film, audio: Int? = nil, captions: Int? = nil, transcode: Bool = false, maxBitrate: Int? = nil
+    ) async throws
         -> Ticket
     {
         var parameters = [
             "userId": account.userID, "enableDirectPlay": transcode ? "false" : "true",
             "enableDirectStream": transcode ? "false" : "true",
         ]
+        if let maxBitrate { parameters["maxStreamingBitrate"] = String(maxBitrate) }
         if let audio { parameters["audioStreamIndex"] = String(audio) }
         if let captions { parameters["subtitleStreamIndex"] = String(captions) }
         let body = Data("{\"DeviceProfile\":".utf8) + Self.profile + Data("}".utf8)
@@ -246,7 +260,8 @@ public struct Jellyfin: Sendable, ProgressServer {
         let audioIndex = audio ?? preferred ?? sound.first?.id
         let captionIndex = captions ?? source.DefaultSubtitleStreamIndex ?? -1
         if audio == nil, let audioIndex, audioIndex != source.DefaultAudioStreamIndex {
-            return try await prepare(film, audio: audioIndex, captions: captionIndex, transcode: transcode)
+            return try await prepare(
+                film, audio: audioIndex, captions: captionIndex, transcode: transcode, maxBitrate: maxBitrate)
         }
         let direct = source.SupportsDirectPlay == true && !transcode
         let url: URL

@@ -2,6 +2,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 scripts/compile-check.sh release \
-    Sources/MediaPlayer/{Art,Browse,Library,Navigation,NowPlaying,Playback,ReportView,SourcesView}.swift \
+    Sources/MediaPlayer/{Art,Browse,CatalogueView,Library,Navigation,NowPlaying,Playback,ReportView,SourcesView,Watching}.swift \
     scripts/check-starts.swift -o .local/CheckStarts
 .local/CheckStarts "$@"

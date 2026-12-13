@@ -91,6 +91,9 @@ struct Browse: View {
                 ContentUnavailableView("Title unavailable", systemImage: "film")
             }
         }
+        .task(id: library.shelves[.jellyfin]?.updated) {
+            if destination == .home, library.restored { await library.updateHome() }
+        }
         .onChange(of: destination) { _, _ in query = "" }
         .task {
             while !Task.isCancelled {
@@ -197,12 +200,12 @@ struct Browse: View {
                     }
                 }
                 if destination == .home || destination == .live {
-                    if destination == .home, let film = library.resumed.first ?? library.films.first {
+                    if destination == .home, let film = library.featuredFilm {
                         Hero(
                             title: film.name, detail: film.subtitle,
                             actionTitle: film.position > 0 ? "Resume  \(film.position.timestamp)" : "Play",
-                            action: { play(film) }, compact: compact
-                        ) { Artwork(film: film) }
+                            action: { play(film) }, compact: compact, featured: film
+                        ) { Artwork(film: film, cinematic: true) }
                     } else if let channel = featured {
                         Hero(
                             title: channel.current(at: now)?.title ?? channel.name,
@@ -290,29 +293,55 @@ struct Browse: View {
             ?? options.first
     }
 
+    private func rail(_ films: [Film]) -> some View {
+        ScrollView(.horizontal) {
+            LazyHStack(alignment: .top, spacing: 16) {
+                ForEach(films) { film in
+                    playable(film).frame(width: posterWidth)
+                        .contextMenu {
+                            if let title = library.catalogue.title(for: film) {
+                                NavigationLink("Show Details", value: TitleRoute(id: title.id))
+                            }
+                        }
+                }
+            }.scrollTargetLayout()
+        }.scrollIndicators(.hidden).scrollTargetBehavior(.viewAligned).scrollClipDisabled()
+    }
+
     @ViewBuilder private var home: some View {
+        let catalogue = library.catalogue
         let live = homeChannels
+        let resume = library.continueWatching
+        let featuredID = library.featuredFilm?.id
+        let upcoming = catalogue.nextUp.filter { $0.id != featuredID }
+        if resume.count > 1 {
+            heading("Continue Watching")
+            rail(Array(resume.dropFirst()))
+        }
+        if !upcoming.isEmpty {
+            heading("Up Next")
+            rail(upcoming)
+        }
         if !live.isEmpty {
-            heading(library.favourites.isEmpty ? "Live now" : "Favourite channels")
+            heading(library.favourites.isEmpty ? "Live Now" : "Favourite Channels")
             channels(live)
         }
-        if library.resumed.count > 1 {
-            heading("Continue watching")
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: 16) {
-                    ForEach(library.resumed.dropFirst()) { film in
-                        playable(film).frame(width: posterWidth)
-                    }
-                }
-            }.scrollIndicators(.hidden).scrollClipDisabled()
+        if !library.watchlist.isEmpty {
+            heading("Watchlist")
+            PosterRail(titles: library.watchlist)
         }
-        if !library.catalogue.movies.isEmpty {
-            heading("Movies")
-            PosterRail(titles: library.catalogue.movies)
-        }
-        if !library.catalogue.shows.isEmpty {
-            heading("TV Shows")
-            PosterRail(titles: library.catalogue.shows)
+        if !catalogue.recentlyAdded.isEmpty {
+            heading("Recently Added")
+            PosterRail(titles: catalogue.recentlyAdded)
+        } else {
+            if !catalogue.movies.isEmpty {
+                heading("Movies")
+                PosterRail(titles: catalogue.movies)
+            }
+            if !catalogue.shows.isEmpty {
+                heading("TV Shows")
+                PosterRail(titles: catalogue.shows)
+            }
         }
         heading("Your sources")
         ForEach(Source.allCases) { source in

@@ -124,7 +124,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("device", choices=["phone", "pad", "tv"])
     parser.add_argument("--skip-build", action="store_true", help="Reuse a matching build-for-testing.")
-    parser.add_argument("--only", choices=["testLiveTV", "testWelcome", "testEpisode", "testAccessibleBrowsing", "testLibrary", "testOpening"])
+    mobile_only = ("testAccessibleBrowsing", "testLibrary", "testOpening", "testNextEpisode", "testWatchlist")
+    parser.add_argument("--only", choices=["testLiveTV", "testWelcome", "testEpisode", *mobile_only])
     parser.add_argument("--playback", choices=["origin", "resume"], help="Drive the real player from inside the simulator.")
     parser.add_argument("--ui", action="store_true", help="Follow a playback check with the UI suite on the same simulator.")
     parser.add_argument("--measure", action="store_true", help="Include six MP4 starts and ten live channel changes.")
@@ -135,7 +136,7 @@ def main():
     args = parser.parse_args()
     if args.accessibility and not (args.playback or args.only or args.ui):
         args.only = "testAccessibleBrowsing"
-    if (args.accessibility or args.only in ("testAccessibleBrowsing", "testLibrary", "testOpening")) and args.device == "tv":
+    if (args.accessibility or args.only in mobile_only) and args.device == "tv":
         parser.error("This browsing case requires a phone or pad.")
     if args.continuity and (args.device == "tv" or not args.playback):
         parser.error("--continuity needs --playback on phone or pad.")
@@ -158,7 +159,7 @@ def main():
     folder = Path(tempfile.mkdtemp(prefix=args.device + "-", dir=base))
     password = root / ".local/jf/test-password"
     print("Test results", folder, flush=True)
-    if (args.playback or args.only in (None, "testEpisode", "testAccessibleBrowsing", "testLibrary", "testOpening")) and not password.is_file():
+    if (args.playback or args.only in (None, "testEpisode", *mobile_only)) and not password.is_file():
         raise SystemExit("Set up the isolated Jellyfin fixture before testing an episode.")
     runtime, model = destination(args.device, platform, args.accessibility)
     print("Testing", model["name"], runtime["name"], flush=True)

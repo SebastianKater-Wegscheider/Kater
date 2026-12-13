@@ -27,15 +27,35 @@ public struct Catalogue: Sendable {
             }
             return [year.map(String.init), artwork.runningTime].compactMap { $0 }.joined(separator: " · ")
         }
+        public var itemID: String { artwork.titleItemID }
+        var regularEpisodes: [Film] { seasons.filter { $0.id > 0 }.flatMap(\.episodes) }
         public var startingSeason: Int { suggested.seasonIndex }
     }
 
     public let movies: [Title]
     public let shows: [Title]
+    public let recentlyAdded: [Title]
+    public let nextUp: [Film]
     private let byID: [String: Title]
     public subscript(id: String) -> Title? { byID[id] }
 
-    public init(_ films: [Film] = [], resumeIDs: [String] = []) {
+    public func title(for film: Film) -> Title? { byID[film.isEpisode ? film.seriesKey : film.id] }
+
+    /// The playback queue follows the episode being viewed, even during a rewatch.
+    /// Do not jump from a finale into extras or another show.
+    public func following(_ film: Film) -> Film? {
+        guard film.isEpisode, film.episodeIndex != Int.max, let show = title(for: film) else { return nil }
+        let episodes =
+            film.seasonIndex == 0 ? show.seasons.first(where: { $0.id == 0 })?.episodes ?? [] : show.regularEpisodes
+        guard let i = episodes.firstIndex(where: { $0.id == film.id }), i + 1 < episodes.count else { return nil }
+        let next = episodes[i + 1]
+        guard next.episodeIndex != Int.max,
+            next.seasonIndex != film.seasonIndex || next.episodeIndex > film.episodeIndex
+        else { return nil }
+        return next
+    }
+
+    public init(_ films: [Film] = [], resumeIDs: [String] = [], nextIDs: [String]? = nil) {
         var ranks = [String: Int]()
         for (index, id) in resumeIDs.enumerated() where ranks[id] == nil { ranks[id] = index }
         var groups = [String: [Film]]()
@@ -64,7 +84,9 @@ public struct Catalogue: Sendable {
             let ordered = seasons.flatMap(\.episodes)
             guard let first = ordered.first else { return nil }
             let active = ordered.filter(\.hasProgress).min { (ranks[$0.id] ?? Int.max) < (ranks[$1.id] ?? Int.max) }
-            let next = active ?? ordered.first(where: { $0.played != true }) ?? first
+            let regular = ordered.filter { $0.seasonIndex > 0 }
+            let candidates = regular.isEmpty ? ordered : regular
+            let next = active ?? candidates.first(where: { $0.played != true }) ?? first
             return Title(id: key, artwork: first, seasons: seasons, suggested: next, year: first.year)
         }
         func precedes(_ a: Title, _ b: Title) -> Bool {
@@ -73,7 +95,44 @@ public struct Catalogue: Sendable {
         }
         movies = singles.sorted(by: precedes)
         shows = series.sorted(by: precedes)
-        byID = Dictionary(uniqueKeysWithValues: (movies + shows).map { ($0.id, $0) })
+        let titles = movies + shows
+        byID = Dictionary(uniqueKeysWithValues: titles.map { ($0.id, $0) })
+        var added = [String: String]()
+        var lastPlayed = [String: String]()
+        var byItem = [String: Film]()
+        var continuing = Set<String>()
+        for item in films {
+            let key = item.isEpisode ? item.seriesKey : item.id
+            if let date = item.added { added[key] = max(added[key] ?? "", date) }
+            if item.isEpisode {
+                byItem[item.id] = item
+                if item.hasProgress { continuing.insert(key) }
+                if let date = item.lastPlayed { lastPlayed[key] = max(lastPlayed[key] ?? "", date) }
+            }
+        }
+        recentlyAdded = Array(
+            titles.filter { added[$0.id] != nil }.sorted {
+                (added[$0.id] ?? "") > (added[$1.id] ?? "")
+            }.prefix(24))
+        var next: [Film] = []
+        // Use the server's viewing order first. Older servers and saved shelves
+        // may lack Next Up, so also consider locally known watched episodes.
+        for id in nextIDs ?? [] {
+            if let film = byItem[id], film.played != true, film.seasonIndex > 0,
+                continuing.insert(film.seriesKey).inserted
+            {
+                next.append(film)
+            }
+        }
+        for show in shows.sorted(by: { (lastPlayed[$0.id] ?? "") > (lastPlayed[$1.id] ?? "") })
+        where !continuing.contains(show.id) {
+            let regular = show.regularEpisodes
+            guard let last = regular.lastIndex(where: { $0.played == true }),
+                let film = regular.dropFirst(last + 1).first(where: { $0.played != true })
+            else { continue }
+            next.append(film)
+        }
+        nextUp = next
     }
 }
 

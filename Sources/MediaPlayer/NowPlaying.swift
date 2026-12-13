@@ -137,6 +137,8 @@ struct NowPlaying: View {
                                 LiveTitle(channel: channel).allowsHitTesting(false)
                             }
                             Spacer(minLength: 0)
+                            if let marker = playback.skipMarker { skip(marker) }
+                            if playback.canPlayNext { playNextButton }
                             if playback.ticket != nil {
                                 Button {
                                     languages = true
@@ -302,6 +304,8 @@ struct NowPlaying: View {
                         }.accessibilityIdentifier("playback.close")
                     }
                     ToolbarItemGroup(placement: .primaryAction) {
+                        if let marker = playback.skipMarker { skip(marker) }
+                        if playback.canPlayNext { playNextButton }
                         if let ticket = playback.ticket, ticket.audio.count > 1 || !ticket.captions.isEmpty {
                             Button {
                                 languages = true
@@ -325,6 +329,20 @@ struct NowPlaying: View {
             }
         }
     #endif
+
+    private var playNextButton: some View {
+        Button {
+            playback.playNextNow()
+        } label: {
+            Label("Next Episode", systemImage: "forward.end.fill").labelStyle(.iconOnly)
+        }.accessibilityIdentifier("playback.next")
+    }
+
+    private func skip(_ marker: MediaSegment) -> some View {
+        Button(marker.kind == "Intro" ? "Skip Intro" : "Skip Credits") {
+            playback.seek(to: marker.end)
+        }.accessibilityIdentifier("playback.skip")
+    }
 
     @ViewBuilder private func status<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         #if os(iOS)
@@ -671,6 +689,7 @@ struct LanguageSheet: View {
             view.allowsPictureInPicturePlayback = true
             #if os(iOS)
                 view.canStartPictureInPictureAutomaticallyFromInline = true
+                view.exitsFullScreenWhenPlaybackEnds = true
                 #if DEBUG && targetEnvironment(simulator)
                     if ProcessInfo.processInfo.arguments.contains("--continuity") {
                         view.allowsPictureInPicturePlayback = false

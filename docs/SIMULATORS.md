@@ -1,6 +1,6 @@
 # Player in Simulator
 
-Build 9 uses Xcode 27.2, XcodeGen 2.49 and the iOS and tvOS 27.2 runtimes on Apple silicon. For interactive use, run `xcodegen generate`, open `Player.xcodeproj`, select PlayerMobile or PlayerTV and choose a simulator. A normal launch opens the source picker. The app comes with no library or channels.
+Build 10 uses Xcode 27.2, XcodeGen 2.49 and the iOS and tvOS 27.2 runtimes on Apple silicon. For interactive use, run `xcodegen generate`, open `Player.xcodeproj`, select PlayerMobile or PlayerTV and choose a simulator. A normal launch opens the source picker. The app comes with no library or channels.
 
 When the selected developer directory points to Command Line Tools, use the full Xcode installation for this shell.
 
@@ -60,6 +60,8 @@ Use a new origin for each combined run because the UI tests let the episode play
 On iOS, `--only testLibrary` opens a movie, returns to Library, opens North Lake, switches seasons when available, plays the second episode and returns to the list. A fresh fixture setup includes both seasons. If the local server was created before build 9, restart the fixture script and rescan its Shows library for the second season.
 
 The iOS case `--only testOpening` filters to the Shows library and cancels a deliberately delayed start. The delay is compiled only for debug builds in Simulator and requires both fixture flags.
+
+The iOS tests `--only testNextEpisode` and `--only testWatchlist` start with the episode as the Home feature. Run the origin check first and make sure season two has been scanned. Next Episode seeks the second fixture episode to three seconds before the end, cancels the countdown, starts season two manually, then repeats the transition on the timer. The Watchlist test toggles a Jellyfin favourite, reopens the details and restores the original state. These tests run only against the isolated fixture account.
 
 The iOS UI suite includes `testAccessibleBrowsing`. It checks that Resume is reachable and describes the episode, stars a channel and searches for “alpine”. Both a channel and a film should appear. The search field must be available on the first visit to Search. To run just this case at the default size, use `--only testAccessibleBrowsing`.
 

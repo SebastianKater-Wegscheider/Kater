@@ -115,6 +115,10 @@ public struct Film: Codable, Hashable, Identifiable, Sendable {
     public internal(set) var episodeNumber: Int?
     public internal(set) var stillID: String?
     public internal(set) var played: Bool?
+    public internal(set) var added: String?
+    public internal(set) var lastPlayed: String?
+    public internal(set) var backdropID: String?
+    public var titleItemID: String { seriesID ?? itemID }
     public var isEpisode: Bool {
         episode != nil || seriesID != nil || series != nil || episodeNumber != nil
     }
@@ -131,6 +135,8 @@ public struct Shelf: Codable, Sendable {
     public var films: [Film] = []
     public var channels: [Channel] = []
     public var resumeIDs: [String] = []
+    public var savedTitles: Set<String>?
+    public var nextIDs: [String]?
     public var favourites = Set<String>()
     public var languages: [String: TrackPreference]?
     public var guideFailed = false

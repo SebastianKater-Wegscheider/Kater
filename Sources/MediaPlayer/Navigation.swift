@@ -67,7 +67,9 @@ struct Root: View {
                 .disabled(playback.choice != nil)
                 .accessibilityHidden(playback.choice != nil)
                 .opacity(playback.choice == nil || opening ? 1 : 0)
-            if playback.choice != nil {
+            if let next = playback.nextEpisode {
+                NextEpisodeView(film: next).id(next.id)
+            } else if playback.choice != nil {
                 NowPlaying {
                     let issue = playback.issue
                     playback.stop()

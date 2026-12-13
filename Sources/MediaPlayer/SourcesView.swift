@@ -74,6 +74,13 @@ struct SourcesView: View {
                     } header: {
                         Text("Choose a source")
                     }
+                    Section {
+                        NavigationLink {
+                            PlaybackSettings()
+                        } label: {
+                            Label("Playback", systemImage: "play.rectangle")
+                        }
+                    }
                     Text("Connect a Jellyfin library, a live TV provider, or both. Each works on its own.")
                         .foregroundStyle(.secondary)
                     #if !os(macOS)

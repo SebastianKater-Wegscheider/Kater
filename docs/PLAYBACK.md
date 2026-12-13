@@ -1,5 +1,19 @@
 # Playback checks
 
+## Build 10 verification
+
+The 13 December 2026 run passed 43 Swift tests, compiled the Apple TV simulator test target and built the Mac release. An iPhone 16 on iOS 26.6.2 received the signed app as an in-place update from build 9. The encrypted library file retained the same size and timestamp after installation. The initial launch request was blocked by the lock screen.
+
+### iPhone simulator
+
+The generated North Lake series has two numbered seasons and no intro or outro data. On iOS 27.2, Player resumed the first episode at 18:42 with English subtitles. The live test made two continuous transport stream requests, peaked at one open stream and closed both. It also checked HLS and recovery. No real library was used for these tests.
+
+The UI tests opened a movie and a series, picked a season, played an episode and returned to the list. A delayed start could be cancelled. The watchlist test changed the series favourite on the loopback Jellyfin server, checked the state on reopening and restored it. The server reported no favourites after the test.
+
+The first accessibility run stopped making progress while activating Search. A separate run passed the Home, Library and guide accessibility checks and found both a movie and a channel in Search.
+
+The next episode test started season one’s last episode three seconds from the end. On the first pass, cancelling the countdown left the Play Next Episode button available. On the second pass, the ten-second timer started season two without a tap. Jellyfin recorded season one episode two as watched. Unit tests cover finales, specials, viewing order and marker boundaries. Skip buttons still need an on-screen check with real Jellyfin media segments.
+
 ## Build 9 browsing and playback
 
 On 13 December 2026 the signed iOS build updated build 8 in place on an iPhone 16 running iOS 26.6.2. The encrypted library file was present before and after the install. Tests used the loopback fixtures to avoid changing the viewer’s real history.

@@ -3,7 +3,9 @@ import XCTest
 /// Run only on a disposable simulator with the development loopback servers.
 @MainActor
 final class PlayerUITests: XCTestCase {
-    private func launch(fixtures: Bool = true, slow: Bool = false) throws -> XCUIApplication {
+    private func launch(fixtures: Bool = true, slow: Bool = false, finishEpisode: Bool = false) throws
+        -> XCUIApplication
+    {
         #if !targetEnvironment(simulator)
             throw XCTSkip("These checks require the Mac loopback test servers in Simulator.")
         #else
@@ -11,6 +13,7 @@ final class PlayerUITests: XCTestCase {
             let app = XCUIApplication()
             if fixtures { app.launchArguments = ["--local-fixtures", "--muted"] }
             if slow { app.launchArguments.append("--slow-open") }
+            if finishEpisode { app.launchArguments += ["--end-episode", "-playback.autoplay", "YES"] }
             app.launch()
             return app
         #endif
@@ -24,6 +27,66 @@ final class PlayerUITests: XCTestCase {
     }
 
     #if os(iOS)
+        func testNextEpisode() throws {
+            let app = try launch(finishEpisode: true)
+            let details = app.buttons["featured.details"].firstMatch
+            XCTAssertTrue(details.waitForExistence(timeout: 45))
+            details.tap()
+            let episode = app.buttons["episode.S1 E2"]
+            XCTAssertTrue(episode.waitForExistence(timeout: 12))
+            if !episode.isHittable { app.swipeUp() }
+            episode.tap()
+            let cancel = app.buttons["next.cancel"]
+            XCTAssertTrue(cancel.waitForExistence(timeout: 45))
+            record("Next episode countdown")
+            cancel.tap()
+            XCTAssertTrue(cancel.waitForNonExistence(timeout: 6))
+            let play = app.buttons["next.play"]
+            XCTAssertTrue(play.isHittable)
+            play.tap()
+            let title = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "S2 E1")).firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 25))
+            record("Continuing into season two")
+            app.buttons["playback.close"].tap()
+            XCTAssertTrue(app.buttons["title.play"].waitForExistence(timeout: 8))
+
+            // Repeat without cancelling to exercise the actual timer and transition.
+            if !episode.isHittable { app.swipeUp() }
+            episode.tap()
+            XCTAssertTrue(cancel.waitForExistence(timeout: 45))
+            XCTAssertTrue(cancel.waitForNonExistence(timeout: 20))
+            XCTAssertTrue(title.waitForExistence(timeout: 25))
+            record("Automatic next episode")
+            app.buttons["playback.close"].tap()
+
+        }
+
+        func testWatchlist() throws {
+            let app = try launch()
+            let details = app.buttons["featured.details"].firstMatch
+            XCTAssertTrue(details.waitForExistence(timeout: 45))
+            record("Personalised Home")
+            details.tap()
+            let save = app.buttons["title.watchlist"]
+            XCTAssertTrue(save.waitForExistence(timeout: 10))
+            let previous = save.label
+            save.tap()
+            let toggled = NSPredicate(format: "label != %@ AND enabled == true", previous)
+            XCTAssertTrue(
+                app.buttons.matching(identifier: "title.watchlist").matching(toggled).firstMatch.waitForExistence(
+                    timeout: 12))
+            record("Title and Watchlist")
+            app.navigationBars.buttons.firstMatch.tap()
+            details.tap()
+            XCTAssertTrue(save.waitForExistence(timeout: 8))
+            XCTAssertNotEqual(save.label, previous)
+            save.tap()
+            let restored = NSPredicate(format: "label == %@ AND enabled == true", previous)
+            XCTAssertTrue(
+                app.buttons.matching(identifier: "title.watchlist").matching(restored).firstMatch.waitForExistence(
+                    timeout: 12))
+        }
+
         func testOpening() throws {
             let app = try launch(slow: true)
             XCTAssertTrue(app.buttons["featured.play"].firstMatch.waitForExistence(timeout: 45))

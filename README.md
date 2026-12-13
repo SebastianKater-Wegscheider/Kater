@@ -1,6 +1,6 @@
 # Player
 
-A native Swift player for a Jellyfin library and live TV. Build 9 adds movie and series pages and a new iPhone and iPad player layout. This is a private development build. The [manifesto](MANIFESTO.md) and [alpha criteria](ALPHA.md) describe the rest of the product.
+A native Swift player for a Jellyfin library and live TV. Build 10 adds a personalised Home, richer title pages, a Jellyfin watchlist and Next Episode. This is a private development build. The [manifesto](MANIFESTO.md) and [alpha criteria](ALPHA.md) describe the rest of the product.
 
 ## Try it on Mac
 
@@ -23,6 +23,16 @@ To keep a known build, run `python3 scripts/snapshot-mac.py` from a clean Git ch
 6. In **Manage Sources**, select a connection to refresh, replace or remove it. Removal clears local access and cached listings for that source. The app attempts to revoke the Jellyfin session when online. An offline server may still list the old session.
 
 If a playing live channel loses its connection, Player closes the old stream and tries once to reconnect. Use **Cancel** to stop that attempt. If the provider is busy, refuses access or no longer has the channel, Player waits for you to take action. Switching channels closes the previous stream first.
+
+## Home and watching a series
+
+Home puts the most recent unfinished title first. Tap **Resume** to continue or the information button for details. Continue Watching keeps one entry per show. Up Next follows Jellyfin’s order, with a fallback based on watched episodes. Recently Added groups new episodes by series. Only shelves with content appear.
+
+Open a movie or series for its backdrop, synopsis, rating, genres, cast and similar titles where Jellyfin supplies them. The **+** and checkmark on this page add and remove Jellyfin favourites for the current user. Saved movies and series appear under Watchlist on Home. Live channel stars remain local.
+
+During the last 30 seconds or a marked outro, **Next Episode** goes straight to the following episode. At the end, choose Play Next Episode or Close. The queue crosses season boundaries and stops before specials. Playing specials separately stays within specials. A marked intro or outro also enables **Skip Intro** or **Skip Credits**. Use the inline player for these app actions on iPhone and iPad.
+
+Under **Sources → Playback**, turn on automatic continuation if desired. The ten-second countdown starts after playback finishes and can be cancelled. It pauses outside the foreground and waits for manual selection with VoiceOver. Use this same screen to set the language, subtitle and bitrate preferences for this device. Explicit series choices and saved Jellyfin tracks take precedence over language defaults.
 
 ## Watching on iPhone and iPad
 

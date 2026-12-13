@@ -11,12 +11,12 @@ final class Library {
     private var index = Catalogue()
     var catalogue: Catalogue {
         guard let pending = history?.positions, !pending.isEmpty else { return index }
-        return Catalogue(films, resumeIDs: resumed.map(\.id))
+        return Catalogue(films, resumeIDs: resumed.map(\.id), nextIDs: shelves[.jellyfin]?.nextIDs)
     }
     private(set) var shelves: [Source: Shelf] = [:] {
         didSet {
             let shelf = shelves[.jellyfin]
-            index = Catalogue(shelf?.films ?? [], resumeIDs: shelf?.resumeIDs ?? [])
+            index = Catalogue(shelf?.films ?? [], resumeIDs: shelf?.resumeIDs ?? [], nextIDs: shelf?.nextIDs)
         }
     }
     private(set) var issues: [Source: PlaybackIssue] = [:]
@@ -87,6 +87,64 @@ final class Library {
         for source in accounts.keys { Task { await refresh(source) } }
     }
 
+    private var watchRevision = UUID()
+    private(set) var saving = Set<String>()
+
+    var continueWatching: [Film] {
+        var seen = Set<String>()
+        return resumed.filter { seen.insert($0.titleItemID).inserted }
+    }
+
+    var featuredFilm: Film? {
+        resumed.first ?? catalogue.nextUp.first ?? catalogue.recentlyAdded.first?.suggested
+            ?? catalogue.movies.first?.suggested ?? catalogue.shows.first?.suggested
+    }
+
+    var watchlist: [Catalogue.Title] {
+        guard let saved = shelves[.jellyfin]?.savedTitles, !saved.isEmpty else { return [] }
+        return (catalogue.movies + catalogue.shows).filter { saved.contains($0.itemID) }
+    }
+
+    /// The local catalogue remains usable if optional discovery requests fail.
+    func updateHome() async {
+        guard let account = accounts[.jellyfin], issues[.jellyfin] == nil else { return }
+        let client = Jellyfin(account)
+        let token = watchRevision
+        async let picks = try? client.nextEpisodes()
+        async let favourites = try? client.savedTitles()
+        let (next, saved) = await (picks, favourites)
+        guard !Task.isCancelled, accounts[.jellyfin]?.id == account.id, var shelf = shelves[.jellyfin] else { return }
+        if let next { shelf.nextIDs = next }
+        if let saved, token == watchRevision, saving.isEmpty { shelf.savedTitles = saved }
+        guard shelf.nextIDs != shelves[.jellyfin]?.nextIDs || shelf.savedTitles != shelves[.jellyfin]?.savedTitles
+        else { return }
+        shelves[.jellyfin] = shelf
+        try? await persist(.jellyfin)
+    }
+
+    func toggleSaved(_ title: Catalogue.Title) async throws {
+        guard let account = accounts[.jellyfin], title.artwork.id.hasPrefix(account.id.uuidString + "/"),
+            saving.insert(title.id).inserted
+        else { return }
+        defer { saving.remove(title.id) }
+        let client = Jellyfin(account)
+        let current: Set<String>
+        if let cached = shelves[.jellyfin]?.savedTitles {
+            current = cached
+        } else {
+            current = try await client.savedTitles()
+        }
+        guard accounts[.jellyfin]?.id == account.id else { return }
+        let save = !current.contains(title.itemID)
+        try await client.setFavourite(title.itemID, saved: save)
+        guard accounts[.jellyfin]?.id == account.id else { return }
+        watchRevision = UUID()
+        var ids = shelves[.jellyfin]?.savedTitles ?? current
+        if save { ids.insert(title.itemID) } else { ids.remove(title.itemID) }
+        shelves[.jellyfin]?.savedTitles = ids
+        try? await persist(.jellyfin)
+    }
+
     func requestLogin(for account: Account) {
         guard account.id == accounts[.jellyfin]?.id else { return }
         issues[.jellyfin] = .rejected
@@ -111,6 +169,8 @@ final class Library {
             var shelf = try await load(account)
             if let current = accounts[source], current.sameJellyfinUser(as: account) {
                 shelf.languages = shelves[source]?.languages
+                shelf.savedTitles = shelves[source]?.savedTitles
+                shelf.nextIDs = shelves[source]?.nextIDs
             }
             try Task.checkCancellation()
             guard revision[source] == request else { throw CancellationError() }
@@ -165,6 +225,8 @@ final class Library {
             }
             shelf.favourites = shelves[source]?.favourites ?? []
             shelf.languages = shelves[source]?.languages
+            shelf.savedTitles = shelves[source]?.savedTitles
+            shelf.nextIDs = shelves[source]?.nextIDs
             shelves[source] = shelf
             issues[source] = nil
             try await persist(source)

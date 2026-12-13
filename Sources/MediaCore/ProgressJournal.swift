@@ -139,7 +139,10 @@ public final class ProgressJournal {
         return state.seconds
     }
 
-    public func submit(_ event: Jellyfin.Event, ticket: Ticket, seconds: Double, paused: Bool) {
+    public func submit(
+        _ event: Jellyfin.Event, ticket: Ticket, seconds: Double, paused: Bool,
+        saveSelection: Bool = false
+    ) {
         guard !disconnected, ticket.item.id.hasPrefix(accountID.uuidString + "/"),
             let record = try? ProgressRecord(ticket: ticket, seconds: seconds, baseline: confirmed[ticket.item.itemID])
         else { return }
@@ -193,6 +196,12 @@ public final class ProgressJournal {
                 }
                 try await server.send(event, record: record, paused: paused)
                 guard !disconnected else { return }
+                // Jellyfin persists an explicit track change on Progress. Keep
+                // this with Play so an immediate Stop cannot coalesce it away.
+                if event == .play, saveSelection {
+                    try await server.send(.progress, record: record, paused: paused)
+                    guard !disconnected else { return }
+                }
                 if event == .stop {
                     if records[item]?.id == record.id { clear(item) }
                     confirmed[item] = nil

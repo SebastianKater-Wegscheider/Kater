@@ -10,6 +10,7 @@ private actor ProgressFixture: ProgressServer {
     private var version = 0
     private var state = WatchState(PlaybackPositionTicks: 0, LastPlayedDate: nil, PlayCount: 0, Played: false)
     private(set) var posted: [Int] = []
+    private(set) var events: [Jellyfin.Event] = []
     var stalled: Bool { continuation != nil }
 
     func set(_ mode: Mode) {
@@ -34,6 +35,7 @@ private actor ProgressFixture: ProgressServer {
         if mode == .stalled { await withCheckedContinuation { continuation = $0 } }
         if mode == .offline { throw PlaybackIssue.offline }
         posted.append(Int(record.seconds))
+        events.append(event)
         move(to: Int(record.seconds))
         if mode == .lostReply { throw PlaybackIssue.offline }
     }
@@ -324,4 +326,18 @@ private func sample(_ id: UUID) throws -> Ticket {
         let other = try Account(source: .jellyfin, address: url, userID: user)
         #expect(!existing.sameJellyfinUser(as: other))
     }
+}
+
+@Test @MainActor func immediateStopAfterTrackChange() async throws {
+    let id = UUID()
+    let ticket = try sample(id)
+    let server = ProgressFixture()
+    let history = ProgressJournal(server: server, accountID: id, vault: nil)
+    _ = try await history.startingPosition("item")
+    history.submit(.play, ticket: ticket, seconds: 1122, paused: true, saveSelection: true)
+    history.submit(.stop, ticket: ticket, seconds: 1122, paused: true)
+    await history.flush()
+    #expect(await server.events == [.play, .progress, .stop])
+    #expect(await server.posted == [1122, 1122, 1122])
+    #expect(history.positions.isEmpty)
 }

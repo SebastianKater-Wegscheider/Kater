@@ -12,7 +12,10 @@ if [ ! -s movie.mp4 ]; then
     -movflags +faststart -f mp4 partial && mv partial movie.mp4
 fi
 printf '1\n00:00:00,000 --> 00:00:12,000\nOpening sequence\n\n2\n00:18:40,000 --> 00:19:00,000\nBack at the lake\n' > captions.srt
-ffmpeg -v error -y -i movie.mp4 -i captions.srt -map 0:v -map 0:a -map 0:a -map 1:s \
-  -metadata:s:a:1 language=eng -metadata:s:s:0 language=eng -c copy episode.mkv
+# Use distinguishable tones so a decoded signal can verify the selected track.
+ffmpeg -v error -y -i movie.mp4 -f lavfi -i sine=frequency=880:sample_rate=48000:duration=1500 \
+  -i captions.srt -map 0:v -map 0:a -map 1:a -map 2:s -c copy -c:a:1 aac -b:a:1 48k -filter:a:1 volume=0.1 \
+  -metadata:s:a:1 language=eng -metadata:s:s:0 language=eng -disposition:a:0 default+original \
+  -disposition:a:1 0 episode.mkv
 ffmpeg -v error -y -i movie.mp4 -t 60 -c copy -hls_time 2 -hls_list_size 0 -f hls test.m3u8
 echo 'Media ready'

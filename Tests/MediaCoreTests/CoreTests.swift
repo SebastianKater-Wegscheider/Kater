@@ -54,8 +54,8 @@ import Testing
         player.replaceCurrentItem(with: nil)
         #expect(decoded)
     }
-    for (a, b, seconds) in [(one, two, 1137.0), (two, one, 1122.0)] {
-        let ticket = try await a.prepare(item, audio: 1, captions: 3)
+    for (a, b, seconds, selected) in [(one, two, 1137.0, 2), (two, one, 1122.0, 1)] {
+        let ticket = try await a.prepare(item, audio: selected, captions: 3)
         try await a.report(.play, ticket: ticket, seconds: seconds - 10, paused: false)
         try await a.report(.progress, ticket: ticket, seconds: seconds, paused: true)
         try await a.report(.stop, ticket: ticket, seconds: seconds, paused: true)
@@ -64,7 +64,7 @@ import Testing
         #expect(other.resumeIDs.contains(resume.id))
         #expect(abs(resume.position - seconds) <= 2)
         let pick = try await b.prepare(resume)
-        #expect(pick.audioIndex == 1)
+        #expect(pick.audioIndex == selected)
         #expect(pick.captionIndex == 3)
     }
     try await one.logout()

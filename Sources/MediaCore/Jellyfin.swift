@@ -179,9 +179,12 @@ public struct Jellyfin: Sendable, ProgressServer {
         let tracks = source.MediaStreams ?? []
         let sound = tracks.filter { $0.Type == "Audio" }
         let text = tracks.filter { $0.Type == "Subtitle" }
-        let audioIndex =
-            audio ?? sound.first(where: { $0.IsOriginal == true })?.id
-            ?? source.DefaultAudioStreamIndex ?? sound.first?.id
+        // A resumed item carries the viewer's choice from Jellyfin. Only
+        // prefer an original-language track when starting a new item.
+        let original = sound.first(where: { $0.IsOriginal == true })?.id
+        let serverDefault = sound.first(where: { $0.id == source.DefaultAudioStreamIndex })?.id
+        let preferred = film.position > 0 ? serverDefault ?? original : original ?? serverDefault
+        let audioIndex = audio ?? preferred ?? sound.first?.id
         let captionIndex = captions ?? source.DefaultSubtitleStreamIndex ?? -1
         if audio == nil, let audioIndex, audioIndex != source.DefaultAudioStreamIndex {
             return try await prepare(film, audio: audioIndex, captions: captionIndex, transcode: transcode)

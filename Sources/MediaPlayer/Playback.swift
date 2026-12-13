@@ -144,7 +144,7 @@ final class Playback {
                 if explicitSelection, let ticket { didSelectTracks?(ticket) }
                 if !startPaused && !beganEarly { player.play() }
                 began = true
-                report(.play)
+                report(.play, saveSelection: explicitSelection)
                 var lastSync = ContinuousClock.now
                 var lastMovement = ContinuousClock.now
                 while !Task.isCancelled {
@@ -251,9 +251,10 @@ final class Playback {
         }
     }
 
-    private func report(_ event: Jellyfin.Event) {
+    private func report(_ event: Jellyfin.Event, saveSelection: Bool = false) {
         guard let ticket else { return }
-        currentHistory?.submit(event, ticket: ticket, seconds: position, paused: paused || event == .stop)
+        currentHistory?.submit(
+            event, ticket: ticket, seconds: position, paused: paused || event == .stop, saveSelection: saveSelection)
     }
 
     func toggle() {

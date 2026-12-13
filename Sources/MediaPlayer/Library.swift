@@ -4,6 +4,31 @@ import SwiftUI
 @Observable @MainActor
 final class Library {
     private let vault: Vault
+    private(set) var artwork: ArtworkStore?
+
+    private func startArtwork(_ account: Account) {
+        artwork?.close()
+        let storage = temporary.contains(.jellyfin) ? nil : vault
+        let store = ArtworkStore(account: account, vault: storage)
+        artwork = store
+        preloadArtwork(account)
+    }
+
+    private func preloadArtwork(_ account: Account) {
+        guard let artwork else { return }
+        let catalogue = catalogue
+        var requests = [[ArtworkKey]]()
+        if let hero = featuredFilm { requests.append(ArtworkKey.images(for: hero, cinematic: true)) }
+        for item in (Array(continueWatching.dropFirst().prefix(3)) + catalogue.nextUp.prefix(2)) {
+            requests.append(ArtworkKey.images(for: item, still: item.isEpisode))
+        }
+        let covers =
+            Array(watchlist.prefix(2)) + catalogue.recentlyAdded.prefix(3)
+            + catalogue.movies.prefix(4) + catalogue.shows.prefix(2)
+        requests += covers.map { ArtworkKey.images(for: $0.artwork) }
+        artwork.preload(requests, account: account, vault: temporary.contains(.jellyfin) ? nil : vault)
+    }
+
     private(set) var history: ProgressJournal?
     private(set) var resolving = false
     init(vault: Vault = Vault()) { self.vault = vault }
@@ -63,10 +88,12 @@ final class Library {
                         try await connect(account, remember: false)
                     } catch { issues[.jellyfin] = error as? PlaybackIssue ?? .invalidData }
                 }
-                do {
-                    let input = try Account(source: .playlist, address: "http://127.0.0.1:18791/channels.m3u")
-                    try await connect(input, remember: false)
-                } catch { issues[.playlist] = error as? PlaybackIssue ?? .invalidData }
+                if !ProcessInfo.processInfo.arguments.contains("--jellyfin-only") {
+                    do {
+                        let input = try Account(source: .playlist, address: "http://127.0.0.1:18791/channels.m3u")
+                        try await connect(input, remember: false)
+                    } catch { issues[.playlist] = error as? PlaybackIssue ?? .invalidData }
+                }
                 restored = true
                 return
             }
@@ -80,6 +107,7 @@ final class Library {
                     let journal = ProgressJournal(account: account, vault: vault)
                     history = journal
                     try await journal.restore()
+                    startArtwork(account)
                 }
             } catch { issues[source] = .keychain }
         }
@@ -119,6 +147,7 @@ final class Library {
         guard shelf.nextIDs != shelves[.jellyfin]?.nextIDs || shelf.savedTitles != shelves[.jellyfin]?.savedTitles
         else { return }
         shelves[.jellyfin] = shelf
+        preloadArtwork(account)
         try? await persist(.jellyfin)
     }
 
@@ -186,6 +215,7 @@ final class Library {
             if let old = accounts[source], source == .jellyfin { Task { try? await Jellyfin(old).logout() } }
             accounts[source] = account
             shelves[source] = shelf
+            if source == .jellyfin { startArtwork(account) }
             issues[source] = nil
             if history?.needsRetry == true, source == .jellyfin {
                 Task { await refresh(.jellyfin, resumeOnly: true) }
@@ -228,6 +258,7 @@ final class Library {
             shelf.savedTitles = shelves[source]?.savedTitles
             shelf.nextIDs = shelves[source]?.nextIDs
             shelves[source] = shelf
+            if source == .jellyfin { preloadArtwork(account) }
             issues[source] = nil
             try await persist(source)
         } catch {
@@ -295,6 +326,8 @@ final class Library {
         do {
             if !temporary.contains(source) { try await vault.remove(source) }
             if source == .jellyfin {
+                artwork?.close()
+                artwork = nil
                 history?.disconnect()
                 history = nil
             }

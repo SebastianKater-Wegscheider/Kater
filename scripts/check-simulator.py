@@ -124,7 +124,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("device", choices=["phone", "pad", "tv"])
     parser.add_argument("--skip-build", action="store_true", help="Reuse a matching build-for-testing.")
-    mobile_only = ("testAccessibleBrowsing", "testLibrary", "testOpening", "testNextEpisode", "testWatchlist")
+    mobile_only = ("testAccessibleBrowsing", "testLibrary", "testOpening", "testNextEpisode", "testWatchlist",
+                   "testBrowsePlayer", "testSchedule", "testSampleGuide")
     parser.add_argument("--only", choices=["testLiveTV", "testWelcome", "testEpisode", *mobile_only])
     parser.add_argument("--playback", choices=["origin", "resume"], help="Drive the real player from inside the simulator.")
     parser.add_argument("--ui", action="store_true", help="Follow a playback check with the UI suite on the same simulator.")

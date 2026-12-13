@@ -490,6 +490,17 @@ final class Playback {
         }
     }
 
+    func switchEpisode(to next: Film, in catalogue: Catalogue) {
+        guard case .film(let current, let account) = choice, current.isEpisode, next.isEpisode,
+            let title = catalogue.title(for: current),
+            title.id == catalogue.title(for: next)?.id, current.id != next.id,
+            next.id.hasPrefix(account.id.uuidString + "/"), nextEpisode == nil
+        else { return }
+        // play() captures and reports the previous position synchronously.
+        play(.film(next, account))
+        didStop?(current.itemID)
+    }
+
     func advance() {
         guard let nextEpisode, case .film(_, let account) = choice,
             nextEpisode.id.hasPrefix(account.id.uuidString + "/")

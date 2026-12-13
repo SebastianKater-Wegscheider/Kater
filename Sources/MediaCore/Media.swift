@@ -72,6 +72,14 @@ public struct Programme: Codable, Hashable, Sendable {
     public let title: String
     public let start: Date
     public let end: Date
+    public internal(set) var subtitle: String?
+    public internal(set) var summary: String?
+    public internal(set) var category: String?
+
+    public func fraction(at time: Date) -> Double {
+        guard start < end else { return 0 }
+        return max(0, min(1, time.timeIntervalSince(start) / end.timeIntervalSince(start)))
+    }
 }
 
 public struct Channel: Codable, Identifiable, Hashable, Sendable {
@@ -81,6 +89,12 @@ public struct Channel: Codable, Identifiable, Hashable, Sendable {
     public let guideID: String
     public let url: URL
     public var programmes: [Programme] = []
+    public internal(set) var logo: URL?
+    public func logoData() async throws -> Data {
+        guard let logo, logo != url, !["ts", "m3u8", "m2ts"].contains(logo.pathExtension.lowercased())
+        else { throw PlaybackIssue.invalidAddress }
+        return try await HTTP.image(logo)
+    }
     public var requiresRelay: Bool {
         let path = url.path.lowercased()
         if path.hasSuffix(".m3u8") || path.contains("/proxy/hls/") { return false }
@@ -118,6 +132,9 @@ public struct Film: Codable, Hashable, Identifiable, Sendable {
     public internal(set) var added: String?
     public internal(set) var lastPlayed: String?
     public internal(set) var backdropID: String?
+    public internal(set) var imageTag: String?
+    public internal(set) var stillTag: String?
+    public internal(set) var backdropTag: String?
     public var titleItemID: String { seriesID ?? itemID }
     public var isEpisode: Bool {
         episode != nil || seriesID != nil || series != nil || episodeNumber != nil
@@ -151,6 +168,11 @@ public struct ChannelOrder: Sendable {
     private let ids: [String]
     public init(_ channels: [Channel] = []) { ids = channels.map(\.id) }
     public var canStep: Bool { ids.count > 1 }
+
+    public func ordered(in channels: [Channel]) -> [Channel] {
+        let available = Dictionary(channels.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return ids.compactMap { available[$0] }
+    }
 
     public func neighbour(of id: String, forward: Bool) -> String? {
         guard canStep, let index = ids.firstIndex(of: id) else { return nil }

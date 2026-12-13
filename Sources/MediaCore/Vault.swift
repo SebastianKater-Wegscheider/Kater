@@ -50,7 +50,37 @@ public actor Vault {
 
     private func discard(_ account: Account) {
         try? FileManager.default.removeItem(at: cache(account.id))
+        try? FileManager.default.removeItem(at: artworkURL(account.id))
         try? FileManager.default.removeItem(at: cache(account.id).appendingPathExtension("progress"))
+    }
+
+    private func artworkURL(_ id: UUID) -> URL {
+        URL.cachesDirectory.appending(component: service).appending(component: id.uuidString + ".art")
+    }
+
+    func artwork(_ id: UUID) throws -> [ArtworkKey: Data] {
+        let url = artworkURL(id)
+        guard FileManager.default.fileExists(atPath: url.path) else { return [:] }
+        let secret = try key(.jellyfin, id)
+        let box = try AES.GCM.SealedBox(combined: Data(contentsOf: url))
+        let clear = try AES.GCM.open(
+            box, using: SymmetricKey(data: secret),
+            authenticating: Data(("art/" + id.uuidString).utf8))
+        let saved = try PropertyListDecoder().decode([ArtworkKey: Data].self, from: clear)
+        let modified = try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        if let modified, Date().timeIntervalSince(modified) < 86400 { return saved }
+        return saved.filter { $0.key.tag != nil }
+    }
+
+    func saveArtwork(_ artwork: [ArtworkKey: Data], accountID id: UUID) throws {
+        let secret = try key(.jellyfin, id)
+        let url = artworkURL(id)
+        let box = try AES.GCM.seal(
+            PropertyListEncoder().encode(artwork), using: SymmetricKey(data: secret),
+            authenticating: Data(("art/" + id.uuidString).utf8))
+        guard let data = box.combined else { throw PlaybackIssue.keychain }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
     }
 
     private func store(_ data: Data, at url: URL) throws {

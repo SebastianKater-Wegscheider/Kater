@@ -27,8 +27,11 @@ public struct IPTV: Sendable {
             do {
                 let data = try await HTTP.data(guide)
                 let ids = Set(shelf.channels.map(\.guideID)).subtracting([""])
-                let schedule = try Guide.read(data, ids: ids)
-                shelf.applyGuide(schedule, now: Date())
+                let schedule = try Guide.schedule(data, ids: ids, source: guide)
+                shelf.applyGuide(schedule.programmes, now: Date())
+                for i in shelf.channels.indices where shelf.channels[i].logo == nil {
+                    shelf.channels[i].logo = schedule.logos[shelf.channels[i].guideID]
+                }
             } catch {
                 try Task.checkCancellation()
                 shelf.guideFailed = true
@@ -37,9 +40,22 @@ public struct IPTV: Sendable {
         return shelf
     }
 
-    private func channel(_ name: String, _ group: String, _ guideID: String, _ url: URL, _ key: String) -> Channel {
+    private func channel(
+        _ name: String, _ group: String, _ guideID: String, _ url: URL, _ key: String, logo: String? = nil
+    ) -> Channel {
         let hash = SHA256.hash(data: Data(key.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
-        return Channel(id: account.id.uuidString + "/" + hash, name: name, group: group, guideID: guideID, url: url)
+        return Channel(
+            id: account.id.uuidString + "/" + hash, name: name, group: group, guideID: guideID, url: url,
+            logo: Self.logo(logo, relativeTo: account.address))
+    }
+
+    static func logo(_ value: String?, relativeTo base: URL?) -> URL? {
+        guard let raw = value?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty,
+            let url = URL(string: raw, relativeTo: base)?.absoluteURL,
+            let address = try? HTTP.address(url.absoluteString),
+            address.scheme?.lowercased() == "https" || (address.host() == base?.host() && base?.scheme == "http")
+        else { return nil }
+        return address
     }
 
     func parse(_ data: Data) throws -> (channels: [Channel], guide: URL?) {
@@ -50,6 +66,7 @@ public struct IPTV: Sendable {
         var name = ""
         var id = ""
         var group = ""
+        var logo = ""
         func field(_ line: String, _ attribute: String) -> String {
             guard let start = line.range(of: attribute + "=\"", options: .caseInsensitive) else { return "" }
             return String(line[start.upperBound...].prefix(while: { $0 != "\"" }))
@@ -80,6 +97,7 @@ public struct IPTV: Sendable {
                     }
                 }
                 id = field(line, "tvg-id")
+                logo = field(line, "tvg-logo")
                 group = field(line, "group-title")
             } else if line.hasPrefix("#EXTGRP:") {
                 group = String(line.dropFirst(8))
@@ -87,12 +105,13 @@ public struct IPTV: Sendable {
                 defer {
                     name = ""
                     group = ""
+                    logo = ""
                     id = ""
                 }
                 guard let link = URL(string: line, relativeTo: account.address)?.absoluteURL,
                     let url = try? HTTP.address(link.absoluteString), !name.isEmpty
                 else { continue }
-                channels.append(channel(name, group, id, url, "\(id)|\(name)|\(group)|\(url.path)"))
+                channels.append(channel(name, group, id, url, "\(id)|\(name)|\(group)|\(url.path)", logo: logo))
             }
         }
         return (channels, guide)
@@ -150,7 +169,9 @@ public struct IPTV: Sendable {
             let url = account.address.appending(component: "live").appending(component: account.username)
                 .appending(component: account.secret).appending(component: "\(id).\(ext)")
             let group = names["\(row["category_id"] ?? "")"] ?? ""
-            return channel(name, group, row["epg_channel_id"] as? String ?? "", url, String(id))
+            return channel(
+                name, group, row["epg_channel_id"] as? String ?? "", url, String(id),
+                logo: row["stream_icon"] as? String)
         }
     }
 }
@@ -160,8 +181,11 @@ final class Guide: NSObject, XMLParserDelegate {
     private let now: Date
     private var shows: [String: [Programme]] = [:]
     private var slot: (String, Date, Date)?
-    private var title = ""
-    private var reading = false
+    private var fields: [String: String] = [:]
+    private var reading: String?
+    private var channel: String?
+    private var logos: [String: URL] = [:]
+    private var source: URL?
     private var root: String?
     private let formatter = DateFormatter()
 
@@ -174,15 +198,22 @@ final class Guide: NSObject, XMLParserDelegate {
     }
 
     static func read(_ data: Data, ids: Set<String>, now: Date = Date()) throws -> [String: [Programme]] {
+        try schedule(data, ids: ids, source: nil, now: now).programmes
+    }
+
+    static func schedule(_ data: Data, ids: Set<String>, source: URL?, now: Date = Date()) throws
+        -> (programmes: [String: [Programme]], logos: [String: URL])
+    {
         let parser = XMLParser(data: try uncompressed(data))
         let guide = Guide(ids: ids, now: now)
+        guide.source = source
         parser.delegate = guide
         parser.shouldResolveExternalEntities = false
         parser.externalEntityResolvingPolicy = .never
         let parsed = parser.parse()
         try Task.checkCancellation()
         guard parsed, guide.root == "tv" else { throw PlaybackIssue.invalidData }
-        return guide.shows.mapValues { $0.sorted { $0.start < $1.start } }
+        return (guide.shows.mapValues { $0.sorted { $0.start < $1.start } }, guide.logos)
     }
 
     private func date(_ string: String) -> Date? {
@@ -201,26 +232,52 @@ final class Guide: NSObject, XMLParserDelegate {
             return
         }
         if root == nil { root = elementName }
+        if elementName == "channel" { channel = a["id"].flatMap { ids.contains($0) ? $0 : nil } }
+        if elementName == "icon", let channel, logos[channel] == nil {
+            logos[channel] = IPTV.logo(a["src"], relativeTo: source)
+        }
         if elementName == "programme" {
             slot = nil
-            title = ""
+            reading = nil
+            fields.removeAll(keepingCapacity: true)
             guard let id = a["channel"], ids.contains(id),
                 let end = date(a["stop"] ?? ""), end > now,
                 let start = date(a["start"] ?? ""), start < end, start < now.addingTimeInterval(48 * 3600)
             else { return }
             slot = (id, start, end)
         }
-        if elementName == "title", slot != nil, title.isEmpty { reading = true }
+        if slot != nil, ["title", "sub-title", "category", "desc"].contains(elementName), fields[elementName] == nil {
+            reading = elementName
+        }
     }
+
     func parser(_ parser: XMLParser, foundCharacters string: String) {
-        if reading { title += string }
+        guard let reading else { return }
+        let limit = reading == "desc" ? 1600 : 240
+        let available = limit - (fields[reading]?.count ?? 0)
+        if available > 0 { fields[reading, default: ""] += string.prefix(available) }
     }
+
+    func parser(_ parser: XMLParser, foundCDATA data: Data) {
+        if let text = String(data: data, encoding: .utf8) { self.parser(parser, foundCharacters: text) }
+    }
+
     func parser(
         _ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?
     ) {
-        if elementName == "title" { reading = false }
+        if elementName == "channel" { channel = nil }
+        if elementName == reading {
+            fields[elementName] = fields[elementName]?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if fields[elementName]?.isEmpty == true { fields[elementName] = nil }
+            reading = nil
+        }
         if elementName == "programme", let (id, start, end) = slot {
-            if !title.isEmpty { shows[id, default: []].append(Programme(title: title, start: start, end: end)) }
+            if let title = fields["title"] {
+                shows[id, default: []].append(
+                    Programme(
+                        title: title, start: start, end: end,
+                        subtitle: fields["sub-title"], summary: fields["desc"], category: fields["category"]))
+            }
             slot = nil
         }
     }

@@ -1,6 +1,6 @@
 # Player
 
-A native Swift player for a Jellyfin library and live TV. Build 10 adds a personalised Home, richer title pages, a Jellyfin watchlist and Next Episode. This is a private development build. The [manifesto](MANIFESTO.md) and [alpha criteria](ALPHA.md) describe the rest of the product.
+A native Swift player for a Jellyfin library and live TV. Build 11 preloads Jellyfin artwork and adds an interactive TV guide and in-player episode and channel lists on iPhone and iPad. This is a private development build. The [manifesto](MANIFESTO.md) and [alpha criteria](ALPHA.md) describe the rest of the product.
 
 ## Try it on Mac
 
@@ -26,6 +26,8 @@ If a playing live channel loses its connection, Player closes the old stream and
 
 ## Home and watching a series
 
+Player preloads the Home artwork and a few upcoming posters as you scroll through Library. Reopening a title reuses available images. When an image is missing, a neutral background stays in place. Saved Jellyfin accounts can keep up to 14 first-screen images (4 MiB of image data) in an encrypted cache. Temporary connections keep artwork in memory only. Removing the saved account removes its artwork.
+
 Home puts the most recent unfinished title first. Tap **Resume** to continue or the information button for details. Continue Watching keeps one entry per show. Up Next follows Jellyfin’s order, with a fallback based on watched episodes. Recently Added groups new episodes by series. Only shelves with content appear.
 
 Open a movie or series for its backdrop, synopsis, rating, genres, cast and similar titles where Jellyfin supplies them. The **+** and checkmark on this page add and remove Jellyfin favourites for the current user. Saved movies and series appear under Watchlist on Home. Live channel stars remain local.
@@ -35,6 +37,14 @@ During the last 30 seconds or a marked outro, **Next Episode** goes straight to 
 Under **Sources → Playback**, turn on automatic continuation if desired. The ten-second countdown starts after playback finishes and can be cancelled. It pauses outside the foreground and waits for manual selection with VoiceOver. Use this same screen to set the language, subtitle and bitrate preferences for this device. Explicit series choices and saved Jellyfin tracks take precedence over language defaults.
 
 ## Watching on iPhone and iPad
+
+**Change episodes.** Start a Jellyfin episode. Tap the list button in the inline player's navigation bar to see the current season. Use the season picker to jump to another season or specials, then tap an episode. A saved position takes precedence when available. Tap the playing episode to dismiss the list.
+
+**Explore the schedule.** In Live TV, choose a group or filter to favourites, then open **TV Guide**. Swipe across the grid or use the arrows to move through the schedule. Tap the date to jump ahead or **Now** to return. The list button shows the same time range as an agenda. Larger accessibility sizes use this layout automatically. Search covers channels and programme titles across the downloaded schedule, up to 48 hours. The provider determines the available listings, artwork and descriptions.
+
+Tap a programme for its details. **Watch live** is available while it airs. Tapping the station name plays the live channel even when guide data is missing. In the inline player, the list button lets you search and switch within the channel list you started from. Closing playback brings you back to the guide.
+
+With only Jellyfin connected, open **Live TV → Preview TV Guide** for a read-only sample schedule. Its stations have no streams, make no network requests and never enter your library.
 
 Open **Search** to find both channels and titles. With larger accessibility text, Home puts the play button ahead of the episode details. In Live TV use **Favourites only** to narrow the guide. The current page stays visible as the stream opens. A small progress indicator with a cancel button appears for slower starts. Close and the speech bubble for audio and subtitles sit in the navigation bar. Use the video’s native full-screen control to expand the picture. Return to the inline player for the Jellyfin track picker. Closing playback returns you to the page you opened it from.
 

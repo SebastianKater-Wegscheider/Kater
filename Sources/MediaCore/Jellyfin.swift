@@ -82,7 +82,7 @@ public struct Jellyfin: Sendable, ProgressServer {
         let Name, OriginalTitle, SeriesName, Overview, SeriesId, SeriesPrimaryImageTag, `Type`: String?
         let ImageTags: [String: String]?
         let DateCreated, ParentBackdropItemId: String?
-        let BackdropImageTags: [String]?
+        let BackdropImageTags, ParentBackdropImageTags: [String]?
         let IndexNumber, ParentIndexNumber, ProductionYear: Int?
         let RunTimeTicks: Int64?
         let UserData: Progress?
@@ -100,7 +100,10 @@ public struct Jellyfin: Sendable, ProgressServer {
                 seasonNumber: episodic ? ParentIndexNumber : nil, episodeNumber: episodic ? IndexNumber : nil,
                 stillID: episodic && ImageTags?["Primary"] != nil ? Id : nil, played: UserData?.Played,
                 added: DateCreated, lastPlayed: UserData?.LastPlayedDate,
-                backdropID: ParentBackdropItemId ?? (BackdropImageTags?.isEmpty == false ? Id : nil))
+                backdropID: ParentBackdropItemId ?? (BackdropImageTags?.isEmpty == false ? Id : nil),
+                imageTag: SeriesPrimaryImageTag ?? ImageTags?["Primary"],
+                stillTag: episodic ? ImageTags?["Primary"] : nil,
+                backdropTag: ParentBackdropItemId != nil ? ParentBackdropImageTags?.first : BackdropImageTags?.first)
         }
     }
 

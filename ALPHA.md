@@ -1,6 +1,6 @@
 # The path to a private alpha
 
-**Now** · [Run build 10 on Mac](README.md), [repeat the simulator checks](docs/SIMULATORS.md) and [review the playback evidence](docs/PLAYBACK.md)
+**Now** · [Run build 11 on Mac](README.md), [repeat the simulator checks](docs/SIMULATORS.md) and [review the playback evidence](docs/PLAYBACK.md)
 
 **Next** · [Run the same evening on physical devices](docs/FIELD-TEST.md) with an authorised library and live channel.
 
@@ -10,14 +10,14 @@
 
 > On the train I start an episode in its original language and turn on English subtitles. I pause at 18:42. On Apple TV I can resume without searching. I switch to a favourite live channel. Later, with the media server offline, I can still watch live TV on my Mac.
 
-## Where build 10 stands
+## Where build 11 stands
 
 | Area | Evidence to date | Still needed |
 | --- | --- | --- |
-| Design | Two FigCraft files cover 63 frames. Home combines unfinished titles, upcoming episodes, saved titles and live channels. Movie and series pages use Jellyfin artwork and metadata. The iPhone player keeps app actions in the navigation bar. | Observe a first-time viewer and revise the flows they struggle with. |
+| Design | Two FigCraft files cover 63 frames. Home combines unfinished titles, upcoming episodes, saved titles and live channels. Movie and series pages use Jellyfin artwork and metadata. The iPhone player keeps app actions in the navigation bar, including episode and channel lists. | Observe a first-time viewer and revise the flows they struggle with. |
 | App | Xcode 27.2 builds all three targets. A development-signed build launched on an iPhone 16. The [compact iPhone checks](docs/SIMULATORS.md#larger-text-and-contrast) cover the largest text setting with increased contrast in Simulator. | Sign and test on Apple TV. Check VoiceOver and navigation on hardware. |
 | Jellyfin | The [physical iPhone](docs/PLAYBACK.md#build-8-on-a-physical-iphone) played direct and transcoded video from a real library. The Mac played MP4 and negotiated MKV locally. iPhone and TV simulators resumed at 18:42 in both directions. | Investigate one failed movie start. Repeat the handoff on hardware. Listen to the result and check caption timing. |
-| IPTV | The local M3U and Xtream provider supplies XMLTV, HLS and continuous TS. Each simulator completed ten channel changes with no overlap. The iPad guide and playback ran in portrait and landscape. | Measure a real provider with an available slot. Check video and audio together for 30 minutes. |
+| IPTV | The local M3U and Xtream provider supplies XMLTV, HLS and continuous TS. The iPhone guide includes a timeline, a programme search and a sample mode. Each simulator completed ten channel changes with no overlap. The iPad guide and playback ran in portrait and landscape. | Measure a real provider with an available slot. Check video and audio together for 30 minutes. |
 | Background audio and CarPlay | iOS shares one player between the app and the CarPlay menu. iPhone and iPad simulators exercised background playback, Now Playing data and audio and video menu selections. | Verify actual controls, routes, vehicle permissions and display transitions. |
 | Delivery | Local snapshots include a revision. All three targets offer an opt-in report. | Verify signing and installation by a second person. No distribution build is ready. |
 

@@ -147,6 +147,7 @@ struct PosterRail: View {
 }
 
 struct PosterGrid: View {
+    @Environment(Library.self) private var library
     let titles: [Catalogue.Title]
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
@@ -155,7 +156,15 @@ struct PosterGrid: View {
             columns: [GridItem(.adaptive(minimum: width), spacing: posterGap, alignment: .top)],
             alignment: .leading, spacing: posterGap + 8
         ) {
-            ForEach(titles) { title in PosterLink(title: title) }
+            ForEach(Array(titles.enumerated()), id: \.element.id) { index, title in
+                PosterLink(title: title)
+                    .task(id: title.id) {
+                        guard let art = library.artwork, titles.indices.contains(index + 4) else { return }
+                        try? await Task.sleep(for: .milliseconds(150))
+                        guard !Task.isCancelled else { return }
+                        _ = await art.image(ArtworkKey.images(for: titles[index + 4].artwork))
+                    }
+            }
         }
     }
 }
@@ -190,7 +199,7 @@ private struct PosterLink: View {
     }
 }
 
-private struct WatchProgress: View {
+struct WatchProgress: View {
     let film: Film
     var body: some View {
         if film.hasProgress && film.duration > 0 {
@@ -236,6 +245,17 @@ struct TitleDetail: View {
         return similar.compactMap { id in pool.first { $0.itemID == id && $0.id != title.id } }
     }
 
+    private var bannerImages: [ArtworkKey] {
+        let film = title.artwork
+        let id = info?.backdrops?.isEmpty == false ? title.itemID : film.backdropID ?? film.seriesID
+        var keys = [ArtworkKey]()
+        if let id {
+            keys.append(ArtworkKey(id, tag: info?.backdrops?.first ?? film.backdropTag, backdrop: true, width: 1440))
+        }
+        if let id = film.imageID { keys.append(ArtworkKey(id, tag: film.imageTag, width: 1280)) }
+        return keys
+    }
+
     private var banner: some View {
         VStack(alignment: .leading, spacing: 7) {
             Spacer(minLength: type.isAccessibilitySize ? 100 : 150)
@@ -249,21 +269,16 @@ struct TitleDetail: View {
         .padding(.horizontal, 22).padding(.bottom, 22)
         .frame(maxWidth: .infinity, minHeight: 295, alignment: .bottomLeading)
         .background {
-            LibraryImage(
-                imageID: title.artwork.imageID,
-                backdropID: info?.backdrops?.isEmpty == false
-                    ? title.itemID : title.artwork.backdropID ?? title.artwork.seriesID,
-                width: 1280
-            )
-            .overlay {
-                LinearGradient(
-                    stops: [
-                        .init(color: .black.opacity(0.24), location: 0),
-                        .init(color: .clear, location: 0.26),
-                        .init(color: .black.opacity(0.65), location: 0.67),
-                        .init(color: .black.opacity(0.94), location: 1),
-                    ], startPoint: .top, endPoint: .bottom)
-            }
+            LibraryImage(keys: bannerImages, seed: title.id)
+                .overlay {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black.opacity(0.24), location: 0),
+                            .init(color: .clear, location: 0.26),
+                            .init(color: .black.opacity(0.65), location: 0.67),
+                            .init(color: .black.opacity(0.94), location: 1),
+                        ], startPoint: .top, endPoint: .bottom)
+                }
         }
         .foregroundStyle(.white)
         #if !os(iOS)
@@ -327,7 +342,9 @@ struct TitleDetail: View {
                         VStack(spacing: 6) {
                             Group {
                                 if person.image != nil {
-                                    LibraryImage(imageID: person.id, width: 240)
+                                    LibraryImage(
+                                        keys: [ArtworkKey(person.id, tag: person.image, width: 240)], seed: person.id,
+                                        symbol: "person.fill")
                                 } else {
                                     Circle().fill(.quaternary).overlay {
                                         Image(systemName: "person.fill").font(.largeTitle).foregroundStyle(.secondary)

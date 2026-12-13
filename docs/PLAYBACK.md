@@ -1,5 +1,21 @@
 # Playback checks
 
+## Build 11 verification
+
+All 48 shared tests passed. The macOS release and the tvOS simulator test target compiled. The signed iOS release passed strict verification and the development profile covers the test iPhone. Installation was deferred. This run used no physical Apple TV or real IPTV provider.
+
+### Artwork
+
+The new tests cover sharing an in-flight image request, reusing a decoded poster, falling back from an unavailable backdrop, invalidating changed artwork by tag and restoring a cached image without a network request. A separate local check on 13 December 2026 used a disposable Keychain service and a bundled PNG. It preloaded the image, checked the encrypted file for cleartext, opened a fresh store, restored the image and confirmed that removing the account deleted the file. The iPhone simulator used a series without artwork to check the neutral fallback.
+
+### Live TV and playback
+
+The iPhone 17 Pro simulator used a local Jellyfin library and the loopback M3U and Xtream provider. An early run overshot the intended pause by about three seconds. A retry timed out while opening the stream. Once the simulator settled, the same check passed with the original tolerance. After the artwork changes, the final repeat paused at 1122.130 seconds with English subtitles. The provider counted two continuous stream opens with a peak of one, no rejections and no open stream at the end. HLS, missing guide data and sign-in recovery also passed.
+
+The sample schedule check browsed a future page, returned to Now, switched to the agenda and searched for a future programme. The live guide check opened a future listing without a playback button, played a current programme, switched stations inside the player and returned to the newly selected row.
+
+The first episode picker test stopped waiting for an open season menu to finish animating. With two or three seasons at standard text size the picker now uses a segmented control. The repeat switched between two seasons, changed episodes, verified the second episode was ready and closed back to the series. All three new UI cases passed together. Longer season lists still use a menu and need a separate check.
+
 ## Build 10 verification
 
 The 13 December 2026 run passed 43 Swift tests, compiled the Apple TV simulator test target and built the Mac release. An iPhone 16 on iOS 26.6.2 received the signed app as an in-place update from build 9. The encrypted library file retained the same size and timestamp after installation. The initial launch request was blocked by the lock screen.

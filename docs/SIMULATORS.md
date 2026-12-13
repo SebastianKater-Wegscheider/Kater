@@ -1,6 +1,6 @@
 # Player in Simulator
 
-Build 10 uses Xcode 27.2, XcodeGen 2.49 and the iOS and tvOS 27.2 runtimes on Apple silicon. For interactive use, run `xcodegen generate`, open `Player.xcodeproj`, select PlayerMobile or PlayerTV and choose a simulator. A normal launch opens the source picker. The app comes with no library or channels.
+Build 11 uses Xcode 27.2, XcodeGen 2.49 and the iOS and tvOS 27.2 runtimes on Apple silicon. For interactive use, run `xcodegen generate`, open `Player.xcodeproj`, select PlayerMobile or PlayerTV and choose a simulator. A normal launch opens the source picker. The app comes with no library or channels.
 
 When the selected developer directory points to Command Line Tools, use the full Xcode installation for this shell.
 
@@ -40,6 +40,18 @@ The runner chooses the newest installed compatible runtime. It builds for testin
 - **Resume** uses a fresh session and reads the starting position and track selection from Jellyfin. It allows a two-second difference. The visible timecode in the video should read 1122 and the caption should say “Back at the lake”. Interchange the phone and TV commands’ roles to repeat in the opposite direction.
 - Both roles tune two continuous MPEG-TS channels through the local relay and an Xtream HLS stream. The runner verifies the number of continuous requests, single-stream limit and teardown. HLS uses a separate rolling playlist.
 - The recovery check saves and removes a playlist using a disposable Keychain service. It revokes the fixture session, plays a starred channel with no guide data, checks the local report for accidental disclosure and signs back in. The favourite and the episode position must still be there.
+
+## Guide and player controls on iPhone
+
+With both loopback servers running, the following cases can also run individually. Run the origin check first to establish a resume position for the generated series.
+
+```sh
+python3 scripts/check-simulator.py phone --only testSampleGuide --settle 145
+python3 scripts/check-simulator.py phone --only testSchedule --settle 145
+python3 scripts/check-simulator.py phone --only testBrowsePlayer --settle 145
+```
+
+The sample test leaves the playlist disconnected and checks that programme details have no playback action. The schedule case opens a future listing, returns to the current programme, tunes it, switches stations and verifies the selection on return. The episode case browses two seasons and changes episodes from the player.
 
 ## Measure startup and try the controls
 

@@ -82,3 +82,59 @@ private func shelf(_ source: Account, key: String = "fresh") throws -> Shelf {
     #expect(restored.guideLastUpdated == nil)
     #expect(restored.guideRefreshAfter == nil)
 }
+
+@Test func localGuideBoundariesAndGaps() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: "Asia/Kathmandu"))
+    let date = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 23, minute: 47)))
+    let window = GuideWindow(at: date, columns: 4, calendar: calendar)
+    #expect(calendar.component(.minute, from: window.start) == 30)
+    #expect(calendar.component(.day, from: window.ticks[1]) == 14)
+    let offset = window.start.timeIntervalSince(instant)
+    let early = listing("Early", offset - 100, offset + 1800)
+    let slots = window.slots([
+        listing("Expired", offset - 200, offset), early, early,
+        listing("Overlap", offset + 1200, offset + 3600),
+        listing("Late", offset + 5400, offset + 9000),
+        listing("Later", offset + 7200, offset + 9000),
+    ])
+    #expect(slots.map(\.leading) == [0, 0.25, 0.75])
+    #expect(slots.map(\.width) == [0.25, 0.25, 0.25])
+    #expect(early.fraction(at: window.end) == 1)
+    #expect(early.fraction(at: early.start.addingTimeInterval(-1)) == 0)
+    let preview = GuidePreview.channels(at: date)
+    #expect(preview.allSatisfy { $0.current(at: date) != nil && $0.next(at: date) != nil && $0.url.isFileURL })
+    let order = ChannelOrder([preview[2], preview[0]])
+    #expect(order.ordered(in: preview) == [preview[2], preview[0]])
+    #expect(order.ordered(in: [preview[0], preview[1]]) == [preview[0]])
+}
+
+@Test func guideMetadataAndLogos() throws {
+    let source = try Account(source: .playlist, address: "https://example.org/tv/list.m3u")
+    let playlist = try IPTV(source).parse(
+        Data(
+            """
+            #EXTINF:-1 tvg-logo="img/logo.png",First
+            /one.ts
+            #EXTINF:-1,Second
+            /two.ts
+            """.utf8))
+    #expect(playlist.channels[0].logo?.absoluteString == "https://example.org/tv/img/logo.png")
+    #expect(playlist.channels[1].logo == nil)
+    for invalid in ["file:///etc/hosts", "http://example.org/img", "https://login@example.org/pic", ""] {
+        #expect(IPTV.logo(invalid, relativeTo: source.address) == nil)
+    }
+    let xml = """
+        <tv><channel id="a"><icon src="../a.png"/></channel>
+        <programme channel="a" start="20270115070000 +0100" stop="20270115080000 +0100">
+        <title> Original </title><title>Translation</title><sub-title>Part 2</sub-title>
+        <desc><![CDATA[Ice & Fire]]></desc><category>Sport</category><icon src="/other.jpg"/></programme></tv>
+        """
+    let now = try #require(ISO8601DateFormatter().date(from: "2027-01-15T06:30:00Z"))
+    let parsed = try Guide.schedule(Data(xml.utf8), ids: ["a"], source: source.address, now: now)
+    let show = try #require(parsed.programmes["a"]?.first)
+    #expect(parsed.logos["a"]?.absoluteString == "https://example.org/a.png")
+    #expect(show.title == "Original" && show.subtitle == "Part 2")
+    #expect(show.summary == "Ice & Fire" && show.category == "Sport")
+    #expect(show.fraction(at: now) == 0.5)
+}

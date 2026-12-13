@@ -1,0 +1,122 @@
+#if os(iOS)
+    import MediaCore
+    import SwiftUI
+
+    struct PlayerBrowser: View {
+        @Environment(Playback.self) private var playback
+        @Environment(Library.self) private var library
+        @Environment(\.dismiss) private var dismiss
+        @Environment(\.dynamicTypeSize) private var type
+        @State private var season: Int?
+        @State private var search = ""
+
+        var body: some View {
+            NavigationStack {
+                Group {
+                    switch playback.choice {
+                    case .film(let film, _):
+                        if let title = library.catalogue.title(for: film) {
+                            episodes(of: title, playing: film)
+                        }
+                    case .channel(let channel, _):
+                        channels(playing: channel)
+                    case nil: EmptyView()
+                    }
+                }
+                .navigationTitle(playback.choice?.isLive == true ? "Channels" : "Episodes")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            }
+        }
+
+        @ViewBuilder private func episodes(of title: Catalogue.Title, playing: Film) -> some View {
+            if let selected = title.seasons.first(where: { $0.id == (season ?? playing.seasonIndex) }) {
+                VStack(spacing: 0) {
+                    if title.seasons.count > 1 {
+                        let picker = Picker("Season", selection: Binding(get: { selected.id }, set: { season = $0 })) {
+                            ForEach(title.seasons) { Text($0.name).tag($0.id) }
+                        }
+                        if title.seasons.count <= 3 && type <= .large {
+                            picker.pickerStyle(.segmented).padding(.horizontal).padding(.bottom, 8)
+                        } else {
+                            picker.pickerStyle(.menu).accessibilityIdentifier("switch.season")
+                        }
+                    }
+                    ScrollViewReader { reader in
+                        List(selected.episodes) { episode in
+                            let current = playing.id == episode.id
+                            Button {
+                                dismiss()
+                                if !current { playback.switchEpisode(to: episode, in: library.catalogue) }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    if !type.isAccessibilitySize {
+                                        Artwork(film: episode, still: true)
+                                            .aspectRatio(16.0 / 9, contentMode: .fit).frame(width: 98)
+                                            .overlay(alignment: .bottom) { WatchProgress(film: episode) }
+                                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    }
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(episode.title).font(.headline)
+                                        Text(
+                                            [episode.episode, current ? "Playing" : episode.runningTime]
+                                                .compactMap { $0 }.joined(separator: " · ")
+                                        )
+                                        .font(.subheadline).foregroundStyle(current ? Color.primary : .secondary)
+                                    }
+                                    Spacer(minLength: 0)
+                                    if current {
+                                        Image(systemName: "speaker.wave.2.fill").foregroundStyle(.tint)
+                                    } else if episode.played == true {
+                                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary)
+                                    }
+                                }.contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                                .accessibilityAddTraits(current ? .isSelected : [])
+                                .accessibilityIdentifier("switch." + (episode.episode ?? episode.itemID))
+                        }.listStyle(.plain)
+                            .onChange(of: selected.id, initial: true) { _, id in
+                                if playing.seasonIndex == id {
+                                    reader.scrollTo(playing.id, anchor: .center)
+                                } else if let first = selected.episodes.first {
+                                    reader.scrollTo(first.id, anchor: .top)
+                                }
+                            }
+                    }
+                }
+            }
+        }
+
+        private func channels(playing: Channel) -> some View {
+            let options = playback.channelOrder.ordered(in: library.channels)
+            let stations = search.isEmpty ? options : options.filter { $0.name.localizedStandardContains(search) }
+            return ScrollViewReader { reader in
+                List(stations) { station in
+                    let current = station.id == playing.id
+                    Button {
+                        dismiss()
+                        if !current, let account = library.account(for: station) {
+                            playback.play(.channel(station, account))
+                        }
+                    } label: {
+                        HStack(spacing: 12) {
+                            StationMark(channel: station)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(station.name).font(.headline)
+                                if let show = station.current(at: .now) {
+                                    Text(show.title).font(.subheadline).foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer(minLength: 0)
+                            if current { Image(systemName: "speaker.wave.2.fill").foregroundStyle(.tint) }
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                        .accessibilityAddTraits(current ? .isSelected : [])
+                        .accessibilityIdentifier("switch." + station.name)
+                }.listStyle(.plain)
+                    .overlay { if stations.isEmpty { ContentUnavailableView.search(text: search) } }
+                    .onAppear { reader.scrollTo(playing.id, anchor: .center) }
+            }.searchable(text: $search, prompt: "Find a channel")
+        }
+    }
+#endif

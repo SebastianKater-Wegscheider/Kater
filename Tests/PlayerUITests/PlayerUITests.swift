@@ -3,7 +3,9 @@ import XCTest
 /// Run only on a disposable simulator with the development loopback servers.
 @MainActor
 final class PlayerUITests: XCTestCase {
-    private func launch(fixtures: Bool = true, slow: Bool = false, finishEpisode: Bool = false) throws
+    private func launch(
+        fixtures: Bool = true, slow: Bool = false, finishEpisode: Bool = false, jellyfinOnly: Bool = false
+    ) throws
         -> XCUIApplication
     {
         #if !targetEnvironment(simulator)
@@ -12,6 +14,7 @@ final class PlayerUITests: XCTestCase {
             continueAfterFailure = false
             let app = XCUIApplication()
             if fixtures { app.launchArguments = ["--local-fixtures", "--muted"] }
+            if jellyfinOnly { app.launchArguments.append("--jellyfin-only") }
             if slow { app.launchArguments.append("--slow-open") }
             if finishEpisode { app.launchArguments += ["--end-episode", "-playback.autoplay", "YES"] }
             app.launch()
@@ -27,6 +30,111 @@ final class PlayerUITests: XCTestCase {
     }
 
     #if os(iOS)
+        func testBrowsePlayer() throws {
+            let app = try launch()
+            let details = app.buttons["featured.details"].firstMatch
+            XCTAssertTrue(details.waitForExistence(timeout: 45))
+            details.tap()
+            let first = app.buttons["episode.S1 E1"]
+            XCTAssertTrue(first.waitForExistence(timeout: 10))
+            if !first.isHittable { app.swipeUp() }
+            first.tap()
+            let picker = app.buttons["playback.browse"]
+            XCTAssertTrue(picker.waitForExistence(timeout: 40))
+            XCTAssertTrue(picker.wait(for: \.isEnabled, toEqual: true, timeout: 25))
+            picker.tap()
+            let next = app.buttons["switch.S1 E2"]
+            XCTAssertTrue(next.waitForExistence(timeout: 8))
+            record("Episode picker")
+            let season = app.buttons["switch.season"]
+            if season.exists { season.tap() }
+            app.buttons["Season 2"].firstMatch.tap()
+            XCTAssertTrue(app.buttons["switch.S2 E1"].waitForExistence(timeout: 6))
+            if season.exists { season.tap() }
+            app.buttons["Season 1"].firstMatch.tap()
+            XCTAssertTrue(next.waitForExistence(timeout: 6))
+            next.tap()
+            let title = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "S1 E2")).firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 25))
+            XCTAssertTrue(picker.wait(for: \.isEnabled, toEqual: true, timeout: 25))
+            record("Switched episode")
+            app.buttons["playback.close"].tap()
+            XCTAssertTrue(first.waitForExistence(timeout: 8))
+        }
+
+        func testSampleGuide() throws {
+            let app = try launch(jellyfinOnly: true)
+            XCTAssertTrue(app.buttons["featured.play"].firstMatch.waitForExistence(timeout: 45))
+            app.buttons["Live TV"].firstMatch.tap()
+            let preview = app.buttons["guide.preview"]
+            XCTAssertTrue(preview.waitForExistence(timeout: 10))
+            preview.tap()
+            let show = app.buttons["show.The High Alps"].firstMatch
+            XCTAssertTrue(show.waitForExistence(timeout: 8))
+            record("Sample TV Guide")
+            show.tap()
+            XCTAssertTrue(app.buttons["guide.done"].waitForExistence(timeout: 6))
+            XCTAssertFalse(app.buttons["guide.watch"].exists)
+            record("Sample programme")
+            app.buttons["guide.done"].tap()
+            app.buttons["guide.later"].tap()
+            XCTAssertTrue(app.buttons["guide.earlier"].isEnabled)
+            app.buttons["guide.now"].tap()
+            XCTAssertFalse(app.buttons["guide.earlier"].isEnabled)
+            if app.buttons["guide.layout"].exists {
+                app.buttons["guide.layout"].tap()
+                XCTAssertTrue(show.waitForExistence(timeout: 5))
+                record("Guide list")
+            }
+            let search = app.searchFields.firstMatch
+            XCTAssertTrue(search.waitForExistence(timeout: 6))
+            search.tap()
+            search.typeText("Rock")
+            XCTAssertTrue(app.buttons["show.Rock & Ice"].firstMatch.waitForExistence(timeout: 8))
+            XCTAssertFalse(show.exists)
+            record("Programme search")
+        }
+
+        func testSchedule() throws {
+            let app = try launch()
+            XCTAssertTrue(app.buttons["channel.Field One"].waitForExistence(timeout: 45))
+            app.buttons["Live TV"].firstMatch.tap()
+            let guide = app.buttons["guide.open"]
+            XCTAssertTrue(guide.waitForExistence(timeout: 8))
+            guide.tap()
+            let current = app.buttons["show.Sunday football"]
+            XCTAssertTrue(current.waitForExistence(timeout: 10))
+            XCTAssertTrue(app.staticTexts["No listings"].exists)
+            record("TV Guide")
+            app.buttons["guide.later"].tap()
+            XCTAssertFalse(current.exists)
+            record("Later programmes")
+            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'show.'")).firstMatch.tap()
+            XCTAssertTrue(app.buttons["guide.done"].waitForExistence(timeout: 6))
+            XCTAssertFalse(app.buttons["guide.watch"].exists)
+            app.buttons["guide.done"].tap()
+            app.buttons["guide.now"].tap()
+            XCTAssertTrue(current.waitForExistence(timeout: 5))
+            current.tap()
+            XCTAssertTrue(app.buttons["guide.watch"].waitForExistence(timeout: 6))
+            record("On now")
+            app.buttons["guide.watch"].tap()
+            let picker = app.buttons["playback.browse"]
+            XCTAssertTrue(picker.waitForExistence(timeout: 40))
+            XCTAssertTrue(picker.wait(for: \.isEnabled, toEqual: true, timeout: 25))
+            picker.tap()
+            let alpine = app.buttons["switch.Alpine"]
+            XCTAssertTrue(alpine.waitForExistence(timeout: 6))
+            record("Channel picker")
+            alpine.tap()
+            XCTAssertTrue(app.staticTexts["Alpine"].waitForExistence(timeout: 25))
+            XCTAssertTrue(picker.wait(for: \.isEnabled, toEqual: true, timeout: 25))
+            app.buttons["playback.close"].tap()
+            XCTAssertTrue(app.buttons["station.Alpine"].waitForExistence(timeout: 6))
+            XCTAssertTrue(app.buttons["station.Alpine"].isSelected)
+            record("Return to schedule")
+        }
+
         func testNextEpisode() throws {
             let app = try launch(finishEpisode: true)
             let details = app.buttons["featured.details"].firstMatch

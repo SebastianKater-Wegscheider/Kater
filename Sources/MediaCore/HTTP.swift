@@ -30,6 +30,21 @@ enum HTTP {
         return URLSession(configuration: config, delegate: RedirectPolicy(), delegateQueue: nil)
     }()
 
+    static func image(_ url: URL) async throws -> Data {
+        let limit = 1_048_576
+        let (bytes, response) = try await session.bytes(from: url)
+        defer { bytes.task.cancel() }
+        try PlaybackIssue.check(response)
+        guard response.mimeType?.hasPrefix("image/") == true, response.expectedContentLength <= limit
+        else { throw PlaybackIssue.invalidData }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < limit else { throw PlaybackIssue.invalidData }
+            data.append(byte)
+        }
+        return data
+    }
+
     static func data(_ url: URL, authorization: String? = nil, post: Data? = nil, delete: Bool = false) async throws
         -> Data
     {

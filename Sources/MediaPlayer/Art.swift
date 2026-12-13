@@ -1,77 +1,24 @@
 import MediaCore
 import SwiftUI
 
-/// Original, resolution-independent fallback when a server has no artwork.
-struct Landscape: View {
-    var live = false
+/// A subdued surface is also the permanent treatment for missing artwork.
+struct ArtworkPlaceholder: View {
+    var seed = ""
+    var symbol: String?
     var body: some View {
-        Canvas { context, size in
-            let w = size.width
-            let h = size.height
-            let tint =
-                live
-                ? [
-                    Color(red: 0.02, green: 0.18, blue: 0.26), Color(red: 0.17, green: 0.64, blue: 0.64),
-                    Color(red: 0.85, green: 0.88, blue: 0.61),
-                ]
-                : [
-                    Color(red: 0.29, green: 0.34, blue: 0.60), Color(red: 0.92, green: 0.52, blue: 0.47),
-                    Color(red: 1, green: 0.75, blue: 0.41),
-                ]
-            context.fill(
-                Path(CGRect(origin: .zero, size: size)),
-                with: .linearGradient(
-                    Gradient(colors: tint), startPoint: .zero, endPoint: CGPoint(x: 0, y: h * 0.68)))
-            let r = min(h * 0.15, w * 0.12)
-            context.fill(
-                Path(ellipseIn: CGRect(x: w * 0.75 - r, y: h * 0.40 - r, width: r * 2, height: r * 2)),
-                with: .color(Color(red: 1, green: 0.91, blue: 0.68)))
-            func ridge(_ coordinates: [(CGFloat, CGFloat)], _ color: Color) {
-                var path = Path()
-                path.move(to: CGPoint(x: 0, y: h))
-                for (x, y) in coordinates { path.addLine(to: CGPoint(x: x * w, y: y * h)) }
-                path.addLine(to: CGPoint(x: w, y: h))
-                path.closeSubpath()
-                context.fill(path, with: .color(color))
-            }
-            ridge(
-                [
-                    (0, 0.42), (0.14, 0.31), (0.32, 0.54), (0.46, 0.37), (0.56, 0.5), (0.61, 0.43), (0.8, 0.62),
-                    (1, 0.25),
-                ],
-                live ? .init(red: 0.09, green: 0.41, blue: 0.44) : .init(red: 0.70, green: 0.37, blue: 0.39))
-            ridge(
-                [(0, 0.35), (0.12, 0.52), (0.24, 0.44), (0.44, 0.67), (0.63, 0.61), (0.75, 0.7), (1, 0.41)],
-                live ? .init(red: 0.06, green: 0.29, blue: 0.36) : .init(red: 0.43, green: 0.26, blue: 0.37))
-            ridge([(0, 0.72), (1, 0.72)], tint[2].opacity(0.82))
-            ridge(
-                [(0, 0.5), (0.17, 0.71), (0.56, 0.8), (0.4, 0.86), (0.86, 1), (1, 1)],
-                Color(red: 0.11, green: 0.14, blue: 0.24))
-            ridge(
-                [(0, 1), (0.69, 1), (0.77, 0.87), (0.68, 0.8), (0.83, 0.71), (1, 0.52)],
-                live ? .init(red: 0.04, green: 0.18, blue: 0.21) : .init(red: 0.20, green: 0.18, blue: 0.28))
-            if !live {
-                // A cable car in the same position as the FigCraft landscape.
-                let cable = Color(red: 0.14, green: 0.14, blue: 0.22)
-                let x = w * 0.285
-                let y = h * 0.184
-                let unit = min(h, w * 0.75)
-                var path = Path()
-                path.move(to: CGPoint(x: 0, y: 0.06 * h))
-                path.addQuadCurve(to: CGPoint(x: w, y: 0.38 * h), control: CGPoint(x: 0.5 * w, y: 0.3 * h))
-                path.move(to: CGPoint(x: x, y: y))
-                path.addLine(to: CGPoint(x: x, y: y + unit * 0.065))
-                context.stroke(path, with: .color(cable), lineWidth: max(1, unit * 0.005))
-                let body = CGRect(x: x - unit * 0.054, y: y + unit * 0.05, width: unit * 0.108, height: unit * 0.102)
-                context.fill(Path(roundedRect: body, cornerRadius: unit * 0.017), with: .color(cable))
-                for i in 0..<3 {
-                    let pane = CGRect(
-                        x: x + unit * (-0.043 + CGFloat(i) * 0.031), y: y + unit * 0.065,
-                        width: unit * 0.024, height: unit * 0.04)
-                    context.fill(Path(pane), with: .color(tint[2]))
-                }
-                let stripe = CGRect(x: x - unit * 0.05, y: y + unit * 0.112, width: unit * 0.10, height: unit * 0.015)
-                context.fill(Path(stripe), with: .color(.orange))
+        let tone = seed.utf8.reduce(0) { ($0 &* 31 &+ Int($1)) % 13 }
+        let hue = 0.53 + Double(tone) * 0.012
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color(hue: hue, saturation: 0.19, brightness: 0.37),
+                    Color(hue: hue, saturation: 0.24, brightness: 0.20),
+                    Color(hue: hue, saturation: 0.22, brightness: 0.13),
+                ], startPoint: .topLeading, endPoint: .bottomTrailing)
+            if let symbol {
+                Image(systemName: symbol).resizable().scaledToFit()
+                    .containerRelativeFrame(.horizontal) { width, _ in min(40, width * 0.08) }
+                    .frame(maxHeight: 40).foregroundStyle(.white.opacity(0.33))
             }
         }.accessibilityHidden(true)
     }
@@ -83,47 +30,49 @@ struct Artwork: View {
     var cinematic = false
     var body: some View {
         LibraryImage(
-            imageID: still || cinematic ? film.stillID ?? film.imageID : film.imageID,
-            backdropID: cinematic ? film.backdropID ?? film.seriesID : nil,
-            width: cinematic ? 1280 : 640)
+            keys: ArtworkKey.images(for: film, still: still, cinematic: cinematic),
+            seed: film.titleItemID,
+            symbol: cinematic ? nil : film.isEpisode ? "tv" : "film")
     }
 }
 
 struct LibraryImage: View {
     @Environment(Library.self) private var library
-    let imageID: String?
-    var backdropID: String?
-    var width = 640
-    @State private var bytes: Data?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let keys: [ArtworkKey]
+    let seed: String
+    var symbol: String?
+    private struct Request: Equatable {
+        let account: UUID?
+        let keys: [ArtworkKey]
+    }
+    @State private var displayed: (request: Request, image: CGImage?)?
 
     var body: some View {
+        let store = library.artwork
+        let request = Request(account: library.accounts[.jellyfin]?.id, keys: keys)
+        let current = displayed?.request == request
+        // Consult memory during layout so recycling a cell never flashes the placeholder.
+        let hit = keys.lazy.compactMap { store?.cached($0) }.first
+        let preview = keys.lazy.compactMap { $0.preview }.compactMap { store?.cached($0) }.first
+        let image = (current ? displayed?.image : nil) ?? hit ?? preview
         GeometryReader { geo in
-            Group {
-                #if os(macOS)
-                    if let bytes, let image = NSImage(data: bytes) {
-                        Image(nsImage: image).resizable().scaledToFill()
-                    } else {
-                        Landscape()
-                    }
-                #else
-                    if let bytes, let image = UIImage(data: bytes) {
-                        Image(uiImage: image).resizable().scaledToFill()
-                    } else {
-                        Landscape()
-                    }
-                #endif
+            ZStack {
+                ArtworkPlaceholder(seed: seed, symbol: (keys.isEmpty || current) && image == nil ? symbol : nil)
+                if let image {
+                    Image(decorative: image, scale: 1).resizable().scaledToFill().transition(.opacity)
+                }
             }.frame(width: geo.size.width, height: geo.size.height).clipped()
-        }.task(id: [library.accounts[.jellyfin]?.id.uuidString, backdropID, imageID]) {
-            bytes = nil
-            guard let account = library.accounts[.jellyfin] else { return }
-            let client = Jellyfin(account)
-            if let backdropID, let data = try? await client.image(backdropID, backdrop: true, width: 1440) {
-                if !Task.isCancelled { bytes = data }
+        }
+        .task(id: request) {
+            guard let store, !keys.isEmpty else { return }
+            if let first = keys.first, let image = store.cached(first) {
+                displayed = (request, image)
                 return
             }
-            guard !Task.isCancelled, let imageID else { return }
-            let data = try? await client.image(imageID, width: width)
-            if !Task.isCancelled { bytes = data }
+            let image = await store.image(keys)
+            guard !Task.isCancelled, store === library.artwork else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { displayed = (request, image) }
         }.accessibilityHidden(true)
     }
 }

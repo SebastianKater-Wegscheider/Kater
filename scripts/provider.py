@@ -55,18 +55,23 @@ class Provider(BaseHTTPRequestHandler):
                 self.send(json.dumps(stats), "application/json")
             elif path == "/busy":
                 self.send("Busy", "text/plain", 429)
+            elif path == "/field.png":
+                logo = root.parents[1] / "Config/Mobile.xcassets/AppIcon.appiconset/Icon.png"
+                self.send(logo.read_bytes(), "image/png")
             elif path == "/channels.m3u":
                 lines = [f'#EXTM3U x-tvg-url="{base}/xmltv.php"']
                 for i, name in enumerate(channels):
                     suffix = "m3u8" if i == 2 else "ts"
-                    lines.extend([f'#EXTINF:-1 tvg-id="ch{i}" group-title="Local",{name}',
+                    logo = ' tvg-logo="/field.png"' if i == 0 else ""
+                    lines.extend([f'#EXTINF:-1 tvg-id="ch{i}"{logo} group-title="Local",{name}',
                                   f'{base}/live/demo/demo/{i}.{suffix}'])
                 self.send("\n".join(lines), "audio/x-mpegurl")
             elif path == "/player_api.php":
                 answer = dict(user_info=dict(auth=1, status="Active", allowed_output_formats=["ts", "m3u8"],
                                              max_connections="1", active_cons=str(stats["active"])))
                 if query.get("action") == ["get_live_streams"]:
-                    answer = [dict(name=name, stream_id=i, epg_channel_id=f"ch{i}", category_id="1")
+                    answer = [dict(name=name, stream_id=i, epg_channel_id=f"ch{i}", category_id="1",
+                                   stream_icon="/field.png" if i == 0 else "")
                               for i, name in enumerate(channels)]
                 elif query.get("action") == ["get_live_categories"]:
                     answer = [dict(category_id="1", category_name="Local")]
@@ -75,9 +80,12 @@ class Provider(BaseHTTPRequestHandler):
                 now = datetime.datetime.now(datetime.timezone.utc).replace(minute=0, second=0, microsecond=0)
                 def at(hour):
                     return (now + datetime.timedelta(hours=hour)).strftime("%Y%m%d%H%M%S %z")
-                shows = [["Sunday football", "Final score"], ["At the summit", "Night skiing"]]
+                shows = [["Sunday football", "Final score", "Weekend review", "The Onside Show", "Late game", "Replay"],
+                         ["At the summit", "Night skiing", "Powder days", "Mountain walks", "Ridge run", "Dawn patrol"]]
                 self.send("<tv>" + "".join(
-                    f'<programme channel="ch{i}" start="{at(n)}" stop="{at(n+1)}"><title>{title}</title></programme>'
+                    f'<programme channel="ch{i}" start="{at(n)}" stop="{at(n+1)}"><title>{title}</title>'
+                    f'<category>Sport</category><sub-title>Part {n+1}</sub-title>'
+                    '<desc>Highlights and interviews from the field.</desc></programme>'
                     for i, titles in enumerate(shows) for n, title in enumerate(titles)) + "</tv>", "application/xml")
             elif path.endswith(".m3u8"):
                 index = int((time.monotonic() - started) / 2)

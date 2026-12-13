@@ -13,6 +13,9 @@ struct NowPlaying: View {
     private var largeText: Bool { typeSize.isAccessibilitySize }
     @State private var visible = true
     @State private var languages = false
+    #if os(iOS)
+        @State private var browsing = false
+    #endif
     @State private var timer: Task<Void, Never>?
     #if os(macOS)
         @State private var shortcuts: Any?
@@ -51,7 +54,18 @@ struct NowPlaying: View {
         ZStack {
             Color.black.ignoresSafeArea()
             #if os(iOS)
-                if playback.issue == nil { mobilePlayer }
+                if playback.issue == nil {
+                    mobilePlayer.sheet(isPresented: $browsing) {
+                        PlayerBrowser()
+                            .preferredColorScheme(.dark)
+                            .presentationBackground(Color(uiColor: .secondarySystemBackground))
+                            .presentationDetents(largeText ? [.large] : [.medium, .large])
+                            .presentationDragIndicator(.visible)
+                    }
+                    .onChange(of: playback.nextEpisode?.id) { _, next in
+                        if next != nil { browsing = false }
+                    }
+                }
             #else
                 if playback.issue == nil, attachSurface {
                     NativePlayer(player: playback.player)
@@ -255,6 +269,14 @@ struct NowPlaying: View {
     #if os(iOS)
         // The toolbar belongs to the navigation bar. AVKit owns the entire video
         // area, including its native full-screen and Picture in Picture controls.
+        private func browserButton(_ name: String) -> some View {
+            Button {
+                browsing = true
+            } label: {
+                Label(name, systemImage: "list.bullet.rectangle")
+            }.accessibilityIdentifier("playback.browse").disabled(!playback.ready)
+        }
+
         private var mobilePlayer: some View {
             NavigationStack {
                 GeometryReader { bounds in
@@ -306,6 +328,13 @@ struct NowPlaying: View {
                     ToolbarItemGroup(placement: .primaryAction) {
                         if let marker = playback.skipMarker { skip(marker) }
                         if playback.canPlayNext { playNextButton }
+                        if playback.canStep {
+                            browserButton("Channels")
+                        } else if case .film(let film, _) = playback.choice, film.isEpisode,
+                            library.catalogue.title(for: film) != nil
+                        {
+                            browserButton("Episodes")
+                        }
                         if let ticket = playback.ticket, ticket.audio.count > 1 || !ticket.captions.isEmpty {
                             Button {
                                 languages = true

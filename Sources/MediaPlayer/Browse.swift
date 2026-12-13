@@ -129,7 +129,7 @@ struct Browse: View {
         ScrollView {
             VStack(alignment: .leading, spacing: compact ? 10 : 18) {
                 if !largeText {
-                    Landscape()
+                    ArtworkPlaceholder(symbol: "play.circle.fill")
                         .containerRelativeFrame(.vertical) { height, _ in
                             compact ? max(54, min(height - 360, 152)) : min(220, height * 0.3)
                         }
@@ -215,7 +215,7 @@ struct Browse: View {
                             actionTitle: "Watch live",
                             action: { tune(channel, within: destination == .live ? guideChannels : homeChannels) },
                             live: true, compact: compact
-                        ) { Landscape(live: true) }
+                        ) { ArtworkPlaceholder(seed: channel.id) }
                     }
                 }
                 ForEach(Source.allCases) { source in
@@ -371,6 +371,16 @@ struct Browse: View {
         if library.accounts[.playlist] == nil && library.accounts[.xtream] == nil {
             add(.playlist)
             add(.xtream)
+            #if os(iOS)
+                NavigationLink {
+                    TVGuide(selection: selection, preview: true)
+                } label: {
+                    Label("Preview TV Guide", systemImage: "calendar.day.timeline.left")
+                        .frame(minHeight: 44)
+                }.accessibilityIdentifier("guide.preview")
+                Text("Explore a sample schedule without connecting a provider.")
+                    .font(.subheadline).foregroundStyle(detailColor)
+            #endif
         } else {
             let groups = Set(library.channels.map(\.group).filter { !$0.isEmpty }).sorted()
             Group {
@@ -400,6 +410,16 @@ struct Browse: View {
             if filtered.isEmpty {
                 empty(selection.onlyFavourites ? "Star a channel to see it here" : "No channels in this group")
             }
+            #if os(iOS)
+                if !filtered.isEmpty {
+                    NavigationLink {
+                        TVGuide(selection: selection)
+                    } label: {
+                        Label("TV Guide", systemImage: "calendar.day.timeline.left")
+                            .font(.headline).frame(maxWidth: .infinity, minHeight: 36)
+                    }.buttonStyle(.glass).accessibilityIdentifier("guide.open")
+                }
+            #endif
             channels(filtered)
         }
     }
@@ -503,20 +523,25 @@ struct Browse: View {
                     Button {
                         tune(channel, within: items)
                     } label: {
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 16) {
-                                Text(channel.name).font(.headline).frame(
-                                    minWidth: 135, maxWidth: .infinity, alignment: .leading)
-                                schedule(channel).frame(minWidth: 170, maxWidth: .infinity, alignment: .leading)
-                                ZStack(alignment: .leading) {
-                                    Color.clear.frame(height: 1)
+                        HStack(spacing: 12) {
+                            #if os(iOS)
+                                if channel.logo != nil && !largeText { StationMark(channel: channel) }
+                            #endif
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 16) {
+                                    Text(channel.name).font(.headline).frame(
+                                        minWidth: 135, maxWidth: .infinity, alignment: .leading)
+                                    schedule(channel).frame(minWidth: 170, maxWidth: .infinity, alignment: .leading)
+                                    ZStack(alignment: .leading) {
+                                        Color.clear.frame(height: 1)
+                                        upcoming(channel)
+                                    }.frame(minWidth: 170, maxWidth: .infinity, alignment: .leading)
+                                }
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(channel.name).font(.headline)
+                                    schedule(channel)
                                     upcoming(channel)
-                                }.frame(minWidth: 170, maxWidth: .infinity, alignment: .leading)
-                            }
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(channel.name).font(.headline)
-                                schedule(channel)
-                                upcoming(channel)
+                                }
                             }
                         }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                     }.buttonStyle(.plain).focused($focused, equals: channel.id)

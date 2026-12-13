@@ -72,7 +72,11 @@ struct Browse: View {
             if !library.restored {
                 ProgressView()
             } else if library.accounts.isEmpty && library.issues.isEmpty {
-                welcome
+                #if os(tvOS)
+                    TVWelcome(manage: manage)
+                #else
+                    welcome
+                #endif
             } else if destination == .search {
                 #if os(iOS)
                     content.searchable(

@@ -123,6 +123,8 @@ struct Hero<Art: View>: View {
     let detail: String
     let actionTitle: String
     let action: () -> Void
+    var live = false
+    var compact = false
     @ViewBuilder let art: Art
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.colorSchemeContrast) private var contrast
@@ -132,22 +134,33 @@ struct Hero<Art: View>: View {
 
     private var playAction: some View {
         Button(action: action) {
-            Label(actionTitle, systemImage: "play.fill").font(.headline).padding(.horizontal, 6)
-        }.controlSize(.large).padding(.top, 6)
+            Label(actionTitle, systemImage: "play.fill").font(.headline).padding(.horizontal, 8)
+                .foregroundStyle(highContrast ? .black : .white)
+        }.controlSize(.large)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Spacer(minLength: 48)
+        VStack(alignment: .leading, spacing: compact ? 6 : 9) {
+            if live {
+                HStack(spacing: 5) {
+                    Circle().fill(Color(red: 0.79, green: 0.09, blue: 0.12)).frame(width: 7, height: 7)
+                    Text("LIVE").font(.caption.bold()).foregroundStyle(.black)
+                }
+                .padding(.horizontal, 9).padding(.vertical, 4)
+                .background(.white, in: Capsule())
+                .accessibilityElement(children: .ignore).accessibilityLabel("Live")
+            }
+            Spacer(minLength: compact ? 12 : 40)
             Text(title).font(.largeTitle.bold()).lineLimit(3)
             Text(detail).font(.headline).lineLimit(3)
             if highContrast {
                 playAction.buttonStyle(.borderedProminent).tint(.white).foregroundStyle(.black)
             } else {
                 playAction.buttonStyle(.glass)
+                    .background(.black.opacity(0.55), in: Capsule())
             }
-        }.padding(24)
-            .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
+        }.padding(compact ? 18 : 24)
+            .frame(maxWidth: .infinity, minHeight: compact ? height * 0.70 : height, alignment: .leading)
             .foregroundStyle(.white)
             .background {
                 art.overlay(

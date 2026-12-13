@@ -10,6 +10,10 @@ struct PlayerApp: App {
             let snapshot: PlaybackReport
         }
         @State private var reportSheet: ReportSheet?
+        @State private var navigation = MacNavigation()
+        private var canBrowse: Bool {
+            playback.choice == nil && reportSheet == nil && !navigation.managing && !library.accounts.isEmpty
+        }
     #endif
     @State private var library = Library()
     @State private var playback = Playback()
@@ -18,7 +22,7 @@ struct PlayerApp: App {
     var body: some Scene {
         #if os(macOS)
             Window("Player", id: "player") {
-                screen.frame(minWidth: 680, minHeight: 470)
+                screen.environment(navigation).frame(minWidth: 680, minHeight: 470)
                     .sheet(item: $reportSheet) { item in ReportView(report: item.snapshot) }
             }
             .defaultSize(width: 1120, height: 760)
@@ -28,6 +32,17 @@ struct PlayerApp: App {
                         reportSheet = ReportSheet(snapshot: playback.reportSnapshot(library: library))
                     }.disabled(reportSheet != nil || NSApp?.keyWindow?.sheetParent != nil)
                 }
+                CommandMenu("Go") {
+                    Button("Home") { navigation.open(.home) }
+                        .keyboardShortcut("1").disabled(!canBrowse)
+                    Button("Library") { navigation.open(.library) }
+                        .keyboardShortcut("2").disabled(!canBrowse)
+                    Button("Live TV") { navigation.open(.live) }
+                        .keyboardShortcut("3").disabled(!canBrowse)
+                    Divider()
+                    Button("Search") { navigation.open(.search) }
+                        .keyboardShortcut("f").disabled(!canBrowse)
+                }
                 CommandMenu("Playback") {
                     Button(playback.paused ? "Play" : "Pause") { playback.toggle() }
                         .keyboardShortcut(.space, modifiers: []).disabled(!playback.ready)
@@ -35,6 +50,10 @@ struct PlayerApp: App {
                         .keyboardShortcut(.leftArrow, modifiers: []).disabled(playback.ticket == nil)
                     Button("Forward 10 Seconds") { playback.seek(10) }
                         .keyboardShortcut(.rightArrow, modifiers: []).disabled(playback.ticket == nil)
+                    Button("Previous Channel") { playback.step(forward: false, in: library) }
+                        .keyboardShortcut(.upArrow, modifiers: []).disabled(!playback.canStep)
+                    Button("Next Channel") { playback.step(forward: true, in: library) }
+                        .keyboardShortcut(.downArrow, modifiers: []).disabled(!playback.canStep)
                     Button("Full Screen") { NSApp.keyWindow?.toggleFullScreen(nil) }
                         .keyboardShortcut("f", modifiers: []).disabled(!playback.ready)
                     Button("Close Player") { playback.stop() }
@@ -52,6 +71,13 @@ struct PlayerApp: App {
                 #if os(macOS)
                     lifecycle.playback = playback
                     lifecycle.library = library
+                    #if DEBUG
+                        if ProcessInfo.processInfo.arguments.contains("--local-fixtures"),
+                            ProcessInfo.processInfo.arguments.contains("--muted")
+                        {
+                            playback.player.isMuted = true
+                        }
+                    #endif
                 #endif
                 playback.history = { [weak library] in library?.history }
                 playback.didStop = { [weak library] in
@@ -84,114 +110,6 @@ struct PlayerApp: App {
                     Task { await library.refresh(.jellyfin, resumeOnly: true) }
                 }
             }
-    }
-}
-
-enum Destination: String, CaseIterable, Identifiable {
-    case home = "Home"
-    case library = "Library"
-    case live = "Live TV"
-    case search = "Search"
-    var id: String { rawValue }
-    var symbol: String {
-        switch self {
-        case .home: "house"
-        case .library: "books.vertical"
-        case .live: "tv"
-        case .search: "magnifyingglass"
-        }
-    }
-}
-
-struct Root: View {
-    @Environment(Library.self) private var library
-    @Environment(Playback.self) private var playback
-    @State private var destination: Destination = .home
-    struct SourceSheet: Identifiable {
-        let id = UUID()
-        let source: Source?
-    }
-    @State private var sheet: SourceSheet?
-
-    var body: some View {
-        ZStack {
-            navigation
-                .disabled(playback.choice != nil)
-                .accessibilityHidden(playback.choice != nil)
-                .opacity(playback.choice == nil ? 1 : 0)
-            if playback.choice != nil {
-                NowPlaying {
-                    let issue = playback.issue
-                    playback.stop()
-                    destination = .home
-                    if issue == .rejected { manage(.jellyfin) }
-                }
-            }
-        }
-        .sheet(item: $sheet) { selected in
-            SourcesView(initial: selected.source)
-                #if os(macOS)
-                    .frame(width: 520, height: 570)
-                #endif
-        }
-        #if os(macOS)
-            .onDisappear { if playback.choice != nil { playback.stop() } }
-        #endif
-    }
-
-    private func manage(_ value: Source? = nil) {
-        sheet = SourceSheet(source: value)
-    }
-
-    @ViewBuilder private var navigation: some View {
-        #if os(macOS)
-            NavigationSplitView {
-                List(selection: $destination) {
-                    Section("Browse") {
-                        ForEach(Destination.allCases) { tab in Label(tab.rawValue, systemImage: tab.symbol).tag(tab) }
-                    }
-                    Section("Sources") {
-                        ForEach(Source.allCases) { item in
-                            if library.accounts[item] != nil || library.issues[item] != nil {
-                                Button {
-                                    manage(item)
-                                } label: {
-                                    StatusRow(source: item)
-                                }.buttonStyle(.plain)
-                            }
-                        }
-                        Button {
-                            manage()
-                        } label: {
-                            Label("Manage Sources", systemImage: "plus.circle")
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .navigationSplitViewColumnWidth(min: 185, ideal: 215, max: 270)
-            } detail: {
-                Browse(destination: destination, manage: manage)
-                    .navigationTitle(playback.choice?.title ?? destination.rawValue)
-                    .toolbar(playback.choice == nil ? .automatic : .hidden, for: .windowToolbar)
-            }
-        #else
-            TabView(selection: $destination) {
-                ForEach(Destination.allCases) { tab in
-                    Tab(
-                        tab.rawValue, systemImage: tab.symbol, value: tab,
-                        role: tab == .search ? .search : nil
-                    ) {
-                        NavigationStack {
-                            Browse(destination: tab, manage: manage)
-                                .navigationTitle(tab.rawValue)
-                        }
-                    }
-                }
-            }
-            #if os(iOS)
-                .tabViewStyle(.sidebarAdaptable)
-            #endif
-        #endif
     }
 }
 

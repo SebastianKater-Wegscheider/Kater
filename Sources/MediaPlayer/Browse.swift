@@ -1,17 +1,40 @@
 import MediaCore
 import SwiftUI
 
+/// Keep the launching list and the row to return to together for each tab.
+@Observable @MainActor
+final class GuideSelection {
+    var lastChannel: String?
+    var group = ""
+    var onlyFavourites = false
+
+    func channels(in library: Library) -> [Channel] {
+        let options = onlyFavourites ? library.favourites : library.channels
+        return group.isEmpty ? options : options.filter { $0.group == group }
+    }
+
+    func tune(_ channel: Channel, within choices: [Channel], library: Library, playback: Playback) {
+        guard let account = library.account(for: channel) else { return }
+        lastChannel = channel.id
+        playback.channelOrder = ChannelOrder(choices)
+        playback.play(.channel(channel, account))
+    }
+}
+
 struct Browse: View {
     @Environment(Library.self) private var library
     @Environment(Playback.self) private var playback
     @State private var query = ""
-    @State private var group = ""
-    @State private var onlyFavourites = false
-    @State private var lastChannel: String?
+    @State var selection = GuideSelection()
+    @State private var compact = false
     @FocusState private var focused: String?
     @State private var now = Date()
     let destination: Destination
     let manage: (Source?) -> Void
+    #if os(macOS)
+        var searchRequest: UUID?
+        @FocusState private var searching: Bool
+    #endif
 
     var body: some View {
         Group {
@@ -21,17 +44,25 @@ struct Browse: View {
                 welcome
             } else if destination == .search {
                 content.searchable(text: $query, prompt: "Films, episodes and channels")
+                    #if os(macOS)
+                        .searchFocused($searching)
+                        .task(id: searchRequest) {
+                            await Task.yield()
+                            if !Task.isCancelled { searching = true }
+                        }
+                    #endif
             } else {
                 content
             }
         }
-        .onChange(of: destination) { _, _ in query = "" }
-        .onChange(of: playback.choice != nil) { _, playing in
-            if !playing, lastChannel != nil, let selected = playback.selectedChannelID {
-                lastChannel = selected
-                focused = selected
+        #if os(macOS)
+            .onGeometryChange(for: Bool.self) {
+                $0.size.height < 630
+            } action: {
+                compact = $0
             }
-        }
+        #endif
+        .onChange(of: destination) { _, _ in query = "" }
         .task {
             while !Task.isCancelled {
                 now = .now
@@ -51,10 +82,15 @@ struct Browse: View {
 
     private var welcome: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Landscape().frame(height: 220).clipShape(RoundedRectangle(cornerRadius: 24))
+            VStack(alignment: .leading, spacing: compact ? 10 : 18) {
+                Landscape()
+                    .containerRelativeFrame(.vertical) { height, _ in
+                        compact ? max(54, min(height - 360, 152)) : min(220, height * 0.3)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: compact ? 16 : 24))
+                    .accessibilityHidden(true)
                 Text("What do you want to watch?").font(.largeTitle.bold())
-                Text("Connect a media library or add live TV. You can always add another source later.")
+                Text("Connect a library or live TV. You can add another source later.")
                     .font(.title3).foregroundStyle(.secondary)
                 ForEach(Source.allCases) { source in
                     Button {
@@ -82,13 +118,29 @@ struct Browse: View {
                     }.buttonStyle(.plain)
                     Divider()
                 }
-            }.frame(maxWidth: 680, alignment: .leading).padding(24).frame(maxWidth: .infinity)
+            }.frame(maxWidth: 680, alignment: .leading).padding(compact ? 16 : 24).frame(maxWidth: .infinity)
         }
     }
 
     private var content: some View {
+        ScrollViewReader { reader in
+            catalogue
+                .onChange(of: playback.choice != nil) { _, playing in
+                    guard !playing, selection.lastChannel != nil, let selected = playback.selectedChannelID else {
+                        return
+                    }
+                    selection.lastChannel = selected
+                    // A remote or keyboard change can put the selected channel
+                    // outside the guide's lazily instantiated rows.
+                    reader.scrollTo(selected)
+                    focused = selected
+                }
+        }
+    }
+
+    private var catalogue: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: compact ? 15 : 22) {
                 if destination == .home, let history = library.history {
                     ForEach(history.positions) { position in
                         SavedPosition(position: position, onDisk: history.keepsOnDisk)
@@ -99,7 +151,7 @@ struct Browse: View {
                         Hero(
                             title: film.name, detail: film.subtitle,
                             actionTitle: film.position > 0 ? "Resume  \(film.position.timestamp)" : "Play",
-                            action: { play(film) }
+                            action: { play(film) }, compact: compact
                         ) { Artwork(film: film) }
                     } else if let channel = featured {
                         Hero(
@@ -107,7 +159,9 @@ struct Browse: View {
                             detail: channel.current(at: now).map {
                                 "\(channel.name)  ·  \($0.start.formatted(date: .omitted, time: .shortened)) – \($0.end.formatted(date: .omitted, time: .shortened))"
                             } ?? "Live TV",
-                            actionTitle: "Watch live", action: { tune(channel) }
+                            actionTitle: "Watch live",
+                            action: { tune(channel, within: destination == .live ? guideChannels : homeChannels) },
+                            live: true, compact: compact
                         ) { Landscape(live: true) }
                     }
                 }
@@ -163,22 +217,25 @@ struct Browse: View {
                     }
                 case .search: results
                 }
-            }.padding(24).frame(maxWidth: 1320, alignment: .leading).frame(maxWidth: .infinity)
+            }.padding(compact ? 16 : 24).frame(maxWidth: 1320, alignment: .leading).frame(maxWidth: .infinity)
         }.id(destination)
     }
 
-    private var guideChannels: [Channel] {
-        let options = onlyFavourites ? library.favourites : library.channels
-        return group.isEmpty ? options : options.filter { $0.group == group }
+    private var guideChannels: [Channel] { selection.channels(in: library) }
+
+    private var homeChannels: [Channel] {
+        let favourites = library.favourites
+        return favourites.isEmpty ? Array(library.channels.prefix(3)) : favourites
     }
 
     private var featured: Channel? {
-        let options = destination == .live ? guideChannels : library.channels
-        return options.first { $0.id == lastChannel } ?? options.first { library.isFavourite($0) } ?? options.first
+        let options = destination == .live ? guideChannels : homeChannels
+        return options.first { $0.id == selection.lastChannel } ?? options.first { library.isFavourite($0) }
+            ?? options.first
     }
 
     @ViewBuilder private var home: some View {
-        let live = library.favourites.isEmpty ? Array(library.channels.prefix(3)) : library.favourites
+        let live = homeChannels
         if !live.isEmpty {
             heading(library.favourites.isEmpty ? "Live now" : "Favourite channels")
             channels(live)
@@ -214,20 +271,45 @@ struct Browse: View {
             add(.xtream)
         } else {
             let groups = Set(library.channels.map(\.group).filter { !$0.isEmpty }).sorted()
-            HStack {
-                Button(onlyFavourites ? "All channels" : "Favourites") { onlyFavourites.toggle() }
-                if !groups.isEmpty {
-                    Picker("Group", selection: $group) {
-                        Text("All").tag("")
-                        ForEach(groups, id: \.self) { Text($0).tag($0) }
-                    }.frame(maxWidth: 340)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) {
+                    filter
+                    Spacer(minLength: 0)
+                    groupPicker(groups)
                 }
+                VStack(alignment: .leading, spacing: 12) {
+                    filter
+                    groupPicker(groups)
+                }
+            }
+            .onChange(of: groups) { _, available in
+                if !selection.group.isEmpty, !available.contains(selection.group) { selection.group = "" }
             }
             let filtered = guideChannels
             if filtered.isEmpty {
-                empty(onlyFavourites ? "Star a channel to see it here" : "No channels in this group")
+                empty(selection.onlyFavourites ? "Star a channel to see it here" : "No channels in this group")
             }
             channels(filtered)
+        }
+    }
+
+    private var filter: some View {
+        Picker("Channels", selection: $selection.onlyFavourites) {
+            Text("All channels").tag(false)
+            Text("Favourites").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+    }
+
+    @ViewBuilder private func groupPicker(_ groups: [String]) -> some View {
+        if !groups.isEmpty {
+            Picker("Group", selection: $selection.group) {
+                Text("All").tag("")
+                ForEach(groups, id: \.self) { Text($0).tag($0) }
+            }
+            .frame(minWidth: 120, maxWidth: 210, alignment: .trailing)
         }
     }
 
@@ -281,13 +363,15 @@ struct Browse: View {
                                 if film.position > 0 {
                                     ProgressView(value: min(1, film.position / max(1, film.duration)))
                                         .progressViewStyle(.linear).tint(.orange)
+                                        .accessibilityHidden(true)
                                 }
                             }.clipShape(RoundedRectangle(cornerRadius: 14))
                         Text(film.name).font(.headline).lineLimit(1)
                         Text(film.subtitle).foregroundStyle(.secondary).lineLimit(1)
                     }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityHint(
-                    film.position > 0 ? "Resume at \(film.position.timestamp)" : "Play")
+                }.buttonStyle(.plain)
+                    .accessibilityLabel("\(film.name), \(film.subtitle)")
+                    .accessibilityValue(film.position > 0 ? "Resume at \(film.position.timestamp)" : "Play")
             }
         }
     }
@@ -297,14 +381,17 @@ struct Browse: View {
             ForEach(items) { channel in
                 HStack(spacing: 16) {
                     Button {
-                        tune(channel)
+                        tune(channel, within: items)
                     } label: {
                         ViewThatFits(in: .horizontal) {
                             HStack(spacing: 16) {
                                 Text(channel.name).font(.headline).frame(
                                     minWidth: 135, maxWidth: .infinity, alignment: .leading)
                                 schedule(channel).frame(minWidth: 170, maxWidth: .infinity, alignment: .leading)
-                                upcoming(channel).frame(minWidth: 170, maxWidth: .infinity, alignment: .leading)
+                                ZStack(alignment: .leading) {
+                                    Color.clear.frame(height: 1)
+                                    upcoming(channel)
+                                }.frame(minWidth: 170, maxWidth: .infinity, alignment: .leading)
                             }
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(channel.name).font(.headline)
@@ -314,6 +401,7 @@ struct Browse: View {
                         }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }.buttonStyle(.plain).focused($focused, equals: channel.id)
                         .accessibilityHint("Watch live")
+                        .accessibilityAddTraits(selection.lastChannel == channel.id ? .isSelected : [])
                     let saved = library.isFavourite(channel)
                     Button {
                         Task { await library.toggle(channel) }
@@ -322,6 +410,16 @@ struct Browse: View {
                             .foregroundStyle(saved ? Color.orange : .secondary).frame(minWidth: 38, minHeight: 40)
                     }.buttonStyle(.plain)
                         .accessibilityLabel((saved ? "Remove from favourites, " : "Add to favourites, ") + channel.name)
+                }
+                .id(channel.id)
+                .background {
+                    if selection.lastChannel == channel.id {
+                        RoundedRectangle(cornerRadius: 12).fill(.tint.opacity(0.10))
+                            .padding(.horizontal, -8).padding(.vertical, -5)
+                            .overlay(alignment: .leading) {
+                                Capsule().fill(.tint).frame(width: 3).offset(x: -9)
+                            }
+                    }
                 }
                 Divider()
             }
@@ -350,11 +448,8 @@ struct Browse: View {
         }
     }
 
-    private func tune(_ channel: Channel) {
-        guard let account = library.account(for: channel) else { return }
-        lastChannel = channel.id
-        playback.channelOrder = ChannelOrder(destination == .live ? guideChannels : library.channels)
-        playback.play(.channel(channel, account))
+    private func tune(_ channel: Channel, within items: [Channel]) {
+        selection.tune(channel, within: items, library: library, playback: playback)
     }
 
     private func play(_ film: Film) {
@@ -363,7 +458,7 @@ struct Browse: View {
             manage(.jellyfin)
             return
         }
-        lastChannel = nil
+        selection.lastChannel = nil
         playback.play(.film(film, account))
     }
 }

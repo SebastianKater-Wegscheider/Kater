@@ -16,10 +16,24 @@ The script verifies the local ad hoc signature. This build is for the Mac that b
 1. Choose **Jellyfin**, **M3U playlist** or **Xtream Codes**. Enter the complete server URL, including any base path. For M3U, paste the playlist URL. Add a separate XMLTV guide if the playlist doesn't advertise one. Use HTTPS where possible. HTTP exposes requests on the network.
 2. Keep **Remember on this device** enabled to save the connection in Keychain and listings in encrypted local storage. Turn it off for a session-only test. Each source type has one connection slot.
 3. On Home, choose **Resume** or start a channel directly. Star a channel to keep it on Home. Search covers films, episodes, channels and current programmes. The guide uses the Mac's time zone. If a guide update fails, Player keeps unexpired listings for matching channels. Choose **Retry guide** in Live TV to update them.
-4. In playback, use **Space** to pause, **←** and **→** to seek ten seconds, **F** for full screen and **Esc** to return. Use **Audio & Subtitles** for Jellyfin track changes. New episodes can reuse the series’ last explicit track choice by language and role. A resumed item uses the server selection. The live player steps within the current Live TV group or favourites filter.
+4. During playback, use **Audio & Subtitles** for Jellyfin track changes. New episodes can reuse the series’ last explicit track choice by language and role. A resumed item uses the server selection.
 5. In **Manage Sources**, select a connection to refresh, replace or remove it. Removal clears local access and cached listings for that source. The app attempts to revoke the Jellyfin session when online. An offline server may still list the old session.
 
 If a playing live channel loses its connection, Player closes the old stream and tries once to reconnect. Use **Cancel** to stop that attempt. If the provider is busy, refuses access or no longer has the channel, Player waits for you to take action. Switching channels closes the previous stream first.
+
+## Mac keyboard controls
+
+| Task | Shortcut |
+| --- | --- |
+| Open Home, Library or Live TV | ⌘1, ⌘2 or ⌘3 |
+| Focus the search field | ⌘F |
+| Pause or resume | Space |
+| Jump back or forward ten seconds in Jellyfin | ← or → |
+| Previous or next live channel in the current list | ↑ or ↓ |
+| Toggle full screen | F |
+| Close playback | Esc |
+
+Press a seek key several times to jump further. The position appears briefly over the picture, including while paused. To step through favourites only, start a channel from the Favourites filter. Closing playback returns you to the guide with the selected station in view.
 
 ## If playback stops syncing
 

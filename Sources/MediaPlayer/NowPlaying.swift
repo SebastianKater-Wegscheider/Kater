@@ -7,6 +7,8 @@ struct NowPlaying: View {
     @Environment(Playback.self) private var playback
     @Environment(Library.self) private var library
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var solid
     @State private var visible = true
     @State private var languages = false
     @State private var timer: Task<Void, Never>?
@@ -59,6 +61,13 @@ struct NowPlaying: View {
                     Button("Cancel") { playback.stop() }
                 }
             }
+            if let time = playback.seekPreview, playback.ready {
+                Text(time.timestamp).font(.title2.monospacedDigit().bold())
+                    .foregroundStyle(.white).padding(.horizontal, 18).padding(.vertical, 10)
+                    .background(.black.opacity(solid ? 1 : 0.82), in: Capsule())
+                    .accessibilityLabel("Playback position " + time.timestamp)
+                    .allowsHitTesting(false)
+            }
             if let text = playback.displayedCaption, playback.ready {
                 VStack {
                     Spacer()
@@ -78,7 +87,10 @@ struct NowPlaying: View {
                         } label: {
                             Label("Close", systemImage: "xmark").labelStyle(.iconOnly)
                         }
-                        Spacer()
+                        if case .channel(let channel, _) = playback.choice {
+                            LiveTitle(channel: channel).allowsHitTesting(false)
+                        }
+                        Spacer(minLength: 0)
                         if playback.ticket != nil {
                             Button {
                                 languages = true
@@ -87,23 +99,35 @@ struct NowPlaying: View {
                             }
                         } else if playback.channelOrder.canStep {
                             Button {
-                                next(-1)
+                                playback.step(forward: false, in: library)
                             } label: {
                                 Label("Previous channel", systemImage: "backward.end").labelStyle(.iconOnly)
                             }
                             Button {
-                                next(1)
+                                playback.step(forward: true, in: library)
                             } label: {
                                 Label("Next channel", systemImage: "forward.end").labelStyle(.iconOnly)
                             }
                         }
                     }.buttonStyle(.glass).controlSize(.large)
+                        .padding(.vertical, 6).padding(.horizontal, 8)
+                        .background(alignment: .top) {
+                            if solid {
+                                RoundedRectangle(cornerRadius: 24).fill(.black)
+                            } else {
+                                LinearGradient(
+                                    colors: [.black.opacity(0.75), .clear], startPoint: .top, endPoint: .bottom
+                                )
+                                .padding(.horizontal, -18).padding(.top, -18).padding(.bottom, -28)
+                                .ignoresSafeArea()
+                            }
+                        }
                     if let fallback = playback.fallback { Text(fallback).padding().background(.black.opacity(0.8)) }
                     if playback.reportFailed {
                         Text("Progress hasn’t synced.").padding().background(.black.opacity(0.8))
                     }
                     Spacer()
-                }.padding(18)
+                }.padding(18).transition(.opacity)
             }
         }
         .environment(\.colorScheme, .dark)
@@ -141,6 +165,9 @@ struct NowPlaying: View {
                     case 49: playback.toggle()
                     case 123: playback.seek(-10)
                     case 124: playback.seek(10)
+                    case 125, 126:
+                        guard playback.canStep else { return event }
+                        if !event.isARepeat { playback.step(forward: event.keyCode == 125, in: library) }
                     default:
                         if event.charactersIgnoringModifiers == "f" {
                             event.window?.toggleFullScreen(nil)
@@ -168,16 +195,40 @@ struct NowPlaying: View {
         visible = true
         timer = Task {
             try? await Task.sleep(for: .seconds(4))
-            if !Task.isCancelled { visible = false }
+            if !Task.isCancelled {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { visible = false }
+            }
         }
     }
 
-    private func next(_ offset: Int) {
-        guard case .channel(let channel, _) = playback.choice else { return }
-        guard let nextID = playback.channelOrder.neighbour(of: channel.id, forward: offset > 0),
+}
+
+private struct LiveTitle: View {
+    let channel: Channel
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { tick in
+            VStack(alignment: .leading, spacing: 2) {
+                Text(channel.name).font(.headline)
+                if let show = channel.current(at: tick.date) {
+                    Text("\(show.title) · until \(show.end.formatted(date: .omitted, time: .shortened))")
+                        .font(.subheadline)
+                }
+            }
+            .foregroundStyle(.white).lineLimit(1).truncationMode(.tail)
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+extension Playback {
+    var canStep: Bool { choice?.isLive == true && channelOrder.canStep }
+
+    func step(forward: Bool, in library: Library) {
+        guard case .channel(let channel, _) = choice else { return }
+        guard let nextID = channelOrder.neighbour(of: channel.id, forward: forward),
             let target = library.channels.first(where: { $0.id == nextID })
         else { return }
-        if let account = library.account(for: target) { playback.play(.channel(target, account)) }
+        if let account = library.account(for: target) { play(.channel(target, account)) }
     }
 }
 

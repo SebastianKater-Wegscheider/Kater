@@ -1,9 +1,9 @@
-import Foundation
 import MediaCore
+import SwiftUI
 
 @main @MainActor
 struct CheckGuide {
-    enum Check: Error { case setup, timing, preserved, replaced, removed }
+    enum Check: Error { case setup, timing, preserved, replaced, removed, selection, scroll, filter, timeout }
     static func main() async {
         do {
             guard CommandLine.arguments.count == 2, let port = UInt16(CommandLine.arguments[1]) else {
@@ -38,9 +38,80 @@ struct CheckGuide {
                 throw Check.removed
             }
             print("An explicit retry replaced the saved listing and removing the source cleared it")
+            try await navigation(library: library, port: port)
         } catch {
             if let error = error as? Check { print("Failed", error) } else { print("Failed", type(of: error)) }
             exit(1)
         }
+    }
+
+    /// Host the real guide in an off-screen window. The fixture returns 404 for
+    /// media. Navigation and failure recovery must work without a video feed.
+    static func navigation(library: Library, port: UInt16) async throws {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        NSApp.finishLaunching()
+        await library.restore()
+        let input = try Account(source: .playlist, address: "http://127.0.0.1:\(port)/stations.m3u")
+        try await library.connect(input, remember: false)
+        let channels = library.channels
+        guard channels.count == 150 else { throw Check.setup }
+        let player = Playback()
+        player.player.isMuted = true
+        let selection = GuideSelection()
+        let window = NSWindow(
+            contentRect: NSRect(x: -5000, y: -5000, width: 680, height: 470),
+            styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(
+            rootView: Browse(selection: selection, destination: .live, manage: { _ in })
+                .environment(library).environment(player).frame(width: 680, height: 470))
+        window.contentView = host
+        window.orderBack(nil)
+        defer {
+            window.orderOut(nil)
+            window.close()
+        }
+        func scroll(_ view: NSView) -> NSScrollView? {
+            if let result = view as? NSScrollView { return result }
+            for sub in view.subviews { if let result = scroll(sub) { return result } }
+            return nil
+        }
+        func wait(_ condition: () -> Bool) async throws {
+            let start = ContinuousClock.now
+            repeat {
+                host.layoutSubtreeIfNeeded()
+                window.displayIfNeeded()
+                CATransaction.flush()
+                try await Task.sleep(for: .milliseconds(50))
+                if start.duration(to: .now) > .seconds(5) { throw Check.timeout }
+            } while !condition()
+        }
+        func step(_ from: Int, forward: Bool, to: Int) async throws {
+            selection.tune(
+                channels[from - 1], within: selection.channels(in: library), library: library, playback: player)
+            try await wait { player.issue == .missing }
+            player.step(forward: forward, in: library)
+            try await wait { player.issue == .missing }
+            guard player.selectedChannelID == channels[to - 1].id else { throw Check.selection }
+            await player.finish()
+            try await wait { selection.lastChannel == channels[to - 1].id }
+        }
+        try await wait { (scroll(host)?.documentView?.bounds.height ?? 0) > 4000 }
+        guard let guide = scroll(host) else { throw Check.scroll }
+        try await step(1, forward: false, to: 150)
+        try await wait { guide.documentVisibleRect.maxY >= (guide.documentView?.bounds.height ?? .infinity) - 60 }
+        try await step(150, forward: true, to: 1)
+        try await wait { guide.documentVisibleRect.minY < 400 }
+        print("Guide scrolled to station 150 and back to 1 after closing the player")
+        await library.toggle(channels[19])
+        await library.toggle(channels[78])
+        selection.onlyFavourites = true
+        try await wait { (guide.documentView?.bounds.height ?? .infinity) < 1000 }
+        try await step(20, forward: true, to: 79)
+        selection.group = "Group 1"
+        guard selection.channels(in: library).map(\.name) == ["Station 079"] else { throw Check.filter }
+        print("Stepping from favourite 20 selected favourite 79 and kept the active filter")
+        await library.disconnect(.playlist)
     }
 }

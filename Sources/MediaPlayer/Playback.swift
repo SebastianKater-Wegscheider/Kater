@@ -30,6 +30,9 @@ final class Playback {
     private(set) var ready = false
     private(set) var reconnecting = false
     private(set) var position = 0.0
+    private(set) var seekPreview: Double?
+    private var pendingSeek: Double?
+    private var jump: Task<Void, Never>?
     private(set) var paused = false
     private(set) var fallback: String?
     private(set) var captions: Captions?
@@ -262,9 +265,34 @@ final class Playback {
     }
 
     func seek(_ delta: Double) {
-        guard let ticket else { return }
-        let target = max(0, min(position + delta, ticket.item.duration))
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        guard ready, let ticket, let item = player.currentItem, delta.isFinite else { return }
+        let current = item.currentTime().seconds
+        let base = pendingSeek ?? (current.isFinite ? current : position)
+        let end = ticket.item.duration > 0 ? ticket.item.duration : item.duration.seconds
+        guard end.isFinite, end > 0 else { return }
+        let target = min(end, max(0, base + delta))
+        jump?.cancel()
+        pendingSeek = target
+        seekPreview = target
+        let id = generation
+        jump = Task {
+            // Multiple rapid keystrokes must accumulate even while AVPlayer
+            // is still displaying an older frame or waiting on a new segment.
+            guard !Task.isCancelled, generation == id else { return }
+            let moved = await item.seek(
+                to: CMTime(seconds: target, preferredTimescale: 600),
+                toleranceBefore: .zero, toleranceAfter: .zero)
+            guard !Task.isCancelled, generation == id, player.currentItem === item else { return }
+            pendingSeek = nil
+            let actual = item.currentTime().seconds
+            if moved, actual.isFinite, actual >= 0 {
+                position = actual
+                seekPreview = actual
+                if paused { report(.progress) }
+                try? await Task.sleep(for: .milliseconds(1200))
+            }
+            if !Task.isCancelled && generation == id { seekPreview = nil }
+        }
     }
 
     func retry() {
@@ -275,17 +303,26 @@ final class Playback {
 
     func changeTracks(audio: Int?, captions: Int) {
         guard let choice else { return }
-        play(choice, audio: audio, captions: captions, at: position, startPaused: paused, explicitSelection: true)
+        play(
+            choice, audio: audio, captions: captions, at: pendingSeek ?? position, startPaused: paused,
+            explicitSelection: true)
     }
 
     @discardableResult private func shutdown() -> Task<Void, Never> {
         let old = operation
         old?.cancel()
+        jump?.cancel()
+        jump = nil
+        let requested = pendingSeek
+        pendingSeek = nil
+        seekPreview = nil
         let live = choice?.isLive == true
         let stream = relay
         let wasPlaying = began
         if began {
-            if let current = player.currentItem?.currentTime().seconds, current.isFinite, current >= 0 {
+            if let requested {
+                position = requested
+            } else if let current = player.currentItem?.currentTime().seconds, current.isFinite, current >= 0 {
                 position = current
             }
             report(.stop)

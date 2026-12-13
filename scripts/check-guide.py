@@ -18,7 +18,11 @@ class GuideServer(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urllib.parse.urlsplit(self.path).path
-        if path == "/tv/list.m3u":
+        if path == "/stations.m3u":
+            reply = "#EXTM3U\n" + "".join(
+                f'#EXTINF:-1 group-title="Group {i%2}",Station {i:03d}\n/empty/{i}.ts\n'
+                for i in range(1, 151))
+        elif path == "/tv/list.m3u":
             GuideServer.loads += 1
             reply = ('#EXTM3U x-tvg-url="../guide.xml"\n'
                      '#EXTINF:-1 tvg-id="a",Alpine\n'
@@ -53,12 +57,14 @@ if __name__ == "__main__":
     subprocess.run(["swiftc", "-parse-as-library", "-swift-version", "6",
                     "-target", f"{platform.machine()}-apple-macos26.0", "-I", root / "Modules",
                     *(root / "MediaCore.build").glob("*.swift.o"),
-                    "Sources/MediaPlayer/Library.swift", "scripts/check-guide.swift",
+                    *(p for p in pathlib.Path("Sources/MediaPlayer").glob("*.swift")
+                      if p.name != "PlayerApp.swift"),
+                    "scripts/check-guide.swift",
                     "-o", ".local/CheckGuide"], check=True)
     with HTTPServer(("127.0.0.1", 0), GuideServer) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            subprocess.run([".local/CheckGuide", str(server.server_port)], check=True)
+            subprocess.run([".local/CheckGuide", str(server.server_port)], check=True, timeout=60)
             assert GuideServer.loads == GuideServer.guides == 3
         finally:
             server.shutdown()

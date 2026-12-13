@@ -121,6 +121,19 @@ struct CheckTracks {
         return .film(film, account)
     }
 
+    static func seek(_ playback: Playback, steps: [Double], expected: Double, caption: Bool) async throws {
+        for step in steps { playback.seek(step) }
+        let started = ContinuousClock.now
+        while playback.seekPreview != nil {
+            if let error = playback.issue { throw error }
+            guard started.duration(to: .now) < .seconds(15) else { throw Check.timeout }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let actual = playback.player.currentTime().seconds
+        guard abs(actual - expected) < 0.5, playback.paused else { throw Check.progress }
+        guard (playback.displayedCaption != nil) == caption else { throw Check.caption }
+    }
+
     static func main() async {
         let a = Library()
         let b = Library()
@@ -163,6 +176,11 @@ struct CheckTracks {
                     "Resumed at", to.player.currentTime().seconds, "seconds, expected", hz, "Hz, measured", measured,
                     "Hz, captions", cue == nil ? "off" : "on")
                 guard measured == hz else { throw Check.wrongAudio }
+                if captions == 3 {
+                    try await seek(to, steps: [10, 10], expected: 1142, caption: false)
+                    try await seek(to, steps: [-10, -10], expected: 1122, caption: true)
+                    print("Rapid seeks reached 19:02 and returned to 18:42 with captions while paused")
+                }
                 await to.finish()
             }
             await a.endTemporarySessions()

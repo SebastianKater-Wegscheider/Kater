@@ -1,5 +1,19 @@
 # Playback checks
 
+## Build 8 on a physical iPhone
+
+On 13 December 2026 an iPhone 16 running iOS 26.6.2 installed and launched the development-signed Player 0.1.0 build 8 from `7953e26`. Xcode 27.2 used a Personal Team. USB carried the installation and test commands. The app reached an authorised Jellyfin 12.4.0 server over HTTPS. Network speed was not measured.
+
+The playback checks ran in a temporary instrumented copy of that revision. It used the real source client, library, player and AVKit view, muted playback, a session-only login and disabled progress submissions. It loaded the catalogue and artwork, chose items without progress and compared their server positions before and after playback. Each successful case advanced for at least four seconds, paused, sought ten seconds forward and back, resumed, advanced at least three more seconds and stopped. The saved positions were unchanged. The regular signed build was then reinstalled and launched.
+
+| Selection | Picture size | Time from selection to app and AVKit readiness |
+| --- | --- | --- |
+| Episode, direct play | 1920 × 1080 | 0.636 s initial. Five warm starts took 0.582, 0.687, 0.595, 0.603 and 0.520 s. Median 0.595 s. |
+| Episode, transcode | 1920 × 1080 | 1.146 s |
+| Movie, transcode | 1920 × 824 | The first attempt reported offline before a picture appeared. Two repeats succeeded in 1.299 and 1.264 s. |
+
+The first movie retry allowed 60 seconds for startup. The second used the normal 20-second limit. Both were ready within two seconds. The cause of the initial failure remains unknown. Recheck a cold start before changing the timeout. The readiness signal does not measure light from the display. Manual touch controls, audible sync, subtitle timing, position writes, cross-device continuity and live TV still need [field checks](FIELD-TEST.md).
+
 ## Build 8 on Apple simulators
 
 **Compact iPhone.** On 13 December 2026 the third-generation iPhone SE simulator ran iOS 27.2 with local media and muted playback. On the first pass, the Search tab had no field, the large Home artwork pushed Resume out of reach and the track selector obscured the video. Search now opens with a field. At accessibility sizes the main action comes before the details and the player uses a labelled speech bubble for tracks.

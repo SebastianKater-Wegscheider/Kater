@@ -1,6 +1,6 @@
 # Player
 
-A native Swift player for a Jellyfin library and live TV. Build 8 runs on Mac and in iPhone, iPad and Apple TV simulators. This is a private development build. The [manifesto](MANIFESTO.md) and [alpha criteria](ALPHA.md) describe the rest of the product.
+A native Swift player for a Jellyfin library and live TV. Build 8 runs on Mac, on a physical iPhone and in iPhone, iPad and Apple TV simulators. This is a private development build. The [manifesto](MANIFESTO.md) and [alpha criteria](ALPHA.md) describe the rest of the product.
 
 ## Try it on Mac
 
@@ -55,7 +55,7 @@ A session-only connection loses unsynced positions at quit. Removing Jellyfin de
 
 Run `scripts/test.sh` for offline tests. See [playback checks](docs/PLAYBACK.md) for the isolated integration environment, measurements and known gaps.
 
-The Swift package contains the shared MediaCore library, the app and a local playback probe. There are no external Swift package dependencies. The Mac app uses AVPlayerView. iOS, iPadOS and tvOS use AVPlayerViewController. With XcodeGen 2.49 and full Xcode configured, run `xcodegen generate` and open `Player.xcodeproj`. Generated files stay local. Select PlayerMac, PlayerMobile or PlayerTV. PlayerMac includes CoreTests. PlayerMobile and PlayerTV include UI tests for disposable simulators. Deployment version 26 is provisional. Device signing and physical-device tests are still pending.
+The Swift package contains the shared MediaCore library, the app and a local playback probe. There are no external Swift package dependencies. The Mac app uses AVPlayerView. iOS, iPadOS and tvOS use AVPlayerViewController. With XcodeGen 2.49 and full Xcode configured, run `xcodegen generate` and open `Player.xcodeproj`. Generated files stay local. Select PlayerMac, PlayerMobile or PlayerTV. PlayerMac includes CoreTests. PlayerMobile and PlayerTV include UI tests for disposable simulators. Deployment version 26 is provisional. A Personal Team build launched on [an iPhone 16](docs/PLAYBACK.md#build-8-on-a-physical-iphone). Physical Apple TV and distribution signing are still pending.
 
 See [the simulator guide](docs/SIMULATORS.md) to reproduce an iPhone to Apple TV handoff, check channel changes and run touch and remote tests. For local release builds of all three targets, run `python3 scripts/snapshot-mac.py --simulators` from a clean checkout before saving a Mac-only snapshot of that commit. Run [`python3 scripts/open-simulator.py phone`](docs/SIMULATORS.md#open-a-release-in-simulator) to open the saved release. Use `pad` for iPad or `tv` for Apple TV. Keep the top-level `Player.app` for Mac.
 

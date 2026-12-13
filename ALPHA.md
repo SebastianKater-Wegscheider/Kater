@@ -15,8 +15,8 @@
 | Area | Evidence to date | Still needed |
 | --- | --- | --- |
 | Design | Two FigCraft files cover 63 frames. The Mac app has a native sidebar, search, guide and playback controls. | Observe a first-time viewer and revise the flows they struggle with. |
-| App | Xcode 27.2 builds all three targets on Apple silicon. The [compact iPhone checks](docs/SIMULATORS.md#larger-text-and-contrast) cover the largest text setting with increased contrast. | Sign for physical devices. Check VoiceOver and navigation on hardware. |
-| Jellyfin | The Mac plays MP4 directly and negotiates a multi-track MKV with a local Jellyfin server. iPhone and Apple TV simulators resumed at 18:42 in both directions with German audio selected and English captions visible. | Repeat across devices with a real library. Listen to the result and check caption timing. |
+| App | Xcode 27.2 builds all three targets. A development-signed build launched on an iPhone 16. The [compact iPhone checks](docs/SIMULATORS.md#larger-text-and-contrast) cover the largest text setting with increased contrast in Simulator. | Sign and test on Apple TV. Check VoiceOver and navigation on hardware. |
+| Jellyfin | The [physical iPhone](docs/PLAYBACK.md#build-8-on-a-physical-iphone) played direct and transcoded video from a real library. The Mac played MP4 and negotiated MKV locally. iPhone and TV simulators resumed at 18:42 in both directions. | Investigate one failed movie start. Repeat the handoff on hardware. Listen to the result and check caption timing. |
 | IPTV | The local M3U and Xtream provider supplies XMLTV, HLS and continuous TS. Each simulator completed ten channel changes with no overlap. The iPad guide and playback ran in portrait and landscape. | Measure a real provider with an available slot. Check video and audio together for 30 minutes. |
 | Background audio and CarPlay | iOS shares one player between the app and the CarPlay menu. iPhone and iPad simulators exercised background playback, Now Playing data and audio and video menu selections. | Verify actual controls, routes, vehicle permissions and display transitions. |
 | Delivery | Local snapshots include a revision. All three targets offer an opt-in report. | Verify signing and installation by a second person. No distribution build is ready. |
@@ -39,7 +39,8 @@ The first draft has 26 frames across five scenarios. A second FigCraft file adds
 ## 2. Prove playback before building the catalogue
 
 - [x] Set up full [Xcode](https://developer.apple.com/support/xcode/) with iOS and tvOS runtimes and shared test schemes. Xcode 27.2 passed its first-launch check.
-- [ ] Configure development signing and confirm the deployment targets against the actual devices.
+- [x] Sign and launch on a physical iPhone with a Personal Team.
+- [ ] Confirm signing and deployment on a physical Apple TV.
 - [x] Create SwiftUI app targets for iOS/iPadOS, macOS and tvOS. Share source clients, identifiers and playback state in Swift packages. Keep platform navigation, focus and presentation in the app targets.
 - [x] Build a tiny player with a source picker and a stop button. Start with AVPlayer and AVKit. Exercise a direct-play MP4, a multi-track MKV negotiated through [Jellyfin](https://jellyfin.org/docs/general/post-install/transcoding/), a known-good [HLS stream](https://developer.apple.com/streaming/) and an authorised continuous MPEG-TS channel over HTTP.
 - [ ] Compare the actual Xtream/Dispatcharr output with the HLS control. Measure first picture, audio sync and recovery after interruption. If continuous TS fails, try a local remux that preserves the streams. Evaluate a second engine only against a failing sample. Check licensing, App Store suitability, energy use, track selection and AirPlay before adopting it.

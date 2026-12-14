@@ -295,6 +295,8 @@ struct Browse: View {
         }
     }
 
+    private var catalogueInset: CGFloat { compact ? 16 : 24 }
+
     private var catalogue: some View {
         ScrollView {
             #if os(tvOS)
@@ -331,7 +333,7 @@ struct Browse: View {
                         }
                     case .search: results
                     }
-                }.padding(compact ? 16 : 24).frame(maxWidth: 1320, alignment: .leading).frame(maxWidth: .infinity)
+                }.padding(catalogueInset).frame(maxWidth: 1320, alignment: .leading).frame(maxWidth: .infinity)
             #endif
         }
         #if os(tvOS)
@@ -442,25 +444,24 @@ struct Browse: View {
     }
 
     private func rail(_ films: [Film]) -> some View {
-        ScrollView(.horizontal) {
-            LazyHStack(alignment: .top, spacing: 16) {
-                ForEach(films) { film in
-                    playable(film).shelfTile(preferred: posterWidth, spacing: 16)
-                        .contextMenu {
-                            FilmActions(film: film)
-                            if let title = library.catalogue.title(for: film) {
-                                NavigationLink("Show Details", value: TitleRoute(id: title.id))
-                            }
+        let detailLines = films.contains(where: \.isEpisode) ? 2 : 1
+        return CatalogueRail(inset: catalogueInset, spacing: 16) {
+            ForEach(films) { film in
+                playable(film, shelfLines: detailLines).shelfTile(preferred: posterWidth, spacing: 16)
+                    .contextMenu {
+                        FilmActions(film: film)
+                        if let title = library.catalogue.title(for: film) {
+                            NavigationLink("Show Details", value: TitleRoute(id: title.id))
                         }
-                }
-            }.scrollTargetLayout()
-        }.scrollIndicators(.hidden).scrollTargetBehavior(.viewAligned).scrollClipDisabled()
+                    }
+            }
+        }
     }
 
     @ViewBuilder private func posterRow(_ row: ShelfRow, _ titles: [Catalogue.Title]) -> some View {
         if !titles.isEmpty {
             heading(row.rawValue)
-            PosterRail(titles: titles)
+            PosterRail(titles: titles, inset: catalogueInset)
         }
     }
 
@@ -735,7 +736,7 @@ struct Browse: View {
         }
     }
 
-    private func playable(_ film: Film) -> some View {
+    private func playable(_ film: Film, shelfLines: Int? = nil) -> some View {
         Button {
             play(film)
         } label: {
@@ -749,10 +750,14 @@ struct Browse: View {
                                 .accessibilityHidden(true)
                         }
                     }.clipShape(RoundedRectangle(cornerRadius: 14))
-                Text(film.name).font(.headline).lineLimit(largeText ? nil : 2)
-                Text(film.subtitle).foregroundStyle(detailColor)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let shelfLines {
+                    ShelfCaption(title: film.name, detail: film.subtitle, detailLines: shelfLines, detailColor: detailColor)
+                } else {
+                    Text(film.name).font(.headline).lineLimit(largeText ? nil : 2)
+                    Text(film.subtitle).foregroundStyle(detailColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
         }.buttonStyle(.plain)
             .accessibilityLabel("\(film.name), \(film.subtitle)")

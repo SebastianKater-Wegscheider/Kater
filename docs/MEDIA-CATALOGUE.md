@@ -26,6 +26,14 @@ The artwork store prepares a soft fill for cinematic requests in the existing de
 
 Run the layout and cache tests in `CatalogueLayoutTests.swift`. The tvOS `testRemoteLibrary` check must exercise Down and Up on Home, then open a title, focus its season selector and second episode, and return to Details. Check the first row's position as well as focus. For performance comparisons, use the same window, artwork, paging sequence and device. Resident process memory alone cannot establish GPU frame time or texture allocations.
 
+## Horizontal shelf checks
+
+The iPhone, iPad and Mac rails use the full viewport for scrolling, with the heading inset applied to the scroll content. Keep lazy loading. A card drawn outside an inset scroll view can disappear when the stack recycles it. On tvOS, keep the focus effect unclipped.
+
+1. Use a short title first and put a long title with a long episode name several positions later. Drag slowly until just a few points of the first image remain, pause, then reverse direction. The visible strip should shrink and grow continuously at either edge.
+2. Scroll the long title into view. Check that the entire caption stays above the next heading and the heading stays put. Repeat for Up Next, posters and cast. A short subtitle should sit directly below its title.
+3. Repeat with accessibility text sizes. VoiceOver should read the complete title and detail even when the visible caption uses an ellipsis. Library grids and search results keep their own text sizing.
+
 ## Review checklist
 
 Use wide and narrow Mac windows, a portrait phone, a split-view iPad and a TV at viewing distance. On the same build, compare a bright group shot, a dark or saturated image, a dense scene and a portrait-only fallback. Check faces near the top edge, duplicate silhouettes, sudden changes in hero height, text contrast and tap targets. Check the [accessibility settings](https://developer.apple.com/design/human-interface-guidelines/accessibility) individually, including larger text, and follow the [simulator test instructions](SIMULATORS.md) for Home and remote navigation.

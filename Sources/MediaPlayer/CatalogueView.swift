@@ -206,16 +206,72 @@ extension View {
     }
 }
 
-struct PosterRail: View {
-    let titles: [Catalogue.Title]
+/// The horizontal scroll view must cover the visible gutters too. Letting
+/// tiles draw outside an inset lazy stack makes them disappear at its bounds.
+struct CatalogueRail<Content: View>: View {
+    let inset: CGFloat
+    let spacing: CGFloat
+    @ViewBuilder let content: () -> Content
+
     var body: some View {
         ScrollView(.horizontal) {
-            LazyHStack(alignment: .top, spacing: posterGap) {
-                ForEach(titles) { title in
-                    PosterLink(title: title).shelfTile(preferred: posterSize, spacing: posterGap)
-                }
+            LazyHStack(alignment: .top, spacing: spacing) {
+                content()
             }.scrollTargetLayout()
-        }.scrollIndicators(.hidden).scrollTargetBehavior(.viewAligned).scrollClipDisabled()
+        }
+        .scrollIndicators(.hidden)
+        .scrollTargetBehavior(.viewAligned)
+        #if os(tvOS)
+            .scrollClipDisabled() // Keep enlarged focus rings outside the rail.
+        #else
+            .contentMargins(.horizontal, inset, for: .scrollContent)
+            .padding(.horizontal, -inset)
+        #endif
+    }
+}
+
+/// A lazy horizontal stack takes its height from the first visible cells.
+/// Reserve the combined caption height independently of the visible text so
+/// a short title and its subtitle stay together at the top of the space.
+struct ShelfCaption: View {
+    @Environment(\.dynamicTypeSize) private var type
+    let title: String
+    let detail: String
+    var detailLines = 2
+    var titleFont = Font.headline
+    var detailFont = Font.subheadline
+    var detailColor = Color.primary.opacity(0.75)
+    var alignment = HorizontalAlignment.leading
+
+    var body: some View {
+        let lines = type.isAccessibilitySize ? 3 : 2
+        let secondaryLines = type.isAccessibilitySize ? max(2, detailLines) : detailLines
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 4) {
+                Text(verbatim: " ").font(titleFont).lineLimit(lines, reservesSpace: true)
+                Text(verbatim: " ").font(detailFont).lineLimit(secondaryLines, reservesSpace: true)
+            }.hidden().accessibilityHidden(true)
+            VStack(alignment: alignment, spacing: 4) {
+                Text(title).font(titleFont).lineLimit(lines)
+                if !detail.isEmpty {
+                    Text(detail).font(detailFont).foregroundStyle(detailColor).lineLimit(secondaryLines)
+                }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+struct PosterRail: View {
+    let titles: [Catalogue.Title]
+    var inset: CGFloat = 0
+
+    var body: some View {
+        CatalogueRail(inset: inset, spacing: posterGap) {
+            ForEach(titles) { title in
+                PosterLink(title: title, onShelf: true).shelfTile(preferred: posterSize, spacing: posterGap)
+            }
+        }
     }
 }
 
@@ -245,6 +301,7 @@ struct PosterGrid: View {
 private struct PosterLink: View {
     @Environment(\.locale) private var locale
     let title: Catalogue.Title
+    var onShelf = false
     var body: some View {
         #if os(tvOS)
             TVPoster(title: title)
@@ -264,10 +321,14 @@ private struct PosterLink: View {
                         }
                     }
                     .padding(.bottom, 3)
-                Text(title.name).font(.headline).fixedSize(horizontal: false, vertical: true)
-                if !title.detail.isEmpty {
-                    Text(locale.detail(title)).font(.subheadline).foregroundStyle(.primary.opacity(0.75))
-                        .fixedSize(horizontal: false, vertical: true)
+                if onShelf {
+                    ShelfCaption(title: title.name, detail: locale.detail(title), detailLines: 1)
+                } else {
+                    Text(title.name).font(.headline).fixedSize(horizontal: false, vertical: true)
+                    if !title.detail.isEmpty {
+                        Text(locale.detail(title)).font(.subheadline).foregroundStyle(.primary.opacity(0.75))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }.multilineTextAlignment(.leading).contentShape(Rectangle())
         }.buttonStyle(.plain)
@@ -413,41 +474,37 @@ struct TitleDetail: View {
         }
     }
 
+    private let detailInset: CGFloat = 20
+
     @ViewBuilder private var extras: some View {
         if let people = info?.people, !people.isEmpty {
             Text("Cast & Crew").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: 18) {
-                    ForEach(Array(people.prefix(18).enumerated()), id: \.offset) { _, person in
-                        VStack(spacing: 6) {
-                            Group {
-                                if person.image != nil {
-                                    LibraryImage(
-                                        keys: [ArtworkKey(person.id, tag: person.image, width: 240)], seed: person.id,
-                                        symbol: "person.fill")
-                                } else {
-                                    Circle().fill(.quaternary).overlay {
-                                        Image(systemName: "person.fill").font(.largeTitle).foregroundStyle(.secondary)
-                                    }
+            CatalogueRail(inset: detailInset, spacing: 18) {
+                ForEach(Array(people.prefix(18).enumerated()), id: \.offset) { _, person in
+                    VStack(spacing: 6) {
+                        Group {
+                            if person.image != nil {
+                                LibraryImage(
+                                    keys: [ArtworkKey(person.id, tag: person.image, width: 240)], seed: person.id,
+                                    symbol: "person.fill")
+                            } else {
+                                Circle().fill(.quaternary).overlay {
+                                    Image(systemName: "person.fill").font(.largeTitle).foregroundStyle(.secondary)
                                 }
-                            }.aspectRatio(1, contentMode: .fit).clipShape(Circle()).accessibilityHidden(true)
-                            Text(person.name).font(.subheadline.bold()).fixedSize(horizontal: false, vertical: true)
-                            if let role = person.role ?? person.kind {
-                                Text(role).font(.caption).foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
                             }
-                        }.multilineTextAlignment(.center).shelfTile(preferred: posterSize * 0.8, spacing: 18)
-                            .accessibilityElement(children: .combine)
-                            #if os(tvOS)
-                                .focusable()
-                            #endif
-                    }
+                        }.aspectRatio(1, contentMode: .fit).clipShape(Circle()).accessibilityHidden(true)
+                        ShelfCaption(title: person.name, detail: person.role ?? person.kind ?? "",
+                            titleFont: .subheadline.bold(), detailFont: .caption, detailColor: .secondary, alignment: .center)
+                    }.multilineTextAlignment(.center).shelfTile(preferred: posterSize * 0.8, spacing: 18)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(person.name)
+                        .accessibilityValue(person.role ?? person.kind ?? "")
                 }
-            }.scrollIndicators(.hidden)
+            }
         }
         if !related.isEmpty {
             Text("More Like This").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-            PosterRail(titles: related)
+            PosterRail(titles: related, inset: detailInset)
         }
     }
 
@@ -576,7 +633,7 @@ struct TitleDetail: View {
                         }
                     }
                     extras
-                }.padding(20)
+                }.padding(detailInset)
             }.frame(maxWidth: 1000, alignment: .leading).frame(maxWidth: .infinity)
         }
         #endif

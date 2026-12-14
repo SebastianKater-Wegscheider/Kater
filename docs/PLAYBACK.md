@@ -1,5 +1,37 @@
 # Playback checks
 
+## Automatic player selection
+
+Run `PLAYER_FIXTURES=1 scripts/test.sh --filter mpvLocalMKV` with the local Jellyfin fixture below. A muted Mac playback session opens the original MKV at 18:42 under **Direct Play only**, checks the active subtitle while paused, changes audio track, disables subtitles, seeks and checks that playback advances. The test does not send Jellyfin playback reports. [Routing tests](../Tests/MediaCoreTests/NativePlaybackTests.swift) cover DTS, TrueHD, embedded PGS, explicit stream copy, conversion limits and the AVPlayer-only switch.
+
+The app advertises MPV file and embedded-subtitle support only when automatic selection is enabled. It prefers AVPlayer for compatible originals, then MPV, then an unchanged HLS stream copy where permitted. An AVPlayer startup incompatibility can retry the same file with MPV. An MPV startup failure may retry through AVPlayer only when both selected streams can be copied and repackaging is allowed. MPV's AirPlay conversion path is disabled. AirPlay video routing is available on the AVPlayer path.
+
+### Build 29 live TV
+
+On macOS, start the loopback provider after running `scripts/fixtures.sh` and `scripts/hd-fixtures.sh`. Run `PLAYER_FIXTURES=1 scripts/test.sh --filter mpvLiveTransport` with that provider idle. The muted check mounts a video surface, waits for the first frame and verifies playback progress and an audio codec. It covers two HD keyframe intervals, a mid-stream join without random-access flags and 18 seconds of video delivered ahead of a 16-second HTTP gap.
+
+On 14 December 2026 a separate loopback comparison alternated between the two 1080p channels ten times after the first tune. From the channel step to player readiness and a video frame, the median fell from 2.64 s with the AVPlayer relay to 0.86 s with MPV. Both runs checked clock movement after each switch. The MPV run includes a 300 ms disconnect allowance for M3U. Xtream uses its availability endpoint instead. The loopback provider observed at most one open stream.
+
+Two muted iPhone runs each stepped through five changes between HEVC and H.264 channels over Wi-Fi. The medians were 3.98 s and 2.23 s. The second run used shorter availability polling intervals. Provider release time varied across runs, so these numbers do not isolate the effect of polling. The video layer reported a frame for each tune in the second run. One stream later timed out while four seconds of video were buffered. A repeat confirmed two HTTP idle timeouts. The continuous response now has a 60-second idle limit, independent of the 12-second initial MPV frame deadline and the 8-second stall check during playback.
+
+On the affected 720p HEVC stream the next run reached a displayable frame in 2.16 s. All 17 five-second samples through 85 s showed a ready video layer, VideoToolbox decoding and an audio codec. The buffer stayed between 3.99 and 4.04 s with no reconnect. This test ran muted and does not establish audible output or lip sync. The signed iOS update excludes the test harness.
+
+### Build 27 on a physical iPhone
+
+On 14 December 2026 a temporary, muted test build opened an authorised 4K HEVC Main 10 MKV over HTTPS on an iPhone 16. The app requested the original static stream. MPV reported a video frame, VideoToolbox decoding, the selected DTS track and the embedded PGS track after 0.752 seconds. Playback advanced to 3.003 seconds and a paused seek reached 12.012 seconds. Playback reports were disabled. Jellyfin watch state matched before and after the test. This was a single startup measurement. Audible output, HDR presentation and subtitle appearance were not evaluated.
+
+The iOS libmpv binary rejects the desktop script options. HTTPS playback uses the system-validated trust anchor for the server origin with certificate verification enabled. The packaged app contains no test launch mode.
+
+## AVPlayer-only file selection on Mac
+
+On 14 December 2026 a muted AVPlayer opened short, generated local files. The probe checked enabled audio and video tracks at readiness before play, then repeated the check after the clock advanced 300 ms. MP4 with H.264 and AAC, ALAC or FLAC had both tracks. MPEG-4 video with AAC in MP4 and ProRes with PCM in MOV also had both tracks. The MP3-in-MP4 case enabled only video, so it remains outside the direct profile. The test Mac did not report AV1 hardware decoding. These checks cover one Mac and do not establish audible output, HDR quality or support on other devices.
+
+With MPV disabled, the local Jellyfin test opened the MP4 in **Direct Play only**, rejected the MKV under the same policy and decoded both through their permitted paths with AVPlayer. The Jellyfin remux log showed `-codec:v:0 copy` and `-codec:a:0 copy`. The app requests no encoding under **Off**. The stricter setting also disallows repackaging. Multiple-file choices use synthetic PlaybackInfo responses in [NativePlaybackTests](../Tests/MediaCoreTests/NativePlaybackTests.swift), including missing runtimes, different edits and reordered audio indices.
+
+On the same Mac, `scripts/check-starts.sh` measured warm medians of 0.338 s for direct MP4, 0.960 s for Xtream HLS and 3.199 s for HD MPEG-TS over loopback. The channel figures include the 210 ms wait. A forward and reverse step preserved the current item, then five immediate steps through a two-station list switched once. Across eleven HD transport stream requests the provider saw a peak of one, no busy responses and zero connections after teardown. This measures the local test provider and excludes real network and decoder variability.
+
+The two sessions in `scripts/check-tracks.sh` resumed at 1,122 seconds. Their server audio samples matched 880 Hz with subtitles enabled and 440 Hz with subtitles off. With replay enabled, a ten-second backward jump displayed the expected line while keeping the same player item and the subtitle index at −1. All 16 local Jellyfin packaging logs from the checks showed stream copy for both tracks.
+
 ## Build 14 on a physical iPhone
 
 On 13 December 2026 an iPhone 16 running iOS 26.6.2 played six titles from an authorised Jellyfin library. A temporary build used the app’s AVPlayer and display layer with audio muted. Progress reporting and preference writes were disabled for these measurements. The checks compared the selected index with the server stream map and verified unchanged watch state. No listening test was performed. The release includes normal progress reporting, which can add time during a switch.
@@ -205,8 +237,8 @@ Use the repository root in each terminal. These helpers use generated colour bar
 3. In a separate terminal run `scripts/jellyfin.sh "/path/to/Jellyfin.app"` with the [official Mac server](https://repo.jellyfin.org/files/server/macos/latest-stable/arm64/). The server binds to 127.0.0.1 on port 18792. On first setup only, run `python3 scripts/seed-jellyfin.py` after startup. Wait for the library scan to finish. The helper refuses an already configured server.
 4. Run `PLAYER_FIXTURES=1 scripts/test.sh`. Two independent sessions use the temporary Jellyfin user. The tests deliberately change only this user's progress and selected tracks. Keep the fixture ports reserved for these scripts.
    Run `scripts/check-tracks.sh` to verify both audio tracks and subtitle changes with the two sessions. Run `scripts/check-recovery.sh` separately after the tests finish. Two processes exercise AVPlayer, the app's library, temporary Keychain storage and recovery after an abrupt exit. The probe revokes one test session and changes the test movie's position. It resets the movie and removes the temporary connection on success.
-5. Build with `scripts/build-mac.sh` and launch `open --stdout "$PWD/.local/frame.log" .local/Player.app --args --local-fixtures` with Player closed. Only a debug build accepts this option. It connects the two local fixtures in memory. Selecting a title or channel writes the method and AVKit time to ready-for-display to the specified log. Never use private source URLs on a command line.
-6. Quit Player. Run `swift run PlaybackProbe` for five sets of MP4, HLS and continuous TS. Run `swift run PlaybackProbe --soak` for an initial tune, ten switches and 30 minutes on the last channel. Leave both the fixture provider and the Mac awake. The probe checks for fresh decoded frames, a six-second post-start stall, busy responses and leftover upstream connections. Do not simultaneously play either of the first two channels in the app.
+5. Build with `scripts/build-mac.sh` and launch `open --stdout "$PWD/.local/frame.log" .local/Kater.app --args --local-fixtures` with Kater closed. Only a debug build accepts this option. It connects the two local fixtures in memory. Selecting a title or channel writes the method and AVKit time to ready-for-display to the specified log. Never use private source URLs on a command line.
+6. Quit Kater. Run `swift run PlaybackProbe` for five sets of MP4, HLS and continuous TS. Run `swift run PlaybackProbe --soak` for an initial tune, ten switches and 30 minutes on the last channel. Leave both the fixture provider and the Mac awake. The probe checks for fresh decoded frames, a six-second post-start stall, busy responses and leftover upstream connections. Do not simultaneously play either of the first two channels in the app.
 7. Quit the test server and provider with Control-C. Keep the generated files for another run or remove the isolated test directory after stopping both processes and unmounting any disk image inside it.
 
 ## Mac observations

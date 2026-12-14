@@ -1,0 +1,51 @@
+# xcodegen generate --spec testflight.yml
+# No package graph here. Even a clean machine can archive without fetching Libmpv.
+include:
+  - project.yml
+name: KaterTestFlight
+packages:REPLACE: {}
+targetTemplates:
+  App:
+    dependencies:REPLACE: []
+    sources:
+      - path: Config/InfoPlist.xcstrings
+        buildPhase: resources
+      - path: Config/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    settings:
+      base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KATER_AV_ONLY"
+        INFOPLIST_FILE: Config/Distribution.plist
+targets:
+  MediaCore:
+    type: library.static
+    platform: [iOS, tvOS, macOS]
+    sources: [Sources/MediaCore]
+    settings:
+      base:
+        PRODUCT_MODULE_NAME: MediaCore
+        SKIP_INSTALL: YES
+  CoreTests:
+    dependencies:REPLACE:
+      - target: MediaCore_macOS
+  KaterMobile:
+    dependencies:
+      - target: MediaCore_iOS
+    settings:
+      base:
+        INFOPLIST_FILE: Config/DistributionMobile.plist
+        "EXCLUDED_SOURCE_FILE_NAMES[sdk=iphoneos*]": "CarScene.swift"
+  KaterTV:
+    dependencies:
+      - target: MediaCore_tvOS
+  KaterMac:
+    dependencies:
+      - target: MediaCore_macOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cloud.kater.player
+        CODE_SIGN_ENTITLEMENTS: Config/DistributionMac.entitlements
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.video
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_INCOMING_NETWORK_CONNECTIONS: YES
+        ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES

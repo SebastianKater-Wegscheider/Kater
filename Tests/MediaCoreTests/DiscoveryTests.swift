@@ -74,6 +74,32 @@ private func movie(_ id: String, played: Bool = false) -> Film {
     #expect(ChannelOrder([stations[2], stations[1]]).ordered(in: index) == [stations[2], stations[1]])
 }
 
+@Test func liveSearchUsesChannelAndGroupTokensWithinTheSelectedList() async throws {
+    let account = try Account(source: .playlist, address: "https://example.invalid/list.m3u")
+    let channels = try IPTV(account).parse(Data("""
+        #EXTM3U
+        #EXTINF:-1 group-title="AT • Sport",Sport-News HD
+        /1.ts
+        #EXTINF:-1 group-title="Österreich | HEVC",Sport • News
+        /2.ts
+        #EXTINF:-1 group-title="AT • Sport",SPORT | NEWS (HEVC)
+        /3.ts
+        """.utf8)).channels
+    let index = StationIndex(channels)
+    #expect(index.count(in: "") == 3)
+    #expect(index.count(in: "AT • Sport") == 2)
+    #expect(index.count(in: "missing") == 0)
+    #expect(index.matchingGroups("osterreich hevc") == ["Österreich | HEVC"])
+    let matches = try await index.findChannels("hevc NEWS sport")
+    #expect(matches == [channels[1], channels[2]])
+    #expect(try await index.findChannels("sportnews", in: Array(matches.reversed())) == Array(matches.reversed()))
+    let favourites = index.stations(group: "AT • Sport", favourites: [channels[1].id, channels[2].id])
+    #expect(try await index.findChannels("HEVC", in: favourites) == [channels[2]])
+    #expect(try await index.findChannels("  ", in: favourites) == favourites)
+    #expect(try await index.findChannels("news", in: []).isEmpty)
+    #expect(ChannelOrder(matches).neighbour(of: channels[2].id, forward: true) == channels[1].id)
+}
+
 @Test func seriesFilterKeepsPartlyWatchedSeasonSeparate() throws {
     let episodes = (1...3).map { n in
         Film(

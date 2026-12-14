@@ -1,4 +1,4 @@
-"""Select compatible Apple Simulator devices for Player."""
+"""Select compatible Apple Simulator devices for Kater."""
 import json
 import subprocess
 

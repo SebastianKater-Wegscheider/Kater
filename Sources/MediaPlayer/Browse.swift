@@ -29,6 +29,22 @@ struct Browse: View {
     @State private var selectedScope: SearchScope?
     @State private var query = ""
     @State private var mediaResults = LibraryDiscovery.Results()
+    @State private var channelQuery = ""
+    @State private var showGroups = false
+    @State private var channelMatches = [Channel]()
+    @State private var channelPage = 200
+    @State private var completedLookup: ChannelLookup?
+    private struct ChannelLookup: Equatable {
+        let term: String
+        let group: String
+        let favourites: Set<String>?
+        let revision: UUID
+    }
+    private var lookup: ChannelLookup {
+        ChannelLookup(term: channelQuery.trimmingCharacters(in: .whitespacesAndNewlines),
+            group: selection.group, favourites: selection.onlyFavourites ? library.favouriteIDs : nil,
+            revision: library.stations.revision)
+    }
     @State private var stationResults = [StationIndex.Match]()
     @State private var looking = false
     @State private var limit = 30
@@ -93,6 +109,18 @@ struct Browse: View {
                             }
                         #endif
                 #endif
+            } else if destination == .live && !library.channels.isEmpty {
+                content
+                    #if os(iOS)
+                        .searchable(text: $channelQuery, placement: .navigationBarDrawer(displayMode: .always),
+                            prompt: "Find a channel")
+                    #else
+                        .searchable(text: $channelQuery, prompt: "Find a channel")
+                    #endif
+                    .task(id: lookup) { await findChannels(lookup) }
+                    .sheet(isPresented: $showGroups) {
+                        ChannelGroups(stations: library.stations, selection: selection)
+                    }
             } else {
                 content
             }
@@ -153,6 +181,20 @@ struct Browse: View {
         }
         #if !os(tvOS)
             .toolbar {
+                if destination == .live, library.accounts[.playlist] != nil || library.accounts[.xtream] != nil {
+                    if library.loading.contains(.playlist) || library.loading.contains(.xtream) {
+                        ProgressView().accessibilityLabel("Refresh")
+                    } else {
+                        Button {
+                            Task {
+                                await library.refresh(.playlist)
+                                await library.refresh(.xtream)
+                            }
+                        } label: {
+                            Label("Refresh", systemImage: "arrow.clockwise")
+                        }.accessibilityIdentifier("live.refresh")
+                    }
+                }
                 Button {
                     manage(nil)
                 } label: {
@@ -179,12 +221,18 @@ struct Browse: View {
         ScrollView {
             VStack(alignment: .leading, spacing: compact ? 10 : 18) {
                 if !largeText {
-                    ArtworkPlaceholder(symbol: "play.circle.fill")
-                        .containerRelativeFrame(.vertical) { height, _ in
-                            compact ? max(54, min(height - 360, 152)) : min(220, height * 0.3)
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: compact ? 16 : 24))
-                        .accessibilityHidden(true)
+                    HStack(spacing: 0) {
+                        Image("KaterMark").resizable().scaledToFit()
+                            .frame(width: symbolWidth * 1.8)
+                            .accessibilityHidden(true)
+                        Text("Kater").font(.largeTitle.weight(.semibold))
+                    }
+                    .foregroundStyle(.primary.opacity(0.82))
+                    .frame(maxWidth: .infinity)
+                    .containerRelativeFrame(.vertical) { height, _ in
+                        compact ? max(54, min(height - 360, 152)) : min(220, height * 0.3)
+                    }
+                    .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: compact ? 16 : 24))
                 }
                 Text("What do you want to watch?")
                     .font(largeText ? .title2.bold() : .largeTitle.bold()).accessibilityAddTraits(.isHeader)
@@ -233,6 +281,17 @@ struct Browse: View {
                         return
                     }
                     selection.lastChannel = selected
+                    if destination == .live, let row = guideChannels.firstIndex(where: { $0.id == selected }),
+                        row >= channelPage
+                    {
+                        channelPage = row + 200
+                        Task { @MainActor in
+                            await Task.yield()
+                            reader.scrollTo(selected, anchor: .center)
+                            focused = selected
+                        }
+                        return
+                    }
                     // A remote or keyboard change can put the selected channel
                     // outside the guide's lazily instantiated rows.
                     if destination == .live, selected == guideChannels.last?.id {
@@ -304,7 +363,7 @@ struct Browse: View {
             #else
                 VStack(alignment: .leading, spacing: compact ? 15 : 22) {
                     pendingPositions
-                    if destination == .home || destination == .live {
+                    if destination == .home || (destination == .live && lookup.term.isEmpty) {
                         if destination == .home, let film = library.featuredFilm {
                             Highlights(first: film, compact: compact, play: play).id(film.id)
                         } else if let channel = featured {
@@ -420,7 +479,32 @@ struct Browse: View {
         }
     #endif
 
-    private var guideChannels: [Channel] { selection.channels(in: library) }
+    private func findChannels(_ request: ChannelLookup) async {
+        guard completedLookup != request else { return }
+        channelPage = 200
+        channelMatches = []
+        completedLookup = nil
+        guard !request.term.isEmpty else {
+            completedLookup = request
+            return
+        }
+        do {
+            try await Task.sleep(for: .milliseconds(110))
+            let index = library.stations
+            let subset = request.group.isEmpty && request.favourites == nil ? nil
+                : index.stations(group: request.group, favourites: request.favourites)
+            let matches = try await index.findChannels(request.term, in: subset)
+            try Task.checkCancellation()
+            guard request == lookup else { return }
+            channelMatches = matches
+            completedLookup = request
+        } catch {}
+    }
+
+    private var guideChannels: [Channel] {
+        if lookup.term.isEmpty { return selection.channels(in: library) }
+        return completedLookup == lookup ? channelMatches : []
+    }
 
     private var homeChannels: [Channel] {
         let favourites = library.favourites
@@ -574,11 +658,17 @@ struct Browse: View {
                 if !selection.group.isEmpty, !available.contains(selection.group) { selection.group = "" }
             }
             let filtered = guideChannels
-            if filtered.isEmpty {
-                empty(selection.onlyFavourites ? "Star a channel to see it here" : "No channels in this group")
+            if !lookup.term.isEmpty, completedLookup != lookup {
+                ProgressView().frame(maxWidth: .infinity)
+            } else if filtered.isEmpty {
+                if !lookup.term.isEmpty {
+                    ContentUnavailableView.search(text: lookup.term)
+                } else {
+                    empty(selection.onlyFavourites ? "Star a channel to see it here" : "No channels in this group")
+                }
             }
             #if os(tvOS)
-                if !filtered.isEmpty {
+                if !filtered.isEmpty && lookup.term.isEmpty {
                     NavigationLink {
                         RemoteGuide(selection: selection)
                     } label: {
@@ -587,7 +677,7 @@ struct Browse: View {
                     }.accessibilityIdentifier("guide.open").focusSection()
                 }
             #else
-                if !filtered.isEmpty {
+                if !filtered.isEmpty && lookup.term.isEmpty {
                     NavigationLink {
                         TVGuide(selection: selection)
                     } label: {
@@ -612,7 +702,17 @@ struct Browse: View {
     }
 
     @ViewBuilder private func groupPicker(_ groups: [String]) -> some View {
-        if !groups.isEmpty {
+        if groups.count > 16 {
+            Button {
+                showGroups = true
+            } label: {
+                HStack(spacing: 6) {
+                    if selection.group.isEmpty { Text("All groups") } else { Text(selection.group).lineLimit(1) }
+                    Image(systemName: "chevron.up.chevron.down").font(.caption)
+                }
+                .frame(minHeight: 44)
+            }.accessibilityIdentifier("live.groups")
+        } else if !groups.isEmpty {
             Picker("Group", selection: $selection.group) {
                 Text("All").tag("")
                 ForEach(groups, id: \.self) { Text($0).tag($0) }
@@ -764,9 +864,19 @@ struct Browse: View {
             .accessibilityValue(film.position > 0 ? "Resume at \(film.position.timestamp)" : "Play")
     }
 
+    private func channelTitle(_ channel: Channel) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(channel.name).font(.headline)
+            if !channel.group.isEmpty && (destination == .search || !lookup.term.isEmpty) {
+                Text(channel.group).font(.caption).foregroundStyle(detailColor).lineLimit(1)
+            }
+        }
+    }
+
     @ViewBuilder private func channels(_ items: [Channel]) -> some View {
+        let visible = destination == .live ? min(channelPage, items.count) : items.count
         LazyVStack(alignment: .leading, spacing: 12) {
-            ForEach(items) { channel in
+            ForEach(items.prefix(visible)) { channel in
                 HStack(spacing: stationGap) {
                     Button {
                         tune(channel, within: items)
@@ -775,7 +885,7 @@ struct Browse: View {
                             if channel.logo != nil && !largeText { StationMark(channel: channel) }
                             ViewThatFits(in: .horizontal) {
                                 HStack(spacing: 16) {
-                                    Text(channel.name).font(.headline).frame(
+                                    channelTitle(channel).frame(
                                         minWidth: 135, maxWidth: .infinity, alignment: .leading)
                                     schedule(channel).frame(minWidth: 170, maxWidth: .infinity, alignment: .leading)
                                     ZStack(alignment: .leading) {
@@ -784,7 +894,7 @@ struct Browse: View {
                                     }.frame(minWidth: 170, maxWidth: .infinity, alignment: .leading)
                                 }
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(channel.name).font(.headline)
+                                    channelTitle(channel)
                                     schedule(channel)
                                     upcoming(channel)
                                 }
@@ -817,6 +927,10 @@ struct Browse: View {
                     }
                 }
                 Divider()
+            }
+            if visible < items.count {
+                ProgressView().frame(maxWidth: .infinity).id(visible)
+                    .onAppear { channelPage = visible + 200 }
             }
         }
     }
@@ -918,5 +1032,47 @@ private struct SavedPosition: View {
         Button(remote.Played && remote.seconds == 0 ? "Jellyfin · Watched" : "Jellyfin · \(remote.seconds.timestamp)") {
             Task { await library.resolve(position, preferLocal: false) }
         }
+    }
+}
+
+private struct ChannelGroups: View {
+    let stations: StationIndex
+    let selection: GuideSelection
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                row("")
+                ForEach(stations.matchingGroups(query), id: \.self) { group in row(group) }
+            }
+            .navigationTitle("Channel groups")
+            .searchable(text: $query, prompt: "Search groups")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+        #if os(macOS)
+            .frame(minWidth: 420, minHeight: 500)
+        #endif
+    }
+
+    private func row(_ group: String) -> some View {
+        Button {
+            selection.group = group
+            dismiss()
+        } label: {
+            HStack(spacing: 12) {
+                if group.isEmpty { Text("All groups") } else { Text(group) }
+                Spacer()
+                Text(stations.count(in: group), format: .number).monospacedDigit().foregroundStyle(.secondary)
+                Image(systemName: "checkmark").foregroundStyle(.tint).opacity(selection.group == group ? 1 : 0)
+            }.frame(minHeight: 42).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selection.group == group ? .isSelected : [])
     }
 }

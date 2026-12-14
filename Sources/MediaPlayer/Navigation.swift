@@ -138,8 +138,13 @@ struct Root: View {
     struct SourceSheet: Identifiable {
         let id = UUID()
         let source: Source?
+        let firstSetup: Bool
     }
     @State private var sheet: SourceSheet?
+    @AppStorage("setup.hasConnectedSource") private var hasConnectedSource = false
+    private var firstSetup: Bool {
+        library.restored && !hasConnectedSource && library.accounts.isEmpty && library.issues.isEmpty
+    }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var entered = false
 
@@ -157,7 +162,13 @@ struct Root: View {
 
     var body: some View {
         ZStack {
-            navigation
+            Group {
+                if firstSetup {
+                    FirstSetup(manage: manage)
+                } else {
+                    navigation
+                }
+            }
                 .disabled(inline)
                 .accessibilityHidden(inline)
                 .opacity(!inline || opening ? 1 : 0)
@@ -181,6 +192,9 @@ struct Root: View {
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: entered)
+        .onChange(of: library.accounts.isEmpty, initial: true) { _, empty in
+            if !empty { hasConnectedSource = true }
+        }
         .onChange(of: playback.choice != nil) { _, active in
             if !active { entered = false }
         }
@@ -213,7 +227,8 @@ struct Root: View {
             Text(library.actionError ?? "")
         }
         .sheet(item: $sheet) { selected in
-            SourcesView(initial: selected.source)
+            SourcesView(initial: selected.source, firstSetup: selected.firstSetup)
+                .preferredColorScheme(selected.firstSetup ? .dark : nil)
                 #if os(macOS)
                     .frame(width: 520, height: 570)
                 #endif
@@ -228,7 +243,7 @@ struct Root: View {
     }
 
     private func manage(_ value: Source? = nil) {
-        sheet = SourceSheet(source: value)
+        sheet = SourceSheet(source: value, firstSetup: firstSetup)
     }
 
     @ViewBuilder private var navigation: some View {
@@ -292,7 +307,7 @@ struct Root: View {
                         initialFolder: mac.folder, destination: mac.destination, manage: manage,
                         searchRequest: mac.searchRequest
                     )
-                    .navigationTitle(inline ? playback.choice?.title ?? "Player" : locale.label(mac.destination.rawValue))
+                    .navigationTitle(inline ? playback.choice?.title ?? "Kater" : locale.label(mac.destination.rawValue))
                 }.id(mac.destination.rawValue + mac.folder)
                     .toolbar(inline ? .hidden : .automatic, for: .windowToolbar)
             }
@@ -326,6 +341,79 @@ struct Root: View {
                 #endif
             }
         #endif
+    }
+}
+
+/// Appears only after restoration has ruled out a saved account or a Keychain issue.
+private struct FirstSetup: View {
+    let manage: (Source?) -> Void
+    #if os(tvOS)
+        private let width: CGFloat = 760
+    #else
+        private let width: CGFloat = 320
+    #endif
+
+    var body: some View {
+        GeometryReader { space in
+            ScrollView {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 32)
+                    Text("One library for your films, series and live TV.\nStart watching on the go and pick up where you left off at home.")
+                        .font(.body)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: width)
+                        .accessibilityIdentifier("welcome.introduction")
+                    Spacer(minLength: 32)
+                    VStack(spacing: 12) {
+                        Button {
+                            manage(.jellyfin)
+                        } label: {
+                            Text("Connect Jellyfin")
+                                .fontWeight(.medium)
+                                .frame(maxWidth: .infinity)
+                                #if !os(tvOS)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 12)
+                                    .frame(minHeight: 48)
+                                    .foregroundStyle(.black)
+                                    .background(.white, in: Capsule())
+                                    .contentShape(Capsule())
+                                #endif
+                        }
+                        .accessibilityIdentifier("welcome.Jellyfin")
+                        #if !os(tvOS)
+                            .buttonStyle(.plain)
+                        #endif
+                        Menu {
+                            Button("M3U playlist") { manage(.playlist) }
+                            Button("Xtream Codes") { manage(.xtream) }
+                        } label: {
+                            Text("Set Up Live TV").frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .accessibilityIdentifier("welcome.live")
+                        #if !os(tvOS)
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.white.opacity(0.82))
+                        #endif
+                        PrivacyButton()
+                            #if !os(tvOS)
+                                .font(.footnote)
+                                .buttonStyle(.plain)
+                                .foregroundStyle(.white.opacity(0.75))
+                            #endif
+                    }
+                    .frame(maxWidth: width)
+                }
+                .padding(.horizontal, 28)
+                .padding(.bottom, 20)
+                .frame(maxWidth: .infinity, minHeight: space.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .foregroundStyle(.white)
+        .background(Color.black.ignoresSafeArea())
+        .preferredColorScheme(.dark)
     }
 }
 

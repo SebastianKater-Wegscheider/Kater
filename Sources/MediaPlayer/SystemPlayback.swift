@@ -30,7 +30,7 @@
         }
     }
 
-    /// The phone, lock screen and CarPlay all operate the same AVPlayer.
+    /// The phone, lock screen and CarPlay all operate the active session.
     /// No second MPNowPlayingSession is attached to AVKit's player.
     @MainActor
     final class SystemPlayback {
@@ -91,9 +91,8 @@
         func perform(_ action: Action, on playback: Playback, seconds: Double? = nil) {
             guard playback.ready else { return }
             switch action {
-            case .play:
-                if playback.player.timeControlStatus == .paused { playback.player.play() }
-            case .pause: playback.player.pause()
+            case .play: playback.setPaused(false)
+            case .pause: playback.setPaused(true)
             case .toggle: playback.toggle()
             case .stop: playback.stop()
             case .next, .previous:
@@ -107,15 +106,15 @@
         }
 
         func update(_ playback: Playback) {
-            guard playback.ready, let choice = playback.choice, let item = playback.player.currentItem else { return }
+            guard playback.ready, let choice = playback.choice else { return }
             let display = DisplayLabels(choice)
-            if display != labels { prepare(item, for: choice) }
+            if display != labels, let item = playback.player.currentItem { prepare(item, for: choice) }
             var info: [String: Any] = [
                 MPMediaItemPropertyTitle: display.title,
                 MPMediaItemPropertyArtist: display.detail,
                 MPNowPlayingInfoPropertyIsLiveStream: choice.isLive,
                 MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.video.rawValue,
-                MPNowPlayingInfoPropertyPlaybackRate: playback.player.rate,
+                MPNowPlayingInfoPropertyPlaybackRate: playback.playingRate,
             ]
             if let film = playback.ticket?.item {
                 info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = playback.position

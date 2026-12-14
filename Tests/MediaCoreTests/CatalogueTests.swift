@@ -84,7 +84,7 @@ private func entry(
 
 @Test func skipMarkersRespectBoundsAndIgnoreUnknownKinds() throws {
     let json = Data(
-        #"[{"Type":"Intro","StartTicks":10000000,"EndTicks":50000000},{"Type":"Preview","StartTicks":0,"EndTicks":30000000}]"#
+        #"[{"Type":"Intro","StartTicks":10000000,"EndTicks":50000000},{"Type":"Unknown","StartTicks":0,"EndTicks":30000000},{"Type":"Preview","StartTicks":0,"EndTicks":30000000},{"Type":"Recap","StartTicks":0,"EndTicks":30000000}]"#
             .utf8)
     let marks = try JSONDecoder().decode([MediaSegment].self, from: json)
     #expect(!marks[0].contains(0.9, duration: 20))
@@ -92,4 +92,6 @@ private func entry(
     #expect(!marks[0].contains(5, duration: 20))
     #expect(!marks[0].contains(3, duration: 3))
     #expect(!marks[1].contains(2, duration: 20))
+    #expect(marks[2].contains(2, duration: 20))
+    #expect(marks[3].contains(2, duration: 20))
 }

@@ -1,0 +1,20 @@
+# Generated in a frozen directory by scripts/testflight.py --lgpl.
+# MPVUI here is a local package containing only the audited device slices.
+include:
+  - testflight.yml
+name: KaterTestFlightLGPL
+packages:REPLACE:
+  MPVUI:
+    path: MPVUI
+targetTemplates:
+  App:
+    dependencies:REPLACE:
+      - package: MPVUI
+        product: MPVUI
+    sources:
+      - path: Sources/MPVPlayback
+      - path: PlayerNotices.txt
+        buildPhase: resources
+    settings:
+      base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KATER_LGPL"

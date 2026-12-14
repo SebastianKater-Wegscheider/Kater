@@ -143,6 +143,7 @@ struct CheckTracks {
     }
 
     static func main() async {
+        UserDefaults.standard.register(defaults: [ViewingPreferences.replayCaptions: true])
         let a = Library()
         let b = Library()
         let source = Playback()
@@ -201,6 +202,19 @@ struct CheckTracks {
                     guard try await Sample.frequency(afterSeek) == hz else { throw Check.wrongAudio }
                     print("Decoded the same", hz, "Hz track at 19:02 after seeking")
                     print("Rapid seeks reached 19:02 and returned to 18:42 with captions while paused")
+                } else {
+                    try await seek(to, steps: [10], expected: 1132, caption: false)
+                    to.seek(-10)
+                    let start = ContinuousClock.now
+                    while to.seekPreview != nil || to.displayedCaption != "Back at the lake" {
+                        guard start.duration(to: .now) < .seconds(15) else { throw Check.caption }
+                        try await Task.sleep(for: .milliseconds(50))
+                    }
+                    guard to.ticket?.captionIndex == -1, to.captions == nil, to.player.currentItem === item else {
+                        throw Check.selection
+                    }
+                    try await seek(to, steps: [10], expected: 1132, caption: false)
+                    print("Replay briefly showed text with subtitles still off on the same player item")
                 }
                 await to.finish()
             }

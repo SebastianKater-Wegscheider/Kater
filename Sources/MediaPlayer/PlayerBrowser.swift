@@ -114,6 +114,9 @@ struct PlayerBrowser: View {
                         StationMark(channel: station)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(station.name).font(.headline)
+                            if !station.group.isEmpty, !search.isEmpty {
+                                Text(station.group).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
                             if let show = station.current(at: .now) {
                                 Text(show.title).font(.subheadline).foregroundStyle(.secondary)
                             }
@@ -135,9 +138,9 @@ struct PlayerBrowser: View {
                     guard !search.isEmpty else { return }
                     do {
                         try await Task.sleep(for: .milliseconds(130))
-                        let found = try await library.stations.search(search, in: options, programmes: false)
+                        let found = try await library.stations.findChannels(search, in: options)
                         try Task.checkCancellation()
-                        filtered = found.map(\.channel)
+                        filtered = found
                     } catch {}
                 }
         }.searchable(text: $search, prompt: "Find a channel")

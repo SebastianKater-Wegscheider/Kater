@@ -1,6 +1,23 @@
 import Foundation
 
 extension Track {
+    // Jellyfin versions without dedicated role flags expose these in the
+    // track title. Only use explicit markers, never infer from channel count.
+    private var roleTitle: String {
+        [Title, DisplayTitle].compactMap { $0 }.joined(separator: " ").lowercased()
+    }
+
+    public var commentary: Bool {
+        IsCommentary == true || roleTitle.contains("commentary") || roleTitle.contains("kommentar")
+    }
+
+    public var audioDescription: Bool {
+        guard Type == "Audio" else { return false }
+        let title = roleTitle
+        return IsVisualImpaired == true || title.contains("audio description") || title.contains("audiodeskription")
+            || title.contains("descriptive audio") || title.contains("hörfilm")
+    }
+
     /// Matroska files often use ISO 639-2/B while AVFoundation returns BCP 47.
     public static func languageCode(_ value: String?) -> String? {
         guard let value else { return nil }
@@ -24,6 +41,8 @@ public struct TrackPreference: Codable, Equatable, Sendable {
         let forced: Bool
         let descriptive: Bool
         let original: Bool
+        let commentary: Bool?
+        let audioDescription: Bool?
 
         init?(_ track: Track?) {
             guard let track, let code = Track.languageCode(track.Language) else { return nil }
@@ -31,6 +50,8 @@ public struct TrackPreference: Codable, Equatable, Sendable {
             forced = track.IsForced == true
             descriptive = track.IsHearingImpaired == true
             original = track.IsOriginal == true
+            commentary = track.commentary ? true : nil
+            audioDescription = track.audioDescription ? true : nil
         }
     }
 
@@ -51,6 +72,7 @@ public struct TrackPreference: Codable, Equatable, Sendable {
             let candidates = tracks.filter { track in
                 guard let other = Role(track) else { return false }
                 return other.language == code && other.descriptive == role.descriptive
+                    && other.commentary == role.commentary && other.audioDescription == role.audioDescription
             }
             // Some releases toggle the forced flag on an ordinary audio track.
             // Prefer a matching flag, but never let that alone change the language.

@@ -5,7 +5,7 @@ import XCTest
 final class PlayerUITests: XCTestCase {
     private func launch(
         fixtures: Bool = true, slow: Bool = false, finishEpisode: Bool = false, jellyfinOnly: Bool = false,
-        live: Bool = false
+        live: Bool = false, quickConnect: Bool = false
     ) throws
         -> XCUIApplication
     {
@@ -18,7 +18,9 @@ final class PlayerUITests: XCTestCase {
             #endif
             let app = XCUIApplication()
             if fixtures { app.launchArguments = ["--local-fixtures", "--muted"] }
+            if !fixtures { app.launchArguments += ["-setup.hasConnectedSource", "NO"] }
             if live { app.launchArguments.append("--live-tab") }
+            if quickConnect { app.launchArguments.append("--quick-connect-fixture") }
             if jellyfinOnly { app.launchArguments.append("--jellyfin-only") }
             if slow { app.launchArguments.append("--slow-open") }
             if finishEpisode { app.launchArguments += ["--end-episode", "-playback.autoplay", "YES"] }
@@ -500,11 +502,57 @@ final class PlayerUITests: XCTestCase {
         }
     #endif
 
+    func testQuickConnect() throws {
+        let app = try launch(fixtures: false, quickConnect: true)
+        let quick = app.buttons["quickConnect.start"].firstMatch
+        #if os(iOS)
+            let jellyfin = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Jellyfin")).firstMatch
+            XCTAssertTrue(jellyfin.waitForExistence(timeout: 12))
+            jellyfin.tap()
+            let server = app.textFields["source.server"].firstMatch
+            XCTAssertTrue(server.waitForExistence(timeout: 8))
+            XCTAssertEqual(server.value as? String, "http://127.0.0.1:18792")
+            XCTAssertFalse(quick.exists)
+            record("Library address")
+            app.buttons["setup.continue"].tap()
+            XCTAssertTrue(quick.wait(for: \.isHittable, toEqual: true, timeout: 12))
+            quick.tap()
+            let code = app.staticTexts["quickConnect.code"].firstMatch
+            XCTAssertTrue(code.waitForExistence(timeout: 30))
+            XCTAssertEqual(code.label.filter(\.isNumber).count, 6)
+            app.buttons["quickConnect.cancel"].firstMatch.tap()
+            XCTAssertTrue(quick.waitForExistence(timeout: 6))
+            XCTAssertTrue(app.secureTextFields["source.password"].firstMatch.exists)
+            XCTAssertFalse(code.exists)
+        #elseif os(tvOS)
+            let jellyfin = app.buttons["welcome.Jellyfin"].firstMatch
+            XCTAssertTrue(jellyfin.wait(for: \.hasFocus, toEqual: true, timeout: 15))
+            XCUIRemote.shared.press(.select)
+            XCTAssertTrue(app.textFields["source.server"].firstMatch.waitForExistence(timeout: 8))
+            XCTAssertFalse(app.buttons["setup.continue"].isEnabled)
+            XCTAssertFalse(quick.exists)
+        #endif
+    }
+
     func testWelcome() throws {
         let app = try launch(fixtures: false)
-        XCTAssertTrue(app.staticTexts["What do you want to watch?"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.staticTexts["welcome.introduction"].waitForExistence(timeout: 15))
         record("First launch")
         #if os(iOS)
+            app.buttons["welcome.Jellyfin"].tap()
+            let next = app.buttons["setup.continue"]
+            XCTAssertTrue(next.waitForExistence(timeout: 8))
+            XCTAssertFalse(next.isEnabled)
+            let address = app.textFields["source.server"].firstMatch
+            address.tap()
+            address.typeText("example.invalid")
+            next.tap()
+            XCTAssertTrue(app.staticTexts["Check the full HTTP or HTTPS address."].waitForExistence(timeout: 4))
+            XCTAssertFalse(app.secureTextFields["source.password"].exists)
+            app.buttons["Back"].firstMatch.tap()
+            let live = app.buttons["welcome.live"]
+            XCTAssertTrue(live.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            live.tap()
             let playlist = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "M3U playlist")).firstMatch
             XCTAssertTrue(playlist.waitForExistence(timeout: 5))
             playlist.tap()

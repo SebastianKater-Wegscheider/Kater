@@ -15,7 +15,7 @@ private actor ImageSource {
     }
 
     static let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        .deletingLastPathComponent().appending(path: "Config/Mobile.xcassets/AppIcon.appiconset/Icon.png")
+        .deletingLastPathComponent().appending(path: "Config/Kater.png")
 }
 
 @Test @MainActor func artworkCoalescesDecodesAndInvalidates() async throws {

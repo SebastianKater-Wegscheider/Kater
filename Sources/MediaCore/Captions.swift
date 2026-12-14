@@ -39,6 +39,11 @@ public struct Captions: Sendable {
         return result
     }
 
+    public func endOfReplay(at seconds: Double) -> Double {
+        let active = cues.last { $0.start < seconds && $0.end > seconds }
+        return min(seconds + 5, active?.end ?? seconds)
+    }
+
     public var isEmpty: Bool { cues.isEmpty }
     public func text(at seconds: Double) -> String? {
         var low = 0

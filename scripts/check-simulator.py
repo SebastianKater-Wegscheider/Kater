@@ -1,4 +1,4 @@
-"""Build and run Player UI tests on one isolated, disposable Apple simulator."""
+"""Build and run Kater UI tests on one isolated, disposable Apple simulator."""
 import argparse
 import json
 import os
@@ -126,13 +126,15 @@ def main():
     parser.add_argument("--skip-build", action="store_true", help="Reuse a matching build-for-testing.")
     mobile_only = ("testAccessibleBrowsing", "testLibrary", "testOpening", "testNextEpisode", "testWatchlist",
                    "testBrowsePlayer", "testSchedule", "testSampleGuide", "testDiscovery", "testGlassPlayer", "testHeroNavigation")
-    parser.add_argument("--only", choices=["testLiveTV", "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes", "testWelcome", "testEpisode", *mobile_only])
+    parser.add_argument("--only", choices=["testLiveTV", "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes",
+                                           "testWelcome", "testQuickConnect", "testEpisode", *mobile_only])
     parser.add_argument("--playback", choices=["origin", "resume"], help="Drive the real player from inside the simulator.")
     parser.add_argument("--ui", action="store_true", help="Follow a playback check with the UI suite on the same simulator.")
     parser.add_argument("--measure", action="store_true", help="Include six MP4 starts and ten live channel changes.")
     parser.add_argument("--continuity", action="store_true", help="Check background playback and pause on iOS.")
     parser.add_argument("--accessibility", action="store_true",
                         help="Check large text and contrast on a compact iPhone or an iPad.")
+    parser.add_argument("--boot-timeout", type=int, default=300, help="Maximum seconds to wait for Simulator to boot.")
     parser.add_argument("--settle", type=int, default=0, help="Seconds to wait for first-boot migrations after boot.")
     args = parser.parse_args()
     if args.accessibility and not (args.playback or args.only or args.ui):
@@ -145,13 +147,15 @@ def main():
         parser.error("--continuity needs --playback on phone or pad.")
     if args.measure and not args.playback:
         parser.error("--measure needs --playback.")
+    if args.boot_timeout <= 0:
+        parser.error("--boot-timeout must be positive.")
     if args.settle < 0:
         parser.error("--settle must be non-negative.")
     root = Path(__file__).resolve().parents[1]
     os.chdir(root)
     platform, scheme, sdk, tests = (
-        ("tvOS", "PlayerTV", "appletvsimulator", "TVUITests") if args.device == "tv"
-        else ("iOS", "PlayerMobile", "iphonesimulator", "MobileUITests"))
+        ("tvOS", "KaterTV", "appletvsimulator", "TVUITests") if args.device == "tv"
+        else ("iOS", "KaterMobile", "iphonesimulator", "MobileUITests"))
     if args.only and args.playback and not args.ui:
         parser.error("Use --ui to run a UI test after playback.")
     if os.uname().machine != "arm64":
@@ -168,20 +172,20 @@ def main():
     print("Testing", model["name"], runtime["name"], flush=True)
     if not args.skip_build:
         logrun(folder / "generate.log", "xcodegen", "generate")
-        logrun(folder / "build.log", "xcodebuild", "-project", "Player.xcodeproj", "-scheme", scheme,
+        logrun(folder / "build.log", "xcodebuild", "-project", "Kater.xcodeproj", "-scheme", scheme,
                "-configuration", "Debug", "-destination", f"generic/platform={platform} Simulator",
                "-derivedDataPath", derived, "-jobs", "3", "ARCHS=arm64", "build-for-testing")
     products = derived / "Build/Products"
-    bundle = products / f"Debug-{sdk}/Player.app"
+    bundle = products / f"Debug-{sdk}/Kater.app"
     runfile = products / (scheme + "_" + sdk + output("xcrun", "--sdk", sdk, "--show-sdk-version")
                           + "-arm64.xctestrun")
     if not bundle.exists() or not runfile.exists():
         raise SystemExit("Build the simulator tests first.")
-    device = sim("create", "Player Test " + uuid.uuid4().hex[:8], model["identifier"], runtime["identifier"])
+    device = sim("create", "Kater Test " + uuid.uuid4().hex[:8], model["identifier"], runtime["identifier"])
     result = folder / "Run.xcresult"
     frames = None
     try:
-        logrun(folder / "boot.log", "xcrun", "simctl", "bootstatus", device, "-b", timeout=300)
+        logrun(folder / "boot.log", "xcrun", "simctl", "bootstatus", device, "-b", timeout=args.boot_timeout)
         if args.settle:
             print("Waiting for first-boot services", flush=True)
             time.sleep(args.settle)

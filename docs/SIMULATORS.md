@@ -1,6 +1,6 @@
-# Player in Simulator
+# Kater in Simulator
 
-Build 14 uses Xcode 27.2, XcodeGen 2.49 and the iOS and tvOS 27.2 runtimes on Apple silicon. For interactive use, run `xcodegen generate`, open `Player.xcodeproj`, select PlayerMobile or PlayerTV and choose a simulator. A normal launch opens the source picker. The app comes with no library or channels.
+Build 19 uses Xcode 27.2, XcodeGen 2.49 and the iOS and tvOS 27.2 runtimes on Apple silicon. For interactive use, run `xcodegen generate`, open `Kater.xcodeproj`, select KaterMobile or KaterTV and choose a simulator. A normal launch opens the source picker. The app comes with no library or channels.
 
 When the selected developer directory points to Command Line Tools, use the full Xcode installation for this shell.
 
@@ -12,7 +12,7 @@ xcrun simctl list runtimes
 
 ## Open a release in Simulator
 
-For a normal first launch, use the [local release snapshot](../README.md#building-and-testing). From a clean checkout, build once with `python3 scripts/snapshot-mac.py --simulators`. If that snapshot already contains the simulator apps, skip the build. Open one device at a time.
+For a normal first launch, use the [local release snapshot](GUIDE.md#building-and-testing). From a clean checkout, build once with `python3 scripts/snapshot-mac.py --simulators`. If that snapshot already contains the simulator apps, skip the build. Open one device at a time.
 
 ```sh
 python3 scripts/open-simulator.py phone
@@ -20,9 +20,23 @@ python3 scripts/open-simulator.py pad
 python3 scripts/open-simulator.py tv
 ```
 
-Each command opens a dedicated Player Preview simulator. It starts with no sources and needs no fixture servers. The same device keeps its data across launches on the same runtime. Use **Manage Sources** to remove a saved connection. Close the device in Simulator when finished. To use a saved earlier build, add `--revision` followed by its Git hash. Changing builds preserves the simulator’s data.
+Each command opens a dedicated Kater Preview simulator. It starts with no sources and needs no fixture servers. The same device keeps its data across launches on the same runtime. Use **Manage Sources** to remove a saved connection. Close the device in Simulator when finished. To use a saved earlier build, add `--revision` followed by its Git hash. Changing builds preserves the simulator’s data.
 
 The automated checks below use separate temporary devices.
+
+## Check setup and Quick Connect
+
+Run `scripts/test.sh --filter ConfigurationTests` to exercise the first import with local snapshots. The tests supply a shared private matching key for the two snapshots. It lets Kater compare IPTV sources and guides without storing their URLs in the snapshot. Providing this key across devices and transporting credentials are part of the future iCloud work.
+
+With the isolated Jellyfin fixture below running and Quick Connect enabled, run each check separately.
+
+```sh
+PLAYER_FIXTURES=1 scripts/test.sh --filter quickConnect
+python3 scripts/check-simulator.py phone --only testQuickConnect --boot-timeout 1200
+python3 scripts/check-simulator.py tv --only testQuickConnect
+```
+
+The server test authorizes a second session and checks that signing it out leaves the first one active. The phone test requests a real code, cancels and checks that password sign-in is still available. The iOS simulator debug build accepts `--quick-connect-fixture` to prefill the loopback address without invoking the software keyboard. The TV test checks access to the Jellyfin form with the remote and requires a server address before requesting a code.
 
 ## Reproduce the handoff
 

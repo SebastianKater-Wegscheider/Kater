@@ -56,7 +56,7 @@ class Provider(BaseHTTPRequestHandler):
             elif path == "/busy":
                 self.send("Busy", "text/plain", 429)
             elif path == "/field.png":
-                logo = root.parents[1] / "Config/Mobile.xcassets/AppIcon.appiconset/Icon.png"
+                logo = root.parents[1] / "Config/Kater.png"
                 self.send(logo.read_bytes(), "image/png")
             elif path == "/channels.m3u":
                 lines = [f'#EXTM3U x-tvg-url="{base}/xmltv.php"']
@@ -67,7 +67,8 @@ class Provider(BaseHTTPRequestHandler):
                                   f'{base}/live/demo/demo/{i}.{suffix}'])
                 self.send("\n".join(lines), "audio/x-mpegurl")
             elif path == "/player_api.php":
-                answer = dict(user_info=dict(auth=1, status="Active", allowed_output_formats=["ts", "m3u8"],
+                formats = ["m3u8"] if query.get("username") == ["hls"] else ["ts", "m3u8"]
+                answer = dict(user_info=dict(auth=1, status="Active", allowed_output_formats=formats,
                                              max_connections="1", active_cons=str(stats["active"])))
                 if query.get("action") == ["get_live_streams"]:
                     answer = [dict(name=name, stream_id=i, epg_channel_id=f"ch{i}", category_id="1",
@@ -98,6 +99,8 @@ class Provider(BaseHTTPRequestHandler):
                 self.send("\n".join(lines) + "\n", "application/vnd.apple.mpegurl")
             elif re.fullmatch(r"/test\d{1,2}\.ts", path):
                 self.send((root / path[1:]).read_bytes(), "video/mp2t")
+            elif path == "/live/fallback/demo/0.ts":
+                self.send(bytes(4096), "video/mp2t")
             elif re.fullmatch(r"/live/demo/demo/\d+\.ts", path):
                 self.stream("movie.mp4")
             elif path in ("/hd/2.ts", "/hd/4.ts"):
@@ -126,6 +129,8 @@ class Provider(BaseHTTPRequestHandler):
                 self.send("Busy", "text/plain", 429)
             elif path == "/cases/reject.ts":
                 self.send("Rejected", "text/plain", 401)
+            elif path == "/cases/burst.ts":
+                self.stream("test0.ts", burst=True)
             elif path in ["/cases/once.ts", "/cases/always.ts", "/cases/stable.ts"]:
                 run = query.get("run", ["fixture"])[0]
                 with lock:
@@ -163,7 +168,7 @@ class Provider(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-    def stream(self, filename, *, offset=None, drop=False, controlled=None):
+    def stream(self, filename, *, offset=None, drop=False, controlled=None, burst=False):
         signal = threading.Event() if controlled else None
         with lock:
             if stats["active"]:
@@ -179,6 +184,16 @@ class Provider(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "video/mp2t")
             self.end_headers()
             if self.command != "HEAD":
+                if burst:
+                    # Send 18 seconds up front and resume before the player
+                    # runs out. The idle HTTP interval exceeds 12 seconds.
+                    for i in range(30):
+                        if i == 9:
+                            time.sleep(16)
+                        elif i > 9:
+                            time.sleep(0.5)
+                        self.wfile.write((root / f"test{i}.ts").read_bytes())
+                    return
                 if offset is not None:
                     # Intentionally start off a packet boundary, as a streaming proxy can.
                     with (root / filename).open("rb") as media:

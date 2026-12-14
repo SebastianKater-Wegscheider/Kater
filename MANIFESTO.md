@@ -1,10 +1,12 @@
 # One player for the media you choose
 
-Start a film on the train. Pause it when you get home. Pick up the Apple TV remote and find the film waiting, at the right second, with the original soundtrack and the subtitles you chose. When the match starts, switch to live TV without leaving the app.
+At 18:42 you put your phone away. You’re home, the train ride is over and there’s half an episode left. When you pick up the Apple TV remote, the right episode should be waiting. One press should bring back the voices you were listening to and the subtitles you chose.
 
-That evening is our design brief.
+The match starts. You switch to a favourite channel. Later, the server holding your series goes offline. The match is still on, so you should still be able to watch it on your Mac.
 
-We’re building a free, fully open-source media player in Swift for iPhone, iPad, Mac, Apple TV and CarPlay. It brings Jellyfin, Emby, Plex and IPTV together. People should be able to use it every day without having to think about which server, playlist or device holds what they want to watch.
+That evening began as a [walkthrough](design/README.md). Today we can [run the switch between devices in Simulator](docs/SIMULATORS.md). We keep coming back to the same evening because a player can pass a hundred tests and still make you spend five minutes finding your place.
+
+We’re building Kater in Swift, starting with Jellyfin and live TV on iPhone, iPad, Mac and Apple TV. The [alpha plan](ALPHA.md) covers what we can test today. The rest of this manifesto describes where we want to take it, including Emby, Plex and CarPlay.
 
 ## One library, many sources
 
@@ -39,7 +41,9 @@ The player should open quickly, seek accurately and get out of the picture. Pref
 
 No ads of our own. No subscriptions, in-app purchases, locked codecs or paid device tiers. No tracking or mandatory account with us. People bring their own media and provider access. Viewing history stays on their devices and chosen servers unless they explicitly enable additional sync.
 
-Publish the complete app under an open-source licence, with build instructions that work from a clean checkout. Anyone should be able to inspect, modify and build the same player we ship. Make decisions in public, welcome contributions and publish release notes people can understand.
+Kater’s [own code](NOTICE.md) uses the [Mozilla Public License 2.0](LICENSE). If someone improves how the player remembers a subtitle choice and shares a build with that change, the people using it should be able to see how it works.
+
+With every release, publish the matching source and instructions that work from a clean checkout. Make decisions in public, welcome contributions and write release notes people can understand.
 
 We want a recognisable identity and a straightforward App Store install on every supported platform. A family member should be able to get the player without ever opening GitHub.
 

@@ -1,4 +1,4 @@
-name: Player
+name: Kater
 options:
   deploymentTarget:
     iOS: "26.0"
@@ -7,59 +7,67 @@ options:
   createIntermediateGroups: true
   generateEmptyDirectories: false
 packages:
-  PlayerKit:
+  KaterKit:
     path: .
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    CURRENT_PROJECT_VERSION: 26
+    CURRENT_PROJECT_VERSION: 29
     MARKETING_VERSION: "0.1.0"
     CODE_SIGN_STYLE: Automatic
     GENERATE_INFOPLIST_FILE: YES
 targetTemplates:
   App:
     type: application
-    sources: [Sources/MediaPlayer]
+    sources:
+      - Sources/MediaPlayer
+      - path: Config/Brand.xcassets
+        buildPhase: resources
     dependencies:
-      - package: PlayerKit
+      - package: KaterKit
         product: MediaCore
+      - package: KaterKit
+        product: MPVPlayback
     settings:
       base:
         INFOPLIST_FILE: Config/Info.plist
-        PRODUCT_NAME: Player
+        PRODUCT_NAME: Kater
     scheme:
       gatherCoverageData: false
 targets:
-  PlayerMac:
+  KaterMac:
     templates: [App]
     platform: macOS
     sources:
-      - path: Config/Player.icns
+      - path: Config/Kater.icon
+        type: file
         buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cloud.kater.player.mac
         ENABLE_HARDENED_RUNTIME: YES
-        INFOPLIST_KEY_CFBundleIconFile: Player.icns
+        ASSETCATALOG_COMPILER_APPICON_NAME: Kater
+        ASSETCATALOG_COMPILER_STANDALONE_ICON_BEHAVIOR: all
     scheme:
       testTargets: [CoreTests]
-  PlayerMobile:
+  KaterMobile:
     templates: [App]
     platform: iOS
     sources:
-      - path: Config/Mobile.xcassets
+      - path: Config/Kater.icon
+        type: file
         buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cloud.kater.player
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_APPICON_NAME: Kater
         TARGETED_DEVICE_FAMILY: "1,2"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_FILE: Config/Mobile.plist
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
     scheme:
       testTargets: [MobileUITests]
-  PlayerTV:
+  KaterTV:
     templates: [App]
     platform: tvOS
     sources:
@@ -77,21 +85,21 @@ targets:
     platform: iOS
     sources: [Tests/PlayerUITests]
     dependencies:
-      - target: PlayerMobile
+      - target: KaterMobile
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cloud.kater.player.mobiletests
-        TEST_TARGET_NAME: PlayerMobile
+        TEST_TARGET_NAME: KaterMobile
   TVUITests:
     type: bundle.ui-testing
     platform: tvOS
     sources: [Tests/PlayerUITests]
     dependencies:
-      - target: PlayerTV
+      - target: KaterTV
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cloud.kater.player.tvtests
-        TEST_TARGET_NAME: PlayerTV
+        TEST_TARGET_NAME: KaterTV
   CoreTests:
     type: bundle.unit-test
     platform: macOS
@@ -100,5 +108,5 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: cloud.kater.player.tests
     dependencies:
-      - package: PlayerKit
+      - package: KaterKit
         product: MediaCore

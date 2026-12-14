@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""Archive and check Kater for Apple devices. AVPlayer by default. Never uploads."""
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+
+import lgpl
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / ".local" / "testflight"
+PLATFORMS = {
+    "KaterMobile": ("iOS", "iphoneos", [1, 2]),
+    "KaterTV": ("tvOS", "appletvos", [3]),
+    "KaterMac": ("macOS", "macosx", None),
+}
+BAD_DEPENDENCY = re.compile(r"mpv(playback|ui|core|kit)|libmpv|ffmpeg|libav(codec|format|filter|util|device)|"
+                            r"libsw(scale|resample)|gnutls|libcrypto|libssl|carplay\.framework", re.I)
+
+
+def check(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def output(*args):
+    return subprocess.check_output(args, cwd=ROOT, text=True).strip()
+
+
+def plist(path):
+    return plistlib.loads(path.read_bytes())
+
+
+def inspect(archive, scheme, team=None, hybrid=False):
+    platform, sdk, family = PLATFORMS[scheme]
+    app = archive / "Products/Applications/Kater.app"
+    check(app.is_dir(), f"Missing {app}")
+    contents = app / "Contents" if not family else app
+    resources = contents / "Resources" if not family else app
+    executable = contents / "MacOS/Kater" if not family else app / "Kater"
+    info = plist(contents / "Info.plist")
+    check(info["DTPlatformName"] == sdk, f"Expected a {platform} device archive")
+    check(info["CFBundleIdentifier"] == "cloud.kater.player", "Unexpected distribution bundle ID")
+    check(info["CFBundlePackageType"] == "APPL" and info["CFBundleExecutable"] == "Kater", "Invalid bundle")
+    check(info["NSAppTransportSecurity"] == {"NSAllowsLocalNetworking": True}, "Unexpected ATS exception")
+    if hybrid:
+        check("ITSAppUsesNonExemptEncryption" not in info, "Resolve native TLS export compliance separately")
+    else:
+        check(info["ITSAppUsesNonExemptEncryption"] is False, "Reassess encryption before distribution")
+    check(info.get("NSLocalNetworkUsageDescription"), "Missing local network description")
+    check("CPTemplateApplicationScene" not in str(info), "Unexpected CarPlay scene")
+    check((resources / "Assets.car").is_file(), "Missing compiled assets")
+    for lang in ("de", "en"):
+        check((resources / f"{lang}.lproj/InfoPlist.strings").is_file(), f"Missing {lang} network prompt")
+    # macOS may ship UTF-16 strings tables, device SDKs typically use binary plists.
+    strings = json.loads(output("plutil", "-convert", "json", "-o", "-", resources / "de.lproj/Localizable.strings"))
+    check("Privacy in Kater" in strings, "Missing privacy notice")
+    manifest = plist(resources / "PrivacyInfo.xcprivacy")
+    check(manifest == plist(ROOT / "Config/PrivacyInfo.xcprivacy"), "Stale privacy manifest")
+    reasons = {e["NSPrivacyAccessedAPIType"]: e["NSPrivacyAccessedAPITypeReasons"]
+               for e in manifest["NSPrivacyAccessedAPITypes"]}
+    for category, reason in (("UserDefaults", "CA92.1"), ("FileTimestamp", "C617.1")):
+        check(reason in reasons.get("NSPrivacyAccessedAPICategory" + category, []), f"Missing {category} reason")
+    if family:
+        check(sorted(info["UIDeviceFamily"]) == family, "Unexpected device family")
+        check(info["CFBundleIcons"]["CFBundlePrimaryIcon"], "Missing primary icon")
+        if sdk == "appletvos":
+            shelf = info["TVTopShelfImage"]
+            check(shelf["TVTopShelfPrimaryImage"] and shelf["TVTopShelfPrimaryImageWide"], "Missing shelf images")
+        if sdk == "iphoneos":
+            check(info["CFBundleIcons~ipad"]["CFBundlePrimaryIcon"], "Missing iPad icon")
+            check(info["UIBackgroundModes"] == ["audio"], "Unexpected background modes")
+    else:
+        check(info["LSApplicationCategoryType"] == "public.app-category.video", "Missing Mac video category")
+        check(info.get("CFBundleIconName") or info.get("CFBundleIconFile"), "Missing Mac icon")
+    # Check the package contents AND the linked binary. The app has its own MPV
+    # preference strings and Swift types, so a plain text search is insufficient.
+    native = contents / "Frameworks/Libmpv.framework"
+    for path in app.rglob("*"):
+        if hybrid and (path == native or (native in path.parents and path.name == "Libmpv")
+                       or path.name in {"MPVUI_MPVUI.bundle", "MPVUI_MPVCore.bundle"}):
+            continue
+        check(not BAD_DEPENDENCY.search(path.name), f"Unexpected dependency {path.name}")
+        check(path.suffix not in {".framework", ".xcframework", ".a"}, f"Review bundled library {path.name}")
+    links = output("xcrun", "otool", "-arch", "all", "-L", executable)
+    check(not BAD_DEPENDENCY.search(links.replace(lgpl.INSTALL_NAME, "") if hybrid else links),
+          "Unexpected player, CarPlay or crypto dependency linked")
+    binary = executable.read_bytes()
+    markers = [b"-Dgpl=true", b"--enable-gpl", b"avcodec_configuration"]
+    if not hybrid:
+        markers.append(b"mpv_client_api_version")
+    for marker in markers:
+        check(marker not in binary, f"Possible static player dependency {marker!r}")
+    architectures = output("xcrun", "lipo", "-archs", executable).split()
+    check("arm64" in architectures, "Missing arm64")
+    player = {}
+    if hybrid:
+        check(links.count(lgpl.INSTALL_NAME) == len(architectures), "Missing dynamic Libmpv link")
+        player = lgpl.inspect_framework(archive.parent / "Inputs", native, resources,
+                                        platform.lower(), architectures)
+    check((archive / "dSYMs/Kater.app.dSYM").is_dir(), "Missing dSYM")
+    signed = (contents / "_CodeSignature/CodeResources").exists()
+    if signed or team:
+        subprocess.run(["codesign", "--verify", "--strict", "--deep", app], check=True)
+        entitlements = plistlib.loads(subprocess.check_output(["codesign", "-d", "--entitlements", "-", "--xml", app]))
+        if team:
+            check(entitlements.get("com.apple.developer.team-identifier") == team, "Wrong signing team")
+        if not family:
+            for name in ("app-sandbox", "network.client", "network.server"):
+                check(entitlements.get("com.apple.security." + name) is True, f"Missing Mac entitlement {name}")
+    return dict(platform=platform, version=info["CFBundleShortVersionString"], build=info["CFBundleVersion"],
+                revision=info.get("PlayerRevision"), sdk=info["DTSDKName"], signed=signed, arch=architectures,
+                sha256=hashlib.sha256(binary).hexdigest(), **player)
+
+
+def archive_all(folder, args):
+    folder.mkdir(parents=True, exist_ok=False)
+    # Freeze the inputs once so that edits during the three archive jobs cannot
+    # produce different versions. Never copy the development Package.swift.
+    inputs = folder / "Inputs"
+    inputs.mkdir()
+    for path in ("project.yml", "testflight.yml"):
+        shutil.copy2(ROOT / path, inputs / path)
+    for path in ("Config", "Sources/MediaCore", "Sources/MediaPlayer", "Tests/PlayerUITests", "Tests/MediaCoreTests"):
+        shutil.copytree(ROOT / path, inputs / path, ignore=shutil.ignore_patterns(".DS_Store"))
+    if args.lgpl:
+        lgpl.stage(inputs)
+        lgpl.save_sources(inputs)
+        shutil.copy2(ROOT / "testflight-lgpl.yml", inputs)
+        shutil.copytree(ROOT / "Sources/MPVPlayback", inputs / "Sources/MPVPlayback")
+        for name in ("Distribution.plist", "DistributionMobile.plist"):
+            path = inputs / "Config" / name
+            info = plist(path)
+            del info["ITSAppUsesNonExemptEncryption"]
+            path.write_bytes(plistlib.dumps(info))
+    project_spec = "testflight-lgpl.yml" if args.lgpl else "testflight.yml"
+    subprocess.run(["xcodegen", "generate", "--spec", project_spec], cwd=inputs, check=True)
+    project = inputs / ("KaterTestFlightLGPL.xcodeproj" if args.lgpl else "KaterTestFlight.xcodeproj")
+    spec = (project / "project.pbxproj").read_text()
+    check("XCRemoteSwiftPackageReference" not in spec, "Unexpected remote package")
+    if args.lgpl:
+        check("XCLocalSwiftPackageReference" in spec and "KATER_LGPL" in spec
+              and "KATER_AV_ONLY" not in spec and "KaterKit" not in spec, "Unexpected native graph")
+    else:
+        check("XCLocalSwiftPackageReference" not in spec and "KATER_AV_ONLY" in spec
+              and "MPVPlayback" not in spec, "Unexpected distribution graph")
+    revision = output("git", "rev-parse", "--short=12", "HEAD")
+    if output("git", "status", "--porcelain", "--", "Sources", "Config", "project.yml", "testflight.yml", project_spec):
+        revision += "-modified"
+    flags = [f"DEVELOPMENT_TEAM={args.team}"] if args.team else ["CODE_SIGNING_ALLOWED=NO"]
+    if args.build_number:
+        flags.append(f"CURRENT_PROJECT_VERSION={args.build_number}")
+    for scheme, (platform, _, _) in PLATFORMS.items():
+        log = folder / f"{scheme}.log"
+        print(f"Archiving {scheme} → {log}", flush=True)
+        with log.open("w") as stream:
+            result = subprocess.run(["xcodebuild", "-project", project, "-scheme", scheme,
+                                     "-destination", f"generic/platform={platform}", "-configuration", "Release",
+                                     "-archivePath", folder / f"{scheme}.xcarchive", "-derivedDataPath",
+                                     OUT / ("DerivedDataLGPL" if args.lgpl else "DerivedData"),
+                                     "-jobs", "3", f"KATER_REVISION={revision}", *flags, "archive"],
+                                    cwd=inputs, stdout=stream, stderr=subprocess.STDOUT)
+        check(result.returncode == 0, f"{scheme} failed. See {log}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--lgpl", action="store_true", help="Use the local candidate from scripts/lgpl.py")
+    parser.add_argument("--verify", type=Path, help="Only inspect the three archives in this directory")
+    parser.add_argument("--team", help="Sign with an existing Apple team and profiles. Default is unsigned")
+    parser.add_argument("--build-number", type=int, help="Override CURRENT_PROJECT_VERSION for all three builds")
+    args = parser.parse_args()
+    if args.team and not re.fullmatch(r"[A-Z0-9]{10}", args.team):
+        parser.error("Expected a ten-character Apple team ID")
+    if args.build_number is not None and (args.build_number < 1 or args.verify):
+        parser.error("Use a positive build number when archiving")
+    if not os.getenv("DEVELOPER_DIR") and output("xcode-select", "-p").endswith("/CommandLineTools"):
+        os.environ["DEVELOPER_DIR"] = "/Applications/Xcode.app/Contents/Developer"
+    folder = args.verify or OUT / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    if not args.verify:
+        archive_all(folder, args)
+    report = []
+    for scheme in PLATFORMS:
+        item = inspect(folder / f"{scheme}.xcarchive", scheme, args.team, args.lgpl)
+        print(f"OK {scheme} {item['version']} ({item['build']}) {item['arch']} signed={item['signed']}")
+        report.append(item)
+    check(len({(r["version"], r["build"], r["revision"], r["signed"]) for r in report}) == 1, "Mixed archives")
+    if args.lgpl:
+        check(len({r["nativeBuild"] for r in report}) == 1, "Mixed native builds")
+    if args.build_number:
+        check(report[0]["build"] == str(args.build_number), "Unexpected build number")
+    if not args.verify:
+        (folder / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(f"Local checks passed in {folder}. No upload or Apple validation.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, KeyError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f"TestFlight check failed: {error}")

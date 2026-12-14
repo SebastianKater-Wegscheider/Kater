@@ -1,0 +1,15 @@
+{
+  "originHash" : "2a12e281944a6fba23739dfb88a6c2b451a839bb0d7ac96824a77fac49224940",
+  "pins" : [
+    {
+      "identity" : "mpvui",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/LePips/MPVUI",
+      "state" : {
+        "revision" : "07a68c789fc33c33f1a1d8e8d090467594b7e859",
+        "version" : "0.11.0"
+      }
+    }
+  ],
+  "version" : 3
+}

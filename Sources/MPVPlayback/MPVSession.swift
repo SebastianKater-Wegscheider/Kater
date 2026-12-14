@@ -1,0 +1,237 @@
+import MediaCore
+import MPVUI
+import SwiftUI
+
+private extension Duration {
+    var time: Double {
+        Double(components.seconds) + Double(components.attoseconds) / 1e18
+    }
+}
+
+/// A single file or live session. The controller owns its lifetime, independently
+/// of the SwiftUI surface (which can move between windows).
+@Observable @MainActor
+public final class MPVSession {
+    private let player: MPVPlayer
+    private var subtitles: Task<Void, Never>?
+    public private(set) var text: String?
+    public var position: Double { player.position.time }
+    public var paused: Bool { player.isPaused }
+    public var ended: Bool { player.state == .ended }
+    public var failed: Bool { player.state.error != nil }
+    public var hasFrame: Bool { player.hasVideoFrame }
+    public var rate: Double { player.playbackRate }
+    public var buffered: Double { player.bufferStatus.bufferedDurationAhead.time }
+    public var hardwareDecoder: String? { player.mediaInformation.hardwareDecoder }
+    public var audioCodec: String? { player.mediaInformation.audioCodec }
+    public var selectedAudioIndex: Int? { player.audioTracks.first(where: { $0.isSelected })?.sourceStreamIndex }
+
+    private let certificate: URL?
+    private let input: LiveInput?
+    public var liveIssue: PlaybackIssue? {
+        guard let input else { return nil }
+        // Continuous responses can end cleanly at the HTTP layer. A paused
+        // decoder will never drain its cache and report this on its own.
+        if input.issue == .offline, !paused, buffered > 0.5 { return nil }
+        return input.issue ?? (input.finished && paused ? .offline : nil)
+    }
+    public var liveWindow: ClosedRange<Double>? {
+        guard input != nil, let range = player.bufferStatus.seekableRanges.last else { return nil }
+        return max(0, range.lowerBound.time)...max(0, range.upperBound.time)
+    }
+
+    public convenience init(muted: Bool, ticket: Ticket) throws {
+        try self.init(muted: muted, root: ticket.playbackAnchor, input: nil)
+    }
+
+    public convenience init(muted: Bool, liveURL: URL, extendedWindow: Bool) throws {
+        try self.init(muted: muted, root: nil, input: LiveInput(url: liveURL), extendedWindow: extendedWindow)
+    }
+
+    private init(muted: Bool, root: Data?, input: LiveInput?, extendedWindow: Bool = false) throws {
+        self.input = input
+        let live = input != nil
+        var options = [
+            "config": "no", "sub-auto": "no", "audio-file-auto": "no",
+            "tls-verify": "yes", "save-position-on-quit": "no",
+            "access-references": "no", "cache-on-disk": "no",
+        ]
+        #if os(macOS)
+            // The iOS and tvOS binaries omit scripting entirely. Unknown
+            // startup options are fatal to libmpv, even when set to "no".
+            options["load-scripts"] = "no"
+            options["ytdl"] = "no"
+        #endif
+        if live {
+            // The input is a continuous transport stream, never a playlist or a file.
+            options["demuxer"] = "lavf"
+            options["demuxer-lavf-format"] = "mpegts"
+            options["demuxer-lavf-analyzeduration"] = "0.2"
+            // Joining between keyframes produces decode errors until the next
+            // random-access point. Give VideoToolbox a chance to acquire it.
+            options["hwdec-software-fallback"] = "100"
+            options["demuxer-lavf-probesize"] = "524288"
+            options["sid"] = "no"
+            // The AVFoundation audio renderer queues two seconds on a live
+            // source. Prefer the device output with a shorter audio queue.
+            #if os(macOS)
+                options["ao"] = "coreaudio,avfoundation"
+            #else
+                options["ao"] = "audiounit,avfoundation"
+            #endif
+            options["audio-buffer"] = "0.2"
+        }
+        if let root {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pem")
+            let base64 = root.base64EncodedString(options: [.lineLength64Characters, .endLineWithLineFeed])
+            let pem = "-----BEGIN CERTIFICATE-----\n" + base64 + "\n-----END CERTIFICATE-----\n"
+            try pem.write(to: file, atomically: true, encoding: .ascii)
+            certificate = file
+            options["tls-ca-file"] = file.path
+        } else {
+            certificate = nil
+        }
+        let config = MPVPlayerConfiguration(
+            additionalOptions: options,
+            audio: .init(audioSession: .hostManaged),
+            automaticallyPlays: false,
+            cache: .init(mode: live ? .enabled : .automatic, maximumBytes: (live ? 16 : 64) * 1024 * 1024,
+                maximumBackBytes: (live && extendedWindow ? 80 : 12) * 1024 * 1024),
+            displayMatching: live ? .disabled : .automatic, hardwareDecoding: .automatic,
+            initialBufferDuration: live ? .milliseconds(120) : MPVPlayerConfiguration.defaultInitialBufferDuration,
+            logLevel: .none,
+            networkCacheDuration: live ? .seconds(4) : MPVPlayerConfiguration.defaultNetworkCacheDuration,
+            rebufferDuration: live ? .milliseconds(650) : MPVPlayerConfiguration.defaultRebufferDuration,
+            videoOutput: .sampleBuffer)
+        player = MPVPlayer(configuration: config)
+        player.setMuted(muted)
+        if live { return }
+        player.setTextSubtitleInterceptionEnabled(true)
+        let stream = player.makeTextSubtitleStream()
+        subtitles = Task { [weak self] in
+            for await cue in stream {
+                guard !Task.isCancelled, let self else { return }
+                self.text = cue.isEmpty ? nil : cue.text
+            }
+        }
+    }
+
+    deinit {
+        if let certificate { try? FileManager.default.removeItem(at: certificate) }
+    }
+
+    public func surface(fill: Bool = false) -> some View {
+        let aspect = player.mediaInformation.presentationDimensions?.aspectRatio
+        return MPVVideoPlayer(player: player)
+            .aspectRatio(aspect.map { CGFloat($0) }, contentMode: fill ? .fill : .fit)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+    }
+
+    /// Open paused so an audio track alone cannot dismiss the loading screen.
+    public func openLive() async throws {
+        guard let input else { throw PlaybackIssue.unsupported }
+        try Task.checkCancellation()
+        input.start()
+        player.load(input.source, playAutomatically: false)
+        let deadline = ContinuousClock.now + .seconds(12)
+        while true {
+            try Task.checkCancellation()
+            if let issue = input.issue { throw issue }
+            if player.state.isTerminal { throw PlaybackIssue.unsupported }
+            if player.isPlaybackReady && player.hasVideoFrame { return }
+            if ContinuousClock.now >= deadline { throw PlaybackIssue.startupTimeout }
+            try await Task.sleep(for: .milliseconds(15))
+        }
+    }
+
+    /// Keep playback paused until the requested audio is selected. Never
+    /// start with mpv's default language and correct it after sound begins.
+    public func open(_ ticket: Ticket, at seconds: Double) async throws {
+        guard ticket.direct, ticket.engine == .mpv else { throw PlaybackIssue.unsupported }
+        player.load(ticket.url, playAutomatically: false, startTime: .seconds(max(0, seconds)))
+        let deadline = ContinuousClock.now + .seconds(20)
+        while !player.isPlaybackReady || !player.hasVideoFrame {
+            try Task.checkCancellation()
+            if player.state.isTerminal { throw PlaybackIssue.unsupported }
+            if ContinuousClock.now > deadline { throw PlaybackIssue.startupTimeout }
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        try await selectAudio(ticket)
+        #if os(tvOS)
+            _ = await player.prepareDisplayMatching(timeout: .seconds(3))
+        #endif
+        try Task.checkCancellation()
+        if seconds > 0, abs(position - seconds) > 1 {
+            _ = try await seek(to: seconds)
+        }
+    }
+
+    /// Jellyfin uses the container stream index. mpv numbers audio and
+    /// subtitles separately. Some demuxers only supply a per-type ordinal.
+    private func localTrack(_ selected: Int, in sources: [Track], tracks: [MPVMediaTrack]) -> MPVMediaTrack? {
+        let embedded = sources.filter { $0.IsExternal != true }.sorted { $0.id < $1.id }
+        let local = tracks.filter { !$0.isExternal }
+        guard let index = embedded.firstIndex(where: { $0.id == selected }) else { return nil }
+        let source = embedded[index]
+        let match: MPVMediaTrack
+        if let exact = local.first(where: { $0.sourceStreamIndex == selected }) {
+            match = exact
+        } else if local.count == embedded.count {
+            match = local[index]
+        } else { return nil }
+        if let language = Track.languageCode(source.Language), let actual = Track.languageCode(match.language),
+            actual != language { return nil }
+        return match
+    }
+
+    public func selectAudio(_ ticket: Ticket) async throws {
+        guard let index = ticket.audioIndex else { return }
+        guard let track = localTrack(index, in: ticket.audio, tracks: player.audioTracks) else {
+            throw PlaybackIssue.unavailableAudio
+        }
+        if !track.isSelected { player.selectTrack(track.id) }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !player.audioTracks.contains(where: { $0.id == track.id && $0.isSelected }) || audioCodec == nil {
+            if player.state.isTerminal || ContinuousClock.now > deadline { throw PlaybackIssue.unavailableAudio }
+            try await Task.sleep(for: .milliseconds(35))
+        }
+        try Task.checkCancellation()
+    }
+
+    /// Embedded text comes from the same demuxer as video. Styled and bitmap
+    /// tracks stay in the native renderer. External text is handled by Kater.
+    public func selectSubtitle(_ ticket: Ticket) -> Bool {
+        let track = localTrack(ticket.captionIndex, in: ticket.captions, tracks: player.subtitleTracks)
+        if track == nil || player.selectedSubtitle()?.id != track?.id {
+            text = nil
+            player.selectSubtitle(track?.id)
+        }
+        return track != nil || ticket.captionIndex < 0
+    }
+
+    public func setSubtitleDelay(_ ms: Int) { player.setSubtitleDelay(.milliseconds(ms)) }
+    public func play() { player.play() }
+    public func pause() { player.pause() }
+    public func setRate(_ rate: Double) { player.setPlaybackRate(rate) }
+
+    public func seek(to seconds: Double) async throws -> Double {
+        let result = try await player.seekAndWait(to: .seconds(seconds))
+        return result.position.time
+    }
+
+    public func waitForClose() async { await input?.waitForClose() }
+
+    public func stop() {
+        input?.stop()
+        subtitles?.cancel()
+        subtitles = nil
+        player.stop()
+        text = nil
+    }
+
+    #if os(iOS)
+        public var canStartPiP: Bool { player.pictureInPicture.isPossible }
+        public func startPiP() { player.pictureInPicture.start() }
+    #endif
+}

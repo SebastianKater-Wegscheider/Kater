@@ -1,6 +1,6 @@
 # The path to a private alpha
 
-**Now** · [Run build 14 on Mac](README.md), [repeat the simulator checks](docs/SIMULATORS.md) and [review the playback evidence](docs/PLAYBACK.md)
+**Now** · [Build Kater on Mac](docs/GUIDE.md#try-it-on-mac), [repeat the simulator checks](docs/SIMULATORS.md) and [review the playback evidence](docs/PLAYBACK.md)
 
 **Next** · [Run the same evening on physical devices](docs/FIELD-TEST.md) with an authorised library and live channel.
 
@@ -10,7 +10,11 @@
 
 > On the train I start an episode in its original language and turn on English subtitles. I pause at 18:42. On Apple TV I can resume without searching. I switch to a favourite live channel. Later, with the media server offline, I can still watch live TV on my Mac.
 
-## Where build 14 stands
+## Where the alpha stands
+
+The local development version is **0.1.0 (29)**. The [hybrid build](docs/LGPL-BUILD.md) passed local archive checks for iOS, macOS and tvOS without distribution signing. [TestFlight preparation](docs/TESTFLIGHT.md), third-party notices and hardware checks are still in progress.
+
+### What earlier builds proved
 
 The [iPhone checks](docs/PLAYBACK.md#build-14-on-a-physical-iphone) cover changing languages during playback, pausing, seeking, resuming and selecting the following episode. Listen on speakers and headphones, change routes and try Picture in Picture. Check Apple TV focus and the guide on hardware with a real provider before expanding access. Earlier device results below describe earlier revisions.
 
@@ -85,4 +89,4 @@ Log device, OS, build, fixture, playback method, network, timings, result and a 
 
 For one developer, budget **2–4 focused days** for design and review, **3–6** for setup and playback experiments, **10–16** for the three source and navigation steps, and **4–7** for device polish and testing. That gives a provisional **19–33 working days**. Re-estimate after the first real channel plays. A new decoding engine, external approvals and hardware access could extend the schedule.
 
-After alpha, take Emby and Plex through the same acceptance tests. Downloads, advanced guide features, cross-provider deduplication, recommendation learning and a possible YouTube integration can follow. Choose the open-source licence and publish reproducible build instructions before opening the repository to contributors.
+The [implementation roadmap (German)](ROADMAP.md) starts with migration tests and two independent Jellyfin connections. After alpha, take Emby and Plex through the same acceptance tests. The roadmap covers cross-provider deduplication, file libraries, sync, downloads and distribution. Advanced guide features and recommendation learning can follow. YouTube is on hold. Verify the [MPL 2.0 source notice](NOTICE.md), third-party credits and build instructions against a clean checkout before opening the repository to contributors.

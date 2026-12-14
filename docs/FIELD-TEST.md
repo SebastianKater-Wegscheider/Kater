@@ -1,4 +1,4 @@
-# A first evening with Player
+# A first evening with Kater
 
 Use this sheet for one tester and one build. Keep the notes private. Use only a library and channels you have permission to play. A test account keeps the exercise out of a personal watch history. If a single stream is already in use, leave it alone. Use the [isolated provider](PLAYBACK.md) for deliberate outages and busy-stream tests.
 
@@ -40,5 +40,5 @@ For a local summary, choose **Help → Playback Report** on Mac. On iPhone, iPad
 
 1. On a test phone, play an episode, lock the screen and listen. Check the system title, timeline and ten-second skips. Pause from the Lock Screen, unlock and verify the time. Close playback and check that the title clears. Repeat with live TV and the channel buttons.
 2. Select a test AirPlay receiver. Listen for interruptions, check the video, subtitle placement and lip sync, then change the route back. Repeat with a relayed channel. Record the route and provider stream count if available.
-3. With the appropriate entitlement and a test display, open Player before opening it on the phone. Check that it waits for a selection. Check short lists, reconnects and a rejected library account with a working live provider.
+3. With the appropriate entitlement and a test display, open Kater before opening it on the phone. Check that it waits for a selection. Check short lists, reconnects and a rejected library account with a working live provider.
 4. Use a stationary test setup and CarPlay Simulator to change video availability. Watch a match, withdraw video permission, listen for continuous commentary, then restore permission and check sync. Repeat with an audio-only configuration. Record the entitlement, simulator and vehicle results separately.

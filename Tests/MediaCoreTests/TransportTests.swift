@@ -196,3 +196,17 @@ func pacedTransportBytes(_ name: String) throws {
         cursor = found.upperBound
     }
 }
+
+@Test func optInTimeShiftRetainsDecodableWindow() throws {
+    for enabled in [false, true] {
+        var stream = TransportStream(extendedWindow: enabled)
+        try stream.append(tables)
+        for t in 0...80 { try stream.append(keyframe(t * 90000)) }
+        #expect(stream.segments.count == (enabled ? 60 : 8))
+        #expect(stream.segments.first?.sequence == (enabled ? 20 : 72))
+        #expect(stream.segments.allSatisfy { $0.bytes.starts(with: tables) })
+        if enabled {
+            #expect(String(decoding: stream.manifest, as: UTF8.self).contains("#EXT-X-PROGRAM-DATE-TIME:"))
+        }
+    }
+}

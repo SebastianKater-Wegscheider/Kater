@@ -45,7 +45,7 @@ public struct MediaSegment: Decodable, Equatable, Sendable {
         case endTicks = "EndTicks"
     }
     public func contains(_ seconds: Double, duration: Double) -> Bool {
-        guard kind == "Intro" || kind == "Outro", startTicks >= 0, endTicks > startTicks,
+        guard ["Intro", "Outro", "Recap", "Preview"].contains(kind), startTicks >= 0, endTicks > startTicks,
             duration.isFinite, duration > 0, end <= duration + 1
         else { return false }
         return seconds >= Double(startTicks) / 10_000_000 && seconds < end
@@ -112,7 +112,7 @@ extension Jellyfin {
             let items: [MediaSegment]
             enum CodingKeys: String, CodingKey { case items = "Items" }
         }
-        let data = try await request("MediaSegments/\(id)", ["includeSegmentTypes": "Intro,Outro"])
+        let data = try await request("MediaSegments/\(id)", ["includeSegmentTypes": "Intro,Outro,Recap,Preview"])
         return try JSONDecoder().decode(Page.self, from: data).items
     }
 }

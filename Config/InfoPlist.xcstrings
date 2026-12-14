@@ -1,0 +1,23 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSLocalNetworkUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kater connects to the media server and TV provider you choose on your local network."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kater verbindet sich im lokalen Netzwerk mit dem Medienserver und dem TV-Anbieter, die du auswählst."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

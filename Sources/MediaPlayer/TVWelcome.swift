@@ -43,6 +43,7 @@
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("welcome." + source.rawValue)
                             }
+                            PrivacyButton()
                         }
                     }
                     .frame(maxWidth: 1120)

@@ -12,13 +12,24 @@ public struct Track: Codable, Hashable, Identifiable, Sendable {
     public let IsTextSubtitleStream: Bool?
     public internal(set) var Codec: String?
     public internal(set) var IsCommentary: Bool?
+    public internal(set) var IsVisualImpaired: Bool?
+    public internal(set) var Title: String?
+    public internal(set) var PixelFormat: String?
+    public internal(set) var IsExternal: Bool?
+    public internal(set) var Width: Int?
+    public internal(set) var Height: Int?
+    public internal(set) var Channels: Int?
+    public internal(set) var Profile: String?
+    public internal(set) var VideoRangeType: String?
+    public internal(set) var BitDepth: Int?
+    public internal(set) var AverageFrameRate: Double?
     public var canCopyAudio: Bool { ["aac", "ac3", "eac3"].contains(Codec?.lowercased() ?? "") }
     public var id: Int { Index }
     public var label: String { DisplayTitle ?? Language ?? "Track \(Index)" }
-
 }
 
 public struct Ticket: Sendable {
+    public var playbackAnchor: Data? { HTTP.playbackAnchor(for: url) }
     public let item: Film
     public let url: URL
     public let session: String
@@ -30,6 +41,45 @@ public struct Ticket: Sendable {
     public internal(set) var audioIndex: Int?
     public internal(set) var captionIndex: Int
     public internal(set) var missingPreference = false
+
+    public internal(set) var versions: [PlaybackVersion] = []
+    public internal(set) var directAudioCodecs: Set<String> = []
+    public internal(set) var engine: PlaybackEngine = .avPlayer
+    public internal(set) var supportsMPV = false
+    public var version: PlaybackVersion? { versions.first { $0.id == mediaSource } }
+    public var canRepackage: Bool {
+        guard let video = version?.video, NativeFormats.device.supportsProfile(video),
+            ["h264", "hevc"].contains(video.Codec?.lowercased() ?? "") else { return false }
+        return audioIndex == nil || audio.contains { $0.id == audioIndex && $0.canCopyAudio }
+    }
+    public var hasItemTimeline: Bool {
+        if mediaSource == item.itemID { return true }
+        guard let primary = versions.first(where: { $0.id == item.itemID }), let version else {
+            return versions.count == 1
+        }
+        return version.sameTimeline(as: primary)
+    }
+
+    public func playsOriginalAudio(_ track: Track) -> Bool {
+        let codec = track.Codec?.lowercased() ?? ""
+        return track.canCopyAudio || (direct && directAudioCodecs.contains(codec))
+            || (supportsMPV && MPVFormats.audio.contains(codec))
+    }
+
+    public func usingMPV() throws -> Ticket {
+        guard direct, supportsMPV else { throw PlaybackIssue.unsupported }
+        var result = self
+        result.engine = .mpv
+        result.directAudioCodecs = MPVFormats.audio
+        for i in versions.indices where versions[i].id == mediaSource { result.versions[i].engine = .mpv }
+        return result
+    }
+
+    public func withVersions(_ versions: [PlaybackVersion]) -> Ticket {
+        var updated = self
+        updated.versions = versions.map { $0.id == mediaSource ? version ?? $0 : $0 }
+        return updated
+    }
 
     public func selecting(audio: Int?, captions: Int) -> Ticket {
         var next = self
@@ -52,7 +102,7 @@ public struct Jellyfin: Sendable, ProgressServer {
     }
     private var authorization: String {
         let base =
-            "MediaBrowser Client=\"Player\", Device=\"Apple\", DeviceId=\"\(account.id.uuidString)\", Version=\"0.1.0\""
+            "MediaBrowser Client=\"Kater\", Device=\"Apple\", DeviceId=\"\(account.id.uuidString)\", Version=\"0.1.0\""
         return account.userID.isEmpty ? base : base + ", Token=\"\(account.secret)\""
     }
 
@@ -66,19 +116,27 @@ public struct Jellyfin: Sendable, ProgressServer {
     }
 
     public func login() async throws -> Account {
+        let body = try JSONEncoder().encode(["Username": account.username, "Pw": account.secret])
+        let data = try await request("Users/AuthenticateByName", post: body)
+        return try authenticatedAccount(data)
+    }
+
+    func authenticatedAccount(_ data: Data) throws -> Account {
         struct Auth: Decodable {
-            struct UserInfo: Decodable { let Id: String }
+            struct UserInfo: Decodable {
+                let Id: String
+                let Name: String?
+            }
             let User: UserInfo
             let AccessToken: String
         }
-        let body = try JSONEncoder().encode(["Username": account.username, "Pw": account.secret])
-        let data = try await request("Users/AuthenticateByName", post: body)
-        let result = try JSONDecoder().decode(Auth.self, from: data)
-        guard !result.AccessToken.isEmpty,
+        guard let result = try? JSONDecoder().decode(Auth.self, from: data) else { throw PlaybackIssue.invalidData }
+        let username = result.User.Name ?? account.username
+        guard !result.User.Id.isEmpty, !username.isEmpty, !result.AccessToken.isEmpty,
             result.AccessToken.allSatisfy({ $0.isLetter || $0.isNumber || "-_.".contains($0) })
         else { throw PlaybackIssue.rejected }
         return try Account(
-            source: .jellyfin, address: account.address.absoluteString, username: account.username,
+            source: .jellyfin, address: account.address.absoluteString, username: username,
             secret: result.AccessToken, userID: result.User.Id, id: account.id)
     }
 
@@ -235,6 +293,11 @@ public struct Jellyfin: Sendable, ProgressServer {
         if logo { return try await request("Items/\(id)/Images/Logo", ["maxWidth": String(width), "format": "Png"]) }
         let path = backdrop ? "Backdrop/0" : "Primary"
         return try await request("Items/\(id)/Images/\(path)", ["maxWidth": String(width), "quality": "85"])
+    }
+
+    func previewImage(_ path: String, query: [String: String]) async throws -> Data {
+        let url = try HTTP.query(account.address.appending(path: path), query)
+        return try await HTTP.image(url, authorization: authorization, limit: 8 * 1024 * 1024)
     }
 
     public func setFavourite(_ id: String, saved: Bool) async throws {

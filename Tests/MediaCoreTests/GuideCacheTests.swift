@@ -138,3 +138,115 @@ private func shelf(_ source: Account, key: String = "fresh") throws -> Shelf {
     #expect(show.summary == "Ice & Fire" && show.category == "Sport")
     #expect(show.fraction(at: now) == 0.5)
 }
+
+@Test func guideFromTemporaryDownload() throws {
+    let file = URL.temporaryDirectory.appending(component: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let xml = """
+        <tv><channel id="a"><icon src="../a.png"/></channel>
+        <programme channel="a" start="20270115070000 +0100" stop="20270115080000 +0100">
+        <title>Morning</title><desc>Light &amp; shade</desc></programme></tv>
+        """
+    let now = try #require(ISO8601DateFormatter().date(from: "2027-01-15T06:30:00Z"))
+    let source = URL(string: "https://example.org/live/xmltv.php")
+    try Data(xml.utf8).write(to: file)
+    let guide = try Guide.schedule(file: file, ids: ["a"], source: source, now: now)
+    #expect(guide.programmes["a"]?.first?.title == "Morning")
+    #expect(guide.programmes["a"]?.first?.summary == "Light & shade")
+    #expect(guide.logos["a"]?.absoluteString == "https://example.org/a.png")
+    let compressed = try #require(
+        Data(base64Encoded: "H4sIAAAAAAAC/7MpKbOzSc5IzMtLzVHITLFVKi5JLMnMz1PSt7PRB8oBANT36pQgAAAA"))
+    try compressed.write(to: file)
+    #expect(try Guide.schedule(file: file, ids: ["a"], source: source).programmes.isEmpty)
+    try Data("<tv><programme>".utf8).write(to: file)
+    #expect(throws: PlaybackIssue.invalidData) {
+        try Guide.schedule(file: file, ids: ["a"], source: source)
+    }
+    let handle = try FileHandle(forWritingTo: file)
+    defer { try? handle.close() }
+    try handle.truncate(atOffset: UInt64(Guide.downloadLimit + 1))
+    #expect(throws: PlaybackIssue.invalidData) {
+        try Guide.schedule(file: file, ids: ["a"], source: source)
+    }
+}
+
+@Test func xtreamOutputMatchesProviderCapabilities() {
+    let both = ["ts", "m3u8"]
+    #expect(IPTV.streamExtension(formats: both, limit: 1) == "ts")
+    #expect(IPTV.streamExtension(formats: both, limit: 2) == "m3u8")
+    #expect(IPTV.streamExtension(formats: both, limit: nil) == "m3u8")
+    #expect(IPTV.streamExtension(formats: ["m3u8"], limit: 1) == "m3u8")
+    #expect(IPTV.streamExtension(formats: ["ts"], limit: 2) == "ts")
+}
+
+@Test func xtreamWaitsOnlyForARecentlyClosedStream() async throws {
+    var attempts = 0
+    for deadline: ContinuousClock.Instant? in [nil, .now - .seconds(1)] {
+        attempts = 0
+        do {
+            try await IPTV.waitForRelease(until: deadline) {
+                attempts += 1
+                return false
+            }
+            Issue.record("Occupied account was accepted")
+        } catch PlaybackIssue.busy {}
+        #expect(attempts == 1)
+    }
+    attempts = 0
+    try await IPTV.waitForRelease(until: .now + .seconds(5)) {
+        attempts += 1
+        return attempts > 1
+    }
+    #expect(attempts == 2)
+    attempts = 0
+    do {
+        try await IPTV.waitForRelease(until: .now + .seconds(5)) {
+            attempts += 1
+            throw PlaybackIssue.rejected
+        }
+        Issue.record("Rejected account was accepted")
+    } catch PlaybackIssue.rejected {}
+    #expect(attempts == 1)
+}
+
+@Test func packedGuideRoundTrip() throws {
+    let source = try Account(source: .playlist, address: "https://example.org/tv/list.m3u")
+    var stored = try shelf(source, key: "secret-guide-token")
+    var row = stored.channels[0]
+    row.programmes = (0..<64).map { listing("Slot \($0)", Double($0 * 60), Double($0 * 60 + 60)) }
+    stored.channels = (0...1024).map {
+        Channel(id: "station-\($0)", name: row.name, group: row.group, guideID: row.guideID, url: row.url,
+            programmes: row.programmes)
+    }
+    stored.favourites = ["station-1024"]
+    stored.guideRefreshAfter = instant
+    let key = Data(repeating: 71, count: 32)
+    let data = try Vault.seal(stored, key: key)
+    #expect(data.range(of: Data("secret-guide-token".utf8)) == nil)
+    #expect(data.count < 1_000_000)
+    let restored = try Vault.open(data, key: key)
+    #expect(restored.favourites == stored.favourites)
+    #expect(restored.guideRefreshAfter == instant)
+    #expect(restored.channels == stored.channels)
+    #expect(throws: (any Error).self) { try Vault.open(data.dropLast(), key: key) }
+}
+
+@Test func xtreamRespectsRateLimitsAndCancellation() async throws {
+    var attempts = 0
+    do {
+        try await IPTV.waitForRelease(until: .now + .seconds(5)) {
+            attempts += 1
+            throw PlaybackIssue.busy
+        }
+        Issue.record("Rate limit was ignored")
+    } catch PlaybackIssue.busy {}
+    #expect(attempts == 1)
+    let task = Task {
+        try await IPTV.waitForRelease(until: .now + .seconds(5)) { false }
+    }
+    task.cancel()
+    do {
+        try await task.value
+        Issue.record("Cancelled switch was accepted")
+    } catch is CancellationError {}
+}

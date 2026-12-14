@@ -11,7 +11,7 @@
         private var configuration: CPSessionConfiguration?
         private var menu: CarMenu?
         private var revision = UUID()
-        private let root = CPListTemplate(title: "Player", sections: [])
+        private let root = CPListTemplate(title: "Kater", sections: [])
 
         func templateApplicationScene(
             _ scene: CPTemplateApplicationScene, didConnect interfaceController: CPInterfaceController

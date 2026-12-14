@@ -28,7 +28,7 @@ struct PlayerApp: App {
 
     var body: some Scene {
         #if os(macOS)
-            Window("Player", id: "player") {
+            Window("Kater", id: "player") {
                 screen.environment(navigation).frame(minWidth: 680, minHeight: 470)
                     .sheet(item: $reportSheet) { item in ReportView(report: item.snapshot) }
             }
@@ -98,6 +98,8 @@ struct PlayerApp: App {
             }
         }
         playback.preferences = { [weak library] film in library?.preferences(for: film) }
+        playback.preferredVersion = { [weak library] film in library?.shelves[.jellyfin]?.selectedVersions?[film.itemID] }
+        playback.didSelectVersion = { [weak library] ticket in library?.rememberVersion(ticket) }
         playback.didSelectTracks = { [weak library] ticket in library?.remember(ticket) }
     }
 

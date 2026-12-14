@@ -198,13 +198,61 @@ public actor Vault {
         }
     }
 
+    // Keep the encoder's working set small on accounts with hundreds of
+    // thousands of programmes. Only the single authenticated box reaches disk.
+    private struct PackedGuide: Codable {
+        var metadata: Shelf
+        var blocks = [Data]()
+
+        init(_ shelf: Shelf) throws {
+            metadata = shelf
+            metadata.channels = []
+            var start = 0
+            var listings = 0
+            for i in shelf.channels.indices {
+                listings += shelf.channels[i].programmes.count
+                let end = i + 1
+                guard listings >= 8192 || end - start >= 1024 || end == shelf.channels.count else { continue }
+                let block: Data = try autoreleasepool {
+                    let json = try JSONEncoder().encode(Array(shelf.channels[start..<end]))
+                    return try (json as NSData).compressed(using: .lzfse) as Data
+                }
+                blocks.append(block)
+                start = end
+                listings = 0
+            }
+        }
+
+        func unpack() throws -> Shelf {
+            var shelf = metadata
+            for block in blocks {
+                try autoreleasepool {
+                    let json = try (block as NSData).decompressed(using: .lzfse) as Data
+                    shelf.channels += try JSONDecoder().decode([Channel].self, from: json)
+                }
+            }
+            return shelf
+        }
+    }
+
     static func seal(_ shelf: Shelf, key: Data) throws -> Data {
-        guard let result = try AES.GCM.seal(JSONEncoder().encode(shelf), using: SymmetricKey(data: key)).combined
+        let clear: Data
+        if shelf.channels.reduce(0, { $0 + $1.programmes.count }) > 65_536 {
+            let encoder = PropertyListEncoder()
+            encoder.outputFormat = .binary
+            clear = try encoder.encode(PackedGuide(shelf))
+        } else {
+            clear = try JSONEncoder().encode(shelf)
+        }
+        guard let result = try AES.GCM.seal(clear, using: SymmetricKey(data: key)).combined
         else { throw PlaybackIssue.keychain }
         return result
     }
     static func open(_ data: Data, key: Data) throws -> Shelf {
         let clear = try AES.GCM.open(AES.GCM.SealedBox(combined: data), using: SymmetricKey(data: key))
+        if clear.starts(with: "bplist00".utf8) {
+            return try PropertyListDecoder().decode(PackedGuide.self, from: clear).unpack()
+        }
         return try JSONDecoder().decode(Shelf.self, from: clear)
     }
 }

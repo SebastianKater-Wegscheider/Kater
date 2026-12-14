@@ -1,3 +1,4 @@
+import CryptoKit
 import MediaCore
 import SwiftUI
 
@@ -100,6 +101,13 @@ final class Library {
     private var temporary = Set<Source>()
     private var revision: [Source: UUID] = [:]
 
+    func configurationSnapshot(matchingKey: SymmetricKey) throws -> ConfigurationSnapshot {
+        guard restored, !issues.values.contains(.keychain) else { throw PlaybackIssue.keychain }
+        return try ConfigurationSnapshot(
+            accounts: accounts, shelves: shelves, temporary: temporary,
+            defaults: .standard, matchingKey: matchingKey)
+    }
+
     var films: [Film] {
         let saved = displayedFilms
         guard let positions = history?.positions, !positions.isEmpty else { return saved }
@@ -167,7 +175,12 @@ final class Library {
         }
         if accounts[.playlist] != nil || accounts[.xtream] != nil { await reindex(.playlist) }
         restored = true
-        for source in accounts.keys { Task { await refresh(source) } }
+        for source in accounts.keys {
+            // Avoid downloading a full XMLTV feed at every cold launch.
+            // A manual refresh still updates both stations and listings immediately.
+            if source != .jellyfin, let due = shelves[source]?.guideRefreshAfter, due > .now { continue }
+            Task { await refresh(source) }
+        }
     }
 
     private var watchRevision = UUID()
@@ -290,17 +303,31 @@ final class Library {
     }
 
     func connect(_ input: Account, remember: Bool, renewing old: Account? = nil) async throws {
-        let source = input.source
+        try await connect(source: input.source, remember: remember, renewing: old) {
+            input.source == .jellyfin ? try await Jellyfin(input).login() : input
+        }
+    }
+
+    func connect(_ code: Jellyfin.QuickConnect, remember: Bool, renewing old: Account?) async throws {
+        let save = old == nil ? remember : !temporary.contains(.jellyfin)
+        try await connect(source: .jellyfin, remember: save, renewing: old) { try await code.login() }
+    }
+
+    private func connect(
+        source: Source, remember: Bool, renewing old: Account?, authenticate: () async throws -> Account
+    ) async throws {
         let request = UUID()
         revision[source] = request
         loading.insert(source)
         defer { if revision[source] == request { loading.remove(source) } }
-        let account = source == .jellyfin ? try await Jellyfin(input).login() : input
+        let account = try await authenticate()
         do {
+            try Task.checkCancellation()
             if let old, !old.sameJellyfinUser(as: account) { throw PlaybackIssue.rejected }
             var shelf = try await load(account)
             if let current = accounts[source], current.sameJellyfinUser(as: account) {
                 shelf.languages = shelves[source]?.languages
+                shelf.selectedVersions = shelves[source]?.selectedVersions
                 shelf.savedTitles = shelves[source]?.savedTitles
                 shelf.nextIDs = shelves[source]?.nextIDs
             }
@@ -326,7 +353,7 @@ final class Library {
                 Task { await refresh(.jellyfin, resumeOnly: true) }
             }
         } catch {
-            if source == .jellyfin { try? await Jellyfin(account).logout() }
+            if source == .jellyfin { Task { try? await Jellyfin(account).logout() } }
             throw error
         }
     }
@@ -366,6 +393,7 @@ final class Library {
             }
             shelf.favourites = shelves[source]?.favourites ?? []
             shelf.languages = shelves[source]?.languages
+            shelf.selectedVersions = shelves[source]?.selectedVersions
             shelf.savedTitles = shelves[source]?.savedTitles
             shelf.nextIDs = shelves[source]?.nextIDs
             shelves[source] = shelf
@@ -406,6 +434,17 @@ final class Library {
         // A resumed title uses the server selection so another device can change tracks.
         guard film.position == 0, let series = film.seriesID else { return nil }
         return shelves[.jellyfin]?.languages?[series]
+    }
+
+    func rememberVersion(_ ticket: Ticket) {
+        guard let account = accounts[.jellyfin], ticket.item.id.hasPrefix(account.id.uuidString + "/"),
+            shelves[.jellyfin]?.selectedVersions?[ticket.item.itemID] != ticket.mediaSource else { return }
+        var values = shelves[.jellyfin]?.selectedVersions ?? [:]
+        values[ticket.item.itemID] = ticket.mediaSource
+        shelves[.jellyfin]?.selectedVersions = values
+        Task {
+            do { try await persist(.jellyfin) } catch { issues[.jellyfin] = .keychain }
+        }
     }
 
     func remember(_ ticket: Ticket) {

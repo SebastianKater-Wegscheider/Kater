@@ -1,34 +1,34 @@
 import Foundation
 
 public enum TranscodingPolicy: String, Sendable {
-    case never, audioOnly, whenNeeded
+    case directOnly, never, audioOnly, whenNeeded
+
+    public var allowsConversion: Bool { self == .audioOnly || self == .whenNeeded }
 
     // Only an automatic choice may substitute a compatible rendition. An explicit
     // stream index must never resolve to a different track or another language.
-    func audioTrack(_ tracks: [Track], preferred: Int?, explicit: Bool) throws -> Track? {
+    func audioTrack(_ tracks: [Track], preferred: Int?, explicit: Bool, native: Set<String> = []) throws -> Track? {
         guard let preferred else { return nil }
         guard let track = tracks.first(where: { $0.id == preferred }) else { throw PlaybackIssue.missing }
-        if track.canCopyAudio { return track }
-        if !explicit, let language = Track.languageCode(track.Language),
-            let alternate = tracks.first(where: {
-                $0.canCopyAudio && Track.languageCode($0.Language) == language
-                    && ($0.IsHearingImpaired == true) == (track.IsHearingImpaired == true)
-                    && ($0.IsCommentary == true) == (track.IsCommentary == true)
-            })
-        {
+        func compatible(_ candidate: Track) -> Bool {
+            native.contains(candidate.Codec?.lowercased() ?? "") || (self != .directOnly && candidate.canCopyAudio)
+        }
+        if compatible(track) { return track }
+        if !explicit, let alternate = tracks.first(where: { compatible($0) && $0.matchesRole(of: track) }) {
             return alternate
         }
-        guard self != .never else { throw PlaybackIssue.audioConversionRequired }
+        guard allowsConversion else { throw PlaybackIssue.audioConversionRequired }
         return track
     }
 
     func route(video: String?, sound: Track?, direct: Bool, exceedsLimit: Bool) throws -> PlaybackReport.Route {
+        if self == .directOnly && !direct { throw PlaybackIssue.directRequired }
         guard ["h264", "hevc"].contains(video?.lowercased() ?? ""), !exceedsLimit else {
             guard self == .whenNeeded else { throw PlaybackIssue.videoConversionRequired }
             return .transcode
         }
         if let sound, !sound.canCopyAudio {
-            guard self != .never else { throw PlaybackIssue.audioConversionRequired }
+            guard allowsConversion else { throw PlaybackIssue.audioConversionRequired }
             return .audioOnly
         }
         return direct ? .direct : .remux
@@ -47,6 +47,9 @@ extension Jellyfin {
     private struct Response: Decodable {
         struct Stream: Decodable {
             let Id: String
+            let Name: String?
+            let Container: String?
+            let RunTimeTicks: Int64?
             let SupportsDirectPlay: Bool?
             let Bitrate: Int?
             let TranscodingUrl: String?
@@ -57,26 +60,35 @@ extension Jellyfin {
         let PlaySessionId: String?
     }
 
-    private static let profile = Data(
+    static func profile(enableMPV: Bool) -> Data {
+        let extra = enableMPV ? "," + MPVFormats.profile() : ""
+        // A selected embedded subtitle can prevent Direct Play even when
+        // the container, video and audio are all supported.
+        let embedded = enableMPV ? [
+            "pgssub", "hdmv_pgs_subtitle", "dvdsub", "dvd_subtitle", "dvbsub", "ass", "ssa",
+            "srt", "subrip", "vtt", "webvtt", "mov_text",
+        ].map { #"{"Format":"\#($0)","Method":"Embed"},"# }.joined() : ""
+        return Data(
         """
-        {"DeviceProfile":{"Name":"Player","MaxStreamingBitrate":1000000000,"MaxStaticBitrate":1000000000,
-         "DirectPlayProfiles":[{"Type":"Video","Container":"mp4,mov,m4v","VideoCodec":"h264,hevc","AudioCodec":"aac,ac3,eac3"}],
+        {"DeviceProfile":{"Name":"Kater","MaxStreamingBitrate":1000000000,"MaxStaticBitrate":1000000000,
+         "DirectPlayProfiles":[\(NativeFormats.device.directProfiles)\(extra)],
          "TranscodingProfiles":[{"Container":"mp4","Type":"Video","VideoCodec":"h264,hevc","AudioCodec":"aac,ac3,eac3",
           "Protocol":"hls","Context":"Streaming","MinSegments":1,"SegmentLength":3,"EnableSubtitlesInManifest":false}],
-         "SubtitleProfiles":[{"Format":"srt","Method":"External"},{"Format":"subrip","Method":"External"},
+         "SubtitleProfiles":[\(embedded){"Format":"srt","Method":"External"},{"Format":"subrip","Method":"External"},
           {"Format":"vtt","Method":"External"},{"Format":"ass","Method":"External"}]}}
         """.utf8)
+    }
 
     public typealias TrackSelection = @Sendable ([Track], [Track]) -> (audio: Int?, captions: Int?, missing: Bool)
 
     public func prepare(
         _ film: Film, audio: Int? = nil, captions: Int? = nil, requireStream: Bool = false,
         policy: TranscodingPolicy = .never, maxBitrate: Int? = nil, mediaSource: String? = nil,
-        preferences: TrackSelection? = nil
+        preferredSource: String? = nil, enableMPV: Bool = false, preferences: TrackSelection? = nil
     ) async throws -> Ticket {
         var parameters = [
             "userId": account.userID, "enableDirectPlay": String(!requireStream),
-            "enableDirectStream": "true", "enableTranscoding": String(policy != .never),
+            "enableDirectStream": String(policy != .directOnly), "enableTranscoding": String(policy.allowsConversion),
             "allowVideoStreamCopy": "true", "allowAudioStreamCopy": "true",
         ]
         let limit = policy == .whenNeeded ? maxBitrate : nil
@@ -84,42 +96,175 @@ extension Jellyfin {
         if let limit { parameters["maxStreamingBitrate"] = String(limit) }
         if let audio { parameters["audioStreamIndex"] = String(audio) }
         if let captions { parameters["subtitleStreamIndex"] = String(captions) }
-        let data = try await request("Items/\(film.itemID)/PlaybackInfo", parameters, post: Self.profile)
-        let info = try JSONDecoder().decode(Response.self, from: data)
-        guard let source = info.MediaSources.first(where: { mediaSource == nil || $0.Id == mediaSource }) else {
-            throw PlaybackIssue.missing
-        }
-        let tracks = source.MediaStreams ?? []
-        let sound = tracks.filter { $0.Type == "Audio" }
-        let text = tracks.filter { $0.Type == "Subtitle" }
-        let match = film.position == 0 && audio == nil && captions == nil ? preferences?(sound, text) : nil
-        let original = sound.first(where: { $0.IsOriginal == true })?.id
-        let saved = sound.first(where: { $0.id == source.DefaultAudioStreamIndex })?.id
-        let preferred = film.position > 0 ? saved ?? original : original ?? saved
-        let captionIndex = captions ?? match?.captions ?? source.DefaultSubtitleStreamIndex ?? -1
-        if captionIndex >= 0, !text.contains(where: { $0.id == captionIndex }) { throw PlaybackIssue.missing }
-        let selected: Track?
-        do {
-            selected = try policy.audioTrack(
-                sound, preferred: audio ?? match?.audio ?? preferred ?? sound.first?.id, explicit: audio != nil)
-        } catch PlaybackIssue.audioConversionRequired {
-            let alternatives = sound.filter(\.canCopyAudio)
-            guard !alternatives.isEmpty else { throw PlaybackIssue.audioConversionRequired }
-            throw AudioChoiceRequired(tracks: alternatives, source: source.Id, captions: captionIndex)
-        }
+        let hybrid = enableMPV && !requireStream
+        let data = try await request("Items/\(film.itemID)/PlaybackInfo", parameters, post: Self.profile(enableMPV: hybrid))
+        return try resolve(
+            film, response: data, audio: audio, captions: captions, requireStream: requireStream, policy: policy,
+            limit: limit, mediaSource: mediaSource, preferredSource: preferredSource, enableMPV: hybrid, preferences: preferences)
+    }
 
-        let route = try policy.route(
-            video: tracks.first(where: { $0.Type == "Video" })?.Codec, sound: selected,
-            direct: source.SupportsDirectPlay == true && !requireStream,
-            exceedsLimit: limit.map { (source.Bitrate ?? Int.max) > $0 } ?? false)
+    /// Compare metadata for every version before issuing a single media request.
+    /// A track index is only meaningful on the version that supplied it.
+    func resolve(
+        _ film: Film, response data: Data, audio: Int? = nil, captions: Int? = nil, requireStream: Bool = false,
+        policy: TranscodingPolicy = .never, limit: Int? = nil, mediaSource: String? = nil,
+        preferredSource: String? = nil, enableMPV: Bool = false, preferences: TrackSelection? = nil
+    ) throws -> Ticket {
+        let info = try JSONDecoder().decode(Response.self, from: data)
+        let sources = info.MediaSources.filter { !$0.Id.isEmpty && (mediaSource == nil || $0.Id == mediaSource) }
+        guard let initial = sources.first else { throw PlaybackIssue.missing }
+        let pinned = mediaSource != nil || audio != nil || captions != nil
+        let savedSource = sources.first { $0.Id == preferredSource }
+        let first = pinned ? initial : (savedSource ?? initial)
         let session = info.PlaySessionId ?? ""
-        let url = try playbackURL(
-            film.itemID, path: source.TranscodingUrl, route: route, source: source.Id,
-            session: session, audio: selected?.id, limit: limit)
-        return Ticket(
-            item: film, url: url, session: session, mediaSource: source.Id, route: route,
-            audio: sound, captions: text, audioIndex: selected?.id, captionIndex: captionIndex,
-            missingPreference: match?.missing ?? false)
+        var choices = [PlaybackVersion]()
+        var candidates = [(ticket: Ticket, rank: Int)]()
+        var primaryFailure: Error = PlaybackIssue.unsupported
+        var baselineAudio: Track?
+        var baselineText: Track?
+        var missingAudioPreference = false
+        var missingTextPreference = false
+        var seen = Set<String>()
+        for source in [first] + sources where seen.insert(source.Id).inserted {
+            let primary = source.Id == first.Id
+            if !primary && pinned { continue }
+            let streams = source.MediaStreams ?? []
+            let video = streams.first { $0.Type == "Video" }
+            let sound = streams.filter { $0.Type == "Audio" }
+            let text = streams.filter { $0.Type == "Subtitle" }
+            let duration = source.RunTimeTicks.flatMap { $0 > 0 ? Double($0) / 10_000_000 : nil }
+            let container = source.Container?.lowercased().split(separator: ",").first.map(String.init) ?? ""
+            let label = source.Name.flatMap { value in
+                value.count <= 100 && !value.contains(where: { "/\\?&=".contains($0) }) ? value : nil
+            }
+            func version(_ route: PlaybackReport.Route?) -> PlaybackVersion {
+                PlaybackVersion(
+                    id: source.Id, name: label, container: container, duration: duration, video: video,
+                    audio: sound, bitrate: source.Bitrate, route: route)
+            }
+            let usePreferences = (film.position == 0 || mediaSource != nil) && audio == nil && captions == nil
+            let match = usePreferences ? preferences?(sound, text) : nil
+            let original = sound.first {
+                $0.IsOriginal == true && !$0.commentary && !$0.audioDescription
+            }?.id
+            let saved = sound.first { $0.id == source.DefaultAudioStreamIndex }?.id
+            let preferred = film.position > 0 ? saved ?? original : original ?? saved
+            var wanted = audio ?? match?.audio ?? preferred ?? sound.first?.id
+            var captionIndex = captions ?? match?.captions ?? source.DefaultSubtitleStreamIndex ?? -1
+            if primary {
+                baselineAudio = sound.first { $0.id == wanted }
+                baselineText = text.first { $0.id == captionIndex }
+                missingAudioPreference = match?.missing == true && match?.audio == nil
+                missingTextPreference = match?.missing == true && match?.captions == nil
+            }
+            var preservesTracks = true
+            if !primary {
+                if let baselineAudio, !(missingAudioPreference && match?.audio != nil) {
+                    if let other = sound.first(where: { $0.matchesRole(of: baselineAudio) }) {
+                        wanted = other.id
+                    } else {
+                        preservesTracks = false
+                    }
+                }
+                if !(missingTextPreference && match?.captions != nil) {
+                    if let baselineText {
+                        if let other = text.first(where: { $0.matchesRole(of: baselineText) }) {
+                            captionIndex = other.id
+                        } else {
+                            preservesTracks = false
+                        }
+                    } else {
+                        captionIndex = -1
+                    }
+                }
+            }
+            do {
+                guard let video else { throw PlaybackIssue.videoConversionRequired }
+                if captionIndex >= 0, !text.contains(where: { $0.id == captionIndex }) { throw PlaybackIssue.missing }
+                let formats = NativeFormats.device
+                let overLimit = policy == .whenNeeded && (limit.map { (source.Bitrate ?? Int.max) > $0 } ?? false)
+                let originalAllowed = source.SupportsDirectPlay == true && !requireStream && !overLimit
+                let appleAudio = originalAllowed ? formats.directAudio(in: container, video: video) : []
+                let mpv = originalAllowed && enableMPV && MPVFormats.containers.contains(container)
+                    && MPVFormats.video.contains(video.Codec?.lowercased() ?? "")
+                let directAudio = mpv ? appleAudio.union(MPVFormats.audio) : appleAudio
+                let canDirect = !directAudio.isEmpty
+                let copyableVideo =
+                    formats.supportsProfile(video) && ["h264", "hevc"].contains(video.Codec?.lowercased() ?? "")
+                if !canDirect && policy == .directOnly { throw PlaybackIssue.directRequired }
+                let selected: Track?
+                do {
+                    selected = try policy.audioTrack(
+                        sound, preferred: wanted, explicit: audio != nil, native: canDirect ? directAudio : [])
+                } catch PlaybackIssue.audioConversionRequired {
+                    let alternatives = sound.filter {
+                        (canDirect && directAudio.contains($0.Codec?.lowercased() ?? ""))
+                            || (policy != .directOnly && copyableVideo && $0.canCopyAudio)
+                    }
+                    guard !alternatives.isEmpty else { throw PlaybackIssue.audioConversionRequired }
+                    throw AudioChoiceRequired(tracks: alternatives, source: source.Id, captions: captionIndex)
+                }
+                let route: PlaybackReport.Route
+                var engine = PlaybackEngine.avPlayer
+                if canDirect && (selected.map { directAudio.contains($0.Codec?.lowercased() ?? "") } ?? true) {
+                    route = .direct
+                    let appleSound = selected.map { appleAudio.contains($0.Codec?.lowercased() ?? "") } ?? true
+                    let embeddedImage = text.contains {
+                        $0.id == captionIndex && $0.IsExternal != true && $0.IsTextSubtitleStream == false
+                    }
+                    if mpv && (appleAudio.isEmpty || !appleSound || embeddedImage) { engine = .mpv }
+                } else {
+                    route = try policy.route(
+                        video: copyableVideo ? video.Codec : nil, sound: selected,
+                        direct: false, exceedsLimit: overLimit)
+                }
+                let url = try playbackURL(
+                    film.itemID, path: source.TranscodingUrl, route: route, source: source.Id,
+                    session: session, audio: selected?.id, limit: limit, container: container)
+                var choice = version(route)
+                choice.engine = engine
+                choices.append(choice)
+                var item = film
+                if let duration { item.duration = duration }
+                let ticket = Ticket(
+                    item: item, url: url, session: session, mediaSource: source.Id, route: route,
+                    audio: sound, captions: text, audioIndex: selected?.id, captionIndex: captionIndex,
+                    missingPreference: match?.missing ?? false, directAudioCodecs: engine == .mpv ? MPVFormats.audio : appleAudio,
+                    engine: engine, supportsMPV: mpv && route == .direct)
+                if !primary {
+                    // Unknown runtimes, different edits and a saved version require an explicit choice.
+                    guard savedSource == nil, preservesTracks, let initial = choices.first,
+                        choice.sameTimeline(as: initial)
+                    else { continue }
+                }
+                let rank: Int = switch route {
+                case .direct: engine == .avPlayer ? 0 : 1
+                case .remux: 2
+                case .audioOnly: 3
+                default: 4
+                }
+                candidates.append((ticket, rank + (ticket.missingPreference ? 5 : 0)))
+            } catch {
+                choices.append(version(nil))
+                if primary { primaryFailure = error }
+            }
+        }
+        // Jellyfin positions are per item. A position from another device
+        // cannot tell us which cut was playing. Never guess on resume.
+        if !pinned, film.position > 0, savedSource == nil, let initial = choices.first,
+            choices.contains(where: { $0.route != nil }),
+            preferredSource != nil || choices.contains(where: { !$0.sameTimeline(as: initial) })
+        {
+            throw VersionChoiceRequired(versions: choices, position: film.position)
+        }
+        guard var best = candidates.min(by: { $0.rank < $1.rank })?.ticket else {
+            if choices.count > 1, choices.contains(where: { $0.route != nil }) {
+                throw VersionChoiceRequired(versions: choices, position: film.position)
+            }
+            throw primaryFailure
+        }
+        best.versions = choices
+        return best
     }
 
     /// Stop only this HLS job. A device-wide stop could also kill the next
@@ -137,7 +282,7 @@ extension Jellyfin {
     // with enableTranscoding=false. Build a single, unambiguous set of parameters.
     func playbackURL(
         _ item: String, path: String?, route: PlaybackReport.Route, source: String, session: String,
-        audio: Int?, limit: Int?
+        audio: Int?, limit: Int?, container: String = "mp4"
     ) throws -> URL {
         var values = [
             "api_key": account.secret, "MediaSourceId": source, "DeviceId": account.id.uuidString,
@@ -145,7 +290,8 @@ extension Jellyfin {
         ]
         if route == .direct {
             values["static"] = "true"
-            return try HTTP.query(account.address.appending(path: "Videos/\(item)/stream.mp4"), values)
+            let ext = MPVFormats.containers.contains(container) ? container : "mp4"
+            return try HTTP.query(account.address.appending(path: "Videos/\(item)/stream.\(ext)"), values)
         }
         guard let path, let parts = URLComponents(string: path), parts.scheme == nil, parts.host == nil,
             parts.path.lowercased().hasSuffix("/master.m3u8")

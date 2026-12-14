@@ -35,16 +35,16 @@
                         selection, audio: 1, captions: 3, at: 1114, startPaused: true, explicitSelection: true)
                     try await picture()
                     playback.toggle()
-                    try await wait { playback.player.currentTime().seconds >= 1122 }
+                    try await wait { playback.currentTime >= 1122 }
                     playback.toggle()
                     try await wait { playback.paused }
                 } else {
                     playback.play(selection, startPaused: true)
                     try await picture()
                 }
-                let position = playback.player.currentTime().seconds
+                let position = playback.currentTime
                 guard abs(position - 1122) <= 2 else { throw Problem.progress }
-                guard playback.ticket?.audioIndex == 1, playback.ticket?.captionIndex == 3 else {
+                guard playback.ticket?.engine == .mpv, playback.ticket?.direct == true, playback.ticket?.audioIndex == 1, playback.ticket?.captionIndex == 3 else {
                     throw Problem.selection
                 }
                 try await wait { playback.displayedCaption == "Back at the lake" }
@@ -87,18 +87,20 @@
                 #else
                     playback.step(forward: true, in: library)
                 #endif
+                try await wait { playback.pendingChannel == nil }
                 guard playback.selectedChannelID == list[1].id else { throw Problem.switching }
                 try await moving("second")
                 if measure {
                     for index in 2...10 {
                         playback.step(forward: true, in: library)
+                        try await wait { playback.pendingChannel == nil }
                         guard playback.selectedChannelID == list[index % 2].id else { throw Problem.switching }
                         try await moving("switch" + String(index))
                     }
                 }
                 playback.stop()
                 try await library.connect(
-                    Account(source: .xtream, address: "http://127.0.0.1:18791", username: "demo", secret: "demo"),
+                    Account(source: .xtream, address: "http://127.0.0.1:18791", username: "hls", secret: "demo"),
                     remember: false)
                 guard let channels = library.shelves[.xtream]?.channels, let hls = channels.first,
                     !hls.requiresRelay
@@ -179,8 +181,8 @@
                 guard info?[MPMediaItemPropertyTitle] as? String == title,
                     info?[MPNowPlayingInfoPropertyIsLiveStream] as? Bool == live,
                     (info?[MPMediaItemPropertyPlaybackDuration] == nil) == live,
-                    playback.player.allowsExternalPlayback,
-                    playback.player.audiovisualBackgroundPlaybackPolicy == .continuesIfPossible,
+                    playback.mpv != nil || playback.player.allowsExternalPlayback,
+                    playback.mpv != nil || playback.player.audiovisualBackgroundPlaybackPolicy == .continuesIfPossible,
                     DisplayLabels.label("live https%3A%2F%2Fexample.invalid", fallback: "Live") == "Live"
                 else { throw Problem.metadata }
             }
@@ -202,9 +204,11 @@
             }
 
             // The runner brings Settings forward on this disposable device.
-            // Compare AVPlayer's clock while the actual app is in background.
+            // Compare the active player's clock while the actual app is in background.
             private func background(paused: Bool) async throws {
-                guard let item = playback.player.currentItem, playback.paused == paused else {
+                let item = playback.player.currentItem
+                let session = playback.mpv
+                guard (item != nil || session != nil), playback.paused == paused else {
                     throw Problem.background
                 }
                 let name = paused ? "paused" : "playing"
@@ -212,7 +216,7 @@
                 if paused {
                     // A paused app may be suspended before its next async poll.
                     // Write the acknowledgement on the lifecycle callback itself.
-                    before = item.currentTime().seconds
+                    before = playback.currentTime
                     let step = cache.appending(component: "local-fixture-step")
                     let center = NotificationCenter.default
                     let observer = center.addObserver(
@@ -229,26 +233,29 @@
                 } else {
                     try signal("playingLeave")
                     try await wait { UIApplication.shared.applicationState == .background }
-                    before = item.currentTime().seconds
+                    before = playback.currentTime
                     try await Task.sleep(for: .seconds(5))
-                    let change = item.currentTime().seconds - before
+                    let change = playback.currentTime - before
                     guard UIApplication.shared.applicationState == .background,
-                        playback.player.timeControlStatus == .playing, change >= 4
+                        playback.playingRate > 0, change >= 4
                     else { throw Problem.background }
                     try signal("playingEntered " + String(change))
                     try await wait { UIApplication.shared.applicationState == .active }
                 }
-                let delta = item.currentTime().seconds - before
-                guard playback.player.currentItem === item, playback.paused == paused,
+                let delta = playback.currentTime - before
+                guard playback.player.currentItem === item, playback.mpv === session, playback.paused == paused,
                     paused ? abs(delta) < 0.25 : delta >= 4
                 else { throw Problem.background }
                 try await capture(name + "Returned", seconds: delta)
                 if !paused {
                     try await Task.sleep(for: .seconds(3))
-                    guard let view = playback.displayLayer, view.player?.currentItem === item
-                    else { throw Problem.detached }
-                    guard item.currentTime().seconds >= before + delta + 2 else { throw Problem.stalled }
-                    guard view.isReadyForDisplay else { throw Problem.blackFrame }
+                    guard playback.currentTime >= before + delta + 2 else { throw Problem.stalled }
+                    if let session {
+                        guard playback.mpv === session, session.hasFrame else { throw Problem.blackFrame }
+                    } else {
+                        guard let view = playback.displayLayer, view.player?.currentItem === item else { throw Problem.detached }
+                        guard view.isReadyForDisplay else { throw Problem.blackFrame }
+                    }
                     try await capture("picture")
                 }
             }
@@ -314,11 +321,11 @@
                     guard !Task.isCancelled else { return }
                     let player = playback.player
                     let item = player.currentItem
-                    let buffered = item?.loadedTimeRanges.first?.timeRangeValue.duration.seconds ?? 0
+                    let buffered = playback.mpv?.buffered ?? item?.loadedTimeRanges.first?.timeRangeValue.duration.seconds ?? 0
                     let status = item?.status.rawValue ?? -1
                     let state = player.timeControlStatus.rawValue
                     let elapsed = start.duration(to: .now).components.seconds
-                    let time = item?.currentTime().seconds ?? 0
+                    let time = playback.currentTime
                     var rows = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
                     rows += "\(name) \(elapsed) \(status) \(state) \(playback.ready) \(buffered) \(time)\n"
                     try? rows.write(to: url, atomically: true, encoding: .utf8)
@@ -329,9 +336,9 @@
             try await picture()
             let elapsed = start.duration(to: .now).components
             let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
-            let before = playback.player.currentTime().seconds
+            let before = playback.currentTime
             guard before.isFinite else { throw Problem.clock }
-            try await wait { playback.player.currentTime().seconds >= before + 0.6 }
+            try await wait { playback.currentTime >= before + 0.6 }
             guard start == playback.startedAt else { throw Problem.switching }
             try await capture(name, seconds: seconds)
         }

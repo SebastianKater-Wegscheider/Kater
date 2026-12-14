@@ -13,7 +13,9 @@ public actor LiveRelay {
     private var connections: [ObjectIdentifier: NWConnection] = [:]
     private var running = false
     private var used = false
-    public init() {}
+    public init(extendedWindow: Bool = false) {
+        transport = TransportStream(extendedWindow: extendedWindow)
+    }
 
     public func start(url: URL) async throws -> URL {
         guard !used, ["http", "https"].contains(url.scheme?.lowercased()) else {
@@ -25,7 +27,9 @@ public actor LiveRelay {
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
         config.httpShouldSetCookies = false
-        config.timeoutIntervalForRequest = 12
+        // Some providers deliver a burst followed by a long gap. Startup
+        // and playback progress have their own shorter deadlines.
+        config.timeoutIntervalForRequest = 60
         let (chunks, continuation) = AsyncThrowingStream<Data, Error>.makeStream(bufferingPolicy: .bufferingOldest(128))
         let session = URLSession(configuration: config, delegate: StreamDelegate(continuation), delegateQueue: nil)
         self.session = session

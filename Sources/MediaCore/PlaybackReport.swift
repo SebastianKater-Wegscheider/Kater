@@ -10,6 +10,7 @@ public struct PlaybackReport: Sendable {
         case audioOnly = "Original video · converted audio"
         case transcode = "Server transcode"
         case live = "Live stream"
+        case transport = "MPEG-TS · MPV"
         case relay = "MPEG-TS relay"
         case opening = "Opening"
     }
@@ -47,7 +48,7 @@ public struct PlaybackReport: Sendable {
         #endif
         let os = ProcessInfo.processInfo.operatingSystemVersion
         var rows = [
-            "Player \(version) (\(number))" + (revision.map { " · \($0)" } ?? ""),
+            "Kater \(version) (\(number))" + (revision.map { " · \($0)" } ?? ""),
             "\(platform) \(os.majorVersion).\(os.minorVersion).\(os.patchVersion)",
             "Playback · \(state.rawValue)",
             "Method · \(route.rawValue)",

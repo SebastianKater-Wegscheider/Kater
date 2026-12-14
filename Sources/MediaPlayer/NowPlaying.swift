@@ -7,6 +7,7 @@ struct NowPlaying: View {
     let recover: () -> Void
     @Environment(Playback.self) private var playback
     @Environment(Library.self) private var library
+    @Environment(\.locale) private var locale
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var solid
@@ -14,6 +15,7 @@ struct NowPlaying: View {
     private var largeText: Bool { typeSize.isAccessibilitySize }
     @State private var visible = true
     @State private var languages = false
+    @State private var info = false
     @State private var browsing = false
     #if os(tvOS)
         @FocusState private var browserFocused: Bool
@@ -75,7 +77,19 @@ struct NowPlaying: View {
                     }
                 }
             #else
-                if playback.issue == nil, attachSurface {
+                if playback.issue == nil, let mpv = playback.mpv {
+                    mpv.video(fill: false)
+                        .ignoresSafeArea()
+                        .accessibilityHidden(true)
+                        .onChange(of: playback.ready, initial: true) { _, ready in if ready { showControls() } }
+                        #if os(macOS)
+                            .onContinuousHover { event in if case .active = event { showControls() } }
+                            .onTapGesture { playback.toggle(); showControls() }
+                        #else
+                            .focusable(!showingControls)
+                            .onTapGesture { showControls() }
+                        #endif
+                } else if playback.issue == nil, attachSurface {
                     NativePlayer(player: playback.player)
                         .id(playback.startedAt)
                         .ignoresSafeArea()
@@ -94,16 +108,19 @@ struct NowPlaying: View {
                     VStack(spacing: 20) {
                         Image(systemName: "exclamationmark.triangle").font(.largeTitle).accessibilityHidden(true)
                         Text(playback.choice?.title ?? "Playback").font(.title2.bold())
-                        Text(
+                        Text(locale.label(
                             playback.audioChoice == nil
                                 ? error.localizedDescription
                                 : "The selected audio needs conversion. Choose another track to keep server transcoding off."
-                        )
+                        ))
                         .multilineTextAlignment(.center)
                         let layout = largeText ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout())
                         layout {
                             Button("Back") { playback.stop() }
-                            if let choice = playback.audioChoice {
+                            if let versions = playback.versionChoice?.versions {
+                                Menu("Versions") { VersionButtons(versions: versions) {} }
+                                    .buttonStyle(.glassProminent)
+                            } else if let choice = playback.audioChoice {
                                 Menu("Choose Audio") {
                                     ForEach(choice.tracks) { track in
                                         Button(track.label) { playback.chooseAudio(track) }
@@ -115,6 +132,9 @@ struct NowPlaying: View {
                                 Button("Sign In Again", action: recover).buttonStyle(.glassProminent)
                             } else {
                                 Button("Try Again") { playback.retry() }.buttonStyle(.glassProminent)
+                                if let versions = playback.ticket?.versions, versions.count > 1 {
+                                    Menu("Versions") { VersionButtons(versions: versions) {} }
+                                }
                             }
                         }
                         #if !os(macOS)
@@ -135,11 +155,8 @@ struct NowPlaying: View {
             // A second time badge would sit directly on top of Play/Pause.
             #if !os(iOS)
                 if let time = playback.seekPreview, playback.ready {
-                    Text(time.timestamp).font(.title2.monospacedDigit().bold())
-                        .foregroundStyle(.white).padding(.horizontal, 18).padding(.vertical, 10)
-                        .background(.black.opacity(solid ? 1 : 0.82), in: Capsule())
+                    ScrubPreview(seconds: time).id(playback.startedAt)
                         .accessibilityLabel("Playback position " + time.timestamp)
-                        .allowsHitTesting(false)
                 }
                 if let text = playback.displayedCaption, playback.ready {
                     VStack {
@@ -193,6 +210,12 @@ struct NowPlaying: View {
                                 {
                                     browserButton("Episodes").labelStyle(.iconOnly)
                                 }
+                                Menu {
+                                    Button { info = true } label: { Label("Playback Info", systemImage: "info.circle") }
+                                    LiveSeekButtons()
+                                } label: {
+                                    Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
+                                }.accessibilityIdentifier("playback.options")
                                 if playback.ticket != nil {
                                     Button {
                                         languages = true
@@ -234,14 +257,31 @@ struct NowPlaying: View {
                                 .background(.black.opacity(solid ? 1 : 0.88), in: RoundedRectangle(cornerRadius: 12))
                                 .allowsHitTesting(false)
                         }
-                        if let fallback = playback.fallback { Text(fallback).padding().background(.black.opacity(0.8)) }
+                        if let fallback = playback.fallback { Text(locale.label(fallback)).padding().background(.black.opacity(0.8)) }
                         if playback.reportFailed {
                             Text("Progress hasn’t synced.").padding().background(.black.opacity(0.8))
                         }
                         Spacer()
+                        if playback.mpv != nil {
+                            FileTransport { showControls() }
+                        }
                     }.padding(18).transition(.opacity)
                 }
             #endif
+        }
+        .overlay(alignment: .top) {
+            if let next = playback.pendingChannel {
+                HStack {
+                    StationMark(channel: next).id(next.id)
+                    VStack(alignment: .leading) {
+                        Text(next.name).font(.headline)
+                        if let title = next.current(at: .now)?.title { Text(title).font(.subheadline) }
+                    }
+                }
+                .foregroundStyle(.white).lineLimit(1).padding(12)
+                .background(.black.opacity(0.88), in: RoundedRectangle(cornerRadius: 14))
+                .padding(.top, 86).allowsHitTesting(false)
+            }
         }
         .environment(\.colorScheme, .dark)
         .onChange(of: playback.issue) { _, issue in
@@ -257,6 +297,10 @@ struct NowPlaying: View {
                     #endif
             }
             .onChange(of: browsing) { _, open in
+                if open { timer?.cancel() } else { showControls() }
+            }
+            .sheet(isPresented: $info) { PlaybackDetails() }
+            .onChange(of: info) { _, open in
                 if open { timer?.cancel() } else { showControls() }
             }
             .sheet(isPresented: $languages) {
@@ -275,6 +319,10 @@ struct NowPlaying: View {
                 showControls()
             }
             .onMoveCommand { direction in
+                if playback.mpv != nil, !showingControls {
+                    if direction == .left { playback.seek(-10) }
+                    if direction == .right { playback.seek(10) }
+                }
                 showControls()
                 if direction == .up && (playback.canStep || playback.ticket?.item.isEpisode == true) {
                     browserFocused = true
@@ -346,7 +394,7 @@ struct NowPlaying: View {
     }
 
     private func skip(_ marker: MediaSegment) -> some View {
-        Button(marker.kind == "Intro" ? "Skip Intro" : "Skip Credits") {
+        Button(marker.skipLabel) {
             playback.seek(to: marker.end)
         }.accessibilityIdentifier("playback.skip")
     }
@@ -400,10 +448,10 @@ extension Playback {
 
     func step(forward: Bool, in library: Library) {
         guard case .channel(let channel, _) = choice else { return }
-        guard let nextID = channelOrder.neighbour(of: channel.id, forward: forward),
+        guard let nextID = channelOrder.neighbour(of: pendingChannel?.id ?? channel.id, forward: forward),
             let target = library.stations[nextID]
         else { return }
-        if let account = library.account(for: target) { play(.channel(target, account)) }
+        if let account = library.account(for: target) { queueChannel(target, account: account) }
     }
 }
 
@@ -419,12 +467,12 @@ struct LanguageSheet: View {
                 Section("Audio") {
                     ForEach(ticket.audio) { track in
                         row(
-                            track.canCopyAudio || ViewingPreferences.policy != .never
+                            ticket.playsOriginalAudio(track) || ViewingPreferences.policy.allowsConversion
                                 ? track.label : track.label + " · Needs audio conversion",
                             selected: track.id == ticket.audioIndex
                         ) {
                             playback.changeTracks(audio: track.id, captions: ticket.captionIndex)
-                        }.disabled(!track.canCopyAudio && ViewingPreferences.policy == .never)
+                        }.disabled(!ticket.playsOriginalAudio(track) && !ViewingPreferences.policy.allowsConversion)
                     }
                 }
                 Section("Subtitles") {

@@ -25,9 +25,8 @@ public struct IPTV: Sendable {
         guard !shelf.channels.isEmpty else { throw PlaybackIssue.invalidData }
         if let guide {
             do {
-                let data = try await HTTP.data(guide)
                 let ids = Set(shelf.channels.map(\.guideID)).subtracting([""])
-                let schedule = try Guide.schedule(data, ids: ids, source: guide)
+                let schedule = try await HTTP.guide(guide, ids: ids)
                 shelf.applyGuide(schedule.programmes, now: Date())
                 for i in shelf.channels.indices where shelf.channels[i].logo == nil {
                     shelf.channels[i].logo = schedule.logos[shelf.channels[i].guideID]
@@ -136,20 +135,62 @@ public struct IPTV: Sendable {
         return user
     }
 
-    public func checkAvailability() async throws {
-        guard account.source == .xtream else { return }
-        let user = try await info()
-        if let limit = Int("\(user["max_connections"] ?? 0)"), limit > 0,
-            let active = Int("\(user["active_cons"] ?? 0)"), active >= limit
-        {
-            throw PlaybackIssue.busy
+    /// Return the output formats from the same account response that granted access.
+    @discardableResult
+    public func checkAvailability(releaseDeadline: ContinuousClock.Instant? = nil) async throws -> Set<String> {
+        guard account.source == .xtream else { return [] }
+        var formats = Set<String>()
+        try await Self.waitForRelease(until: releaseDeadline) {
+            let user = try await info()
+            if let limit = Int("\(user["max_connections"] ?? 0)"), limit > 0,
+                let active = Int("\(user["active_cons"] ?? 0)"), active >= limit
+            {
+                return false
+            }
+            formats = Set(user["allowed_output_formats"] as? [String] ?? [])
+            return true
         }
+        return formats
+    }
+
+    // Some Xtream servers still count a closed stream for several seconds.
+    // Retry only the account lookup, never a request for video.
+    static func waitForRelease(
+        until deadline: ContinuousClock.Instant?, check: () async throws -> Bool
+    ) async throws {
+        var delay = Duration.milliseconds(250)
+        while true {
+            try Task.checkCancellation()
+            if try await check() { return }
+            guard let deadline, ContinuousClock.now + delay <= deadline else { throw PlaybackIssue.busy }
+            try await Task.sleep(for: delay)
+            // Poll more closely during an ordinary switch. Back off on
+            // providers that retain the previous slot for much longer.
+            delay = min(delay + .milliseconds(delay < .milliseconds(700) ? 100 : 350), .seconds(2))
+        }
+    }
+
+    public func hlsAlternative(for channel: Channel, formats: Set<String>) -> Channel? {
+        guard account.source == .xtream, channel.id.hasPrefix(account.id.uuidString + "/"),
+            channel.url.pathExtension == "ts", formats.contains("m3u8")
+        else { return nil }
+        return Channel(
+            id: channel.id, name: channel.name, group: channel.group, guideID: channel.guideID,
+            url: channel.url.deletingPathExtension().appendingPathExtension("m3u8"),
+            programmes: channel.programmes, logo: channel.logo)
+    }
+
+    // A single continuous TS connection can be closed immediately. Providers
+    // may count outstanding HLS segments long after a channel was stopped.
+    static func streamExtension(formats: [String], limit: Int?) -> String {
+        if limit == 1, formats.contains("ts") { return "ts" }
+        return formats.contains("m3u8") ? "m3u8" : "ts"
     }
 
     private func xtream() async throws -> [Channel] {
         let user = try await info()
         let formats = user["allowed_output_formats"] as? [String] ?? []
-        let ext = formats.contains("m3u8") ? "m3u8" : "ts"
+        let ext = Self.streamExtension(formats: formats, limit: Int("\(user["max_connections"] ?? 0)"))
         var names: [String: String] = [:]
         if let data = try? await api("get_live_categories"),
             let groups = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
@@ -177,6 +218,8 @@ public struct IPTV: Sendable {
 }
 
 final class Guide: NSObject, XMLParserDelegate {
+    typealias Schedule = (programmes: [String: [Programme]], logos: [String: URL])
+    static let downloadLimit = 512 * 1024 * 1024
     private let ids: Set<String>
     private let now: Date
     private var shows: [String: [Programme]] = [:]
@@ -202,10 +245,24 @@ final class Guide: NSObject, XMLParserDelegate {
         try schedule(data, ids: ids, source: nil, now: now).programmes
     }
 
-    static func schedule(_ data: Data, ids: Set<String>, source: URL?, now: Date = Date()) throws
-        -> (programmes: [String: [Programme]], logos: [String: URL])
-    {
-        let parser = XMLParser(data: try uncompressed(data))
+    static func schedule(file: URL, ids: Set<String>, source: URL?, now: Date = Date()) throws -> Schedule {
+        let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize
+        guard let size, size > 0, size <= downloadLimit else { throw PlaybackIssue.invalidData }
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        if try handle.read(upToCount: 2) == Data([0x1f, 0x8b]) {
+            // Raw gzip files still use the separate cap on expanded bytes.
+            return try schedule(Data(contentsOf: file, options: .mappedIfSafe), ids: ids, source: source, now: now)
+        }
+        guard let stream = InputStream(url: file) else { throw PlaybackIssue.invalidData }
+        return try parse(XMLParser(stream: stream), ids: ids, source: source, now: now)
+    }
+
+    static func schedule(_ data: Data, ids: Set<String>, source: URL?, now: Date = Date()) throws -> Schedule {
+        try parse(XMLParser(data: uncompressed(data)), ids: ids, source: source, now: now)
+    }
+
+    private static func parse(_ parser: XMLParser, ids: Set<String>, source: URL?, now: Date) throws -> Schedule {
         let guide = Guide(ids: ids, now: now)
         guide.source = source
         parser.delegate = guide

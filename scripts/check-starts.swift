@@ -143,7 +143,7 @@ struct CheckStarts {
         let base = "http://127.0.0.1:18791"
         let initial = try await Stats.read()
         guard initial.active == 0 else { throw Check.overlap }
-        let xtream = try Account(source: .xtream, address: base, username: "demo", secret: "demo")
+        let xtream = try Account(source: .xtream, address: base, username: "hls", secret: "demo")
         try await switches(xtream, label: "Xtream HLS", count: 5)
         let before = try await Stats.read()
         guard before.active == 0, before.opens == initial.opens else { throw Check.overlap }
@@ -164,11 +164,21 @@ struct CheckStarts {
         playback.channelOrder = ChannelOrder(channels)
         var times: [Double] = []
         for i in 0...count {
+            if i == 1 {
+                let current = playback.player.currentItem
+                playback.step(forward: true, in: library)
+                guard playback.pendingChannel?.id == channels[1].id else { throw Check.selection }
+                playback.step(forward: false, in: library)
+                try await Task.sleep(for: .milliseconds(300))
+                guard playback.pendingChannel == nil, current === playback.player.currentItem else { throw Check.stalePlayer }
+            }
             let time = try await measure {
                 if i == 0 {
                     playback.play(.channel(channels[0], account))
                 } else {
-                    playback.step(forward: true, in: library)
+                    // This two-channel fixture wraps. Five presses must open
+                    // the other channel once, with the delay included.
+                    for _ in 0..<(i == 1 ? 5 : 1) { playback.step(forward: true, in: library) }
                 }
             }
             guard playback.selectedChannelID == channels[i % 2].id else { throw Check.selection }

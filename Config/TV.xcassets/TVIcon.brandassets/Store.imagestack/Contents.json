@@ -5,10 +5,10 @@
   },
   "layers" : [
     {
-      "filename" : "Play.imagestacklayer"
+      "filename" : "Kater.imagestacklayer"
     },
     {
-      "filename" : "Lake.imagestacklayer"
+      "filename" : "Background.imagestacklayer"
     }
   ]
 }

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="graphite" x1="30%" y1="0%" x2="70%" y2="100%">
+      <stop offset="0" stop-color="#87878f"/>
+      <stop offset=".33" stop-color="#53535b"/>
+      <stop offset=".69" stop-color="#29292f"/>
+      <stop offset=".78" stop-color="#222227"/>
+      <stop offset=".84" stop-color="#212126"/>
+      <stop offset="1" stop-color="#333339"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#graphite)" fill-rule="evenodd" d="
+    M512 832
+    C306 832 176 726 176 560
+    C176 505 200 468 200 434
+    C200 380 194 290 207 224
+    C214 188 230 174 266 189
+    C318 210 373 252 411 285
+    C425 297 432 298 452 295
+    C492 289 532 289 572 295
+    C592 298 599 297 613 285
+    C651 252 706 210 758 189
+    C794 174 810 188 817 224
+    C830 290 824 380 824 434
+    C824 468 848 505 848 560
+    C848 726 718 832 512 832 Z
+    M392 438 V670
+    A32 32 0 0 0 440 697.713 L640.918 581.713
+    A32 32 0 0 0 640.918 526.287 L440 410.287
+    A32 32 0 0 0 392 438 Z"/>
+</svg>

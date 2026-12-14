@@ -20,7 +20,9 @@ public struct StationIndex: Sendable {
     public let end: Date?
     private let byID: [String: Int]
     private let byGroup: [String: [Int]]
+    private let groupKeys: [String: String]
     private let names: [String]
+    private let channelKeys: [String]
     private let listings: [[String]]
 
     public init(_ stations: [Channel] = []) {
@@ -50,7 +52,40 @@ public struct StationIndex: Sendable {
         self.byID = rows
         self.byGroup = buckets
         groups = buckets.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        groupKeys = Dictionary(uniqueKeysWithValues: buckets.keys.map { ($0, Self.key($0.searchKey)) })
+        channelKeys = names.map(Self.key)
         end = last
+    }
+
+    private static func key(_ text: String) -> String {
+        text.filter { $0.isLetter || $0.isNumber }
+    }
+
+    public func count(in group: String) -> Int {
+        group.isEmpty ? channels.count : byGroup[group]?.count ?? 0
+    }
+
+    public func matchingGroups(_ query: String) -> [String] {
+        let term = Self.key(query.searchKey)
+        return term.isEmpty ? groups : groups.filter { groupKeys[$0]?.contains(term) == true }
+    }
+
+    /// Multi-word channel lookup ignores decorations in provider names and
+    /// never scans the programme index. Preserve channel order for zapping.
+    public func findChannels(_ query: String, in subset: [Channel]? = nil) async throws -> [Channel] {
+        let words = query.searchKey.split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        let candidates = subset ?? channels
+        guard !words.isEmpty else { return candidates }
+        var matches: [Channel] = []
+        for (offset, candidate) in candidates.enumerated() {
+            if offset.isMultiple(of: 64) { try Task.checkCancellation() }
+            guard let index = subset == nil ? offset : byID[candidate.id] else { continue }
+            let name = channelKeys[index]
+            if words.allSatisfy({ name.contains($0) || groupKeys[candidate.group]?.contains($0) == true }) {
+                matches.append(channels[index])
+            }
+        }
+        return matches
     }
 
     public subscript(_ id: String) -> Channel? { byID[id].map { channels[$0] } }

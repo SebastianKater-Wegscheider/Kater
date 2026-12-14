@@ -222,6 +222,7 @@
                         Label("Language", systemImage: "globe").frame(maxWidth: .infinity, alignment: .leading)
                     }
                     ReportButton()
+                    PrivacyButton()
                 }
             }.buttonBorderShape(.roundedRectangle(radius: 18))
         }

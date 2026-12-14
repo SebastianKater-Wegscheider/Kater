@@ -1,0 +1,193 @@
+diff --git a/Build/Inputs.lock.json b/Build/Inputs.lock.json
+index b4e84c8..82c2599 100644
+--- a/Build/Inputs.lock.json
++++ b/Build/Inputs.lock.json
+@@ -512,36 +512,6 @@
+         "url": "https://github.com/mpvkit/libass-build/releases/download/0.17.5/libass-all.zip",
+         "version": "0.17.5"
+       },
+-      {
+-        "consumers": [
+-          "ffmpeg",
+-          "mpv"
+-        ],
+-        "id": "libsmbclient",
+-        "kind": "prebuilt-sdk",
+-        "runtime": [
+-          {
+-            "framework": "Libsmbclient",
+-            "module": "Libsmbclient",
+-            "sha256": "3a53375fab11bc888cc553664ea5dd902208d04f0cc21ec746302bf356246b6f",
+-            "target": "Libsmbclient",
+-            "url": "https://github.com/mpvkit/libsmbclient-build/releases/download/4.15.13-2512/Libsmbclient.xcframework.zip"
+-          }
+-        ],
+-        "sha256": "6861f0b0e45abd3248a8160d1c0b4ede66eef5163f04598830883a951607cef9",
+-        "slices": [
+-          "ios",
+-          "isimulator",
+-          "maccatalyst",
+-          "macos",
+-          "tvos",
+-          "tvsimulator",
+-          "xros",
+-          "xrsimulator"
+-        ],
+-        "url": "https://github.com/mpvkit/libsmbclient-build/releases/download/4.15.13-2512/libsmbclient-all.zip",
+-        "version": "4.15.13-2512"
+-      },
+       {
+         "consumers": [
+           "mpv"
+@@ -836,7 +806,7 @@
+     "epochPolicy": "Pinned upstream recipe commit committer timestamp",
+     "features": {
+       "avfoundation": true,
+-      "gpl": true,
++      "gpl": false,
+       "libraryOnly": true,
+       "moltenVK": true,
+       "videoToolbox": true
+@@ -999,7 +969,7 @@
+       },
+       "tools": {
+         "gitMinimum": "2.39.0",
+-        "glslc": "shaderc v2026.4 unknown hash, 2026-09-11\nspirv-tools v2026.4 v2022.4-1347-gef96ed76\nglslang 11.1.0-1566-ge1b562a8\n\nTarget: SPIR-V 1.0",
++        "glslc": "shaderc v2026.5-rc1 unknown hash, 2026-12-03\nspirv-tools v2026.5 v2022.4-1469-gbae21b0e\nglslang 11.1.0-1690-gd1af4663\n\nTarget: SPIR-V 1.0",
+         "make": "GNU Make 3.81",
+         "meson": "1.12.0",
+         "nasm": "NASM version 3.02",
+diff --git a/Build/Sources/MPVBuildCore/CLI.swift b/Build/Sources/MPVBuildCore/CLI.swift
+index 0e76c34..ee34d43 100644
+--- a/Build/Sources/MPVBuildCore/CLI.swift
++++ b/Build/Sources/MPVBuildCore/CLI.swift
+@@ -133,7 +133,7 @@ public enum CLI {
+         let operation = try FileLock(store.path("locks/operation.lock"), shared: args.positional[0] != "clean")
+         defer { withExtendedLifetime(operation) {} }
+ 
+-        let toolPath = try Bootstrap.bin(store, native.apple.toolchain).path + """
++        let toolPath = try Bootstrap.bin(store, native.apple.toolchain).path + (ProcessInfo.processInfo.environment["KATER_HOST_TOOLS"].map { ":" + $0 } ?? "") + """
+         :/opt/homebrew/bin:/usr/local/bin:/usr/b\
+         in:/bin:/usr/sbin:/sbin
+         """
+diff --git a/Build/Sources/MPVBuildCore/ConsumerTests.swift b/Build/Sources/MPVBuildCore/ConsumerTests.swift
+index 8a22de9..7187a74 100644
+--- a/Build/Sources/MPVBuildCore/ConsumerTests.swift
++++ b/Build/Sources/MPVBuildCore/ConsumerTests.swift
+@@ -179,9 +179,9 @@ struct ConsumerTests {
+         let evaluated = try graph.runner.run("/usr/bin/swift", ["package", "--package-path", stage.path, "dump-package"])
+ 
+         try require(
+-            evaluated.contains(remote ? index.products.first { $0.target == "Libmpv-GPL" }!.url : relativePath(
++            evaluated.contains(remote ? index.products.first { $0.target == "Libmpv-LGPL" }!.url : relativePath(
+                 from: stage,
+-                to: links!["Libmpv-GPL"]!
++                to: links!["Libmpv-LGPL"]!
+             )),
+             "SwiftPM did not resolve the selected candidate target"
+         )
+@@ -460,7 +460,7 @@ struct ConsumerTests {
+             source
+         )
+ 
+-        try require(paths.count == 1 && paths["Libmpv-GPL"] != nil, "Consumer must link only the combined native artifact")
++        try require(paths.count == 1 && paths["Libmpv-LGPL"] != nil, "Consumer must link only the combined native artifact")
+ 
+         var libraries: [String] = []
+         var frameworks: [String] = []
+diff --git a/Build/Sources/MPVBuildCore/Model.swift b/Build/Sources/MPVBuildCore/Model.swift
+index 587795f..df35d85 100644
+--- a/Build/Sources/MPVBuildCore/Model.swift
++++ b/Build/Sources/MPVBuildCore/Model.swift
+@@ -285,7 +285,7 @@ struct NativeLock: Codable {
+         try require(apple.sourceDateEpoch >= 315_532_800, "Source epoch must be ZIP-representable and explicit")
+ 
+         try require(
+-            apple.features.gpl && apple.features.libraryOnly && apple.features.videoToolbox && apple.features.moltenVK && apple.features
++            !apple.features.gpl && !apple.dependencies.contains(where: { $0.id == "libsmbclient" }) && apple.features.libraryOnly && apple.features.videoToolbox && apple.features.moltenVK && apple.features
+                 .avfoundation,
+             "Unsupported feature profile"
+         )
+diff --git a/Build/Sources/MPVBuildCore/NativeLibrary.swift b/Build/Sources/MPVBuildCore/NativeLibrary.swift
+index 671420e..683f40f 100644
+--- a/Build/Sources/MPVBuildCore/NativeLibrary.swift
++++ b/Build/Sources/MPVBuildCore/NativeLibrary.swift
+@@ -46,6 +46,10 @@ enum NativeLibrary {
+         // internal code while retaining local symbols for crash diagnostics.
+         try runner.run("/usr/bin/clang", linkArguments(slice: slice, arch: arch, runner: runner) + [
+             "-dynamiclib",
++            // Preserve FFmpeg's own license and configure strings for the archive audit.
++            // These entry points remain private under the normal libmpv export list.
++            "-Wl,-u,_avcodec_license",
++            "-Wl,-u,_avcodec_configuration",
+             "-Wl,-dead_strip",
+             "-Wl,-dead_strip_dylibs",
+             "-Xlinker",
+diff --git a/Build/Sources/MPVBuildCore/Packaging.swift b/Build/Sources/MPVBuildCore/Packaging.swift
+index 2d2b477..ebfa5db 100644
+--- a/Build/Sources/MPVBuildCore/Packaging.swift
++++ b/Build/Sources/MPVBuildCore/Packaging.swift
+@@ -24,7 +24,7 @@ struct ArtifactIndex: Codable {
+ struct ProductDefinition: Codable {
+ 
+     static let all = [ProductDefinition(
+-        target: "Libmpv-GPL",
++        target: "Libmpv-LGPL",
+         framework: "Libmpv",
+         component: "mpv",
+         library: "libmpv.a",
+diff --git a/Build/Sources/MPVBuildCore/Recipes/FFmpegFlags.swift b/Build/Sources/MPVBuildCore/Recipes/FFmpegFlags.swift
+index 28829fd..61b0e6a 100644
+--- a/Build/Sources/MPVBuildCore/Recipes/FFmpegFlags.swift
++++ b/Build/Sources/MPVBuildCore/Recipes/FFmpegFlags.swift
+@@ -226,7 +226,6 @@ enum FFmpegFlags {
+         "--enable-filter=atempo",
+         "--enable-filter=atrim",
+         "--enable-filter=bwdif",
+-        "--enable-filter=delogo",
+         "--enable-filter=equalizer",
+         "--enable-filter=estdif",
+         "--enable-filter=firequalizer",
+diff --git a/Build/Sources/MPVBuildCore/Recipes/MPVRecipe.swift b/Build/Sources/MPVBuildCore/Recipes/MPVRecipe.swift
+index b3218e1..2c52b83 100644
+--- a/Build/Sources/MPVBuildCore/Recipes/MPVRecipe.swift
++++ b/Build/Sources/MPVBuildCore/Recipes/MPVRecipe.swift
+@@ -9,7 +9,7 @@ enum MPVRecipe {
+         var options = [
+             "-Dlibmpv=true",
+             "-Dcplayer=false",
+-            "-Dgpl=true",
++            "-Dgpl=false",
+             "-Dbuild-date=false",
+             "-Dauto_features=disabled",
+             "-Dzlib=enabled",
+diff --git a/Build/Sources/MPVBuildCore/Recipes/NativeRecipe.swift b/Build/Sources/MPVBuildCore/Recipes/NativeRecipe.swift
+index 816dce3..d908212 100644
+--- a/Build/Sources/MPVBuildCore/Recipes/NativeRecipe.swift
++++ b/Build/Sources/MPVBuildCore/Recipes/NativeRecipe.swift
+@@ -216,7 +216,7 @@ enum FFmpegRecipe {
+             "--cxx=/usr/bin/clang++",
+             "--disable-debug",
+             "--enable-stripping",
+-            "--enable-gpl",
++            "--disable-gpl", "--disable-nonfree",
+             "--host-cc=/usr/bin/clang",
+             "--host-cflags=@mpvbuild-hostflags.rsp",
+             "--host-ldflags=@mpvbuild-hostflags.rsp",
+@@ -253,15 +253,13 @@ enum FFmpegRecipe {
+             "libplacebo",
+             "libdav1d",
+             "libdovi",
+-            "libuavs3d",
+-            "libsmbclient"
++            "libuavs3d"
+         ] {
+             try require(c.dependencies[id] != nil, "Missing explicit FFmpeg dependency \(id)")
+             args.append("--enable-" + id)
+         }
+ 
+         args += [
+-            "--enable-protocol=libsmbclient",
+             "--enable-decoder=libdav1d",
+             "--enable-decoder=libuavs3d",
+             "--enable-filter=ass",

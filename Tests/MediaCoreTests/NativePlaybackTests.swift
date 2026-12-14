@@ -1,0 +1,241 @@
+import Foundation
+import Testing
+
+@testable import MediaCore
+
+private let movie = Film(
+    id: "movie", itemID: "movie", title: "Movie", series: nil, seriesID: nil,
+    episode: nil, overview: "", position: 0, duration: 1200, imageID: nil, year: nil)
+
+private func version(
+    _ id: String, container: String = "mp4", video: String = "h264", audio: String = "aac",
+    language: String = "eng", seconds: Int = 1200, commentary: Bool = false, index: Int = 1
+) -> [String: Any] {
+    [
+        "Id": id, "Name": id, "Container": container, "RunTimeTicks": seconds * 10_000_000,
+        "SupportsDirectPlay": container != "mkv", "TranscodingUrl": "/Videos/movie/master.m3u8?AudioCodec=aac",
+        "MediaStreams": [
+            ["Type": "Video", "Index": 0, "Codec": video],
+            ["Type": "Audio", "Index": index, "Language": language, "Codec": audio, "IsCommentary": commentary],
+        ],
+    ]
+}
+
+private func select(
+    _ sources: [[String: Any]], policy: TranscodingPolicy = .never, pinned: String? = nil,
+    preferred: String? = nil, audio: Int? = nil, requireStream: Bool = false, position: Double = 0,
+    enableMPV: Bool = false, limit: Int? = nil
+) throws -> Ticket {
+    let client = Jellyfin(try Account(source: .jellyfin, address: "https://example.org", secret: "test"))
+    let info = try JSONSerialization.data(withJSONObject: ["MediaSources": sources, "PlaySessionId": "session"])
+    var title = movie
+    title.position = position
+    return try client.resolve(
+        title, response: info, audio: audio, requireStream: requireStream, policy: policy,
+        limit: limit, mediaSource: pinned, preferredSource: preferred, enableMPV: enableMPV)
+}
+
+@Test func resumeWithoutLocalVersionDoesNotGuessTheCut() throws {
+    let standard = version("Cinema", container: "mkv")
+    let extended = version("Director's Cut")
+    let choices = [standard, extended]
+    #expect(try select(choices).mediaSource == "Cinema")
+    #expect(throws: VersionChoiceRequired.self) { try select(choices, position: 120) }
+    #expect(throws: VersionChoiceRequired.self) { try select([standard], preferred: "deleted", position: 120) }
+    #expect(try select(choices, preferred: "Director's Cut", position: 120).mediaSource == "Director's Cut")
+    #expect(try select([standard, version("1080p")], position: 120).mediaSource == "1080p")
+}
+
+@Test func originalBeatsRepackagingAndConversion() throws {
+    let dts = version("dts", container: "mkv", audio: "dts")
+    let copy = version("copy", container: "mkv")
+    let direct = version("direct", audio: "eac3", index: 4)
+    for policy in [TranscodingPolicy.never, .audioOnly, .whenNeeded, .directOnly] {
+        let ticket = try select([dts, copy, direct], policy: policy)
+        #expect(ticket.mediaSource == "direct")
+        #expect(ticket.audioIndex == 4)
+        #expect(ticket.versions.count == 3)
+        #expect(ticket.direct)
+        #expect(ticket.url.query?.contains("static=true") == true)
+        #expect(ticket.url.query?.contains("Codec") == false)
+    }
+    let stream = try select([dts, copy], policy: .whenNeeded)
+    #expect(stream.route == .remux)
+    #expect(stream.url.query?.contains("AudioCodec=copy") == true)
+    #expect(stream.url.query?.contains("VideoCodec=copy") == true)
+}
+
+@Test func versionsNeverSilentlyChangeEditsOrRoles() throws {
+    let unavailable = version("main", audio: "dts")
+    for option in [
+        version("commentary", commentary: true), version("dub", language: "deu"),
+        version("uncut", seconds: 1230), version("unknown", seconds: 0),
+    ] {
+        #expect(throws: VersionChoiceRequired.self) { try select([unavailable, option]) }
+    }
+    let options = [version("director", container: "mkv", seconds: 1230), version("cinema")]
+    let director = try select(options)
+    #expect(director.mediaSource == "director")
+    #expect(director.item.duration == 1230)
+    #expect(try select(options, preferred: "cinema").mediaSource == "cinema")
+    #expect(try select(options, pinned: "director").mediaSource == "director")
+    #expect(throws: PlaybackIssue.missing) { try select(options, pinned: "deleted") }
+    #expect(throws: PlaybackIssue.audioConversionRequired) { try select([unavailable, version("other")], audio: 1) }
+}
+
+@Test func noConversionWithoutPermission() throws {
+    let blocked = version("dts", audio: "dts")
+    #expect(throws: PlaybackIssue.audioConversionRequired) { try select([blocked]) }
+    #expect(throws: PlaybackIssue.videoConversionRequired) { try select([version("vp9", video: "vp9")]) }
+    #expect(throws: PlaybackIssue.directRequired) {
+        try select([version("mkv", container: "mkv")], policy: .directOnly)
+    }
+    #expect(throws: PlaybackIssue.directRequired) {
+        try select([version("mp4")], policy: .directOnly, requireStream: true)
+    }
+    #expect(try select([blocked], policy: .audioOnly).route == .audioOnly)
+    #expect(throws: PlaybackIssue.audioConversionRequired) { try select([version("silent", audio: "mp3")]) }
+}
+
+@Test func nativeProfileAndRoleChecksUseJellyfinMetadata() throws {
+    for (codec, field, value) in [
+        ("h264", "Profile", "High 10"), ("hevc", "PixelFormat", "yuv422p10le"),
+        ("hevc", "Profile", "Main 12"),
+    ] {
+        var source = version("unsupported", video: codec)
+        var streams = try #require(source["MediaStreams"] as? [[String: Any]])
+        streams[0][field] = value
+        source["MediaStreams"] = streams
+        #expect(throws: PlaybackIssue.videoConversionRequired) { try select([source]) }
+        #expect(try select([source, version("mp4")]).mediaSource == "mp4")
+    }
+    for title in ["Director commentary", "Audiodeskription", "English Audio Description"] {
+        var source = version("other")
+        var streams = try #require(source["MediaStreams"] as? [[String: Any]])
+        streams[1].removeValue(forKey: "IsCommentary")
+        streams[1]["Title"] = title
+        source["MediaStreams"] = streams
+        #expect(throws: VersionChoiceRequired.self) { try select([version("main", audio: "dts"), source]) }
+    }
+}
+
+@Test func directLosslessTracksDoNotLeakIntoCopyProfiles() throws {
+    for codec in ["alac", "flac"] where NativeFormats.device.mp4Audio.contains(codec) {
+        let original = try select([version(codec, audio: codec)])
+        #expect(original.direct)
+        #expect(original.playsOriginalAudio(original.audio[0]))
+        #expect(throws: PlaybackIssue.audioConversionRequired) {
+            try select([version(codec, container: "mkv", audio: codec)])
+        }
+    }
+    if NativeFormats.device.movVideo.contains("prores") && NativeFormats.device.movAudio.contains("pcm_s16le") {
+        let source = version("mov", container: "mov", video: "prores", audio: "pcm_s16le")
+        #expect(try select([source]).url.pathExtension == "mov")
+    }
+    if !NativeFormats.device.av1 {
+        #expect(throws: PlaybackIssue.videoConversionRequired) { try select([version("av1", video: "av1")]) }
+    }
+}
+
+@Test func subtitleReplayEndsAtLineBoundary() {
+    let cues = Captions(vtt: "WEBVTT\n\n00:00:09.000 --> 00:00:11.500\nHi\n\n00:00:13.000 --> 00:00:29.000\nLong")
+    #expect(cues.endOfReplay(at: 10) == 11.5)
+    #expect(cues.endOfReplay(at: 12) == 12)
+    #expect(cues.endOfReplay(at: 15) == 20)
+}
+
+@Test func previewsStayOnSelectedVersionAndClampPartialSheets() throws {
+    let data = Data(
+        """
+        {"Chapters":[{"StartPositionTicks":0,"Name":"Opening","ImageTag":"a"},{"StartPositionTicks":200000000,"Name":"Lake"}],
+         "Trickplay":{"main":{"240":{"Width":240,"Height":135,"TileWidth":2,"TileHeight":2,"ThumbnailCount":5,"Interval":1000}}}}
+        """.utf8)
+    let main = try Scenes(data: data, item: "film", source: "main", duration: 100, useChapters: true)
+    #expect(main.preview(at: 3.99) == .tile(page: 0, x: 1, y: 1))
+    #expect(main.preview(at: 4) == .tile(page: 1, x: 0, y: 0))
+    #expect(main.preview(at: 99) == .tile(page: 1, x: 0, y: 0))
+    #expect(main.preview(at: .nan) == nil)
+    #expect(main.chapter(at: 20)?.name == "Lake")
+    let fallback = try Scenes(data: data, item: "film", source: "missing", duration: 100, useChapters: true)
+    #expect(fallback.preview(at: 1) == .chapter(0))
+    #expect(fallback.preview(at: 50) == nil)
+    let other = try Scenes(data: data, item: "film", source: "uncut", duration: 140, useChapters: false)
+    #expect(other.preview(at: 1) == nil)
+}
+
+@Test func hybridPlaysOriginalMatroskaWithDTSAndPGS() throws {
+    var source = version("main", container: "mkv", video: "hevc", audio: "dts", language: "deu")
+    source["SupportsDirectPlay"] = true
+    source["DefaultAudioStreamIndex"] = 1
+    source["DefaultSubtitleStreamIndex"] = 3
+    var tracks = try #require(source["MediaStreams"] as? [[String: Any]])
+    tracks[0]["BitDepth"] = 10
+    tracks[0]["Profile"] = "Main 10"
+    tracks.append(["Type": "Audio", "Index": 2, "Codec": "truehd", "Language": "eng"])
+    tracks.append(["Type": "Subtitle", "Index": 3, "Codec": "pgssub", "IsTextSubtitleStream": false])
+    source["MediaStreams"] = tracks
+    for policy in [TranscodingPolicy.directOnly, .never, .audioOnly, .whenNeeded] {
+        let result = try select([source], policy: policy, enableMPV: true)
+        #expect(result.engine == .mpv)
+        #expect(result.url.pathExtension == "mkv")
+        #expect(result.url.query?.contains("static=true") == true)
+        #expect(result.url.query?.contains("Codec") == false)
+        #expect(result.direct && !result.canRepackage)
+        #expect(result.audioIndex == 1 && result.captionIndex == 3)
+        #expect(result.audio.allSatisfy(result.playsOriginalAudio))
+    }
+    #expect(try select([source], audio: 2, enableMPV: true).audioIndex == 2)
+    #expect(throws: PlaybackIssue.audioConversionRequired) { try select([source]) }
+    #expect(throws: PlaybackIssue.audioConversionRequired) { try select([source], requireStream: true, enableMPV: true) }
+    source["SupportsDirectPlay"] = false
+    #expect(throws: PlaybackIssue.directRequired) { try select([source], policy: .directOnly, enableMPV: true) }
+}
+
+@Test func hybridNegotiatesEmbeddedSubtitlesOnlyWithMPV() throws {
+    for enabled in [false, true] {
+        let data = try JSONSerialization.jsonObject(with: Jellyfin.profile(enableMPV: enabled)) as? [String: Any]
+        let profile = try #require(data?["DeviceProfile"] as? [String: Any])
+        let video = try #require(profile["DirectPlayProfiles"] as? [[String: String]])
+        let subtitles = try #require(profile["SubtitleProfiles"] as? [[String: String]])
+        #expect(video.contains { $0["Container"]?.contains("mkv") == true && $0["AudioCodec"]?.contains("dts") == true } == enabled)
+        #expect(subtitles.contains { $0["Format"] == "pgssub" && $0["Method"] == "Embed" } == enabled)
+    }
+}
+
+@Test func hybridPrefersAppleThenMPVThenStreamCopy() throws {
+    let apple = version("apple")
+    let copy = version("copy", container: "mkv")
+    var direct = version("direct", container: "mkv")
+    direct["SupportsDirectPlay"] = true
+    let best = try select([copy, direct, apple], enableMPV: true)
+    #expect(best.engine == .avPlayer && best.mediaSource == "apple")
+    #expect(try best.usingMPV().url == best.url)
+    let second = try select([copy, direct], enableMPV: true)
+    #expect(second.engine == .mpv && second.mediaSource == "direct")
+    #expect(second.canRepackage)
+    let retry = try select([direct], requireStream: true, enableMPV: true)
+    #expect(retry.engine == .avPlayer && retry.route == .remux)
+    #expect(!retry.supportsMPV)
+    #expect(throws: PlaybackIssue.unsupported) { try retry.usingMPV() }
+    direct["Bitrate"] = 10_000_000
+    let limited = try select([direct], policy: .whenNeeded, enableMPV: true, limit: 3_000_000)
+    #expect(limited.route == .transcode && !limited.supportsMPV)
+}
+
+@Test func avOnlyDistributionNeverFallsBackToMPV() throws {
+    let apple = try select([version("original")], enableMPV: false)
+    #expect(apple.engine == .avPlayer && apple.route == .direct && !apple.supportsMPV)
+    #expect(throws: PlaybackIssue.unsupported) { try apple.usingMPV() }
+
+    // Jellyfin can advertise direct play for MKV despite the device profile.
+    var mkv = version("container", container: "mkv")
+    mkv["SupportsDirectPlay"] = true
+    let copy = try select([mkv], enableMPV: false)
+    #expect(copy.engine == .avPlayer && copy.route == .remux && !copy.supportsMPV)
+    #expect(throws: PlaybackIssue.directRequired) { try select([mkv], policy: .directOnly) }
+    var dts = version("audio", container: "mkv", audio: "dts")
+    dts["SupportsDirectPlay"] = true
+    #expect(throws: PlaybackIssue.audioConversionRequired) { try select([dts], enableMPV: false) }
+    let audio = try select([dts], policy: .audioOnly, enableMPV: false)
+    #expect(audio.route == .audioOnly && !audio.supportsMPV)
+}

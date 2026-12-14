@@ -18,5 +18,5 @@ if [[ -f "$bin/MediaCore.o" && -e "$bin/MediaCore.swiftmodule" ]]; then
 else
     inputs=(-I "$bin/Modules" "$bin"/MediaCore.build/*.swift.o)
 fi
-exec swiftc -parse-as-library "$opt" -swift-version 6 -target "$(uname -m)-apple-macos26.0" \
+exec swiftc -parse-as-library -D KATER_AV_ONLY "$opt" -swift-version 6 -target "$(uname -m)-apple-macos26.0" \
     "${inputs[@]}" "$@"

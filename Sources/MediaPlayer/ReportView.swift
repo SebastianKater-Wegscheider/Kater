@@ -7,8 +7,8 @@ extension Playback {
         let route: PlaybackReport.Route
         if let ticket {
             route = ticket.route
-        } else if case .channel(let station, _) = choice {
-            route = station.requiresRelay ? .relay : .live
+        } else if choice?.isLive == true {
+            route = liveRoute
         } else {
             route = choice == nil ? .none : .opening
         }

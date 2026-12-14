@@ -11,7 +11,7 @@ import Testing
             "CFBundleShortVersionString": "0.1.0", "CFBundleVersion": "2",
             "PlayerRevision": "1234abcd5678", "SourceUser": "private-user",
         ])
-    #expect(report.text.hasPrefix("Player 0.1.0 (2) · 1234abcd5678"))
+    #expect(report.text.hasPrefix("Kater 0.1.0 (2) · 1234abcd5678"))
     #expect(report.text.contains("MPEG-TS relay"))
     #expect(report.text.contains("M3U · Guide unavailable"))
     #expect(report.text.contains("Jellyfin · Progress pending"))
@@ -23,7 +23,7 @@ import Testing
             "CFBundleShortVersionString": "https://example.org", "CFBundleVersion": "2\nprivate-user",
             "PlayerRevision": "token=example",
         ])
-    #expect(invalid.text.hasPrefix("Player development (local)"))
+    #expect(invalid.text.hasPrefix("Kater development (local)"))
     #expect(!invalid.text.contains("example"))
     #expect(!invalid.text.contains("private-user"))
 }

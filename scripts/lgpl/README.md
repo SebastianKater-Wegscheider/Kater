@@ -1,0 +1,3 @@
+# MPVUI build modifications for Kater
+
+`mpvui.patch` modifies the native recipe from [LePips/MPVUI 0.11.0](https://github.com/LePips/MPVUI/tree/07a68c789fc33c33f1a1d8e8d090467594b7e859/Build), based in part on [MPVKit](https://github.com/mpvkit/MPVKit/tree/288527dffbc6d3e63cce147fc7b520c64a791603). Kater's changes of 2026-12-14 disable GPL-only functionality, omit Samba and delogo, update the shader compiler pin, retain the FFmpeg license and configuration for inspection and separate the local product. See the upstream [recipe license](RECIPE_LICENSE) and [GPL text](COPYING.GPLv3). These license files concern the third-party build recipe. The [build guide](../../docs/LGPL-BUILD.md) describes the separate player and application components.

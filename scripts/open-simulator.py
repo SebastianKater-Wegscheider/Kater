@@ -1,4 +1,4 @@
-"""Open a local Player release on a dedicated, reusable simulator."""
+"""Open a local Kater release on a dedicated, reusable simulator."""
 import argparse
 import json
 import os
@@ -19,7 +19,10 @@ def main():
     commit = output("git", "rev-parse", "--verify", "--end-of-options", args.revision + "^{commit}")
     snapshot = Path(".local/releases") / output("git", "rev-parse", "--short", commit)
     platform, sdk = ("tvOS", "appletvsimulator") if args.device == "tv" else ("iOS", "iphonesimulator")
-    app = snapshot / "Simulator" / platform / "Player.app"
+    app = snapshot / "Simulator" / platform / "Kater.app"
+    previous = app.with_name("Player.app")
+    if not app.is_dir() and previous.is_dir():
+        app = previous
     if not app.is_dir():
         raise SystemExit(f"Missing {app}. Build the revision with python3 scripts/snapshot-mac.py --simulators.")
     info = plistlib.loads((app / "Info.plist").read_bytes())
@@ -29,12 +32,13 @@ def main():
     subprocess.run(["codesign", "--verify", "--strict", app], check=True)
 
     runtime, model = destination(args.device, platform)
-    name = "Player Preview " + model["name"]
+    name = "Kater Preview " + model["name"]
     state = Path(".local/previews") / (args.device + "-" + runtime["identifier"])
     state.parent.mkdir(parents=True, exist_ok=True)
     saved = state.read_text().strip() if state.is_file() else None
     devices = json.loads(sim("list", "devices", "available", "-j"))["devices"].get(runtime["identifier"], [])
-    device = next((d["udid"] for d in devices if d["udid"] == saved and d["name"] == name), None)
+    names = (name, "Player Preview " + model["name"])
+    device = next((d["udid"] for d in devices if d["udid"] == saved and d["name"] in names), None)
     if not device:
         device = sim("create", name, model["identifier"], runtime["identifier"])
         state.write_text(device + "\n")

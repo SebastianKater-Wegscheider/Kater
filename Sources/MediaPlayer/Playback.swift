@@ -1,6 +1,44 @@
 import AVKit
 import MediaCore
 import SwiftUI
+#if !KATER_AV_ONLY && !KATER_LGPL
+    import MPVPlayback
+#endif
+
+/// The non-AVKit surface shares the same controls, progress journal and
+/// session lifetime. Standalone AVFoundation test probes link only MediaCore.
+@MainActor protocol DirectSession: AnyObject {
+    var position: Double { get }
+    var paused: Bool { get }
+    var ended: Bool { get }
+    var failed: Bool { get }
+    var hasFrame: Bool { get }
+    var liveWindow: ClosedRange<Double>? { get }
+    var liveIssue: PlaybackIssue? { get }
+    func waitForClose() async
+    var rate: Double { get }
+    var buffered: Double { get }
+    var hardwareDecoder: String? { get }
+    var text: String? { get }
+    func play()
+    func pause()
+    func stop()
+    func setRate(_ rate: Double)
+    func setSubtitleDelay(_ ms: Int)
+    func seek(to seconds: Double) async throws -> Double
+    func selectAudio(_ ticket: Ticket) async throws
+    func selectSubtitle(_ ticket: Ticket) -> Bool
+    func video(fill: Bool) -> AnyView
+    #if os(iOS)
+        var canStartPiP: Bool { get }
+        func startPiP()
+    #endif
+}
+#if !KATER_AV_ONLY
+    extension MPVSession: DirectSession {
+        func video(fill: Bool) -> AnyView { AnyView(surface(fill: fill)) }
+    }
+#endif
 
 #if os(iOS) || os(tvOS)
     /// Keep slow route changes away from the main actor. Playback serializes
@@ -11,6 +49,7 @@ import SwiftUI
         func activate() async throws {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .moviePlayback)
+            try session.setSupportsMultichannelContent(true)
             #if compiler(>=6.4)
                 if #available(iOS 27, tvOS 27, *) {
                     guard try await session.activate(options: []) else { throw PlaybackIssue.unsupported }
@@ -57,6 +96,16 @@ final class Playback {
     private(set) var selectedChannelID: String?
     private(set) var ticket: Ticket?
     private(set) var issue: PlaybackIssue?
+    private(set) var versionChoice: VersionChoiceRequired?
+    var preferredVersion: ((Film) -> String?)?
+    var didSelectVersion: ((Ticket) -> Void)?
+    private(set) var pendingChannel: Channel?
+    private var tuneRequest: Task<Void, Never>?
+    private(set) var scenes: Scenes?
+    private(set) var sceneImages: SceneImages?
+    private var sceneRequest: Task<Void, Never>?
+    private(set) var liveRoute: PlaybackReport.Route = .opening
+    private(set) var liveWindow: ClosedRange<Double>?
     private(set) var audioChoice: AudioChoiceRequired?
     var reportFailed: Bool { currentHistory?.networkFailed == true || currentHistory?.storageFailed == true }
     var history: (() -> ProgressJournal?)?
@@ -73,7 +122,30 @@ final class Playback {
     private(set) var paused = false
     private(set) var fallback: String?
     private(set) var captions: Captions?
-    var displayedCaption: String? { captions?.text(at: position) }
+    var subtitleDelayMS = 0 {
+        didSet { mpv?.setSubtitleDelay(subtitleDelayMS) }
+    }
+    private(set) var mpv: (any DirectSession)?
+    private var mpvSeek: Task<Void, Never>?
+    private var audioSwitch: Task<Void, Never>?
+    var currentTime: Double { mpv?.position ?? player.currentTime().seconds }
+    var playingRate: Float {
+        if let mpv { return mpv.paused ? 0 : Float(mpv.rate) }
+        return player.rate
+    }
+    private var enginePaused: Bool { mpv?.paused ?? (player.timeControlStatus == .paused) }
+    var supportsTiming: Bool { captions != nil || (mpv != nil && (ticket?.captionIndex ?? -1) >= 0) }
+
+    private var replayRequest: Task<Void, Never>?
+    private var replayText: Captions?
+    private var replayEnd: Double?
+    var displayedCaption: String? {
+        if let captions { return captions.text(at: position - Double(subtitleDelayMS) / 1000) }
+        if let mpv, (ticket?.captionIndex ?? -1) >= 0 { return mpv.text }
+        guard let replayEnd, position < replayEnd else { return nil }
+        if let mpv, replayText == nil { return mpv.text }
+        return replayText?.text(at: position)
+    }
     let player = AVPlayer()
     #if os(iOS) || os(tvOS)
         private let movieAudio = MovieAudio()
@@ -93,6 +165,7 @@ final class Playback {
     private var relay: LiveRelay?
     private var generation = UUID()
     private var began = false
+    private var releasedStream: (account: UUID, deadline: ContinuousClock.Instant)?
     private(set) var startedAt = ContinuousClock.now
     #if os(tvOS)
         var showsTimeline = false
@@ -105,12 +178,12 @@ final class Playback {
 
         func recordFrame(start: ContinuousClock.Instant) {
             guard ProcessInfo.processInfo.arguments.contains("--local-fixtures"), startedAt == start,
-                displayedFrame != start, let item = player.currentItem
+                displayedFrame != start, player.currentItem != nil || mpv != nil
             else { return }
             displayedFrame = start
             let elapsed = start.duration(to: .now).components
             let ms = elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000
-            let seconds = item.currentTime().seconds
+            let seconds = currentTime
             guard seconds.isFinite else { return }
             let location = URL.cachesDirectory.appending(component: "local-fixture-frames")
             var frames = (try? String(contentsOf: location, encoding: .utf8)) ?? ""
@@ -145,7 +218,9 @@ final class Playback {
 
     func play(
         _ selection: Choice, audio: Int? = nil, captions: Int? = nil, at seconds: Double? = nil,
-        startPaused: Bool = false, explicitSelection: Bool = false, afterInterruption: Bool = false
+        startPaused: Bool = false, explicitSelection: Bool = false, afterInterruption: Bool = false,
+        versionID: String? = nil, copyFallback: Bool = false, useAVTransport: Bool = false,
+        requestedAt: ContinuousClock.Instant = .now
     ) {
         let replaced: String?
         if began, case .film(let previous, _) = choice {
@@ -157,9 +232,12 @@ final class Playback {
         } else {
             replaced = nil
         }
-        let version = choice?.filmID == selection.filmID ? ticket?.mediaSource ?? audioChoice?.source : nil
+        let sameTitle = selection.filmID != nil && choice?.filmID == selection.filmID
+        let version = versionID ?? (sameTitle ? ticket?.mediaSource ?? audioChoice?.source : nil)
+        let versions = sameTitle ? ticket?.versions ?? versionChoice?.versions ?? [] : []
+        let carryTracks = sameTitle && versionID != nil ? ticket?.selection : nil
         nextEpisode = nil
-        startedAt = .now
+        startedAt = requestedAt
         #if os(tvOS)
             showsTimeline = false
         #endif
@@ -169,6 +247,7 @@ final class Playback {
         let id = generation
         choice = selection
         reconnecting = afterInterruption
+        liveRoute = .opening
         if case .channel(let channel, _) = selection {
             selectedChannelID = channel.id
         } else {
@@ -182,6 +261,7 @@ final class Playback {
         operation = Task {
             await old.value
             guard !Task.isCancelled, generation == id else { return }
+            var hlsAlternative: Channel?
             do {
                 #if DEBUG && targetEnvironment(simulator)
                     if ProcessInfo.processInfo.arguments.contains("--local-fixtures"),
@@ -204,19 +284,25 @@ final class Playback {
                     try Task.checkCancellation()
                     currentHistory = journal
                     let server = Jellyfin(account)
-                    let preference = preferences?(film)
-                    let result = try await server.prepare(
-                        film, audio: audio, captions: captions, policy: ViewingPreferences.policy,
-                        maxBitrate: ViewingPreferences.maxBitrate, mediaSource: version
+                    let preference = carryTracks ?? preferences?(film)
+                    let resuming = film.position > 0
+                    var result = try await server.prepare(
+                        film, audio: audio, captions: captions, requireStream: copyFallback,
+                        policy: copyFallback ? .never : ViewingPreferences.policy,
+                        maxBitrate: ViewingPreferences.maxBitrate, mediaSource: version,
+                        preferredSource: version == nil ? preferredVersion?(film) : nil,
+                        enableMPV: ViewingPreferences.enableMPV && !copyFallback
                     ) { sound, text in
-                        preference?.resolve(audio: sound, captions: text)
-                            ?? ViewingPreferences.tracks(sound, text)
+                        if let preference { return preference.resolve(audio: sound, captions: text) }
+                        if resuming { return (nil, nil, false) }
+                        return ViewingPreferences.tracks(sound, text)
                     }
                     try Task.checkCancellation()
                     if result.missingPreference { fallback = "A saved track is unavailable. Check Audio & Subtitles." }
+                    if versions.count > 1 { result = result.withVersions(versions) }
                     client = server
                     ticket = result
-                    position = seconds ?? film.position
+                    position = min(seconds ?? film.position, result.item.duration > 0 ? result.item.duration : .infinity)
                     #if DEBUG && targetEnvironment(simulator)
                         if ProcessInfo.processInfo.arguments.contains("--local-fixtures"),
                             ProcessInfo.processInfo.arguments.contains("--end-episode"),
@@ -227,101 +313,73 @@ final class Playback {
                     #endif
                     url = result.url
                 case .channel(let channel, let account):
-                    try await IPTV(account).checkAvailability()
+                    let deadline = releasedStream?.account == account.id ? releasedStream?.deadline : nil
+                    let provider = IPTV(account)
+                    let formats = try await provider.checkAvailability(releaseDeadline: deadline)
                     try Task.checkCancellation()
                     if channel.requiresRelay {
-                        let relay = LiveRelay()
-                        self.relay = relay
-                        url = try await relay.start(url: channel.url)
+                        hlsAlternative = provider.hlsAlternative(for: channel, formats: formats)
+                        if ViewingPreferences.enableMPV && !useAVTransport {
+                            liveRoute = .transport
+                            url = channel.url
+                        } else {
+                            liveRoute = .relay
+                            let relay = LiveRelay(extendedWindow: UserDefaults.standard.bool(forKey: ViewingPreferences.liveHistory))
+                            self.relay = relay
+                            url = try await relay.start(url: channel.url)
+                        }
                     } else {
+                        liveRoute = .live
                         url = channel.url
                     }
                 }
                 try Task.checkCancellation()
-                // Do not let device locale or a route change reselect a Jellyfin audio track.
-                player.appliesMediaSelectionCriteriaAutomatically = selection.isLive
-                var item = AVPlayerItem(url: url)
-                if let original = ticket, original.direct, original.audio.count > 1, let client,
-                    let track = original.audio.first(where: { $0.id == original.audioIndex })
-                {
-                    // Independent MP4 tracks can play simultaneously if there is no alternate group.
-                    // Ambiguous/missing language tags also require one explicitly selected server stream.
-                    let group = try await item.asset.loadMediaSelectionGroup(for: .audible)
-                    try Task.checkCancellation()
-                    if let group, group.options.count == original.audio.count, let option = Self.option(group, track) {
-                        audioGroup = group
-                        item.select(option, in: group)
-                    } else {
-                        let single = try await client.prepare(
-                            original.item, audio: track.id,
-                            captions: original.captionIndex, requireStream: true, policy: ViewingPreferences.policy,
-                            maxBitrate: ViewingPreferences.maxBitrate,
-                            mediaSource: original.mediaSource)
-                        try Task.checkCancellation()
-                        ticket = single
-                        item = AVPlayerItem(url: single.url)
-                    }
-                }
-                #if os(iOS)
-                    player.allowsExternalPlayback = true
-                    player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
-                    controls.prepare(item, for: selection)
-                #endif
-                // Queue the resume point before AVPlayer starts requesting HLS segments.
-                let seek = InitialSeek()
-                if position > 0, !selection.isLive {
-                    let target = CMTime(seconds: position, preferredTimescale: 600)
-                    item.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { finished in
-                        Task { @MainActor in seek.completed = finished }
-                    }
+                let beganEarly: Bool
+                if liveRoute == .transport {
+                    beganEarly = try await startMPV(live: url)
+                } else if ticket?.engine == .mpv {
+                    beganEarly = try await startMPV()
                 } else {
-                    seek.completed = true
-                }
-                player.replaceCurrentItem(with: item)
-                if let ticket { loadCaptions(for: ticket, item: item) }
-                var beganEarly = false
-                if let relay, !startPaused {
-                    beganEarly = try await LiveStart.beginBuffered(player: player, item: item, relay: relay)
-                }
-                let since = ContinuousClock.now
-                while item.status == .unknown || (item.status == .readyToPlay && seek.completed == nil) {
-                    if let relay, let issue = await relay.issue { throw issue }
-                    try Task.checkCancellation()
-                    guard since.duration(to: .now) < .seconds(20) else {
-                        throw selection.isLive ? PlaybackIssue.offline : PlaybackIssue.startupTimeout
+                    do {
+                        beganEarly = try await startAV(url, selection: selection, startPaused: startPaused,
+                            requireLiveVideo: useAVTransport || relay != nil, id: id)
+                    } catch let problem as PlaybackIssue where problem == .unsupported || problem == .unavailableAudio {
+                        try Task.checkCancellation()
+                        guard let original = ticket, original.supportsMPV, original.engine == .avPlayer else { throw problem }
+                        captionRequest?.cancel()
+                        player.replaceCurrentItem(with: nil)
+                        audioGroup = nil
+                        ticket = try original.usingMPV()
+                        beganEarly = try await startMPV()
                     }
-                    try await Task.sleep(for: .milliseconds(50))
                 }
                 try Task.checkCancellation()
-                guard item.status == .readyToPlay else { throw Self.playbackError(item) }
-                if let relay, !beganEarly {
-                    try await relay.prepareForPlayback()
-                    try Task.checkCancellation()
-                }
-                if seek.completed == false {
-                    let target = CMTime(seconds: position, preferredTimescale: 600)
-                    let timeout = Task {
-                        try await Task.sleep(for: .seconds(20))
-                        if generation == id && !ready { item.cancelPendingSeeks() }
-                    }
-                    let moved = await item.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
-                    timeout.cancel()
-                    try Task.checkCancellation()
-                    if !moved { throw PlaybackIssue.startupTimeout }
-                }
+                let item = player.currentItem
                 ready = true
                 reconnecting = false
-                if explicitSelection, let ticket { didSelectTracks?(ticket) }
-                if !startPaused && !beganEarly { player.play() }
+                if let ticket {
+                    if explicitSelection { didSelectTracks?(ticket) }
+                    if ticket.versions.count > 1 { didSelectVersion?(ticket) }
+                }
+                if !startPaused && !beganEarly { setPaused(false) }
                 #if os(iOS)
                     controls.start(self)
                 #endif
                 began = true
                 report(.play, saveSelection: explicitSelection)
-                if let client, let itemID = ticket?.item.itemID {
-                    segmentRequest = Task { [weak owner = self] in
-                        let markers = try? await client.segments(for: itemID)
-                        if !Task.isCancelled && owner?.generation == id { owner?.segments = markers ?? [] }
+                if let client, let active = ticket {
+                    let itemID = active.item.itemID
+                    sceneRequest = Task { [weak owner = self] in
+                        guard let scenes = try? await client.scenes(for: active),
+                            !Task.isCancelled, owner?.generation == id else { return }
+                        owner?.scenes = scenes
+                        owner?.sceneImages = SceneImages(client: client, scenes: scenes)
+                    }
+                    if active.hasItemTimeline {
+                        segmentRequest = Task { [weak owner = self] in
+                            let markers = try? await client.segments(for: itemID)
+                            if !Task.isCancelled && owner?.generation == id { owner?.segments = markers ?? [] }
+                        }
                     }
                 }
                 var lastSync = ContinuousClock.now
@@ -330,21 +388,35 @@ final class Playback {
                     try await Task.sleep(for: .milliseconds(self.captions == nil ? 250 : 80))
                     if let relay, let issue = await relay.issue { throw issue }
                     try Task.checkCancellation()
-                    if item.status == .failed { throw Self.playbackError(item) }
+                    if let item, item.status == .failed { throw Self.playbackError(item) }
+                    if selection.isLive, let mpv {
+                        if let issue = mpv.liveIssue { throw issue }
+                        if mpv.ended || mpv.failed { throw PlaybackIssue.offline }
+                        liveWindow = mpv.liveWindow
+                    } else if mpv?.failed == true { throw PlaybackIssue.unsupported }
                     if seekState.expired() {
                         let cancel = seekState.pending != nil
                         seekState = PlaybackSeek()
-                        if cancel { item.cancelPendingSeeks() }
+                        if cancel { item?.cancelPendingSeeks(); mpvSeek?.cancel() }
                     }
-                    let time = item.currentTime().seconds
+                    let time = currentTime
+                    if selection.isLive, let item {
+                        let range = item.seekableTimeRanges.last?.timeRangeValue
+                        if let range, range.start.seconds.isFinite, range.end.seconds.isFinite, range.duration.seconds > 0 {
+                            liveWindow = range.start.seconds...range.end.seconds
+                        } else { liveWindow = nil }
+                    }
                     if time.isFinite, time >= 0, time != position {
+                        if !selection.isLive && pendingSeek == nil && position - time >= 2 && position - time <= 30.5 {
+                            replay(from: position, to: time)
+                        }
+                        if let replayEnd, time >= replayEnd { cancelReplay() }
                         lastMovement = .now
                         position = time
                     }
-                    let stopped = player.timeControlStatus == .paused
-                    if stopped, !selection.isLive, item.duration.seconds.isFinite,
-                        time + 0.2 >= item.duration.seconds
-                    {
+                    let stopped = enginePaused
+                    let duration = item?.duration.seconds ?? .nan
+                    if mpv?.ended == true || (stopped && !selection.isLive && duration.isFinite && time + 0.2 >= duration) {
                         if case .film(let film, _) = selection, let next = following?(film) {
                             offer(next, after: film)
                         } else {
@@ -353,7 +425,8 @@ final class Playback {
                         return
                     }
                     if stopped || (paused && !stopped) { lastMovement = .now }
-                    if lastMovement.duration(to: .now) > .seconds(20) { throw PlaybackIssue.offline }
+                    let stallLimit: Duration = selection.isLive && mpv != nil ? .seconds(8) : .seconds(20)
+                    if lastMovement.duration(to: .now) > stallLimit { throw PlaybackIssue.offline }
                     if paused != stopped || lastSync.duration(to: .now) >= .seconds(10) {
                         paused = stopped
                         #if os(iOS)
@@ -365,13 +438,35 @@ final class Playback {
                 }
             } catch {
                 guard !Task.isCancelled, generation == id else { return }
+                versionChoice = error as? VersionChoiceRequired
                 audioChoice = error as? AudioChoiceRequired
                 let failure: PlaybackIssue =
+                    versionChoice != nil ? .versionRequired :
                     audioChoice == nil ? (error as? PlaybackIssue ?? .offline) : .audioConversionRequired
+                // Only a decoder/startup failure can try another route. A fresh tune
+                // closes the original input and checks the provider again.
+                if !began, failure == .unsupported || failure == .startupTimeout || failure == .unavailableAudio,
+                    case .channel(let station, let account) = selection, station.requiresRelay,
+                    liveRoute == .transport || hlsAlternative != nil
+                {
+                    play(.channel(hlsAlternative ?? station, account), startPaused: startPaused,
+                        afterInterruption: afterInterruption, useAVTransport: true, requestedAt: requestedAt)
+                    return
+                }
                 // One reconnect only after an established, playing channel drops.
                 // Busy, missing and rejected sources always need an explicit action.
-                if selection.isLive, began, !paused, !afterInterruption, failure == .offline {
-                    play(selection, afterInterruption: true)
+                if selection.isLive, began, !paused, !afterInterruption, failure == .offline, pendingChannel == nil {
+                    play(selection, afterInterruption: true, useAVTransport: useAVTransport)
+                    return
+                }
+                // Only an unchanged stream-copy retry is allowed. Never turn
+                // an MPV startup error into an automatic conversion request.
+                if !began, !copyFallback, ViewingPreferences.policy != .directOnly,
+                    let active = ticket, active.engine == .mpv, active.canRepackage,
+                    failure == .unsupported || failure == .startupTimeout || failure == .unavailableAudio
+                {
+                    play(selection, audio: active.audioIndex, captions: active.captionIndex, at: position,
+                        startPaused: startPaused, explicitSelection: explicitSelection, copyFallback: true)
                     return
                 }
                 captionRequest?.cancel()
@@ -386,6 +481,7 @@ final class Playback {
                 #if os(iOS)
                     controls.end()
                 #endif
+                stopMPV()
                 player.replaceCurrentItem(with: nil)
                 endStream()
                 await relay?.stop()
@@ -396,17 +492,152 @@ final class Playback {
         }
     }
 
+    private func startMPV(live url: URL? = nil) async throws -> Bool {
+        #if !KATER_AV_ONLY
+            let session: MPVSession
+            if let url {
+                session = try MPVSession(muted: player.isMuted, liveURL: url,
+                    extendedWindow: UserDefaults.standard.bool(forKey: ViewingPreferences.liveHistory))
+                mpv = session
+                try await session.openLive()
+            } else if let ticket {
+                session = try MPVSession(muted: player.isMuted, ticket: ticket)
+                mpv = session
+                try await session.open(ticket, at: position)
+                try Task.checkCancellation()
+                loadCaptions(for: ticket, item: nil)
+            } else { throw PlaybackIssue.missing }
+            try Task.checkCancellation()
+            position = session.position
+            #if os(iOS)
+                firstPicture = startedAt
+            #endif
+            #if DEBUG && targetEnvironment(simulator)
+                recordFrame(start: startedAt)
+            #endif
+            return false
+        #else
+            throw PlaybackIssue.unsupported
+        #endif
+    }
+
+    private func stopMPV() {
+        audioSwitch?.cancel()
+        audioSwitch = nil
+        mpvSeek?.cancel()
+        mpvSeek = nil
+        mpv?.stop()
+        mpv = nil
+    }
+
+    private func startAV(
+        _ url: URL, selection: Choice, startPaused: Bool, requireLiveVideo: Bool, id: UUID
+    ) async throws -> Bool {
+        // Do not let device locale or a route change reselect a Jellyfin audio track.
+        player.appliesMediaSelectionCriteriaAutomatically = selection.isLive
+        var item = AVPlayerItem(url: url)
+        if let original = ticket, original.direct, original.audio.count > 1, let client,
+            let track = original.audio.first(where: { $0.id == original.audioIndex })
+        {
+            // Independent MP4 tracks can play simultaneously if there is no alternate group.
+            // Ambiguous/missing language tags also require one explicitly selected server stream.
+            let group = try await item.asset.loadMediaSelectionGroup(for: .audible)
+            try Task.checkCancellation()
+            if let group, group.options.count == original.audio.count, let option = Self.option(group, track) {
+                audioGroup = group
+                item.select(option, in: group)
+            } else if original.supportsMPV {
+                ticket = try original.usingMPV()
+                return try await startMPV()
+            } else {
+                let single = try await client.prepare(
+                    original.item, audio: track.id,
+                    captions: original.captionIndex, requireStream: true, policy: ViewingPreferences.policy,
+                    maxBitrate: ViewingPreferences.maxBitrate,
+                    mediaSource: original.mediaSource)
+                try Task.checkCancellation()
+                ticket = single.withVersions(original.versions)
+                item = AVPlayerItem(url: single.url)
+            }
+        }
+        #if os(iOS)
+            player.allowsExternalPlayback = true
+            player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
+            controls.prepare(item, for: selection)
+        #endif
+        // Queue the resume point before AVPlayer starts requesting HLS segments.
+        let seek = InitialSeek()
+        if position > 0, !selection.isLive {
+            let target = CMTime(seconds: position, preferredTimescale: 600)
+            item.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { finished in
+                Task { @MainActor in seek.completed = finished }
+            }
+        } else {
+            seek.completed = true
+        }
+        player.replaceCurrentItem(with: item)
+        if let ticket { loadCaptions(for: ticket, item: item) }
+        var beganEarly = false
+        if let relay, !startPaused {
+            beganEarly = try await LiveStart.beginBuffered(player: player, item: item, relay: relay)
+        }
+        let since = ContinuousClock.now
+        while item.status == .unknown || (item.status == .readyToPlay && seek.completed == nil) {
+            if let relay, let issue = await relay.issue { throw issue }
+            try Task.checkCancellation()
+            guard since.duration(to: .now) < .seconds(20) else {
+                throw selection.isLive ? PlaybackIssue.offline : PlaybackIssue.startupTimeout
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try Task.checkCancellation()
+        guard item.status == .readyToPlay else { throw Self.playbackError(item) }
+        // AVPlayer can be ready with only the video enabled. Check the
+        // actual tracks before recording a successful direct play.
+        if let ticket, ticket.direct {
+            let enabled = item.tracks.filter(\.isEnabled).compactMap { $0.assetTrack?.mediaType }
+            guard enabled.contains(.video) else { throw PlaybackIssue.unsupported }
+            if ticket.audioIndex != nil && !enabled.contains(.audio) {
+                throw PlaybackIssue.unavailableAudio
+            }
+        }
+        // A transport-stream fallback must produce video. A standalone HLS
+        // entry can also be a radio station.
+        if requireLiveVideo, !item.tracks.contains(where: { $0.isEnabled && $0.assetTrack?.mediaType == .video }) {
+            throw PlaybackIssue.unsupported
+        }
+        if let relay, !beganEarly {
+            try await relay.prepareForPlayback()
+            try Task.checkCancellation()
+        }
+        if seek.completed == false {
+            let target = CMTime(seconds: position, preferredTimescale: 600)
+            let timeout = Task {
+                try await Task.sleep(for: .seconds(20))
+                if generation == id && !ready { item.cancelPendingSeeks() }
+            }
+            let moved = await item.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
+            timeout.cancel()
+            try Task.checkCancellation()
+            if !moved { throw PlaybackIssue.startupTimeout }
+        }
+        return beganEarly
+    }
+
     // Fetching a whole WebVTT track must never hold up video startup. Only
     // the most recent request may publish cues or change native selection.
-    private func loadCaptions(for ticket: Ticket, item: AVPlayerItem) {
+    private func loadCaptions(for ticket: Ticket, item: AVPlayerItem?) {
+        cancelReplay()
+        subtitleDelayMS = 0
         captionRequest?.cancel()
         captions = nil
         let track = ticket.captions.first { $0.id == ticket.captionIndex }
+        if let mpv, mpv.selectSubtitle(ticket) { return }
         guard ticket.direct || track != nil else { return }
         let id = generation
         captionRequest = Task { [weak self, client] in
             var group: AVMediaSelectionGroup?
-            if ticket.direct {
+            if ticket.direct, let item {
                 group = try? await item.asset.loadMediaSelectionGroup(for: .legible)
                 guard !Task.isCancelled, self?.generation == id else { return }
                 if let group { item.select(nil, in: group) }
@@ -418,11 +649,46 @@ final class Playback {
                 return
             }
             guard !Task.isCancelled, self?.generation == id else { return }
-            if let group, let option = Self.option(group, track) {
+            if let item, let group, let option = Self.option(group, track) {
                 item.select(option, in: group)
             } else {
                 self?.fallback = "These subtitles are unavailable without embedding them in the video."
             }
+        }
+    }
+
+    private func cancelReplay() {
+        if replayEnd != nil, let mpv, let ticket, ticket.captionIndex < 0 { _ = mpv.selectSubtitle(ticket) }
+        replayRequest?.cancel()
+        replayRequest = nil
+        replayText = nil
+        replayEnd = nil
+    }
+
+    // Temporary WebVTT is display-only. Never change the selected ticket,
+    // persist a track preference or post a different track to Jellyfin.
+    private func replay(from origin: Double, to target: Double) {
+        cancelReplay()
+        guard UserDefaults.standard.bool(forKey: ViewingPreferences.replayCaptions),
+            let client, let ticket, ticket.captionIndex < 0, target < origin,
+            !player.isExternalPlaybackActive else { return }
+        let audio = ticket.audio.first { $0.id == ticket.audioIndex }
+        let tracks = ticket.captions.filter { $0.IsTextSubtitleStream == true && $0.IsForced != true }
+        let code = Track.languageCode(audio?.Language)
+        let preferred = ViewingPreferences.tracks(ticket.audio, tracks).captions
+        guard let track = tracks.first(where: { $0.id == preferred })
+            ?? tracks.first(where: { code != nil && Track.languageCode($0.Language) == code })
+            ?? tracks.first(where: { $0.IsDefault == true }) ?? (tracks.count == 1 ? tracks.first : nil)
+        else { return }
+        let temporary = ticket.selecting(audio: ticket.audioIndex, captions: track.id)
+        if let mpv, mpv.selectSubtitle(temporary) {
+            replayEnd = origin
+            return
+        }
+        replayRequest = Task { [weak self] in
+            guard let text = try? await client.subtitles(temporary), !Task.isCancelled, let self else { return }
+            self.replayText = text
+            self.replayEnd = text.endOfReplay(at: origin)
         }
     }
 
@@ -456,38 +722,122 @@ final class Playback {
             event, ticket: ticket, seconds: position, paused: paused || event == .stop, saveSelection: saveSelection)
     }
 
-    func toggle() {
-        if player.timeControlStatus == .paused { player.play() } else { player.pause() }
+    func toggle() { setPaused(!enginePaused) }
+
+    func setPaused(_ value: Bool) {
+        if let mpv {
+            if value { mpv.pause() } else { mpv.play() }
+        } else if value { player.pause() } else { player.play() }
+    }
+
+    func setSpeed(_ rate: Float) {
+        if let mpv { mpv.setRate(Double(rate)) }
+        else {
+            player.defaultRate = rate
+            if player.rate > 0 { player.rate = rate }
+        }
     }
 
     func seek(_ delta: Double) {
-        guard ready, let item = player.currentItem, delta.isFinite else { return }
-        let current = item.currentTime().seconds
+        guard ready, delta.isFinite else { return }
+        let current = currentTime
         let base = pendingSeek ?? (current.isFinite ? current : position)
         seek(to: base + delta)
     }
 
     func seek(to seconds: Double) {
-        guard ready, let ticket, let item = player.currentItem, seconds.isFinite else { return }
-        let end = ticket.item.duration > 0 ? ticket.item.duration : item.duration.seconds
+        guard ready, let ticket, seconds.isFinite else { return }
+        let end = ticket.item.duration > 0 ? ticket.item.duration : (player.currentItem?.duration.seconds ?? .nan)
         guard end.isFinite, end > 0 else { return }
+        cancelReplay()
+        let origin = position
         let target = min(end, max(0, seconds))
         let request = seekState.begin(at: target)
         let id = generation
-        item.seek(
-            to: CMTime(seconds: target, preferredTimescale: 600),
-            toleranceBefore: .zero, toleranceAfter: .zero
-        ) { [weak self] moved in
-            Task { @MainActor in
-                guard let self, self.generation == id, self.seekState.pending == request else { return }
-                let actual = moved ? self.player.currentItem?.currentTime().seconds : nil
-                guard self.seekState.complete(request, actual: actual), let actual else { return }
-                self.position = actual
-                #if os(iOS)
-                    self.controls.update(self)
-                #endif
-                if self.paused { self.report(.progress) }
+        let complete: @MainActor (Double?) -> Void = { [weak self] actual in
+            guard let self, self.generation == id, self.seekState.pending == request else { return }
+            guard self.seekState.complete(request, actual: actual), let actual else { return }
+            if origin - actual >= 2 && origin - actual <= 30.5 { self.replay(from: origin, to: actual) }
+            self.position = actual
+            #if os(iOS)
+                self.controls.update(self)
+            #endif
+            if self.paused { self.report(.progress) }
+        }
+        if let mpv {
+            mpvSeek?.cancel()
+            mpvSeek = Task {
+                let actual = try? await mpv.seek(to: target)
+                if !Task.isCancelled { complete(actual) }
             }
+        } else {
+            player.currentItem?.seek(
+                to: CMTime(seconds: target, preferredTimescale: 600),
+                toleranceBefore: .zero, toleranceAfter: .zero
+            ) { [weak self] moved in
+                Task { @MainActor in complete(moved ? self?.currentTime : nil) }
+            }
+        }
+    }
+
+    func chooseVersion(_ version: PlaybackVersion, at seconds: Double) {
+        guard let choice, version.route != nil,
+            (ticket?.versions ?? versionChoice?.versions)?.contains(where: { $0.id == version.id }) == true
+        else { return }
+        play(choice, at: seconds, startPaused: paused, versionID: version.id)
+    }
+
+    func queueChannel(_ target: Channel, account: Account) {
+        tuneRequest?.cancel()
+        pendingChannel = nil
+        guard case .channel(let current, _) = choice, current.id != target.id else { return }
+        if !ready { play(.channel(target, account)); return }
+        pendingChannel = target
+        let requestedAt = ContinuousClock.now
+        tuneRequest = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(95)) } catch { return }
+            guard !Task.isCancelled, let self, self.pendingChannel?.id == target.id else { return }
+            self.play(.channel(target, account), requestedAt: requestedAt)
+        }
+    }
+
+    // Only offer start-over when the current HLS timeline has a real
+    // date mapping and the programme still fits in the seekable window.
+    var programmeStart: Double? {
+        guard ready, case .channel(let station, _) = choice, let range = liveWindow,
+            let programme = station.current(at: .now), let item = player.currentItem,
+            let date = item.currentDate() else { return nil }
+        let target = item.currentTime().seconds + programme.start.timeIntervalSince(date)
+        return range.contains(target) && position - target >= 2 ? target : nil
+    }
+
+    func restartProgramme() {
+        guard let programmeStart else { return }
+        player.seek(to: CMTime(seconds: programmeStart, preferredTimescale: 600))
+        player.play()
+    }
+
+    func seekLive(back seconds: Double?) {
+        guard ready, choice?.isLive == true, let range = liveWindow else { return }
+        if let mpv {
+            let target = seconds.map { mpv.position - $0 } ?? (range.upperBound - 0.35)
+            let bounded = max(range.lowerBound, min(range.upperBound, target))
+            mpvSeek?.cancel()
+            mpvSeek = Task {
+                _ = try? await mpv.seek(to: bounded)
+                if !Task.isCancelled, seconds == nil { mpv.play() }
+            }
+            return
+        }
+        guard let item = player.currentItem else { return }
+        let now = item.currentTime().seconds
+        guard now.isFinite else { return }
+        if let seconds {
+            let time = max(range.lowerBound, min(range.upperBound, now - seconds))
+            player.seek(to: CMTime(seconds: time, preferredTimescale: 600))
+        } else {
+            player.seek(to: .positiveInfinity)
+            player.play()
         }
     }
 
@@ -505,18 +855,40 @@ final class Playback {
     }
 
     func changeTracks(audio: Int?, captions: Int) {
-        guard ready, let choice, let ticket, let item = player.currentItem else { return }
+        guard ready, let choice, let ticket else { return }
         let selected = ticket.audio.first { $0.id == audio }
         guard selected != nil || ticket.audio.isEmpty,
             captions == -1 || ticket.captions.contains(where: { $0.id == captions })
         else { return }
-        if selected?.canCopyAudio == false && ViewingPreferences.policy == .never {
+        if let selected, !ticket.playsOriginalAudio(selected) && !ViewingPreferences.policy.allowsConversion {
             fallback = PlaybackIssue.audioConversionRequired.localizedDescription
             return
         }
         fallback = nil
+        if let mpv {
+            audioSwitch?.cancel()
+            let updated = ticket.selecting(audio: audio, captions: captions)
+            audioSwitch = Task { [weak self] in
+                do {
+                    try await mpv.selectAudio(updated)
+                    guard !Task.isCancelled, let self, self.mpv === mpv else { return }
+                    self.ticket = updated
+                    if captions != ticket.captionIndex { self.loadCaptions(for: updated, item: nil) }
+                    self.didSelectTracks?(updated)
+                    self.report(.progress, saveSelection: true)
+                } catch {
+                    guard !Task.isCancelled, self?.mpv === mpv else { return }
+                    self?.fallback = PlaybackIssue.unavailableAudio.localizedDescription
+                }
+            }
+            return
+        }
+        guard let item = player.currentItem else { return }
         let native = selected.flatMap { track in audioGroup.flatMap { Self.option($0, track) } }
-        if audio == ticket.audioIndex || native != nil {
+        let needsMPV = ticket.supportsMPV && (
+            (selected.map { !ticket.directAudioCodecs.contains($0.Codec?.lowercased() ?? "") } ?? false)
+            || ticket.captions.contains { $0.id == captions && $0.IsExternal != true && $0.IsTextSubtitleStream == false })
+        if !needsMPV && (audio == ticket.audioIndex || native != nil) {
             if let native, let audioGroup, audio != ticket.audioIndex { item.select(native, in: audioGroup) }
             let updated = ticket.selecting(audio: audio, captions: captions)
             self.ticket = updated
@@ -544,6 +916,16 @@ final class Playback {
         player.currentItem?.cancelPendingSeeks()
         audioGroup = nil
         audioChoice = nil
+        versionChoice = nil
+        tuneRequest?.cancel()
+        tuneRequest = nil
+        pendingChannel = nil
+        liveWindow = nil
+        sceneRequest?.cancel()
+        sceneRequest = nil
+        scenes = nil
+        sceneImages = nil
+        cancelReplay()
         captionRequest?.cancel()
         captionRequest = nil
         segmentRequest?.cancel()
@@ -553,12 +935,19 @@ final class Playback {
         seekState = PlaybackSeek()
         let live = choice?.isLive == true
         let stream = relay
+        let direct = live ? mpv : nil
         let wasPlaying = began
+        let playlist: Bool
+        if case .channel(_, let account) = choice { playlist = account.source == .playlist }
+        else { playlist = false }
+        if began || stream != nil || direct != nil, case .channel(_, let account) = choice, account.source == .xtream {
+            releasedStream = (account.id, .now + .seconds(25))
+        }
         if began {
             if let requested {
                 position = requested
-            } else if let current = player.currentItem?.currentTime().seconds, current.isFinite, current >= 0 {
-                position = current
+            } else if currentTime.isFinite, currentTime >= 0 {
+                position = currentTime
             }
             report(.stop)
             began = false
@@ -567,6 +956,7 @@ final class Playback {
         #if os(iOS)
             controls.end()
         #endif
+        stopMPV()
         player.pause()
         player.replaceCurrentItem(with: nil)
         if issue == nil { endStream() }
@@ -577,8 +967,13 @@ final class Playback {
         ready = false
         return Task {
             await old?.value
+            await direct?.waitForClose()
             await stream?.stop()
-            if live && (wasPlaying || stream != nil) { try? await Task.sleep(for: .milliseconds(300)) }
+            // M3U has no availability endpoint. Allow the origin to observe
+            // the disconnect before opening the next continuous response.
+            if live && (direct == nil ? (wasPlaying || stream != nil) : playlist) {
+                try? await Task.sleep(for: .milliseconds(300))
+            }
         }
     }
 
@@ -640,6 +1035,16 @@ final class Playback {
 }
 
 enum ViewingPreferences {
+    static let avPlayerOnly = "playback.avPlayerOnly"
+    static var enableMPV: Bool {
+        #if KATER_AV_ONLY
+            false
+        #else
+            !UserDefaults.standard.bool(forKey: avPlayerOnly)
+        #endif
+    }
+    static let replayCaptions = "playback.replayCaptions"
+    static let liveHistory = "playback.liveHistory"
     static let autoplay = "playback.autoplay"
     static let audio = "playback.audio"
     static let subtitles = "playback.subtitles"
@@ -661,7 +1066,7 @@ enum ViewingPreferences {
         func choose(_ language: String, from tracks: [Track]) -> Int? {
             let code = Track.languageCode(language)
             return tracks.first {
-                guard let lang = $0.Language, let code else { return false }
+                guard !$0.commentary, !$0.audioDescription, let lang = $0.Language, let code else { return false }
                 return Track.languageCode(lang) == code
             }?.id
         }

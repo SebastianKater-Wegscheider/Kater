@@ -81,10 +81,22 @@ struct CheckLive {
                 guard let channel = channels.first(where: { $0.name == name }) else { throw Check.fixture }
                 return .channel(channel, account)
             }
-            playback.channelOrder = ChannelOrder(channels)
             var previous = try await stats()
             guard previous.active == 0 else { throw Check.overlap }
             if !CommandLine.arguments.contains("--hd-only") {
+                let fallback = try Account(source: .xtream, address: base, username: "fallback", secret: "demo")
+                guard let station = try await IPTV(fallback).load().channels.first, station.requiresRelay else {
+                    throw Check.fixture
+                }
+                playback.play(.channel(station, fallback))
+                try await picture(playback)
+                guard case .channel(let active, _) = playback.choice, active.id == station.id,
+                    !active.requiresRelay, active.url.pathExtension == "m3u8"
+                else { throw Check.wrongIssue }
+                await playback.finish()
+                print("An invalid TS response recovered on the same station via HLS")
+
+                playback.channelOrder = ChannelOrder(channels)
                 playback.play(try choice("once"))
                 let selected = playback.selectedChannelID
                 try await picture(playback)

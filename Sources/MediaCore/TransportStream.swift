@@ -46,6 +46,9 @@ struct TransportStream {
         }
     }
 
+    private let extendedWindow: Bool
+    init(extendedWindow: Bool = false) { self.extendedWindow = extendedWindow }
+
     private var partial = [Part]()
     private var partStart: Int?
     private var allowParts = true
@@ -247,9 +250,15 @@ struct TransportStream {
                 discontinuity: discontinuity, parts: partial))
         sequence += 1
         discontinuity = false
-        while segments.count > 8
-            || (segments.count > 3 && segments.reduce(0, { $0 + $1.bytes.count }) > 48 * 1024 * 1024)
-        {
+        // Preserve the first decodable frame of each remaining segment. Keep
+        // the live cushion even when a provider sends unusually large GOPs.
+        let byteLimit = (extendedWindow ? 96 : 48) * 1024 * 1024
+        var bytes = segments.reduce(0) { $0 + $1.bytes.count }
+        var span = segments.reduce(0.0) { $0 + $1.duration }
+        while segments.count > 3 && (bytes > byteLimit || segments.count > (extendedWindow ? 120 : 8)
+            || (extendedWindow && span - segments[0].duration >= 60)) {
+            bytes -= segments[0].bytes.count
+            span -= segments[0].duration
             let dropped = segments.removeFirst()
             origin = origin?.addingTimeInterval(dropped.duration)
             if dropped.discontinuity { discardedDiscontinuities += 1 }
@@ -286,11 +295,11 @@ struct TransportStream {
                 "#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3.3",
                 "#EXT-X-PART-INF:PART-TARGET=1.1",
             ]
-            if let origin {
-                lines.append(
-                    "#EXT-X-PROGRAM-DATE-TIME:"
-                        + origin.ISO8601Format(.iso8601(timeZone: .gmt, includingFractionalSeconds: true)))
-            }
+        }
+        if streamsParts || extendedWindow, let origin {
+            lines.append(
+                "#EXT-X-PROGRAM-DATE-TIME:"
+                    + origin.ISO8601Format(.iso8601(timeZone: .gmt, includingFractionalSeconds: true)))
         }
         func list(_ parts: [Part], sequence: Int) {
             for (index, part) in parts.enumerated() {

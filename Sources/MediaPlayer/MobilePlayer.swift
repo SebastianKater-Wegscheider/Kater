@@ -8,6 +8,7 @@
     struct MobilePlayer: View {
         @Environment(Playback.self) private var playback
         @Environment(Library.self) private var library
+        @Environment(\.locale) private var locale
         @Environment(\.accessibilityReduceMotion) private var reduced
         @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
         @Environment(\.verticalSizeClass) private var height
@@ -19,6 +20,7 @@
         @State private var visible = true
         @State private var interaction = 0
         @State private var preview: Double?
+        @State private var info = false
         @State private var speed: Float = 1
 
         private var shown: Bool { visible || voiceOver || browsing || preview != nil || !playback.ready }
@@ -27,8 +29,12 @@
 
         var body: some View {
             ZStack {
-                MobileVideo(picture: picture, fill: fill)
-                    .ignoresSafeArea().accessibilityHidden(true)
+                if let mpv = playback.mpv {
+                    mpv.video(fill: fill).ignoresSafeArea().accessibilityHidden(true)
+                } else {
+                    MobileVideo(picture: picture, fill: fill)
+                        .ignoresSafeArea().accessibilityHidden(true)
+                }
                 Color.clear.contentShape(Rectangle())
                     .onTapGesture(count: 2) { fill.toggle() }
                     .onTapGesture {
@@ -62,9 +68,20 @@
                 // A cancelled drag must never remove pause, skip or close from the hierarchy.
                 if presented, playback.ready, shown { transport }
             }
+            .overlay(alignment: compact ? .leading : .top) {
+                if let preview, playback.scenes?.preview(at: preview) != nil || playback.scenes?.chapter(at: preview)?.name != nil {
+                    ScrubPreview(seconds: preview).id(playback.startedAt)
+                        .frame(maxWidth: compact ? 174 : 280)
+                        .padding(.top, compact ? 0 : 86)
+                        .padding(.leading, compact ? 8 : 0)
+                        .allowsHitTesting(false)
+                }
+            }
             .foregroundStyle(.white).tint(.white)
             .animation(fade, value: shown)
             .statusBarHidden(!shown)
+            .sheet(isPresented: $info) { PlaybackDetails().preferredColorScheme(.dark) }
+            .onChange(of: info) { _, _ in reveal() }
             .persistentSystemOverlays(shown ? .automatic : .hidden)
             .accessibilityAction(.escape) { playback.stop() }
             .onChange(of: presented) { _, shown in if shown { reveal() } }
@@ -82,8 +99,7 @@
             }
             .onChange(of: playback.ready, initial: true) { _, ready in
                 if ready {
-                    playback.player.defaultRate = speed
-                    if playback.player.rate > 0 { playback.player.rate = speed }
+                    playback.setSpeed(speed)
                     reveal()
                 }
             }
@@ -132,7 +148,7 @@
                         if let ticket = playback.ticket, ticket.audio.count > 1 || !ticket.captions.isEmpty {
                             tracks(ticket)
                         }
-                        VideoRoutes().frame(width: 44, height: 44)
+                        if playback.mpv == nil { VideoRoutes().frame(width: 44, height: 44) }
                         options
                     }
                     .buttonStyle(.plain)
@@ -155,6 +171,9 @@
 
         private var options: some View {
             Menu {
+                Button { info = true } label: { Label("Playback Info", systemImage: "info.circle") }
+                    .accessibilityIdentifier("playback.info")
+                LiveSeekButtons()
                 Button {
                     fill.toggle()
                     reveal()
@@ -163,9 +182,9 @@
                         fill ? "Fit to Screen" : "Fill Screen",
                         systemImage: fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                 }
-                if picture.possible {
+                if playback.mpv?.canStartPiP ?? picture.possible {
                     Button {
-                        picture.begin()
+                        if let mpv = playback.mpv { mpv.startPiP() } else { picture.begin() }
                     } label: {
                         Label("Picture in Picture", systemImage: "pip.enter")
                     }
@@ -177,8 +196,7 @@
                             get: { speed },
                             set: { value in
                                 speed = value
-                                playback.player.defaultRate = value
-                                if playback.player.rate > 0 { playback.player.rate = value }
+                                playback.setSpeed(value)
                                 reveal()
                             })
                     ) {
@@ -198,12 +216,12 @@
                     Section("Audio") {
                         ForEach(ticket.audio) { track in
                             trackButton(
-                                track.canCopyAudio || ViewingPreferences.policy != .never
+                                ticket.playsOriginalAudio(track) || ViewingPreferences.policy.allowsConversion
                                     ? track.label : track.label + " · Needs audio conversion",
                                 selected: track.id == ticket.audioIndex
                             ) {
                                 playback.changeTracks(audio: track.id, captions: ticket.captionIndex)
-                            }.disabled(!track.canCopyAudio && ViewingPreferences.policy == .never)
+                            }.disabled(!ticket.playsOriginalAudio(track) && !ViewingPreferences.policy.allowsConversion)
                                 .accessibilityIdentifier("audio.\(track.id)")
                         }
                     }
@@ -279,7 +297,7 @@
 
         private var footer: some View {
             VStack(alignment: .leading, spacing: 6) {
-                if let fallback = playback.fallback { Text(fallback).font(.footnote) }
+                if let fallback = playback.fallback { Text(locale.label(fallback)).font(.footnote) }
                 if playback.reportFailed { Text("Progress hasn’t synced.").font(.footnote) }
                 HStack(spacing: 12) {
                     switch playback.choice {
@@ -295,7 +313,7 @@
                     }
                     Spacer(minLength: 0)
                     if let marker = playback.skipMarker {
-                        Button(marker.kind == "Intro" ? "Skip Intro" : "Skip Credits") {
+                        Button(marker.skipLabel) {
                             playback.seek(to: marker.end)
                             reveal()
                         }.buttonStyle(.glass).accessibilityIdentifier("playback.skip")

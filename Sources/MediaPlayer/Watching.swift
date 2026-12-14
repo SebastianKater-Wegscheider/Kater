@@ -5,8 +5,14 @@ struct PlaybackSettings: View {
     @AppStorage(ViewingPreferences.autoplay) private var autoplay = false
     @AppStorage(ViewingPreferences.audio) private var audio = "original"
     @AppStorage(ViewingPreferences.subtitles) private var subtitles = "server"
+    #if !KATER_AV_ONLY
+        @AppStorage(ViewingPreferences.avPlayerOnly) private var avOnly = false
+    #endif
     @AppStorage(ViewingPreferences.transcoding) private var transcoding = TranscodingPolicy.never
     @AppStorage(ViewingPreferences.bitrate) private var bitrate = 0
+
+    @AppStorage(ViewingPreferences.replayCaptions) private var replayCaptions = false
+    @AppStorage(ViewingPreferences.liveHistory) private var liveHistory = false
 
     private var languages: some View {
         ForEach(ViewingPreferences.languages, id: \.self) { code in
@@ -42,7 +48,20 @@ struct PlaybackSettings: View {
                 )
             }
             Section {
+                Toggle("Show subtitles on skip back", isOn: $replayCaptions)
+                Toggle("Keep up to a minute of live TV", isOn: $liveHistory)
+            } footer: {
+                Text("Temporary subtitles use available text tracks. The live buffer uses memory for MPEG-TS channels. HLS channels use the provider’s playback window.")
+            }
+            Section {
+                #if !KATER_AV_ONLY
+                    Picker("Player", selection: $avOnly) {
+                        Text("Automatic (AVPlayer + MPV)").tag(false)
+                        Text("AVPlayer only").tag(true)
+                    }
+                #endif
                 Picker("Server Transcoding", selection: $transcoding) {
+                    Text("Direct Play only").tag(TranscodingPolicy.directOnly)
                     Text("Off").tag(TranscodingPolicy.never)
                     Text("Audio Only").tag(TranscodingPolicy.audioOnly)
                     Text("When Needed").tag(TranscodingPolicy.whenNeeded)
@@ -59,6 +78,8 @@ struct PlaybackSettings: View {
                 Text("Jellyfin on this device")
             } footer: {
                 switch transcoding {
+                case .directOnly:
+                    Text("Open the original file only. No repackaging or conversion.")
                 case .never:
                     Text(
                         "Use the original video and audio. Jellyfin can repackage them without re-encoding. Incompatible tracks stay off."

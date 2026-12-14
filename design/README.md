@@ -1,5 +1,7 @@
 # The first design review
 
+These early prototypes set the tasks for [Kater’s private alpha](../ALPHA.md). Compare them with the [running app](../README.md#screenshots) and the [story behind the artwork](../docs/BRANDING.md).
+
 **Find out whether the next thing to watch is where people expect it.** Start on the phone, pause an episode, then pick up the remote. Finally, try watching a match when the library goes offline.
 
 Open the local `design/Alpha.figcraft` in FigCraft 0.18.1. Select the page and starting frame below, then choose **Present** (⌥⌘Return). Each device has its own starting point. Switching devices is part of the exercise. The file uses fictional media, fixed times and simulated states.

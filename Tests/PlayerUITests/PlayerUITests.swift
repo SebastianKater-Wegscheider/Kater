@@ -118,12 +118,16 @@ final class PlayerUITests: XCTestCase {
             let play = app.buttons["featured.play"].firstMatch
             XCTAssertTrue(play.waitForExistence(timeout: 8))
             let playY = play.frame.midY
+            let pagerY = next.frame.midY
+            XCTAssertFalse(play.frame.intersects(next.frame))
             let initial = play.value as? String
             record("Home highlights")
             next.tap()
             XCTAssertTrue(app.buttons["featured.details"].firstMatch.waitForExistence(timeout: 8))
             XCTAssertNotEqual(play.value as? String, initial)
             XCTAssertEqual(play.frame.midY, playY, accuracy: 1)
+            XCTAssertEqual(next.frame.midY, pagerY, accuracy: 1)
+            XCTAssertFalse(play.frame.intersects(next.frame))
             record("Second highlight")
             app.buttons["Library"].firstMatch.tap()
             let menu = app.buttons["library.sort"]
@@ -563,7 +567,11 @@ final class PlayerUITests: XCTestCase {
             let season = app.buttons["season.picker"].firstMatch
             record("TV series")
             remote.press(.down)
-            XCTAssertTrue(season.wait(for: \.hasFocus, toEqual: true, timeout: 4))
+            // A glass Menu on tvOS 27 can route focus to its inner control.
+            XCTAssertTrue(
+                season.wait(for: \.hasFocus, toEqual: true, timeout: 1)
+                    || season.otherElements.firstMatch.wait(for: \.hasFocus, toEqual: true, timeout: 3))
+            XCTAssertEqual(season.label, "Season 1")
             remote.press(.down)
             let first = app.buttons["episode.S1 E1"].firstMatch
             XCTAssertTrue(first.wait(for: \.hasFocus, toEqual: true, timeout: 4))

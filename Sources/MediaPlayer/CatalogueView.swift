@@ -319,7 +319,7 @@ struct TitleDetail: View {
             if !metadata.isEmpty { Text(metadata).font(.subheadline.weight(.medium)) }
         }
         .padding(.horizontal, 22).padding(.bottom, 22)
-        .frame(maxWidth: .infinity, minHeight: 295, alignment: .bottomLeading)
+        .frame(maxWidth: .infinity, minHeight: 340, alignment: .bottomLeading)
         .background {
             LibraryImage(keys: bannerImages, seed: title.id, fitBackdrop: true)
                 .overlay {
@@ -445,9 +445,12 @@ struct TitleDetail: View {
                                     } label: {
                                         HStack {
                                             Text(locale.season(season)).font(.headline)
-                                            Image(systemName: "chevron.down").font(.caption)
+                                            Image(systemName: "chevron.down").font(.caption).accessibilityHidden(true)
                                         }
-                                    }.buttonStyle(.glass).accessibilityIdentifier("season.picker")
+                                    }
+                                    .buttonStyle(.glass)
+                                    .accessibilityLabel(locale.season(season))
+                                    .accessibilityIdentifier("season.picker")
                                 } else {
                                     Text(locale.season(season)).font(.title3.bold()).accessibilityAddTraits(.isHeader)
                                 }

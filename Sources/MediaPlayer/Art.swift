@@ -63,7 +63,7 @@ struct LibraryImage: View {
                 if let image {
                     let artwork = Image(decorative: image, scale: 1).resizable()
                     if fitBackdrop {
-                        FittedBackdrop(image: image).equatable().transition(.opacity)
+                        FittedBackdrop(image: image).transition(.opacity)
                     } else {
                         artwork.scaledToFill().transition(.opacity)
                     }
@@ -83,34 +83,14 @@ struct LibraryImage: View {
     }
 }
 
-/// Project the whole artwork onto a smooth two-dimensional colour field.
-/// Sampling is independent of window size and reuses the decoded hero image.
-private struct FittedBackdrop: View, Equatable {
+/// Keep the entire original in view. Only the defocused background fills the
+/// stage. Both layers share the one image already decoded by the artwork store.
+private struct FittedBackdrop: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     let image: CGImage
 
-    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.image === rhs.image }
-
-    private func palette() -> [Color] {
-        let side = 3
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-            let context = CGContext(
-                data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
-                space: space, bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue),
-            let data = context.data
-        else { return Array(repeating: .black, count: side * side) }
-        context.interpolationQuality = .high
-        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
-        return withExtendedLifetime(context) {
-            let pixels = data.assumingMemoryBound(to: UInt8.self)
-            return (0..<(side * side)).map { i in
-                let p = pixels.advanced(by: i * 4)
-                return Color(.sRGB, red: Double(p[0]) / 255, green: Double(p[1]) / 255, blue: Double(p[2]) / 255)
-            }
-        }
-    }
-
     var body: some View {
-        let colours = palette()
         GeometryReader { geo in
             let size = geo.size
             let aspect = CGFloat(image.width) / CGFloat(image.height)
@@ -120,22 +100,23 @@ private struct FittedBackdrop: View, Equatable {
             let gap = horizontal
                 ? 1 - size.height * aspect / max(1, size.width)
                 : 1 - size.width / aspect / max(1, size.height)
-            let feather = min(0.36, max(0.01, gap * 1.4))
+            // The image mask is relative to the original, the material to the
+            // entire stage. Keep their edges aligned as the window changes size.
+            let feather = min(0.30, max(0.001, gap * 1.3))
+            let reach = gap + (1 - gap) * feather
+            let art = Image(decorative: image, scale: 1).resizable()
             ZStack(alignment: horizontal ? .trailing : .top) {
-                MeshGradient(
-                    width: 3, height: 3,
-                    points: [
-                        [0, 0], [0.55, 0], [1, 0],
-                        [0, 0.6], [0.46, 0.38], [1, 0.45],
-                        [0, 1], [0.50, 1], [1, 1],
-                    ], colors: colours, smoothsColors: true)
-                    .frame(width: size.width, height: size.height)
-                Image(decorative: image, scale: 1).resizable().scaledToFit()
+                if !reduceTransparency && gap > 0 {
+                    art.scaledToFill()
+                        .frame(width: size.width, height: size.height)
+                        .clipped()
+                        .blur(radius: min(size.width, size.height) * 0.1, opaque: true)
+                }
+                art.scaledToFit()
                     .mask {
                         LinearGradient(stops: [
                             .init(color: .clear, location: 0),
                             .init(color: .black.opacity(0.10), location: feather * 0.2),
-                            .init(color: .black.opacity(0.50), location: feather * 0.5),
                             .init(color: .black.opacity(0.90), location: feather * 0.8),
                             .init(color: .black, location: feather),
                         ], startPoint: start, endPoint: end)
@@ -144,19 +125,27 @@ private struct FittedBackdrop: View, Equatable {
             .frame(width: size.width, height: size.height, alignment: horizontal ? .trailing : .top)
             .background(.black)
             .overlay {
-                // Darken the type area over the entire extension. Ease into the
-                // original beyond the seam, wherever the fitted image starts.
-                let reach = min(1, max(0.01, gap + (1 - gap) * feather * 1.35))
+                if !reduceTransparency && gap > 0 {
+                    Rectangle().fill(.regularMaterial)
+                        .mask {
+                            LinearGradient(stops: [
+                                .init(color: .black.opacity(0.82), location: 0),
+                                .init(color: .black.opacity(0.65), location: gap * 0.8),
+                                .init(color: .black.opacity(0.45), location: gap),
+                                .init(color: .clear, location: reach),
+                            ], startPoint: start, endPoint: end)
+                        }
+                }
+            }
+            .overlay {
                 LinearGradient(stops: [
-                    .init(color: .black.opacity(0.91), location: 0),
-                    .init(color: .black.opacity(0.84), location: reach * 0.29),
-                    .init(color: .black.opacity(0.72), location: reach * 0.54),
-                    .init(color: .black.opacity(0.48), location: reach * 0.75),
-                    .init(color: .black.opacity(0.12), location: reach * 0.91),
+                    .init(color: .black.opacity(contrast == .increased ? 0.86 : 0.56), location: 0),
+                    .init(color: .black.opacity(contrast == .increased ? 0.60 : 0.24), location: reach * 0.66),
                     .init(color: .clear, location: reach),
                 ], startPoint: start, endPoint: end)
             }
         }
+        .environment(\.colorScheme, .dark)
     }
 }
 
@@ -178,6 +167,7 @@ struct Hero<Art: View>: View {
     var live = false
     var compact = false
     var featured: Film?
+    var pages: HighlightPages?
     @ViewBuilder let art: Art
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.colorSchemeContrast) private var contrast
@@ -192,11 +182,19 @@ struct Hero<Art: View>: View {
 
     private var highContrast: Bool { solid || contrast == .increased }
 
+    private var minimumHeight: CGFloat? {
+        if largeText { return nil }
+        if featured == nil { return compact ? height * 0.70 : height }
+        return compact ? height : height * 1.28
+    }
+
     #if os(iOS)
         @Environment(\.horizontalSizeClass) private var widthClass
         private var prominent: Bool { widthClass == .regular }
+        private var inlinePages: Bool { widthClass == .compact && featured != nil && !largeText }
     #else
         private var prominent: Bool { false }
+        private var inlinePages: Bool { false }
     #endif
 
     #if os(tvOS)
@@ -247,13 +245,25 @@ struct Hero<Art: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 6 : 9) {
             if let featured, !largeText {
-                Label(
-                    LocalizedStringKey(featured.hasProgress ? "Continue Watching" : featured.isEpisode ? "Up Next" : "Featured"),
-                    systemImage: featured.hasProgress ? "play.circle.fill" : "sparkles.tv"
-                )
-                .font(.subheadline.weight(.semibold)).lineLimit(1)
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(.black.opacity(0.62), in: Capsule())
+                // In portrait, faces tend to sit in the first few rows of the image.
+                // Keep both capsules together above the title, clear of the top edge.
+                if inlinePages { Spacer(minLength: 68) }
+                HStack(spacing: 6) {
+                    let badge = Label(
+                        LocalizedStringKey(featured.hasProgress ? "Continue Watching" : featured.isEpisode ? "Up Next" : "Featured"),
+                        systemImage: featured.hasProgress ? "play.circle.fill" : "sparkles.tv")
+                    ViewThatFits(in: .horizontal) {
+                        badge.fixedSize()
+                        badge.labelStyle(.iconOnly)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(.black.opacity(0.62), in: Capsule())
+                    if inlinePages, let pages {
+                        Spacer(minLength: 0)
+                        pages
+                    }
+                }
             }
             if live {
                 HStack(spacing: 5) {
@@ -264,7 +274,7 @@ struct Hero<Art: View>: View {
                 .background(.white, in: Capsule())
                 .accessibilityElement(children: .ignore).accessibilityLabel("Live")
             }
-            if !largeText { Spacer(minLength: featured != nil ? 0 : compact ? 12 : 40) }
+            if !largeText && !inlinePages { Spacer(minLength: featured != nil ? 0 : compact ? 12 : 40) }
             HeroTitle(text: title)
                 .frame(height: largeText || featured == nil ? nil : titleHeight * (compact ? 0.8 : 1),
                     alignment: .bottomLeading)
@@ -288,7 +298,7 @@ struct Hero<Art: View>: View {
             }
         }.padding(largeText ? 16 : compact ? 18 : 24)
             .frame(
-                maxWidth: .infinity, minHeight: largeText ? nil : compact ? height * 0.70 : height, alignment: .leading
+                maxWidth: .infinity, minHeight: minimumHeight, alignment: .leading
             )
             .foregroundStyle(.white)
             .background {
@@ -315,5 +325,8 @@ struct Hero<Art: View>: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 24))
             .environment(\.colorScheme, .dark)
+            .overlay(alignment: .topTrailing) {
+                if !inlinePages { pages?.padding(14) }
+            }
     }
 }

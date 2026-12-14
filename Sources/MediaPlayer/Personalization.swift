@@ -126,6 +126,29 @@ struct HeroTitle: View {
     }
 }
 
+struct HighlightPages: View {
+    let index: Int
+    let count: Int
+    let move: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button { move(-1) } label: {
+                Image(systemName: "chevron.left").frame(minWidth: 44, minHeight: 44)
+            }.accessibilityLabel("Previous highlight")
+            Text("\(index + 1)/\(count)").font(.caption.monospacedDigit())
+                .accessibilityLabel("\(index + 1) of \(count)")
+            Button { move(1) } label: {
+                Image(systemName: "chevron.right").frame(minWidth: 44, minHeight: 44)
+            }.accessibilityLabel("Next highlight").accessibilityIdentifier("highlight.next")
+        }
+        .fixedSize()
+        .foregroundStyle(.white)
+        .buttonStyle(.plain)
+        .background(.black.opacity(0.55), in: Capsule())
+    }
+}
+
 struct Highlights: View {
     @Environment(\.locale) private var locale
     @Environment(Library.self) private var library
@@ -154,53 +177,35 @@ struct Highlights: View {
         let index = offset % films.count
         let film = films[index]
         let next = films[(index + 1) % films.count]
+        let move: (Int) -> Void = { change in
+            manual = true
+            offset = (index + films.count + change) % films.count
+        }
         Group {
             #if os(tvOS)
                 TVStage(film: film, title: library.catalogue.title(for: film), play: play) {
                     if films.count > 1 {
-                        TVPages(index: index, count: films.count) { change in
-                            manual = true
-                            offset = (index + films.count + change) % films.count
-                        }
+                        TVPages(index: index, count: films.count, move: move)
                     }
                 }
-                .onScrollVisibilityChange(threshold: 0.6) { visible = $0 }
             #else
                 Hero(
                     title: film.name, detail: film.subtitle,
                     actionTitle: film.hasProgress ? locale.label("Resume") + "  " + film.position.timestamp : locale.label("Play"),
-                    action: { play(film) }, compact: compact, featured: film
+                    action: { play(film) }, compact: compact, featured: film,
+                    pages: films.count > 1 && type <= .large
+                        ? HighlightPages(index: index, count: films.count, move: move) : nil
                 ) {
                     LibraryImage(keys: ArtworkKey.images(for: film, cinematic: true), seed: film.titleItemID,
                         fitBackdrop: true).id(film.id).transition(.opacity)
                 }
-                .overlay(alignment: .topTrailing) {
-                    if films.count > 1 && type <= .large {
-                        HStack(spacing: 0) {
-                            Button {
-                                manual = true
-                                offset = (index + films.count - 1) % films.count
-                            } label: {
-                                Image(systemName: "chevron.left").frame(minWidth: 44, minHeight: 44)
-                            }.accessibilityLabel("Previous highlight")
-                            Text("\(index + 1)/\(films.count)").font(.caption.monospacedDigit())
-                            Button {
-                                manual = true
-                                offset = (index + 1) % films.count
-                            } label: {
-                                Image(systemName: "chevron.right").frame(minWidth: 44, minHeight: 44)
-                            }.accessibilityLabel("Next highlight").accessibilityIdentifier("highlight.next")
-                        }.foregroundStyle(.white)
-                            .buttonStyle(.plain)
-                            .background(.black.opacity(0.55), in: Capsule()).padding(14)
-                    }
-                }
             #endif
         }
+        .onScrollVisibilityChange(threshold: 0.6) { visible = $0 }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: index)
         .contextMenu { FilmActions(film: film) }
-        .task(id: next.id) {
-            guard films.count > 1, type <= .large else { return }
+        .task(id: visible ? next.id : nil) {
+            guard visible, films.count > 1, type <= .large else { return }
             try? await Task.sleep(for: .milliseconds(500))
             guard !Task.isCancelled, playback.choice == nil, let store = library.artwork else { return }
             _ = await store.image(ArtworkKey.images(for: next, cinematic: true))

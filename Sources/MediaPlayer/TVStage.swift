@@ -119,7 +119,7 @@
             }
             .defaultFocus($playFocused, true)
             .padding(.bottom, 10)
-            .frame(maxWidth: .infinity, minHeight: 590, alignment: .bottomLeading)
+            .frame(maxWidth: .infinity, minHeight: 620, alignment: .bottomLeading)
             .background {
                 LibraryImage(
                     keys: images ?? ArtworkKey.images(for: film, cinematic: true), seed: film.titleItemID,

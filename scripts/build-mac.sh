@@ -25,7 +25,11 @@ sed -e 's/$(EXECUTABLE_NAME)/Player/g' -e 's/$(PRODUCT_BUNDLE_IDENTIFIER)/cloud.
 cp Config/Player.icns "$bundle/Contents/Resources/Player.icns"
 plutil -insert LSMinimumSystemVersion -string "$minimum" "$bundle/Contents/Info.plist"
 plutil -insert CFBundleIconFile -string Player.icns "$bundle/Contents/Info.plist"
-if revision="$(git rev-parse --short=12 HEAD 2>/dev/null)" && [[ "$revision" =~ ^[0-9a-f]{12}$ ]]; then
+# Snapshot archives have no .git directory. Set the revision before signing.
+if [[ -n "${KATER_MAC_REVISION:-}" ]]; then
+    [[ "$KATER_MAC_REVISION" =~ ^[0-9a-f]{12}(-modified)?$ ]] || { echo "Invalid Mac revision" >&2; exit 2; }
+    plutil -insert PlayerRevision -string "$KATER_MAC_REVISION" "$bundle/Contents/Info.plist"
+elif revision="$(git rev-parse --short=12 HEAD 2>/dev/null)" && [[ "$revision" =~ ^[0-9a-f]{12}$ ]]; then
     if [[ -n "$(git status --porcelain -- Sources Package.swift Config project.yml scripts/build-mac.sh)" ]]; then
         revision="$revision-modified"
     fi
@@ -34,6 +38,16 @@ fi
 DEVELOPER_DIR="${developer:-${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}}" xcrun xcstringstool compile Sources/MediaPlayer/Localizable.xcstrings \
     --output-directory "$bundle/Contents/Resources"
 plutil -lint "$bundle/Contents/Info.plist"
-codesign --force --sign - "$bundle"
+# Keep one designated requirement across local updates. A configured
+# certificate that is missing or expired must fail the build.
+identity="${KATER_MAC_SIGN_IDENTITY:-}"
+if [[ -z "$identity" ]]; then
+    identity="$(git config --local --get kater.macSigningIdentity 2>/dev/null || true)"
+fi
+if [[ -z "$identity" ]]; then
+    echo "Using ad hoc signing. Keychain access may need approval after updates." >&2
+    identity=-
+fi
+codesign --force --sign "$identity" "$bundle"
 codesign --verify --strict "$bundle"
 echo "$bundle"

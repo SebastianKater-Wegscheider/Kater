@@ -59,11 +59,13 @@ def main():
         env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(folder))
         for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
             env.pop(key, None)
+        env["KATER_MAC_REVISION"] = commit[:12]
+        if not env.get("KATER_MAC_SIGN_IDENTITY"):
+            env["KATER_MAC_SIGN_IDENTITY"] = output(
+                "git", "config", "--local", "--default", "-", "--get", "kater.macSigningIdentity")
         run("scripts/build-mac.sh", "release", cwd=source, env=env)
         bundle = source / ".local/Player.app"
         info = bundle / "Contents/Info.plist"
-        run("plutil", "-insert", "PlayerRevision", "-string", commit[:12], info)
-        run("codesign", "--force", "--sign", "-", bundle)
         run("codesign", "--verify", "--strict", bundle)
         if output("plutil", "-extract", "PlayerRevision", "raw", info) != commit[:12]:
             raise SystemExit("Snapshot has an unexpected revision")

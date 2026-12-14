@@ -11,7 +11,9 @@ scripts/build-mac.sh release
 open .local/Player.app
 ```
 
-The script verifies the local ad hoc signature. This build is for the Mac that built it. It has no Developer ID signature, notarization or TestFlight approval. Build again from an earlier known-good checkout to roll back. Quit Player before replacing it. Rebuilding with a different signature may prompt for Keychain access.
+The script verifies the local signature. This build is for the Mac that built it. It has no Developer ID signature, notarization or TestFlight approval. Build again from an earlier known-good checkout to roll back. Quit Player before replacing it. By default, ad hoc signing can cause repeated Keychain prompts when the binary changes.
+
+To reuse the same local signing identity, run `security find-identity -v -p codesigning` and choose your Apple Development certificate. Set its 40-character fingerprint once with `git config --local kater.macSigningIdentity "<fingerprint>"`. The setting stays in this checkout. Local builds and Mac snapshots use it. If you trust the newly signed app, choose **Always Allow** on the first macOS prompt for each saved connection. After certificate renewal, update the fingerprint. For builds outside Git, set `KATER_MAC_SIGN_IDENTITY` explicitly. Changing the signing identity or signing the finished app again with `-` can trigger another prompt.
 
 To keep a known build, run `python3 scripts/snapshot-mac.py` from a clean Git checkout. It exports the committed app sources, builds in a temporary directory, verifies the signature and keeps the app and full Git revision in `.local/releases/<commit>/`. Existing snapshots stay untouched. Quit Player before opening another snapshot. All versions use the same local account storage. Returning to an older app does not undo changes to saved data or server history.
 

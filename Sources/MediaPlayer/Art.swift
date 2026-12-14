@@ -216,10 +216,8 @@ struct Hero<Art: View>: View {
     #if os(iOS)
         @Environment(\.horizontalSizeClass) private var widthClass
         private var prominent: Bool { widthClass == .regular }
-        private var inlinePages: Bool { widthClass == .compact && featured != nil && !largeText }
     #else
         private var prominent: Bool { false }
-        private var inlinePages: Bool { false }
     #endif
 
     #if os(tvOS)
@@ -257,39 +255,22 @@ struct Hero<Art: View>: View {
     }
 
     @Environment(Library.self) private var library
-    @ViewBuilder private var detailsLink: some View {
+    // Put the link behind the label and the separate Play button. The scroll
+    // view can cancel a tap during a swipe without competing tap gestures.
+    @ViewBuilder private var cardLink: some View {
         if let featured, let title = library.catalogue.title(for: featured) {
             NavigationLink(value: TitleRoute(id: title.id)) {
-                Label("Details", systemImage: "info.circle").labelStyle(.iconOnly)
-                    .frame(minWidth: 28, minHeight: 28)
-            }.buttonStyle(.glass).controlSize(.large).accessibilityLabel("Details for \(title.name)")
-                .accessibilityIdentifier("featured.details")
+                Color.clear.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Details for \(title.name)")
+            .accessibilityValue(Text(verbatim: detail))
+            .accessibilityIdentifier("featured.details")
         }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 6 : 9) {
-            if let featured, !largeText {
-                // In portrait, faces tend to sit in the first few rows of the image.
-                // Keep both capsules together above the title, clear of the top edge.
-                if inlinePages { Spacer(minLength: 68) }
-                HStack(spacing: 6) {
-                    let badge = Label(
-                        LocalizedStringKey(featured.hasProgress ? "Continue Watching" : featured.isEpisode ? "Up Next" : "Featured"),
-                        systemImage: featured.hasProgress ? "play.circle.fill" : "sparkles.tv")
-                    ViewThatFits(in: .horizontal) {
-                        badge.fixedSize()
-                        badge.labelStyle(.iconOnly)
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(.black.opacity(0.62), in: Capsule())
-                    if inlinePages, let pages {
-                        Spacer(minLength: 0)
-                        pages
-                    }
-                }
-            }
             if live {
                 HStack(spacing: 5) {
                     Circle().fill(Color(red: 0.79, green: 0.09, blue: 0.12)).frame(width: 7, height: 7)
@@ -299,18 +280,22 @@ struct Hero<Art: View>: View {
                 .background(.white, in: Capsule())
                 .accessibilityElement(children: .ignore).accessibilityLabel("Live")
             }
-            if !largeText && !inlinePages { Spacer(minLength: featured != nil ? 0 : compact ? 12 : 40) }
+            if !largeText { Spacer(minLength: featured != nil ? 0 : compact ? 12 : 40) }
             HeroTitle(text: title)
                 .frame(height: largeText || featured == nil ? nil : titleHeight * (compact ? 0.8 : 1),
                     alignment: .bottomLeading)
+                .allowsHitTesting(false)
+                .accessibilityHidden(featured != nil)
             if largeText {
                 // Keep the main action near the top even at the largest text size.
                 playAction.buttonStyle(.plain)
-                Text(detail).font(.subheadline)
-                detailsLink
+                Text(detail).font(.subheadline).allowsHitTesting(false)
+                    .accessibilityHidden(featured != nil)
             } else {
                 Text(detail).font(.headline)
                     .lineLimit(featured == nil ? 3 : 2, reservesSpace: featured != nil)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(featured != nil)
                 HStack(spacing: 12) {
                     if highContrast || prominent || featured != nil {
                         playAction.buttonStyle(.borderedProminent).tint(.white).foregroundStyle(.black)
@@ -318,8 +303,7 @@ struct Hero<Art: View>: View {
                         playAction.buttonStyle(.glass)
                             .background(.black.opacity(0.55), in: Capsule())
                     }
-                    detailsLink
-                    if !inlinePages, let pages {
+                    if let pages {
                         // A longer Resume label must not move the paging buttons.
                         pages.frame(maxWidth: .infinity, alignment: .trailing)
                     }
@@ -330,6 +314,7 @@ struct Hero<Art: View>: View {
                 maxWidth: .infinity, minHeight: minimumHeight, alignment: .leading
             )
             .foregroundStyle(.white)
+            .background { cardLink }
             .background {
                 art.overlay {
                     GeometryReader { geo in
@@ -349,7 +334,7 @@ struct Hero<Art: View>: View {
             .overlay(alignment: .bottom) {
                 if let featured, featured.hasProgress && featured.duration > 0 {
                     ProgressView(value: min(1, featured.position / featured.duration))
-                        .progressViewStyle(.linear).tint(.white).accessibilityHidden(true)
+                        .progressViewStyle(.linear).tint(.white).accessibilityHidden(true).allowsHitTesting(false)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 24))

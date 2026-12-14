@@ -1,5 +1,8 @@
 import MediaCore
 import SwiftUI
+#if os(iOS)
+    import UIKit
+#endif
 
 enum ShelfRow: String, CaseIterable, Identifiable {
     case resume = "Continue Watching"
@@ -149,6 +152,39 @@ struct HighlightPages: View {
     }
 }
 
+#if os(iOS)
+    private struct HighlightDots: UIViewRepresentable {
+        let index: Int
+        let count: Int
+        let select: (Int) -> Void
+
+        @MainActor final class Coordinator: NSObject {
+            var select: (Int) -> Void
+            init(select: @escaping (Int) -> Void) { self.select = select }
+
+            @objc func changed(_ sender: UIPageControl) { select(sender.currentPage) }
+        }
+
+        func makeCoordinator() -> Coordinator { Coordinator(select: select) }
+
+        func makeUIView(context: Context) -> UIPageControl {
+            let control = UIPageControl()
+            control.backgroundStyle = .minimal
+            control.pageIndicatorTintColor = .tertiaryLabel
+            control.currentPageIndicatorTintColor = .label
+            control.accessibilityIdentifier = "highlight.pages"
+            control.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .valueChanged)
+            return control
+        }
+
+        func updateUIView(_ control: UIPageControl, context: Context) {
+            context.coordinator.select = select
+            control.numberOfPages = count
+            control.currentPage = index
+        }
+    }
+#endif
+
 struct Highlights: View {
     @Environment(\.locale) private var locale
     @Environment(Library.self) private var library
@@ -164,6 +200,59 @@ struct Highlights: View {
     let first: Film
     let compact: Bool
     let play: (Film) -> Void
+
+    #if !os(tvOS)
+        private func card(_ film: Film, pages: HighlightPages? = nil) -> some View {
+            Hero(
+                title: film.name, detail: film.subtitle,
+                actionTitle: film.hasProgress ? locale.label("Resume") + "  " + film.position.timestamp : locale.label("Play"),
+                action: { play(film) }, compact: compact, featured: film, pages: pages
+            ) {
+                LibraryImage(keys: ArtworkKey.images(for: film, cinematic: true), seed: film.titleItemID,
+                    fitBackdrop: true).id(film.id).transition(.opacity)
+            }
+            .contextMenu { FilmActions(film: film) }
+        }
+    #endif
+
+    #if os(iOS)
+        private func carousel(_ films: [Film], index: Int) -> some View {
+            VStack(spacing: 0) {
+                if films.count == 1 || type.isAccessibilitySize {
+                    // Let unlimited accessibility text determine the active card's height.
+                    card(films[index])
+                } else {
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: 0) {
+                            ForEach(films.indices, id: \.self) { position in
+                                card(films[position])
+                                    .containerRelativeFrame(.horizontal)
+                                    .accessibilityHidden(position != index)
+                            }
+                        }.scrollTargetLayout()
+                    }
+                    .scrollIndicators(.hidden)
+                    .scrollTargetBehavior(.paging)
+                    .scrollPosition(id: Binding<Int?>(
+                        get: { index },
+                        set: { if let page = $0, films.indices.contains(page) { offset = page } }
+                    ), anchor: .center)
+                    .onScrollPhaseChange { _, phase in
+                        if phase == .interacting { manual = true }
+                    }
+                }
+                if films.count > 1 {
+                    HighlightDots(index: index, count: films.count) { page in
+                        manual = true
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { offset = page }
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .frame(height: 44)
+                }
+            }
+        }
+    #endif
+
     var body: some View {
         let candidates = library.discovery.recommendations + library.catalogue.recentlyAdded
         let films =
@@ -175,48 +264,49 @@ struct Highlights: View {
                 }
             }
         let index = offset % films.count
-        let film = films[index]
         let next = films[(index + 1) % films.count]
-        let move: (Int) -> Void = { change in
-            manual = true
-            offset = (index + films.count + change) % films.count
-        }
         Group {
-            #if os(tvOS)
-                TVStage(film: film, title: library.catalogue.title(for: film), play: play) {
-                    if films.count > 1 {
-                        TVPages(index: index, count: films.count, move: move)
-                    }
-                }
+            #if os(iOS)
+                carousel(films, index: index)
             #else
-                Hero(
-                    title: film.name, detail: film.subtitle,
-                    actionTitle: film.hasProgress ? locale.label("Resume") + "  " + film.position.timestamp : locale.label("Play"),
-                    action: { play(film) }, compact: compact, featured: film,
-                    pages: films.count > 1 && type <= .large
-                        ? HighlightPages(index: index, count: films.count, move: move) : nil
-                ) {
-                    LibraryImage(keys: ArtworkKey.images(for: film, cinematic: true), seed: film.titleItemID,
-                        fitBackdrop: true).id(film.id).transition(.opacity)
+                let film = films[index]
+                let move: (Int) -> Void = { change in
+                    manual = true
+                    offset = (index + films.count + change) % films.count
                 }
+                #if os(tvOS)
+                    TVStage(film: film, title: library.catalogue.title(for: film), play: play) {
+                        if films.count > 1 {
+                            TVPages(index: index, count: films.count, move: move)
+                        }
+                    }
+                    .contextMenu { FilmActions(film: film) }
+                #else
+                    card(film, pages: films.count > 1 && type <= .large
+                        ? HighlightPages(index: index, count: films.count, move: move) : nil)
+                #endif
             #endif
         }
         .onScrollVisibilityChange(threshold: 0.6) { visible = $0 }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: index)
-        .contextMenu { FilmActions(film: film) }
+        #if !os(iOS)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: index)
+        #endif
         .task(id: visible ? next.id : nil) {
             guard visible, films.count > 1, type <= .large else { return }
             try? await Task.sleep(for: .milliseconds(500))
             guard !Task.isCancelled, playback.choice == nil, let store = library.artwork else { return }
             _ = await store.image(ArtworkKey.images(for: next, cinematic: true))
         }
-        .task(id: visible && rotate && !manual && !voiceOver && !reduceMotion && phase == .active && playback.choice == nil) {
+        .task(id: visible && rotate && !manual && !voiceOver && !reduceMotion && phase == .active
+            && playback.choice == nil && type <= .large ? films.count : 0) {
             guard visible, type <= .large, rotate, !manual, !voiceOver, !reduceMotion, phase == .active, playback.choice == nil,
                 films.count > 1
             else { return }
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(first.hasProgress && offset == 0 ? 30 : 12)) } catch { return }
-                offset += 1
+                let target = (offset + 1) % films.count
+                // Don't animate a rewind through all the intervening cards.
+                withAnimation(target == 0 ? nil : .easeInOut(duration: 0.35)) { offset = target }
             }
         }
     }

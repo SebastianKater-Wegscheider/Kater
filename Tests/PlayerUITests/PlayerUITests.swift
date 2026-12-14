@@ -111,24 +111,49 @@ final class PlayerUITests: XCTestCase {
             XCTAssertTrue(resume.isEnabled)
         }
 
+        func testHeroNavigation() throws {
+            let app = try launch(jellyfinOnly: true)
+            let card = app.buttons["featured.details"].firstMatch
+            let play = app.buttons["featured.play"].firstMatch
+            let dots = app.pageIndicators["highlight.pages"].firstMatch
+            XCTAssertTrue(card.wait(for: \.isHittable, toEqual: true, timeout: 45))
+            XCTAssertTrue(dots.waitForExistence(timeout: 12))
+            XCTAssertFalse(app.buttons["highlight.next"].exists)
+            XCTAssertTrue(card.frame.contains(play.frame))
+            XCTAssertGreaterThanOrEqual(dots.frame.minY, card.frame.maxY - 1)
+            let top = card.frame.minY
+            let playY = play.frame.midY
+            let first = card.label
+            record("Home highlights")
+            card.swipeLeft()
+            XCTAssertTrue(card.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            XCTAssertNotEqual(card.label, first)
+            XCTAssertEqual(card.frame.minY, top, accuracy: 1)
+            XCTAssertEqual(play.frame.midY, playY, accuracy: 1)
+            let second = card.label
+            record("Second highlight")
+
+            // An artwork tap and a title tap both navigate. Returning retains the page.
+            for y in [0.2, 0.56] {
+                card.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: y)).tap()
+                XCTAssertTrue(app.buttons["title.play"].firstMatch.waitForExistence(timeout: 12))
+                XCTAssertFalse(app.buttons["playback.close"].exists)
+                app.navigationBars.buttons.firstMatch.tap()
+                XCTAssertTrue(card.wait(for: \.isHittable, toEqual: true, timeout: 10))
+                XCTAssertEqual(card.label, second)
+            }
+            card.swipeRight()
+            XCTAssertTrue(card.wait(for: \.label, toEqual: first, timeout: 10))
+            play.tap()
+            let close = app.buttons["playback.close"].firstMatch
+            XCTAssertTrue(close.waitForExistence(timeout: 35))
+            XCTAssertFalse(app.buttons["title.play"].exists)
+            close.tap()
+        }
+
         func testDiscovery() throws {
             let app = try launch()
-            let next = app.buttons["highlight.next"]
-            XCTAssertTrue(next.waitForExistence(timeout: 45))
-            let play = app.buttons["featured.play"].firstMatch
-            XCTAssertTrue(play.waitForExistence(timeout: 8))
-            let playY = play.frame.midY
-            let pagerY = next.frame.midY
-            XCTAssertFalse(play.frame.intersects(next.frame))
-            let initial = play.value as? String
-            record("Home highlights")
-            next.tap()
-            XCTAssertTrue(app.buttons["featured.details"].firstMatch.waitForExistence(timeout: 8))
-            XCTAssertNotEqual(play.value as? String, initial)
-            XCTAssertEqual(play.frame.midY, playY, accuracy: 1)
-            XCTAssertEqual(next.frame.midY, pagerY, accuracy: 1)
-            XCTAssertFalse(play.frame.intersects(next.frame))
-            record("Second highlight")
+            XCTAssertTrue(app.buttons["featured.play"].firstMatch.waitForExistence(timeout: 45))
             app.buttons["Library"].firstMatch.tap()
             let menu = app.buttons["library.sort"]
             XCTAssertTrue(menu.waitForExistence(timeout: 8))

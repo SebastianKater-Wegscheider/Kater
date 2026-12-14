@@ -294,6 +294,10 @@ struct Hero<Art: View>: View {
                             .background(.black.opacity(0.55), in: Capsule())
                     }
                     detailsLink
+                    if !inlinePages, let pages {
+                        // A longer Resume label must not move the paging buttons.
+                        pages.frame(maxWidth: .infinity, alignment: .trailing)
+                    }
                 }.lineLimit(1)
             }
         }.padding(largeText ? 16 : compact ? 18 : 24)
@@ -325,8 +329,5 @@ struct Hero<Art: View>: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 24))
             .environment(\.colorScheme, .dark)
-            .overlay(alignment: .topTrailing) {
-                if !inlinePages { pages?.padding(14) }
-            }
     }
 }

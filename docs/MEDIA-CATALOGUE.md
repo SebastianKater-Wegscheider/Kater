@@ -7,7 +7,7 @@ Kater uses one backdrop renderer on macOS, iOS, iPadOS and tvOS. Apple's [tvOS m
 - Prefer a backdrop, then a still or cover. Keep the hero height independent of the selected image. Fit the full image at the top or trailing edge. Only the soft background may crop.
 - Reuse the same decoded image for both layers. The mask starts at the edge of the fitted picture and fades into the picture. Keep the title, controls and status outside the material. The [materials guidelines](https://developer.apple.com/design/human-interface-guidelines/materials) distinguish standard materials for content from Liquid Glass for controls.
 - Preserve the system-font title, a readable shadow or shade, and a neutral fallback for missing art. With Reduce Transparency, omit the material and its defocused copy. With Increase Contrast, darken the title area.
-- In compact iOS layouts, put the pager and the status above the title to leave the top of a group shot clear. Reserve room for a two-line title so that Play and the pager stay in place as labels change.
+- Keep the pager with the playback controls on wide layouts. In compact iOS layouts, put it next to the status above the title to leave the top of a group shot clear. Reserve room for a two-line title so that Play and the pager stay in place as labels change.
 - On Home, stop automatic rotation while the hero is offscreen. Respect manual selection, VoiceOver, Reduce Motion and the user's rotation setting. The next image can be prefetched when the hero is visible.
 
 ## Browse and focus

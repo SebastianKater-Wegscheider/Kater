@@ -6,19 +6,19 @@
 
 ## The banner
 
-The sunset over the lake comes from *North Lake*, the fictional series in our screenshots. The progress bar picks up the warm light on the water. It echoes the bars under unfinished films and episodes on Home.
+The sunset over the lake comes from *North Lake*, the fictional series in the screenshots. The progress bar picks up the warm light on the water. It echoes the bars under unfinished films and episodes on Home.
 
 ## Using the artwork
 
 - Write **Kater** in running text. Keep the cat and its play cutout together. Use the icon for a square space and the wide illustration when there is room for the name and landscape.
 - The [banner source](images/kater.svg) uses midnight blue `#101C30` behind the wordmark. The playhead uses peach `#FFB08A`. The [PNG](images/kater.png) keeps the lettering consistent across repository viewers. To render it with librsvg on Mac, run `rsvg-convert -w 2160 docs/images/kater.svg -o docs/images/kater.png` from the repository root.
-- A fork should be easy to tell apart from the original. We suggest choosing a distinct name, icon and bundle identifier, and crediting Kater in the project description. See the [source and trademark notice](../NOTICE.md).
+- A fork should be easy to tell apart from the original. A distinct name, icon and bundle identifier help identify a fork. The project description can credit Kater. See the [source and trademark notice](../NOTICE.md).
 
 ## Screenshots
 
 [![Kater on Apple TV with the cat and wordmark above the three source choices](images/apple-tv-welcome.jpg)](images/apple-tv-welcome.jpg)
 
-The [README](../README.md) and [guide](GUIDE.md) show running Kater views with fictional titles and purpose-made artwork. The screenshots come from an isolated preview build running on Mac and in Apple’s simulators. The guide uses the app’s sample schedule. These images illustrate the interface. [Playback checks](PLAYBACK.md) record what we have tested.
+The [README](../README.md) and [guide](GUIDE.md) show running Kater views with fictional titles and purpose-made artwork. The screenshots come from an isolated preview build running on Mac and in Apple’s simulators. The guide uses the app’s sample schedule. These images illustrate the interface. [Playback checks](PLAYBACK.md) document the test results.
 
 For a new set, use an isolated build with a fictional library. Keep the episode, progress, language and artwork consistent across screens. Capture the window or simulator directly. Check every frame for server addresses, accounts, private titles and third-party artwork before sharing it.
 

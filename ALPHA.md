@@ -8,7 +8,7 @@
 
 [The manifesto](MANIFESTO.md) describes the whole product. For alpha, one evening should work end to end.
 
-> On the train I start an episode in its original language and turn on English subtitles. I pause at 18:42. On Apple TV I can resume without searching. I switch to a favourite live channel. Later, with the media server offline, I can still watch live TV on my Mac.
+> Start an episode on iPhone with original audio and English subtitles. Pause at 18:42 and resume on Apple TV without searching. Switch to a favourite live channel. Take the media server offline and verify that live TV still works on Mac.
 
 ## Where the alpha stands
 
@@ -31,7 +31,7 @@ The [iPhone checks](docs/PLAYBACK.md#build-14-on-a-physical-iphone) cover changi
 
 The first draft has 26 frames across five scenarios. A second FigCraft file adds 37 frames for first use and interruptions. Start with the [design review](design/README.md) and its editable prototype. Use Apple’s actual [iOS and iPadOS 27](https://www.figma.com/community/file/1651309003795292092/ios-and-ipados-27) and [macOS 27](https://www.figma.com/community/file/1651309434229735362/macos-27) Figma components. Check glass over both bright and dark footage. Keep titles, captions and the guide legible when transparency is reduced.
 
-| Pass | What we make | What we need to learn |
+| Pass | Deliverable | Review question |
 | --- | --- | --- |
 | 1 · Daily use | iPhone Home, playback and subtitle selection. Apple TV resume, guide and live playback. Mac and iPad layouts. | Can someone resume and change sources without knowing how the app is organised? |
 | 2 · First use | Start empty. Connect just Jellyfin, just IPTV, then both. Show the sign-in flow on the TV with a remote. | Can someone get to their first picture without credentials for the other source? |
@@ -89,4 +89,4 @@ Log device, OS, build, fixture, playback method, network, timings, result and a 
 
 For one developer, budget **2–4 focused days** for design and review, **3–6** for setup and playback experiments, **10–16** for the three source and navigation steps, and **4–7** for device polish and testing. That gives a provisional **19–33 working days**. Re-estimate after the first real channel plays. A new decoding engine, external approvals and hardware access could extend the schedule.
 
-The [implementation roadmap (German)](ROADMAP.md) starts with migration tests and two independent Jellyfin connections. After alpha, take Emby and Plex through the same acceptance tests. The roadmap covers cross-provider deduplication, file libraries, sync, downloads and distribution. Advanced guide features and recommendation learning can follow. YouTube is on hold. Verify the [MPL 2.0 source notice](NOTICE.md), third-party credits and build instructions against a clean checkout before opening the repository to contributors.
+The [implementation roadmap](ROADMAP.md) starts with migration tests and two independent Jellyfin connections. After alpha, take Emby and Plex through the same acceptance tests. The roadmap covers cross-provider deduplication, file libraries, sync, downloads and distribution. Advanced guide features and recommendation learning can follow. YouTube is on hold. Verify the [MPL 2.0 source notice](NOTICE.md), third-party credits and build instructions against a clean checkout before opening the repository to contributors.

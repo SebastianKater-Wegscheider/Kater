@@ -54,7 +54,7 @@ def checkout():
         run("git", "-C", REPO, "checkout", "--detach", "FETCH_HEAD")
         run("git", "-C", REPO, "apply", PATCH)
     require(output("git", "-C", REPO, "rev-parse", "HEAD") == PIN, "Unexpected MPVUI commit")
-    # Compare against a temporary Git index with exactly our changes applied.
+    # Compare against a temporary Git index with only the recipe patch applied.
     with tempfile.TemporaryDirectory() as tmp:
         env = dict(os.environ, GIT_INDEX_FILE=str(Path(tmp) / "index"))
         run("git", "-C", REPO, "read-tree", PIN, env=env)
@@ -251,7 +251,7 @@ def inspect_framework(inputs, native, resources, platform, archs):
     shipped = native / "Libmpv"
     require(set(archs) == set(ARCHES[platform]), "Missing expected app architecture")
     # Signing can change the file hash. Compare all UUIDs and require exact
-    # bytes in our unsigned device archives.
+    # bytes in the unsigned device archives.
     def uuids(path):
         return set(re.findall(r"UUID: (\S+ \(\w+\))", output("xcrun", "dwarfdump", "--uuid", path)))
     reference = binary_for(original, platform)

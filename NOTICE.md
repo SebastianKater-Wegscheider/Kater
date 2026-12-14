@@ -12,7 +12,7 @@ This notice covers Kater’s original source code in [Sources](Sources/), [Tests
 
 ## Playback components
 
-Each dependency keeps its own terms. The components depend on the build you choose.
+Each dependency keeps its own terms. The components depend on the selected build.
 
 - **Development** uses the [MPVUI Swift wrapper](https://github.com/LePips/MPVUI/tree/0.11.0) under MIT. Its [package manifest](https://github.com/LePips/MPVUI/blob/0.11.0/Package.swift) selects a separate `Libmpv-GPL` binary.
 - **AVPlayer only** uses [Apple’s media frameworks](testflight.yml) without bundling mpv or FFmpeg.

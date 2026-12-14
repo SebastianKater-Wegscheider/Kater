@@ -254,7 +254,7 @@ public final class ProgressJournal {
         try Task.checkCancellation()
         guard !disconnected, records[item]?.id == record.id else { return }
         if remote.PlaybackPositionTicks == record.ticks {
-            // The server received the report but our connection dropped before the reply.
+            // The server received the report but the connection dropped before the reply.
             clear(item)
             return
         }

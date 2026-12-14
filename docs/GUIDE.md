@@ -16,11 +16,11 @@ The installer builds a release, verifies its local signature, installs it in `~/
 
 This build is for the Mac that built it. It has no Developer ID signature, notarization or TestFlight approval. Build again from an earlier known-good checkout to roll back. By default, ad hoc signing can cause repeated Keychain prompts when the binary changes.
 
-To reuse the same local signing identity, run `security find-identity -v -p codesigning` and choose your Apple Development certificate. Set its 40-character fingerprint once with `git config --local kater.macSigningIdentity "<fingerprint>"`. The setting stays in this checkout. Local builds and Mac snapshots use it. If you trust the newly signed app, choose **Always Allow** on the first macOS prompt for each saved connection. After certificate renewal, update the fingerprint. For builds outside Git, set `KATER_MAC_SIGN_IDENTITY` explicitly. Changing the signing identity or signing the finished app again with `-` can trigger another prompt.
+To reuse the same local signing identity, run `security find-identity -v -p codesigning` and choose the Apple Development certificate for local signing. Set its 40-character fingerprint once with `git config --local kater.macSigningIdentity "<fingerprint>"`. The setting stays in this checkout. Local builds and Mac snapshots use it. For a trusted build, choose **Always Allow** on the first macOS prompt for each saved connection. After certificate renewal, update the fingerprint. For builds outside Git, set `KATER_MAC_SIGN_IDENTITY` explicitly. Changing the signing identity or signing the finished app again with `-` can trigger another prompt.
 
 To keep a known build, run `python3 scripts/snapshot-mac.py` from a clean Git checkout. It exports the committed app sources, builds in a temporary directory, verifies the signature and keeps the app and full Git revision in `.local/releases/<commit>/`. Existing snapshots stay untouched. Quit Kater before opening another snapshot. All versions use the same local account storage. Returning to an older app does not undo changes to saved data or server history.
 
-## Connecting your first source
+## Connecting the first source
 
 1. On first launch on Mac, choose **Connect Jellyfin**, enter the full server URL and choose **Continue**. Sign in with Quick Connect or a password. For live channels, choose **Set Up Live TV** and select **M3U playlist** or **Xtream Codes**. For M3U, paste the playlist URL. Add a separate XMLTV guide if the playlist doesn't advertise one. Use HTTPS where possible. HTTP exposes requests on the network.
 2. Keep **Remember on this device** enabled to save the connection in Keychain and listings in encrypted local storage. Turn it off for a session-only test. Each source type has one connection slot.
@@ -29,9 +29,9 @@ To keep a known build, run `python3 scripts/snapshot-mac.py` from a clean Git ch
 5. During playback, use **Audio & Subtitles** for Jellyfin track changes. New episodes can reuse the series’ last explicit track choice by language and role. A resumed item uses the server selection.
 6. In **Manage Sources**, select a connection to refresh, replace or remove it. Removal clears local access and cached listings for that source. The app attempts to revoke the Jellyfin session when online. An offline server may still list the old session.
 
-If a playing live channel loses its connection, Kater closes the old stream and tries once to reconnect. Use **Close** on iPhone or iPad, or **Cancel** on Mac or Apple TV, to stop that attempt. If the provider is busy, refuses access or no longer has the channel, Kater waits for you to take action. Switching channels closes the previous stream first.
+If a playing live channel loses its connection, Kater closes the old stream and tries once to reconnect. Use **Close** on iPhone or iPad, or **Cancel** on Mac or Apple TV, to stop that attempt. If the provider is busy, refuses access or no longer has the channel, Kater waits for a new selection. Switching channels closes the previous stream first.
 
-On iPhone and iPad you can start with any of the three sources. With just Jellyfin connected, you can still explore the [sample guide](#live-tv-and-the-programme-guide).
+On iPhone and iPad, start with any of the three sources. A Jellyfin connection alone also allows access to the [sample guide](#live-tv-and-the-programme-guide).
 
 <p align="center">
   <a href="images/iphone-welcome.jpg"><img src="images/iphone-welcome.jpg" width="30%" alt="Kater welcome screen with Jellyfin, M3U playlist and Xtream Codes options"></a>
@@ -42,7 +42,7 @@ On iPhone and iPad you can start with any of the three sources. With just Jellyf
 
 On the new device, choose **Jellyfin** or **Connect Jellyfin**, enter the server URL including any base path, choose **Continue**, set **Remember on this device** and select **Use Quick Connect**. Leave the six-digit code on screen.
 
-On a device already signed in to that server, open **Manage Sources → Jellyfin → Authorize Another Device**. Check the account, enter the displayed code and choose **Authorize Device**. Only approve a sign-in you started. You can also use [Quick Connect in another Jellyfin client](https://jellyfin.org/docs/general/server/quick-connect/).
+On a device already signed in to that server, open **Manage Sources → Jellyfin → Authorize Another Device**. Check the account, enter the displayed code and choose **Authorize Device**. Only approve a sign-in initiated on the intended device. Another option is [Quick Connect in another Jellyfin client](https://jellyfin.org/docs/general/server/quick-connect/).
 
 Each device gets its own session. For an expired code, request another one. If the server has disabled Quick Connect, use the username and password fields. When renewing a session, approve it with the original Jellyfin account to keep pending progress associated with the right viewer.
 
@@ -50,9 +50,9 @@ Quick Connect signs in to Jellyfin only. Automatic setup from iCloud is still pe
 
 ## Home and watching a series
 
-Kater preloads the Home artwork and a few upcoming posters as you scroll through Library. Reopening a title reuses available images. When an image is missing, a neutral background stays in place. Saved Jellyfin accounts can keep up to 14 first-screen images (4 MiB of image data) in an encrypted cache. Temporary connections keep artwork in memory only. Removing the saved account removes its artwork.
+Kater preloads the Home artwork and a few upcoming posters while scrolling through Library. Reopening a title reuses available images. When an image is missing, a neutral background stays in place. Saved Jellyfin accounts can keep up to 14 first-screen images (4 MiB of image data) in an encrypted cache. Temporary connections keep artwork in memory only. Removing the saved account removes its artwork.
 
-Under **Sources → Home & Search**, reorder the rows or turn off highlight rotation. New Movies, New TV Shows and Recently Added Episodes have separate rows. For You ranks unwatched titles by the genres in your watchlist and viewing history on this device. Empty rows disappear. The title logo comes from Jellyfin when available. The next highlight preloads its logo and backdrop. Logos, text fallbacks and two lines of episode details have reserved space so the rows below stay put. Accessibility sizes keep natural text height and pause rotation. Use a title’s context menu to manage the watchlist, play from the beginning or mark a movie or episode watched.
+Under **Sources → Home & Search**, reorder the rows or turn off highlight rotation. New Movies, New TV Shows and Recently Added Episodes have separate rows. For You ranks unwatched titles by the genres in the watchlist and viewing history on this device. Empty rows disappear. The title logo comes from Jellyfin when available. The next highlight preloads its logo and backdrop. Logos, text fallbacks and two lines of episode details have reserved space so the rows below stay put. Accessibility sizes keep natural text height and pause rotation. Use a title’s context menu to manage the watchlist, play from the beginning or mark a movie or episode watched.
 
 Home puts the most recent unfinished title first. Tap **Resume** to continue or the information button for details. Continue Watching keeps one entry per show. Up Next follows Jellyfin’s order, with a fallback based on watched episodes. Recently Added groups new episodes by series. Only shelves with content appear.
 
@@ -85,9 +85,9 @@ MPV reads embedded subtitles from the file. The app can also load text subtitles
 
 [![Sample Guide on Mac showing six fictional channels and the programme timeline](images/mac-guide.png)](images/mac-guide.png)
 
-The sample schedule lets you try time navigation and search without a live provider. These channels have no streams.
+The sample schedule supports time navigation and search without a live provider. These channels have no streams.
 
-On iPhone, iPad and Mac, use **Live TV → Refresh** to reload channels and the programme guide. Search live channels by name, group or a combination of words in any order. When there are more than 16 groups, the group selector opens a searchable list with channel counts. Stepping through stations keeps the order of your filtered list. A fresh guide stays available across launches until its next update is due. Larger guides are read incrementally and saved in compressed blocks inside the encrypted cache.
+On iPhone, iPad and Mac, use **Live TV → Refresh** to reload channels and the programme guide. Search live channels by name, group or a combination of words in any order. When there are more than 16 groups, the group selector opens a searchable list with channel counts. Stepping through stations keeps the order of the filtered list. A fresh guide stays available across launches until its next update is due. Larger guides are read incrementally and saved in compressed blocks inside the encrypted cache.
 
 When an Xtream account allows one stream and offers both MPEG-TS and HLS, Kater chooses MPEG-TS. MPV receives the original bytes without re-encoding or local segmentation. Playback waits for a video frame. If decoding fails at startup, Kater can try the same station via advertised HLS or use the local AVPlayer relay. The AVPlayer-only setting uses the relay for MPEG-TS. Kater stops the previous stream before requesting another one. If the provider still counts the recently closed connection, Kater rechecks availability for up to 25 seconds. An occupied account on first tune still reports the conflict immediately.
 
@@ -99,13 +99,13 @@ Quick channel steps update the pending station immediately and tune after 95 ms 
 
 **Explore the schedule.** In Live TV, choose a group or filter to favourites, then open **TV Guide**. Swipe across the grid or use the arrows to move through the schedule. Tap the date to jump ahead or **Now** to return. The list button shows the same time range as an agenda. Larger accessibility sizes use this layout automatically. Search covers channels and programme titles across the downloaded schedule, up to 48 hours. The provider determines the available listings, artwork and descriptions.
 
-Tap a programme for its details. **Watch live** is available while it airs. Tapping the station name plays the live channel even when guide data is missing. During playback, the list button lets you search and switch within the channel list you started from. Closing playback brings you back to the guide.
+Tap a programme for its details. **Watch live** is available while it airs. Tapping the station name plays the live channel even when guide data is missing. During playback, the list button opens the original channel list for searching and switching. Closing playback returns to the guide.
 
-With only Jellyfin connected, open **Live TV → Preview TV Guide** for a read-only sample schedule. Its stations have no streams, make no network requests and never enter your library.
+With only Jellyfin connected, open **Live TV → Preview TV Guide** for a read-only sample schedule. Its stations have no streams, make no network requests and never enter the library.
 
-Open **Search** to find both channels and titles. With larger accessibility text, Home puts the play button ahead of the episode details. In Live TV use **Favourites only** to narrow the guide. The current page stays visible as the stream opens. A small progress indicator with a cancel button appears for slower starts. Tap the picture to show or hide all controls together. Use the speech bubble to change audio or subtitles directly over the video. A checkmark shows the active track. Double-tap or pinch to change the video fit. The More menu offers speed and Picture in Picture when available. Closing playback returns you to the page you opened it from.
+Open **Search** to find both channels and titles. With larger accessibility text, Home puts the play button ahead of the episode details. In Live TV use **Favourites only** to narrow the guide. The current page stays visible as the stream opens. A small progress indicator with a cancel button appears for slower starts. Tap the picture to show or hide all controls together. Use the speech bubble to change audio or subtitles directly over the video. A checkmark shows the active track. Double-tap or pinch to change the video fit. The More menu offers speed and Picture in Picture when available. Closing playback returns to the previous page.
 
-Leaving the app during playback can keep the sound going. Pausing an episode keeps it paused. Use **Close** to end playback and release the live stream. The system media controls can show the title and programme or episode on your Lock Screen or another display. During an episode you can skip ten seconds or scrub. During live TV you can step through the channel list you started from.
+Leaving the app during playback can keep the sound going. Pausing an episode keeps it paused. Use **Close** to end playback and release the live stream. The system media controls can show the title and programme or episode on the Lock Screen or another display. Episode controls support ten-second skips and scrubbing. Live TV controls step through the original channel list.
 
 The [iOS playback checks](SIMULATORS.md#background-playback-and-carplay) cover the player and CarPlay menu logic in Simulator. The app has no CarPlay entitlements yet. A supported display, vehicle permissions and on-device checks are still needed.
 
@@ -127,7 +127,7 @@ Open **Live TV → TV Guide**. Move up and down to select a channel. Move left o
 | Toggle full screen | F |
 | Close playback | Esc |
 
-Press a seek key several times to jump further. The position appears briefly over the picture, including while paused. To step through favourites only, start a channel from the Favourites filter. Closing playback returns you to the guide with the selected station in view.
+Press a seek key several times to jump further. The position appears briefly over the picture, including while paused. To step through favourites only, start a channel from the Favourites filter. Closing playback returns to the guide with the selected station in view.
 
 ## If playback stops syncing
 
@@ -147,4 +147,4 @@ See [the simulator guide](SIMULATORS.md) to reproduce an iPhone to Apple TV hand
 
 ## Sharing a playback report
 
-On Mac, choose **Help → Playback Report** while the issue is visible. On iPhone, iPad and Apple TV, open **Manage Sources → Playback Report** or use the button on a playback error. Review the snapshot. **Copy Report** is available on Mac, iPhone and iPad. On iPhone and iPad the copy stays on that device and expires after five minutes. Apple TV displays the report for transcription. The app includes the build, OS, source types, playback method and general error messages. It sends nothing. Add what you tried, what happened and whether it repeats. Leave out passwords, account names, server addresses, stream URLs, access tokens and unedited logs. The app sends no analytics. There is no public release yet.
+On Mac, choose **Help → Playback Report** while the issue is visible. On iPhone, iPad and Apple TV, open **Manage Sources → Playback Report** or use the button on a playback error. Review the snapshot. **Copy Report** is available on Mac, iPhone and iPad. On iPhone and iPad the copy stays on that device and expires after five minutes. Apple TV displays the report for transcription. The app includes the build, OS, source types, playback method and general error messages. It sends nothing. Include the steps taken, the outcome and whether the issue repeats. Leave out passwords, account names, server addresses, stream URLs, access tokens and unedited logs. The app sends no analytics. There is no public release yet.

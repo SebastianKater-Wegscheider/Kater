@@ -1,150 +1,150 @@
-# Kater · Eine Mediathek für alle Quellen
+# Kater · One library across sources
 
-**Als Erstes** den heutigen Speicherstand mit künstlichen Testdaten nachbilden (A2). Dann zwei Jellyfin-Verbindungen mit identischen Medien-IDs gleichzeitig betreiben (B1–B6). Die Geräteprüfung der Alpha und die Prüfung der Player-Lizenzen können parallel laufen.
+**First priority.** Reproduce the current storage format with synthetic data (A2). Then run two Jellyfin connections with identical media IDs at the same time (B1–B6). Hardware testing and playback licence review can proceed in parallel.
 
-**Ziel für den letzten Test** · Zwei Jellyfin-Server, Emby, Plex, ein NAS über SMB, Nextcloud über WebDAV und zwei IPTV-Anbieter sind gleichzeitig verbunden. Ein Film mit mehreren Fassungen erscheint einmal. Ich starte auf dem iPhone, pausiere bei 18:42 und schaue auf dem Apple TV weiter. Fällt ein Server aus, bleiben alle anderen Quellen bedienbar. Auf dem Mac kann ich direkt zum Lieblingssender wechseln.
+**Final acceptance scenario.** Connect two Jellyfin servers, Emby, Plex, an SMB share on a NAS, Nextcloud over WebDAV and two IPTV providers simultaneously. A film with multiple versions appears once. Start on iPhone, pause at 18:42 and continue on Apple TV. If one server fails, every other source remains usable. A favourite live channel stays directly accessible on Mac.
 
-Dieser Plan führt vom [privaten Alpha-Test](ALPHA.md) bis zur Veröffentlichung und zum Ausbau der Integrationen. Er vergleicht **Quellen und Dienste** mit [Infuse](https://firecore.com/infuse). Die [Player-Tests](docs/PLAYBACK.md) und die [Analyse der Wiedergabefunktionen](docs/PLAYER-RESEARCH.md) behandeln Formate und Decoder separat. Kater bleibt kostenlos, quelloffen und ohne eigenes Pflichtkonto. YouTube bleibt vorerst außerhalb des Plans.
+The plan covers the [private alpha](ALPHA.md), release and additional integrations. It compares **sources and services** with [Infuse](https://firecore.com/infuse). The [playback checks](docs/PLAYBACK.md) and [player research](docs/PLAYER-RESEARCH.md) cover formats and decoders separately. Kater remains free and open source without a mandatory Kater account. YouTube is outside the current scope.
 
-## Reihenfolge
+## Implementation order
 
-| Etappe | Ergebnis | Baut auf |
+| Stage | Outcome | Prerequisites |
 | --- | --- | --- |
-| [A · Ausgangslage](#a-ausgangslage) | Vergleichbare Tests, private Alpha, geklärter Vertriebsweg | Aktueller Build |
-| [B · Mehrere Verbindungen](#b-mehrere-verbindungen) | Zwei Server desselben Typs funktionieren unabhängig | A1–A2 |
-| [C · Medienserver](#c-medienserver) | Jellyfin, Emby und Plex erfüllen dieselben Kernaufgaben | B, Geräteabnahme wie in A3 |
-| [D · Gemeinsame Mediathek](#d-gemeinsame-mediathek) | Gemeinsame Suche, Favoriten, Fassungen und Weiterschauen | B, erster Vergleich mit C |
-| [E · Dateien und NAS](#e-dateien-und-nas) | Eine vollständige Mediathek ohne Medienserver | B, D für die Zusammenführung |
-| [F · Synchronisation und Dienste](#f-synchronisation-und-dienste) | Geräteeinrichtung, Verlauf, Untertitel und Metadaten | B für Einstellungen, D–E für Titel |
-| [G · Cloud und Offlinebetrieb](#g-cloud-und-offlinebetrieb) | Dateien aus der Cloud und Downloads für unterwegs | E, F für die Gerätekopplung |
-| [H · Weitere Integrationen](#h-weitere-integrationen) | Weitere Protokolle, Geräte und externe Apps | Je nach Funktion B, D oder E |
-| [I · Freigabe](#i-freigabe) | Reproduzierbarer Build, Feldtest, TestFlight und App Store | A und alle im jeweiligen Build enthaltenen Funktionen |
+| [A · Baseline](#a-baseline) | Comparable tests, private alpha and a verified distribution path | Current build |
+| [B · Multiple connections](#b-multiple-connections) | Independent connections to two servers of the same type | A1–A2 |
+| [C · Media servers](#c-media-servers) | Equivalent core tasks on Jellyfin, Emby and Plex | B and device acceptance as in A3 |
+| [D · Unified library](#d-unified-library) | Common search, favourites, versions and resume | B and initial comparison in C |
+| [E · Files and NAS](#e-files-and-nas) | A complete library without a media server | B and D for merging |
+| [F · Sync and services](#f-sync-and-services) | Device setup, history, subtitles and metadata | B for settings, D–E for titles |
+| [G · Cloud and offline access](#g-cloud-and-offline-access) | Cloud files and downloads for travel | E and F for device pairing |
+| [H · Additional integrations](#h-additional-integrations) | More protocols, devices and external apps | B, D or E depending on the feature |
+| [I · Release](#i-release) | Reproducible build, field test, TestFlight and App Store | A and every feature included in the build |
 
-**Arbeitsweise.** Von oben nach unten abarbeiten. Bei einem fehlenden Gerät oder Anbieterzugang den offenen Test mit Grund vermerken und das nächste unabhängige Paket vorziehen. Ein Häkchen braucht einen Nachweis direkt am Punkt, etwa eine Revision mit Testname oder einen anonymisierten Gerätebericht. Die erste Store-Version kann nach D den Ablauf I durchlaufen. Für spätere Ausbaustufen I wiederholen. Die vollständige Integrationsabnahme umfasst auch E–H.
+Work in order. When hardware or provider access is unavailable, document the blocked test and reason, then continue with the next independent task. Each completed item needs evidence alongside it, such as a revision and test name or an anonymised device report. The first store release can enter stage I after D. Repeat stage I for later releases. Full integration acceptance includes E–H.
 
-## A Ausgangslage
+## A Baseline
 
-Lokaler Stand am 14. Dezember 2026 · Build 29. [Kater](README.md) verbindet je ein Jellyfin-Konto, eine M3U-Liste und einen Xtream-Zugang mit XMLTV. AVPlayer und MPV sind eingebunden. Für den Konfigurationsimport gibt es [lokale Tests](Tests/MediaCoreTests/ConfigurationTests.swift). Der Transport über iCloud und die Abnahme auf einem echten Apple TV sind offen.
+14 December 2026 · Local build 29. [Kater](README.md) supports one Jellyfin account, one M3U playlist and one Xtream connection with XMLTV. Both AVPlayer and mpv are integrated. Configuration import has [local tests](Tests/MediaCoreTests/ConfigurationTests.swift). iCloud transport and acceptance on physical Apple TV hardware remain open.
 
-- [x] **A1** Lokalen Ausgangsstand prüfen. Am 14. Dezember 2026 bestanden auf dem Mac mit Build 27 (Arbeitsstand auf Basis von `dc17aca`) 79 Tests in `scripts/test.sh`. Von acht übersprungenen Tests bestand anschließend `pacedTransportBytes` mit beiden HD-Testdateien (`regular` und `unmarked`). Sieben Tests mit `PLAYER_FIXTURES=1` bleiben für den [Prüfablauf](#prüfablauf) mit lokalen Testservern offen.
-- [ ] **A2** Mit dem bisherigen Speicherformat einen synthetischen Testbestand erzeugen. Ein Jellyfin-Konto mit ausstehendem Stopp bei 18:42, Sprachwahl und gewählter Fassung, je ein M3U- und Xtream-Zugang mit Favoriten sowie ein zweiter Fall mit temporärer Verbindung. Im Test einen eigenen Schlüsselbunddienst verwenden. Vor jedem Umbau das erfolgreiche Wiederherstellen belegen.
-- [ ] **A3** Die [Alpha-Kriterien](ALPHA.md#5-decide-when-to-call-it-alpha) mit dem aktuellen Build nachholen. MP4, mehrsprachiges MKV, HLS und kontinuierliches MPEG-TS prüfen. Gerätewechsel, Ton, Untertitel, Fernbedienung und Ausfälle im [Feldtest](docs/FIELD-TEST.md) festhalten.
-- [ ] **A4** Vor der ersten Weitergabe die tatsächlich eingebundenen Bibliotheken prüfen. [MPVUI 0.11.0](Package.swift) bindet laut [Paketbeschreibung](https://github.com/LePips/MPVUI/blob/0.11.0/Package.swift) `Libmpv-GPL` ein. Lizenz, Weitergabe, Quellcode, Signierung und Store-Bedingungen zusammen bewerten. Bleibt die Freigabe offen, eine geeignete Alternative oder einen Build ohne eingebundene MPV-Bibliothek testen und die verlorenen Formate ausweisen. Ein Schalter in den Einstellungen ändert die gelinkten Bibliotheken nicht. Für den eigenen Code gilt die [MPL 2.0](NOTICE.md). Die [Lizenzanalyse](docs/PLAYER-LICENSES.md) behandelt die Player-Komponenten. Neben der [AVPlayer-Variante](docs/TESTFLIGHT.md) bestanden die drei unsignierten Archive des [Hybrid-Builds](docs/LGPL-BUILD.md) die lokale Prüfung. Offen bleiben die Nachweise zur Weitergabe und die Prüfung auf signierten Geräten.
-- [ ] **A5** Den geprüften Alpha-Build mit Anleitung und bekannten Grenzen an eine zweite Testperson geben. Installation, erste Verbindung und Fehlerbericht ohne Hilfe durchspielen.
+- [x] **A1** Verify the local baseline. On 14 December 2026, 79 tests passed on Mac with build 27 (working tree based on `dc17aca`) using `scripts/test.sh`. Of eight skipped tests, `pacedTransportBytes` subsequently passed with both HD fixtures (`regular` and `unmarked`). Seven tests with `PLAYER_FIXTURES=1` still require local test servers as described in the [test procedure](#test-procedure).
+- [ ] **A2** Create synthetic fixtures in the existing storage format. Include a Jellyfin account with a pending stop at 18:42, a language choice and selected version, plus M3U and Xtream connections with favourites. Include a separate temporary connection case. Use a dedicated test Keychain service. Verify successful restoration before each storage change.
+- [ ] **A3** Repeat the [alpha checks](ALPHA.md#5-decide-when-to-call-it-alpha) on the current build with MP4, multilingual MKV, HLS and continuous MPEG-TS. Record device changes, audio, subtitles, remote controls and outages in the [field test](docs/FIELD-TEST.md).
+- [ ] **A4** Review the libraries actually included before distribution. The [package manifest](https://github.com/LePips/MPVUI/blob/0.11.0/Package.swift) for [MPVUI 0.11.0](Package.swift) links `Libmpv-GPL`. Assess licensing, redistribution, source access, signing and store terms together. If approval remains open, test an alternative or a build without mpv and list lost formats. A settings switch leaves linked libraries unchanged. The [MPL 2.0](NOTICE.md) covers Kater’s own code. The [licence review](docs/PLAYER-LICENSES.md) covers player components. Both the [AVPlayer variant](docs/TESTFLIGHT.md) and the three unsigned [hybrid archives](docs/LGPL-BUILD.md) passed local checks. Distribution evidence and signed hardware tests are pending.
+- [ ] **A5** Provide a second tester with the verified alpha build, instructions and known limits. Check installation, first connection and issue reporting without assistance.
 
-**Abnahme.** Der alte Datenbestand lässt sich reproduzieren. Für Geräte, Player und Weitergabe ist dokumentiert, was tatsächlich geprüft wurde. B beginnt nach A2, auch wenn A3–A5 noch laufen.
+**Acceptance.** The previous data set is reproducible. Records distinguish completed device, player and distribution checks from outstanding checks. Stage B can begin after A2 while A3–A5 continue.
 
-## B Mehrere Verbindungen
+## B Multiple connections
 
-Heute bestimmt der Typ `Source` den Speicherplatz. Die vorhandene `Account.id` ist der Ausgangspunkt für die lokale Verbindungs-ID. Eine Verbindung bezeichnet einen konkreten Zugang zu einem Server, einer Freigabe oder einer Liste. Ein Profil bestimmt, wessen Bibliothek und Verlauf sichtbar sind.
+The `Source` type currently determines the storage slot. The existing `Account.id` is the starting point for a local connection ID. A connection identifies a particular login, share or playlist. A profile identifies the visible library and viewing history.
 
-- [ ] **B1** In [Media.swift](Sources/MediaCore/Media.swift) Quellentyp, Verbindung, Profil und Medien-ID trennen. Zwei Testserver liefern beide die Folge `42` mit verschiedenen Postern und Positionen. Dasselbe für zwei gleich benannte Sender mit gleicher XMLTV-ID prüfen. Für den Verlauf die Medien-ID immer mit Verbindung und Profil kombinieren.
-- [ ] **B2** [Vault](Sources/MediaCore/Vault.swift) auf mehrere Einträge je Typ umstellen. Den Bestand aus A2 mit seiner UUID und seinen Schlüsseln übernehmen. Neue Einträge schreiben, wieder einlesen und vergleichen, dann die Migration abschließen. Unterbrechungen vor und nach jedem Schritt, zweiten Start und Rückkehr zum letzten lesbaren Stand testen. Ein abgemeldetes Konto darf bei erneutem Start nicht zurückkehren.
-- [ ] **B3** [Konfigurationsimport](Sources/MediaCore/ConfigurationSnapshot.swift) versionieren. Alte Daten lesen, mehrere Verbindungen gleichen Typs importieren und lokale IDs auf dem Zielgerät zuordnen. Mehrdeutige Zuordnungen bestätigen lassen. Temporäre Verbindungen, Sitzungstoken und geschützte IPTV-URLs bleiben außen vor.
-- [ ] **B4** In [Library](Sources/MediaPlayer/Library.swift) Konten, Kataloge, Bilder, Ladezustand, Fehler, laufende Anfragen und [offene Positionsmeldungen](Sources/MediaCore/ProgressJournal.swift) pro Verbindung und Profil verwalten. Nach Abmeldung verspätete Antworten verwerfen. Erneute Anmeldung desselben Nutzers behält dessen offene Positionen.
-- [ ] **B5** Unter [Quellen](Sources/MediaPlayer/SourcesView.swift) Hinzufügen, Benennen, Bearbeiten, Erneut anmelden und Entfernen getrennt anbieten. Beim Entfernen auf ungesendete Positionen hinweisen. Nur die betroffenen Schlüssel, Daten, Bilder und Favoriten löschen. Die erste Einrichtung mit nur einer Quelle kurz halten.
-- [ ] **B6** Suche, Startseite, Wiedergabe, Senderliste und Guide mit zwei Jellyfin- und zwei IPTV-Verbindungen testen. A spielt, B lädt langsam. Danach A entfernen, Kater neu starten und den Bestand von B mit den Testdaten vergleichen. Beim Senderwechsel die bisherige Verbindung zuerst schließen.
+- [ ] **B1** Separate source type, connection, profile and media ID in [Media.swift](Sources/MediaCore/Media.swift). Two test servers should both return episode `42` with different posters and positions. Repeat with two identically named channels sharing an XMLTV ID. Always combine media ID, connection and profile for history.
+- [ ] **B2** Extend [Vault](Sources/MediaCore/Vault.swift) to multiple records per type. Migrate the A2 data with its UUID and keys. Write, read back and compare the new records before completing migration. Test interruptions before and after each step, a second launch and recovery to the last readable state. Signed-out accounts must stay signed out after relaunch.
+- [ ] **B3** Version the [configuration import](Sources/MediaCore/ConfigurationSnapshot.swift). Read legacy data, import several connections of one type and map local IDs on the target device. Require confirmation for ambiguous matches. Exclude temporary connections, session tokens and protected IPTV URLs.
+- [ ] **B4** In [Library](Sources/MediaPlayer/Library.swift), scope accounts, catalogues, images, loading state, errors, active requests and [pending progress reports](Sources/MediaCore/ProgressJournal.swift) to each connection and profile. Ignore late responses after sign-out. Preserve pending positions when the same user signs in again.
+- [ ] **B5** Provide separate actions in [Sources](Sources/MediaPlayer/SourcesView.swift) for adding, naming, editing, reauthenticating and removing a connection. Warn about unsent positions before removal. Delete only the affected keys, data, images and favourites. Keep initial setup short for a single source.
+- [ ] **B6** Test search, Home, playback, channel lists and guide with two Jellyfin and two IPTV connections. Play from A while B loads slowly. Remove A, relaunch Kater and compare B with the fixtures. Close the previous connection before changing channels.
 
-**Abnahme.** Folge `42` steht auf A bei 18:42 und auf B bei 06:10. Nach Neustart, Profilwechsel, Verbindungsabbruch und erneuter Anmeldung stimmen Zeit, Poster und Tonspur. Ein Stopp auf A erzeugt genau eine wirksame Änderung bei A und keine bei B. Die beiden gleich benannten Sender behalten ihre eigenen Programme und Sterne.
+**Acceptance.** Episode `42` is at 18:42 on A and 06:10 on B. The position, poster and audio track remain correct after a restart, profile switch, disconnection and sign-in. Stopping on A produces one effective update on A and none on B. Channels with identical names retain separate schedules and favourites.
 
-## C Medienserver
+## C Media servers
 
-- [ ] **C1** Aus der bestehenden Jellyfin-Implementierung kleine gemeinsame Schnittstellen für Anmeldung, Katalog, Wiedergabe und Fortschritt ableiten. Die Kopplung von `Shelf` an `Jellyfin.Collection` und von `ProgressServer` an `Jellyfin.Event` lösen. Live-TV und Dateiquellen müssen keine Serverfunktionen vortäuschen. Zuerst Jellyfin durch dieselben Tests schicken.
-- [ ] **C2** [Emby](https://dev.emby.media/doc/restapi/index.html) zuerst über eine manuelle Serveradresse anbinden. Von der Anmeldung bis zum bestätigten Stopp eine Folge durchspielen. Danach [Emby Connect](https://dev.emby.media/doc/restapi/Emby-Connect.html), Serverauswahl und TV-Anmeldung ergänzen. Eigene Testantworten für Emby verwenden.
-- [ ] **C3** [Plex Media Server](https://developer.plex.tv/pms/) mit Kontoanmeldung, Code am Fernseher, Serverauswahl, freigegebenen Bibliotheken und Profilwechsel anbinden. Lokalen und entfernten Zugriff getrennt testen. Bei fehlender Berechtigung die betroffene Verbindung und den nächsten Schritt anzeigen.
-- [ ] **C4** Für jeden Server den Funktionsumfang aus der Tabelle prüfen. Abweichungen je Dienst und Serverversion dokumentieren. Unverfügbare Aktionen ausblenden oder begründen. API-Bedingungen und benötigte Freigaben vor der Verteilung anhand der offiziellen Dokumentation prüfen.
+- [ ] **C1** Extract small shared interfaces for authentication, catalogue, playback and progress from Jellyfin. Decouple `Shelf` from `Jellyfin.Collection` and `ProgressServer` from `Jellyfin.Event`. Live TV and files should only implement capabilities they support. Run Jellyfin through the shared tests first.
+- [ ] **C2** Connect [Emby](https://dev.emby.media/doc/restapi/index.html) by manual server address first. Play an episode from sign-in through an acknowledged stop. Add [Emby Connect](https://dev.emby.media/doc/restapi/Emby-Connect.html), server selection and TV sign-in next. Use dedicated Emby response fixtures.
+- [ ] **C3** Integrate [Plex Media Server](https://developer.plex.tv/pms/) with account sign-in, TV code, server selection, shared libraries and profile switching. Test local and remote access separately. For missing permissions, identify the connection and the next step.
+- [ ] **C4** Run the matrix below on every server. Document differences by service and server version. Hide or explain unavailable actions. Check official API terms and required approvals before distribution.
 
-| Prüffall je Server | Erwartetes Ergebnis |
+| Test per server | Expected result |
 | --- | --- |
-| Anmelden, neu starten, Profil wechseln, Sitzung widerrufen | Nur freigegebene Bibliotheken und der passende Verlauf erscheinen. Andere Quellen bleiben erreichbar. |
-| Film, Serie, Staffel, Special, Sammlung, Playlist | Reihenfolge, Poster, Beschreibung und Suche stimmen mit dem Server überein. Große Listen laden seitenweise. |
-| Zwei Fassungen, mehrere Tonspuren und Untertitel | Fassung auswählen, Sprache und Rolle trotz geänderter Spurnummern behalten. Original bevorzugen und die Transkodierungseinstellung einhalten. |
-| Start, Pause, Rücksprung, Stopp, Netzverlust | Die bestätigte Position stimmt auf dem zweiten Gerät. Konflikte sind explizit lösbar. „Gesehen“, Favoriten und Bewertungen landen beim richtigen Profil. |
-| Lokal, unterwegs, Server offline | Direktzugriff und gespeicherter Katalog funktionieren gemäß Verfügbarkeit. Bei Ausfall bleiben die anderen Quellen nutzbar. |
+| Sign in, restart, change profile, revoke session | Only authorised libraries and matching history appear. Other sources remain accessible. |
+| Film, series, season, special, collection, playlist | Order, posters, descriptions and search match the server. Large lists load in pages. |
+| Two versions, multiple audio tracks and subtitles | Version selection works. Language and role survive track renumbering. Original playback takes priority within the transcoding policy. |
+| Start, pause, seek back, stop, lose network | The second device shows the acknowledged position. Conflicts can be resolved explicitly. Watched status, favourites and ratings reach the correct profile. |
+| Local access, remote access, server offline | Direct access and the cached catalogue work as availability permits. Other sources remain usable during outages. |
 
-**Abnahme.** Für Jellyfin, Emby und Plex liegen je ein reproduzierbarer Test mit simulierten Antworten und ein Durchlauf mit einem autorisierten Server vor. Die Position lässt sich in beide Richtungen zwischen iPhone und Apple TV übernehmen.
+**Acceptance.** Jellyfin, Emby and Plex each have a reproducible fixture test and a completed run against an authorised server. Resume works in both directions between iPhone and Apple TV.
 
-## D Gemeinsame Mediathek
+## D Unified library
 
-- [ ] **D1** Pro Verbindung direkten Zugriff und lokale Indizierung unterstützen. Gültige Daten sofort anzeigen, Änderungen im Hintergrund übernehmen. Nach Rechteentzug betroffene Inhalte sofort ausblenden. Nur nach einem vollständigen Abgleich oder bestätigter Löschung Einträge aus dem Index entfernen. Abbruch und leere Antwort unterscheiden.
-- [ ] **D2** Titel, Fassung und abspielbare Datei getrennt modellieren. Nur mit belastbarer gemeinsamer Kennung, passendem Medientyp und bei Serien eindeutiger Folge zusammenführen. Gleicher Titel, gleiches Jahr oder gleiche Laufzeit reichen allein nicht. Manuelles Trennen und erneutes Zuordnen ermöglichen.
-- [ ] **D3** Eine Suche, eine Merkliste und eine Zeile „Weiterschauen“ über alle freigegebenen Verbindungen anbieten. Nach Quelle filtern. Auf der Detailseite Quelle, Schnittfassung, Auflösung, Sprache und Verfügbarkeit vor dem Start zeigen. Doppelte Sender bleiben separat wählbar.
-- [ ] **D4** Zuletzt bestätigte Fassung bevorzugen. Ist sie offline, verfügbare Alternativen anzeigen. Bei unklarer Zeitachse zwischen „Von vorne“ und „Position übernehmen“ wählen lassen. Fortschritt und Bewertungen nur an die tatsächlich gewählte Verbindung und das aktive Profil senden.
-- [ ] **D5** Suche, Startseite, nächste Folge und manuelle Korrekturen bei wechselnder Reihenfolge der Serverantworten prüfen. Mit großem Katalog Ladezeit, Speicherbedarf und Zeit bis zum ersten bedienbaren Treffer gegen A vergleichen.
+- [ ] **D1** Support direct access and local indexing per connection. Show valid data immediately and apply changes in the background. Hide affected content immediately after access is revoked. Remove index entries only after a complete sync or confirmed deletion. Distinguish cancellation from an empty response.
+- [ ] **D2** Model the title, version and playable file separately. Merge only with a reliable shared identifier, matching media type and an unambiguous episode for series. A title, year or duration alone is insufficient. Support manual separation and reassignment.
+- [ ] **D3** Provide a single search, watchlist and Continue Watching row across authorised connections. Allow filtering by source. Show the source, cut, resolution, language and availability on the details page before playback. Keep duplicate channels individually selectable.
+- [ ] **D4** Prefer the last confirmed version. If offline, show available alternatives. When timelines may differ, offer a choice between starting over and carrying the position across. Send progress and ratings only to the selected connection and active profile.
+- [ ] **D5** Test search, Home, next episode and manual corrections with different server response orders. For a large catalogue, compare load time, memory use and time to the first actionable result against A.
 
-**Abnahme.** Ein Film auf drei Servern hat eine Detailseite mit drei Quellen. Die Kinofassung und der Director’s Cut bleiben unterscheidbar. Ein gleichnamiges Remake bleibt ein eigener Treffer. Beim Ausfall eines Servers kann ich eine andere Quelle wählen, ohne dessen Verlauf zu überschreiben.
+**Acceptance.** A film on three servers has one detail page listing all three sources. The theatrical and director’s cuts remain distinguishable. A remake with the same name appears separately. Switching sources during an outage preserves the unavailable server’s history.
 
-## E Dateien und NAS
+## E Files and NAS
 
-- [ ] **E1** Auf Mac, iPhone und iPad Dateien, Ordner, externe Laufwerke und [iCloud Drive](https://support.firecore.com/hc/en-us/articles/33226933888151-Streaming-from-iCloud-Drive) über die Systemauswahl öffnen. Zugriff nach Neustart, entzogenes Recht und getrenntes Laufwerk behandeln. Auf Apple TV separat prüfen, welche ausgewählten Dateien sich über ein anderes Gerät bereitstellen lassen.
-- [ ] **E2** Eine gemeinsame Dateischnittstelle für Ordner, Dateiinformationen, Lesen ab Byteposition, Abbruch und Wiederaufnahme schaffen. Mit lokalen Dateien und HTTP/HTTPS beginnen. Vor- und Rücksprung mit und ohne Teilanfragen testen. Große Dateien beim Streamen nicht komplett in den Speicher laden.
-- [ ] **E3** Scanner und lokalen Index bauen. Filme, Serien, Staffeln, Specials, externe Untertitel, lokale Poster und NFO-Dateien erkennen. Umbenennen, Verschieben, Löschen, unterbrochene Scans und Wiederaufbau des Index testen. Korrekturen, Favoriten und Fortschritt überstehen einen Neuaufbau.
-- [ ] **E4** [TMDB](https://developer.themoviedb.org/docs) für die optionale Erkennung ergänzen. Vorhandene Serverdaten und manuelle Zuordnungen respektieren. Sprache, alternative Treffer, Ausschluss privater Ordner und Betrieb ohne Netz anbieten. Nur erforderliche Suchdaten übertragen.
-- [ ] **E5** SMB 2/3 für NAS, Mac und PC anbinden. Freigabe finden oder manuell eingeben, mit Gast- und Benutzerzugang lesen und nach Ruhezustand wiederverbinden.
-- [ ] **E6** WebDAV über HTTPS mit einer Nextcloud-Testinstanz prüfen. Sonderzeichen, große Ordner, abgelaufenen Zugang und unterbrochene Übertragungen abdecken.
-- [ ] **E7** NFS ergänzen. Nur lesenden Zugriff, fehlende Rechte und eine verschwundene Freigabe prüfen. Für SMB, WebDAV und NFS denselben Testordner und dieselben Such- und Wiedergabetests verwenden.
+- [ ] **E1** Open files, folders, external drives and [iCloud Drive](https://support.firecore.com/hc/en-us/articles/33226933888151-Streaming-from-iCloud-Drive) through the system picker on Mac, iPhone and iPad. Handle access after relaunch, revoked permissions and disconnected drives. Check separately which files another device can make available to Apple TV.
+- [ ] **E2** Create a common file interface for directories, metadata, reads from byte offsets, cancellation and resumption. Begin with local files and HTTP/HTTPS. Test forward and backward seeking with and without range requests. Stream large files without loading them entirely into memory.
+- [ ] **E3** Build a scanner and local index for films, series, seasons, specials, external subtitles, local posters and NFO files. Test renaming, moving, deletion, interrupted scans and rebuilding. Preserve corrections, favourites and progress across a rebuild.
+- [ ] **E4** Add optional identification through [TMDB](https://developer.themoviedb.org/docs). Respect server metadata and manual matches. Support language selection, alternative matches, exclusion of private folders and offline operation. Transmit only necessary search data.
+- [ ] **E5** Add SMB 2/3 for NAS, Mac and PC. Discover shares or enter them manually, test guest and authenticated reads, and reconnect after sleep.
+- [ ] **E6** Test WebDAV over HTTPS on a Nextcloud instance. Cover special characters, large directories, expired access and interrupted transfers.
+- [ ] **E7** Add NFS. Verify read-only access, missing permissions and a disappearing share. Reuse the same test folder and search and playback tests across SMB, WebDAV and NFS.
 
-**Abnahme.** Eine frische Installation mit nur einer NAS-Freigabe zeigt nach dem Scan Poster, Staffeln und Untertitel. Eine neue Folge erscheint nach einem erneuten Scan. Bei getrenntem NAS bleibt der Katalog erhalten. Nach Wiederverbindung geht es an derselben Stelle weiter.
+**Acceptance.** After a scan, a fresh installation with only a NAS share displays posters, seasons and subtitles. A rescan finds a new episode. Disconnecting the NAS preserves the catalogue. Playback resumes at the same position after reconnection.
 
-## F Synchronisation und Dienste
+## F Sync and services
 
-| Daten | Maßgeblicher Stand | Verhalten bei Konflikten |
+| Data | Authority | Conflict handling |
 | --- | --- | --- |
-| Servermedien | Server und aktives Profil | Offene lokale Änderungen behalten, beide Positionen anbieten. Auch ein Rücksprung ist gültig. |
-| Dateien und Freigaben | Lokaler Verlauf je Profil und Fassung | Optional über iCloud abgleichen. Unterschiedliche Schnitte getrennt halten. |
-| Quellen, Favoriten, Anzeigeoptionen | Bewusste Auswahl des Nutzers | Ersten Import und spätere Änderungen unterscheiden. Entfernte Einträge dürfen nicht wieder erscheinen. |
-| Zugangsdaten und Geräteoptionen | Schlüsselbund bzw. lokales Gerät | Auf neuen Geräten erneut authentifizieren oder einen separat geprüften geschützten Transfer anbieten. |
+| Server media | Server and active profile | Retain pending local changes and offer both positions. A backward seek is valid. |
+| Files and shares | Local history per profile and version | Offer optional iCloud sync. Keep different cuts separate. |
+| Sources, favourites and display options | Explicit user choices | Distinguish the initial import from later updates. Deleted entries must stay deleted. |
+| Credentials and device options | Keychain or local device | Require authentication on a new device or provide a separately verified protected transfer. |
 
-- [ ] **F1** iCloud-Sync ausdrücklich aktivierbar machen. Zuerst Quellenzuordnung, Favoriten und Einstellungen aus B3 auf ein frisches Gerät übernehmen. Danach Änderungen, Löschungen, doppelte Zustellung, Offlinephasen, Abmeldung und iCloud-Kontowechsel auf zwei Geräten prüfen.
-- [ ] **F2** Lokale Merkliste, Sammlungen, Zuordnungen und Wiedergabestände für Dateien abgleichen. Einen Film von derselben Freigabe auf zwei Geräten mit unterschiedlichen lokalen Verbindungs-IDs erkennen. Nicht verfügbare Pfade wieder zuordnen lassen.
-- [ ] **F3** [Trakt](https://support.firecore.com/hc/en-us/articles/4405098078743-Trakt-Sync) optional verbinden. Verlauf, Fortschritt und Bewertungen je Profil übertragen. Doppelte Meldungen beim Wiederholen vermeiden. Bei Servermedien bleibt der jeweilige Server maßgeblich. Verknüpfung trennen und ausstehende Übertragungen stoppen können.
-- [ ] **F4** OpenSubtitles mit Sprachauswahl, Treffern pro Fassung, Vorschau, Zeitversatz und Löschen ergänzen. Eingebettete und lokale Untertitel bleiben ohne Dienst verfügbar.
-- [ ] **F5** IntroDB.app und TheIntroDB.org nur bei fehlenden passenden Servermarken abfragen. Unplausible Zeitbereiche verwerfen. Intro und Abspann separat einstellbar machen.
-- [ ] **F6** Zusätzliche Bewertungen wie IMDb und Rotten Tomatoes nur aus zulässigen Datenquellen anzeigen. Herkunft und Skala nennen. Bei fehlendem Zugriff die vorhandene Bibliotheksbewertung behalten.
+- [ ] **F1** Make iCloud sync opt-in. First transfer source mappings, favourites and settings from B3 to a fresh device. Then test changes, deletions, duplicate deliveries, offline periods, sign-out and iCloud account changes across two devices.
+- [ ] **F2** Sync local watchlists, collections, matches and file playback positions. Recognise a film from the same share on devices with different local connection IDs. Allow remapping of unavailable paths.
+- [ ] **F3** Add optional [Trakt](https://support.firecore.com/hc/en-us/articles/4405098078743-Trakt-Sync) support for history, progress and ratings per profile. Prevent duplicate reports on retries. Each media server remains authoritative for its own content. Support unlinking and cancellation of pending transfers.
+- [ ] **F4** Integrate OpenSubtitles with language selection, version-specific results, preview, timing offsets and removal. Keep embedded and local subtitles available independently.
+- [ ] **F5** Query IntroDB.app and TheIntroDB.org only when suitable server markers are missing. Reject implausible time ranges. Provide independent intro and credits preferences.
+- [ ] **F6** Display additional ratings such as IMDb and Rotten Tomatoes only from permitted sources. Include the source and scale. Retain the library rating when external access is unavailable.
 
-**Abnahme.** Ohne Zusatzkonto funktionieren Bibliothek und Wiedergabe. Bei aktivierter Synchronisation erscheint ein neuer Favorit auf dem zweiten Gerät und bleibt nach dem Löschen auch nach einer Offlinephase entfernt. Ein Ausfall aller Zusatzdienste verhindert keinen Filmstart.
+**Acceptance.** Library and playback work without an additional account. With sync enabled, a favourite appears on the second device and remains deleted after an offline period following removal. Playback can start even when every optional service is down.
 
-## G Cloud und Offlinebetrieb
+## G Cloud and offline access
 
-- [ ] **G1** Eine Cloud-Verbindung über die Dateischnittstelle aus E2 abbilden. Anmeldung im Systembrowser, minimale Zugriffsrechte, Ordnerfreigabe, Token-Erneuerung und Widerruf prüfen. Auf Apple TV den Zugang über ein zweites Gerät einrichten und den gewählten Ordner öffnen.
-- [ ] **G2** Google Drive als ersten Anbieter vollständig umsetzen. Danach OneDrive und Dropbox einzeln anbinden. Je Anbieter einen großen Ordner blättern, eine Datei suchen, abspielen, weit vorspulen und nach Ablauf des Zugangs erneut anmelden.
-- [ ] **G3** Erlaubte Downloads auf iPhone, iPad und Mac mit Speicherprüfung, Fortschritt, Pause, Fortsetzung, Abbruch, Integritätsprüfung und Löschen umsetzen. Ton- und Untertitelwahl mitnehmen. Download und temporären Stream-Puffer getrennt behandeln.
-- [ ] **G4** Im Flugmodus eine Folge bis 18:42 abspielen. App schließen, offline fortsetzen und später mit dem richtigen Konto abgleichen. Speicherknappheit, entfernte Quelle und Profilwechsel testen.
-- [ ] **G5** Weitere Cloud-Anbieter einzeln nach demselben Verfahren prüfen. Zuerst Box, pCloud und MEGA, danach Yandex Disk, Aliyun Drive, Baidu NetDisk, 115 Drive, 123 Drive und GuangYaPan. Pro Dienst API-Zugang, Nutzungsbedingungen, Plattformen und Testergebnis festhalten. Fehlender Zugang bleibt als offene Lücke sichtbar.
+- [ ] **G1** Model cloud access through the file interface from E2. Verify system browser authentication, minimum permissions, folder access, token refresh and revocation. Set up Apple TV access through a second device and open the selected folder.
+- [ ] **G2** Implement Google Drive first, then OneDrive and Dropbox individually. For each provider, page through a large folder, search for a file, play it, seek far ahead and sign in again after access expires.
+- [ ] **G3** Support authorised downloads on iPhone, iPad and Mac with space checks, progress, pause, resume, cancellation, integrity checks and deletion. Retain audio and subtitle choices. Manage downloads separately from temporary streaming buffers.
+- [ ] **G4** Play an episode to 18:42 in Airplane Mode. Close the app, resume offline and later sync to the correct account. Test low storage, source removal and profile changes.
+- [ ] **G5** Evaluate additional cloud providers individually. Start with Box, pCloud and MEGA, followed by Yandex Disk, Aliyun Drive, Baidu NetDisk, 115 Drive, 123 Drive and GuangYaPan. Record API access, terms, platforms and results for each. Flag missing access explicitly.
 
-**Abnahme.** Jeder als unterstützt ausgewiesene Dienst besteht G2. Ein unterbrochener Download lässt sich fortsetzen oder sauber entfernen. Bei einem Konflikt nach der Rückkehr ins Netz bleibt die Auswahl zwischen beiden Positionen erhalten.
+**Acceptance.** Each supported provider passes G2. An interrupted download can resume or be removed cleanly. If positions conflict after reconnection, both remain available for selection.
 
-## H Weitere Integrationen
+## H Additional integrations
 
-- [ ] **H1** SFTP, UPnP/DLNA und anschließend FTPS, FTPES und FTP ergänzen. Je Protokoll dokumentieren, ob sich Ordner durchsuchen, indizieren, abspielen und herunterladen lassen. Unsichere Verbindungen klar kennzeichnen. Den Testordner aus E wiederverwenden.
-- [ ] **H2** STRM für direkte Medienlinks und [STRMLNK](https://support.firecore.com/hc/en-us/articles/31568155261207-STRMLNK-Files) für die Übergabe an externe Apps unterscheiden. Ziel anzeigen, erlaubte Linktypen prüfen, Schleifen und defekte Links abfangen. Beim Öffnen in einer anderen App keinen Wiedergabestand erfinden.
-- [ ] **H3** Vorhandenes AirPlay und Bild-in-Bild je Player, Untertitelart und Quelle prüfen. Google Cast ergänzen. Verbindung trennen und lokal fortsetzen. Auf Apple TV über Top Shelf direkt zur passenden Folge gelangen. Gesperrte Profile dürfen dort keine privaten Titel verraten.
-- [ ] **H4** AirDrop-Import und zeitlich begrenzte WLAN-Übertragung mit bewusster Freigabe und Abbruch anbieten. Unvollständige Dateien und doppelte Namen testen.
-- [ ] **H5** Aufrufe über App-Links zum Öffnen, Abspielen, Merken und Herunterladen definieren. Für externe Apps eine dokumentierte [Schnittstelle nach dem Vorbild von Infuse](https://support.firecore.com/hc/en-us/articles/215090997-API-for-Third-Party-Apps-Services) anbieten. Lokalen „Now Playing“-Zugriff nur nach Aktivierung, lesend und widerrufbar umsetzen. Ohne Freigabe bleiben Verlauf und Wiedergabe privat.
-- [ ] **H6** Die [CarPlay-Prüfungen](ALPHA.md#4-carplay-in-parallel) für alle geeigneten Quellen wiederholen. Menü, Audio, Unterbrechungen und Wechsel der Videoverfügbarkeit testen. Simulator, Berechtigungen und tatsächliche Fahrzeugtests getrennt ausweisen.
+- [ ] **H1** Add SFTP and UPnP/DLNA, then FTPS, FTPES and FTP. Document browsing, indexing, playback and download capabilities for each protocol. Label insecure connections clearly. Reuse the test folder from E.
+- [ ] **H2** Distinguish direct STRM media links from [STRMLNK](https://support.firecore.com/hc/en-us/articles/31568155261207-STRMLNK-Files) handoffs to external apps. Show the destination, validate link types and handle loops and broken links. Record only confirmed progress after external playback.
+- [ ] **H3** Test existing AirPlay and Picture in Picture support per player, subtitle type and source. Add Google Cast. Disconnect and resume locally. Provide direct episode access through Apple TV Top Shelf. Hide private titles for locked profiles.
+- [ ] **H4** Offer AirDrop import and time-limited transfers over Wi-Fi with explicit approval and cancellation. Test incomplete files and duplicate names.
+- [ ] **H5** Define app links to open, play, save and download titles. Document an [external interface modelled on Infuse](https://support.firecore.com/hc/en-us/articles/215090997-API-for-Third-Party-Apps-Services). Local access to Now Playing must be opt-in, read-only and revocable. Keep history and playback private without permission.
+- [ ] **H6** Repeat the [CarPlay checks](ALPHA.md#4-carplay-in-parallel) for every eligible source. Test menus, audio, interruptions and changes in video availability. Report simulator results, entitlements and in-vehicle testing separately.
 
-**Abnahme.** Aus einer anderen App lässt sich ein freigegebener Titel gezielt öffnen. Die Rückkehr zur lokalen Wiedergabe erhält die Position. Abgelehnte Freigaben, unbekannte Empfänger und nicht verfügbare Ausgabegeräte beeinträchtigen den normalen Player nicht.
+**Acceptance.** Another app can open a specific authorised title. Returning to local playback preserves the position. Denied permissions, unknown receivers and unavailable output devices leave normal playback unaffected.
 
-## I Freigabe
+## I Release
 
-- [ ] **I1** Umfang des Kandidaten festlegen. Pro Dienst und Plattform Anmeldung, Suche, Wiedergabe, Fortschritt, Offlinebetrieb und bekannte Einschränkungen dokumentieren. Mit der [Funktionsliste](https://firecore.com/infuse) und den [Versionshinweisen](https://firecore.com/releases) abgleichen. Offene Dienste bleiben mit eigener Aufgabe aufgeführt.
-- [ ] **I2** Den [Prüfablauf](#prüfablauf) mit einer Neuinstallation und einem Update vom letzten verteilten Build ausführen. Für den vollständigen Ausbau das Szenario am Dokumentanfang mit allen acht Verbindungen wiederholen. Zusätzlich je eine Filmquelle und eine IPTV-Quelle einzeln testen.
-- [ ] **I3** Lizenznachweise der Player-Komponenten aus A4, Drittanbieterhinweise, API-Rechte, Datenschutzangaben, Zugangsdaten, Berechtigungen und tatsächliche Netzwerkzugriffe des Release-Builds kontrollieren. Keine realen Quelladressen, Konten, privaten Medien oder Schlüssel im Repository, in Berichten oder in den Store-Bildern.
-- [ ] **I4** Aus einem frischen Checkout alle drei Targets bauen und signieren. Open-Source-Lizenz, reproduzierbare Anleitung, bekannte Grenzen und einen getesteten Wiederherstellungsweg für App **und** gespeicherte Daten bereitstellen. Revision und Build eindeutig festhalten.
-- [ ] **I5** Kandidaten über TestFlight mit einer zweiten Person prüfen. Fehler mit bereinigtem Bericht reproduzieren, beheben und betroffene Prüfungen wiederholen. Für App Review eine funktionierende, autorisierte Testbibliothek und verständliche Anmeldeschritte bereitstellen.
-- [ ] **I6** Nach Freigabe zur Veröffentlichung die geprüften Plattformen einreichen. Rückfragen und Korrekturen dokumentieren. Nach Veröffentlichung Installation aus dem Store, Update, Anmeldung und erste Wiedergabe prüfen. Den getesteten Stand mit Versionshinweisen markieren.
+- [ ] **I1** Define the release candidate’s scope. Document sign-in, search, playback, progress, offline operation and known limitations by service and platform. Compare the [feature list](https://firecore.com/infuse) and [release notes](https://firecore.com/releases). Keep a separate task for each remaining service.
+- [ ] **I2** Run the [test procedure](#test-procedure) on a fresh install and an update from the last distributed build. For full integration acceptance, repeat the opening scenario with all eight connections. Also test a single film source and a single IPTV source in isolation.
+- [ ] **I3** Check the A4 player licence evidence, third-party notices, API rights, privacy declarations, credentials, permissions and actual network requests in the release build. Exclude real source addresses, accounts, private media and keys from the repository, reports and store images.
+- [ ] **I4** Build and sign all three targets from a fresh checkout. Provide the open-source licence, reproducible instructions, known limitations and a tested recovery process for both the app and stored data. Identify the exact revision and build.
+- [ ] **I5** Test the candidate with a second person through TestFlight. Reproduce issues using a sanitised report, fix them and repeat the affected checks. Provide a working, authorised test library and clear sign-in instructions for App Review.
+- [ ] **I6** Once approved for release, submit the verified platforms. Record questions and corrections. After publication check store installation, update, sign-in and first playback. Tag the tested revision with release notes.
 
-**Abnahme.** Eine Person ohne Xcode kann Kater aus dem Store installieren, eine eigene Quelle verbinden, auf einem zweiten Gerät weiterschauen und eine Störung melden. Für jede noch fehlende Integration ist ersichtlich, was zur Freigabe fehlt.
+**Acceptance.** A tester without Xcode can install Kater from the store, connect a source, resume on another device and report a problem. Each outstanding integration has a clear list of remaining release requirements.
 
-## Prüfablauf
+## Test procedure
 
-**1. Bei jeder Änderung** die betroffenen Tests erweitern und die lokale Testsuite aus dem Projektverzeichnis ausführen. Bei Bedarf das vollständige Xcode über `DEVELOPER_DIR` auswählen.
+**1. For every change**, extend the relevant tests and run the local suite from the repository root. Select full Xcode through `DEVELOPER_DIR` if needed.
 
 ```sh
 scripts/test.sh
 ```
 
-**2. Bei Änderungen an Quellen oder Wiedergabe** zuerst die [lokalen Testserver einrichten](docs/PLAYBACK.md#repeat-the-mac-experiment). Für die HD-Prüfungen vor dem Start des lokalen IPTV-Anbieters zusätzlich `scripts/hd-fixtures.sh` ausführen. Die folgenden Befehle nacheinander mit freien Testservern ausführen. Sie verändern den Zustand des Testkontos.
+**2. For source or playback changes**, [set up the local test servers](docs/PLAYBACK.md#repeat-the-mac-experiment) first. For HD tests run `scripts/hd-fixtures.sh` before starting the local IPTV provider. Run the following commands in sequence while the test servers are idle. They change the state of the test account.
 
 ```sh
 PLAYER_FIXTURES=1 scripts/test.sh
@@ -156,16 +156,16 @@ python3 scripts/check-simulator.py phone --playback origin --settle 145
 python3 scripts/check-simulator.py tv --playback resume
 ```
 
-Den [Gerätewechsel](docs/SIMULATORS.md#reproduce-the-handoff) in Gegenrichtung und auf dem iPad wiederholen. Bei Änderungen am Guide zusätzlich `scripts/check-scale.sh` und `python3 scripts/check-guide.py` ausführen. Diese Prüfungen decken den bisherigen Jellyfin- und IPTV-Pfad ab. Für jeden neuen Anbieter gleichwertige eigene Testfälle ergänzen.
+Repeat the [device handoff](docs/SIMULATORS.md#reproduce-the-handoff) in reverse and on iPad. For guide changes also run `scripts/check-scale.sh` and `python3 scripts/check-guide.py`. These checks cover the existing Jellyfin and IPTV paths. Add equivalent cases for each new provider.
 
-**3. Vor jeder Freigabe** die [Geräteprüfung](docs/FIELD-TEST.md) auf dem tatsächlichen Kandidaten durchführen. Einzelwerte und schlechtesten Versuch neben dem Median aufbewahren.
+**3. Before each release**, run the [hardware checks](docs/FIELD-TEST.md) on the actual candidate. Keep individual timings and the worst result alongside the median.
 
-| Prüfung | Bestehendes Alpha-Ziel für den Kandidaten |
+| Check | Alpha target for the candidate |
 | --- | --- |
-| Erstes sichtbares Bild im stabilen LAN | Median aus fünf warmen Starts je Gerät höchstens 3 s bei Direktwiedergabe und 5 s beim Senderwechsel. Kaltstart separat messen. |
-| Gerätewechsel | Nach bestätigter Pause bei 18:42 in beiden Richtungen höchstens 2 s Abweichung. Sprache und Untertitel separat prüfen. |
-| Live-TV | Zehn Wechsel ohne überlappende Streams, dann 30 Minuten ohne Absturz oder wachsenden Tonversatz. Bei fehlendem Guide bleibt der Sender abspielbar. |
-| Bedienung | iPhone, Mac und Apple TV auf Hardware, iPad in zwei Fenstergrößen. Fernbedienung, Tastatur, Touch, VoiceOver und große Schrift prüfen. |
-| Fehler und Datenschutz | Keine verlorene Position, kein Schreibzugriff auf das falsche Profil, keine offengelegten Zugangsdaten. Ein ausgefallener Anbieter blockiert keinen anderen. |
+| First visible frame on a stable LAN | Median across five warm starts per device of at most 3 s for direct playback and 5 s for channel changes. Measure cold starts separately. |
+| Device handoff | No more than 2 s of drift in either direction after an acknowledged pause at 18:42. Verify language and subtitles separately. |
+| Live TV | Ten changes without overlapping streams, then 30 minutes without a crash or growing audio drift. Channels remain playable without guide data. |
+| Controls | iPhone, Mac and Apple TV on hardware, iPad at two window sizes. Check remote, keyboard, touch, VoiceOver and large text. |
+| Errors and privacy | No lost positions, writes to the wrong profile or exposed credentials. A provider outage leaves other sources usable. |
 
-**Nachweis je Aufgabe** · Kennung, Build und Revision, Gerät und Betriebssystem, Test oder Handlung, erwartetes und beobachtetes Ergebnis, offene Abweichung. Reale Zugangsdaten und Rohprotokolle bleiben außerhalb des Projekts.
+**Evidence per task.** Record the task ID, build and revision, device and OS, test or action, expected and observed results, and remaining discrepancies. Keep real credentials and raw logs outside the project.

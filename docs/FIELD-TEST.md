@@ -1,20 +1,20 @@
 # A first evening with Kater
 
-Use this sheet for one tester and one build. Keep the notes private. Use only a library and channels you have permission to play. A test account keeps the exercise out of a personal watch history. If a single stream is already in use, leave it alone. Use the [isolated provider](PLAYBACK.md) for deliberate outages and busy-stream tests.
+Use this sheet for one tester and one build. Keep the notes private. Use only an authorised library and channels cleared for playback. A test account keeps the exercise out of a personal watch history. If a single stream is already in use, leave it alone. Use the [isolated provider](PLAYBACK.md) for deliberate outages and busy-stream tests.
 
 ## Start with a new viewer
 
 Give the viewer the tasks below without pointing out controls. Ask them to say what they expect before acting. Record the first place they hesitate or go the wrong way. Count the actions from a selected Home item until playback starts. Include any hints they needed.
 
 1. Connect the library. Start an episode in its original language with English captions. Pause at 18:42 and close playback.
-2. On the second device with the same account, continue the episode. Write down the first position, the language you hear and the subtitle you see. Change tracks, pause and repeat in reverse. If progress is pending, record what happens before retrying.
+2. On the second device with the same account, continue the episode. Write down the first position, the audible language and displayed subtitle. Change tracks, pause and repeat in reverse. If progress is pending, record what happens before retrying.
 3. Connect live TV. Find out what follows a programme, star the channel and play it from Home. Switch channels ten times. Close playback and check which station is selected.
 4. Watch one channel for 30 minutes. Check a voice against visible speech near the beginning, halfway through and near the end. Note the audio route and any growing delay. Check that captions remain readable while controls appear and the picture returns to full brightness after they fade.
 5. On a test setup, make only the library unavailable. Play a favourite, restore the library and resume without restarting. Try the reverse with live TV unavailable. Check that removing an account clears its listings on relaunch.
 
 ## Repeat with the controls on each device
 
-On iPhone, try a movie or episode you know has distinct German and English soundtracks. Compare what you hear with the checkmark in Audio & Subtitles at the start, after a seek, on return from the background and after resuming. Change just the subtitles, then just the audio. Check that the other choice and the playback position stay put. Try an episode with the tracks in a different order. Note the title, timestamp, language labels, playback method and audio route privately if a mismatch occurs. Keep signed stream URLs out of reports.
+On iPhone, try a movie or episode with distinct German and English soundtracks. Compare the audible language with the checkmark in Audio & Subtitles at the start, after a seek, on return from the background and after resuming. Change just the subtitles, then just the audio. Check that the other choice and the playback position stay put. Try an episode with the tracks in a different order. Note the title, timestamp, language labels, playback method and audio route privately if a mismatch occurs. Keep signed stream URLs out of reports.
 
 In portrait and landscape, tap the video once. Check that Close, the track picker and transport controls appear and disappear as a group. With captions on, try Picture in Picture and AirPlay on supported devices. Confirm the picture, audio and user controls return when leaving either mode.
 

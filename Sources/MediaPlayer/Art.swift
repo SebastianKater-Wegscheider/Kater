@@ -63,19 +63,7 @@ struct LibraryImage: View {
                 if let image {
                     let artwork = Image(decorative: image, scale: 1).resizable()
                     if fitBackdrop {
-                        // Fade the actual image edge, including portrait fallbacks and
-                        // ultrawide backdrops. Keep the entire source inside the stage.
-                        let wide = geo.size.width > geo.size.height * 1.8
-                        artwork.scaledToFit()
-                            .mask {
-                                LinearGradient(
-                                    stops: [
-                                        .init(color: .clear, location: 0),
-                                        .init(color: .black, location: 0.28),
-                                    ], startPoint: wide ? .leading : .bottom, endPoint: wide ? .trailing : .top)
-                            }
-                            .frame(width: geo.size.width, height: geo.size.height, alignment: wide ? .trailing : .top)
-                            .background(.black).transition(.opacity)
+                        FittedBackdrop(image: image).equatable().transition(.opacity)
                     } else {
                         artwork.scaledToFill().transition(.opacity)
                     }
@@ -92,6 +80,83 @@ struct LibraryImage: View {
             guard !Task.isCancelled, store === library.artwork else { return }
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { displayed = (request, image) }
         }.accessibilityHidden(true)
+    }
+}
+
+/// Project the whole artwork onto a smooth two-dimensional colour field.
+/// Sampling is independent of window size and reuses the decoded hero image.
+private struct FittedBackdrop: View, Equatable {
+    let image: CGImage
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.image === rhs.image }
+
+    private func palette() -> [Color] {
+        let side = 3
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+            let context = CGContext(
+                data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                space: space, bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue),
+            let data = context.data
+        else { return Array(repeating: .black, count: side * side) }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        return withExtendedLifetime(context) {
+            let pixels = data.assumingMemoryBound(to: UInt8.self)
+            return (0..<(side * side)).map { i in
+                let p = pixels.advanced(by: i * 4)
+                return Color(.sRGB, red: Double(p[0]) / 255, green: Double(p[1]) / 255, blue: Double(p[2]) / 255)
+            }
+        }
+    }
+
+    var body: some View {
+        let colours = palette()
+        GeometryReader { geo in
+            let size = geo.size
+            let aspect = CGFloat(image.width) / CGFloat(image.height)
+            let horizontal = size.width > size.height * aspect
+            let start: UnitPoint = horizontal ? .leading : .bottom
+            let end: UnitPoint = horizontal ? .trailing : .top
+            let gap = horizontal
+                ? 1 - size.height * aspect / max(1, size.width)
+                : 1 - size.width / aspect / max(1, size.height)
+            let feather = min(0.36, max(0.01, gap * 1.4))
+            ZStack(alignment: horizontal ? .trailing : .top) {
+                MeshGradient(
+                    width: 3, height: 3,
+                    points: [
+                        [0, 0], [0.55, 0], [1, 0],
+                        [0, 0.6], [0.46, 0.38], [1, 0.45],
+                        [0, 1], [0.50, 1], [1, 1],
+                    ], colors: colours, smoothsColors: true)
+                    .frame(width: size.width, height: size.height)
+                Image(decorative: image, scale: 1).resizable().scaledToFit()
+                    .mask {
+                        LinearGradient(stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .black.opacity(0.10), location: feather * 0.2),
+                            .init(color: .black.opacity(0.50), location: feather * 0.5),
+                            .init(color: .black.opacity(0.90), location: feather * 0.8),
+                            .init(color: .black, location: feather),
+                        ], startPoint: start, endPoint: end)
+                    }
+            }
+            .frame(width: size.width, height: size.height, alignment: horizontal ? .trailing : .top)
+            .background(.black)
+            .overlay {
+                // Darken the type area over the entire extension. Ease into the
+                // original beyond the seam, wherever the fitted image starts.
+                let reach = min(1, max(0.01, gap + (1 - gap) * feather * 1.35))
+                LinearGradient(stops: [
+                    .init(color: .black.opacity(0.91), location: 0),
+                    .init(color: .black.opacity(0.84), location: reach * 0.29),
+                    .init(color: .black.opacity(0.72), location: reach * 0.54),
+                    .init(color: .black.opacity(0.48), location: reach * 0.75),
+                    .init(color: .black.opacity(0.12), location: reach * 0.91),
+                    .init(color: .clear, location: reach),
+                ], startPoint: start, endPoint: end)
+            }
+        }
     }
 }
 
@@ -227,14 +292,20 @@ struct Hero<Art: View>: View {
             )
             .foregroundStyle(.white)
             .background {
-                art.overlay(
-                    LinearGradient(
-                        colors: [
-                            .black.opacity(highContrast || largeText ? 0.62 : 0.12),
-                            .black.opacity(highContrast ? 0.83 : 0.54),
-                            .black.opacity(highContrast ? 1 : 0.88),
-                        ],
-                        startPoint: .top, endPoint: .bottom))
+                art.overlay {
+                    GeometryReader { geo in
+                        // Ease off the bottom shade as space opens up beside the title.
+                        let ratio = Double(geo.size.width / max(1, geo.size.height))
+                        let wide = featured == nil || largeText ? 0.0 : min(1, max(0, (ratio - 2.2) / 1.3))
+                        LinearGradient(
+                            colors: [
+                                .black.opacity(highContrast || largeText ? 0.62 : 0.12),
+                                .black.opacity(highContrast ? 0.83 : 0.54 - 0.32 * wide),
+                                .black.opacity(highContrast ? 1 : 0.88 - 0.34 * wide),
+                            ],
+                            startPoint: .top, endPoint: .bottom)
+                    }
+                }
             }
             .overlay(alignment: .bottom) {
                 if let featured, featured.hasProgress && featured.duration > 0 {

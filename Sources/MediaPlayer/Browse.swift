@@ -335,6 +335,7 @@ struct Browse: View {
             #endif
         }
         #if os(tvOS)
+            .modifier(TVStageScroll())
             .scrollIndicators(.hidden)
             .background(Color.black.ignoresSafeArea())
             .ignoresSafeArea(.container, edges: destination == .home ? [.top, .horizontal] : [])
@@ -444,7 +445,7 @@ struct Browse: View {
         ScrollView(.horizontal) {
             LazyHStack(alignment: .top, spacing: 16) {
                 ForEach(films) { film in
-                    playable(film).frame(width: posterWidth)
+                    playable(film).shelfTile(preferred: posterWidth, spacing: 16)
                         .contextMenu {
                             FilmActions(film: film)
                             if let title = library.catalogue.title(for: film) {

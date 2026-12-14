@@ -179,13 +179,40 @@ struct LibraryGrid: View {
     }
 }
 
+/// Measure the rail itself, so split views and sidebars get the same layout
+/// as a window of that width. Captions must not compress the artwork.
+private struct ShelfTile: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var type
+    let preferred: CGFloat
+    let spacing: CGFloat
+
+    func body(content: Content) -> some View {
+        #if os(tvOS)
+            let peek: CGFloat = 0
+        #else
+            let peek: CGFloat = 0.30
+        #endif
+        let width = type.isAccessibilitySize ? preferred * 1.5 : preferred
+        return content.fixedSize(horizontal: false, vertical: true)
+            .containerRelativeFrame(.horizontal) { available, _ in
+                CatalogueLayout.tileWidth(available: available, spacing: spacing, preferred: width, peek: peek)
+            }
+    }
+}
+
+extension View {
+    func shelfTile(preferred: CGFloat, spacing: CGFloat) -> some View {
+        modifier(ShelfTile(preferred: preferred, spacing: spacing))
+    }
+}
+
 struct PosterRail: View {
     let titles: [Catalogue.Title]
     var body: some View {
         ScrollView(.horizontal) {
             LazyHStack(alignment: .top, spacing: posterGap) {
                 ForEach(titles) { title in
-                    PosterLink(title: title).frame(width: posterSize)
+                    PosterLink(title: title).shelfTile(preferred: posterSize, spacing: posterGap)
                 }
             }.scrollTargetLayout()
         }.scrollIndicators(.hidden).scrollTargetBehavior(.viewAligned).scrollClipDisabled()
@@ -409,7 +436,7 @@ struct TitleDetail: View {
                                 Text(role).font(.caption).foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
-                        }.multilineTextAlignment(.center).frame(width: posterSize * 0.8)
+                        }.multilineTextAlignment(.center).shelfTile(preferred: posterSize * 0.8, spacing: 18)
                             .accessibilityElement(children: .combine)
                             #if os(tvOS)
                                 .focusable()
@@ -471,12 +498,13 @@ struct TitleDetail: View {
                                         LibraryImage(
                                             keys: person.image.map { [ArtworkKey(person.id, tag: $0, width: 240)] } ?? [],
                                             seed: person.id, symbol: "person.fill"
-                                        ).frame(width: 186, height: 186).clipShape(Circle())
+                                        ).aspectRatio(1, contentMode: .fit).clipShape(Circle()).padding(.horizontal, 32)
                                         Text(person.name).font(.callout.weight(.semibold)).lineLimit(1)
                                         Text(person.role ?? person.kind ?? "").font(.caption)
                                             .foregroundStyle(.secondary).lineLimit(1)
                                     }
-                                    .frame(width: 250).accessibilityElement(children: .combine).focusable()
+                                    .shelfTile(preferred: posterSize, spacing: TVLayout.gap)
+                                    .accessibilityElement(children: .combine).focusable()
                                 }
                             }
                         }
@@ -497,6 +525,7 @@ struct TitleDetail: View {
                 }
                 .padding(.horizontal, TVLayout.margin).padding(.bottom, 80)
             }
+            .modifier(TVStageScroll())
             .background(Color.black.ignoresSafeArea())
             .scrollIndicators(.hidden)
             .ignoresSafeArea(.container, edges: [.top, .horizontal])

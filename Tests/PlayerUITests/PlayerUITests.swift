@@ -559,6 +559,16 @@ final class PlayerUITests: XCTestCase {
             record("TV Home")
             if !play.hasFocus { remote.press(.right) }
             XCTAssertTrue(play.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+            let initialY = play.frame.midY
+            let firstTile = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'film.'")).firstMatch
+            remote.press(.down)
+            XCTAssertTrue(firstTile.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+            record("TV first shelf")
+            XCTAssertLessThan(firstTile.frame.midY, initialY)
+            remote.press(.up)
+            XCTAssertTrue(play.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+            XCTAssertEqual(play.frame.midY, initialY, accuracy: 10)
+            record("TV return to hero")
             remote.press(.right)
             let details = app.buttons["featured.details"].firstMatch
             XCTAssertTrue(details.wait(for: \.hasFocus, toEqual: true, timeout: 4))

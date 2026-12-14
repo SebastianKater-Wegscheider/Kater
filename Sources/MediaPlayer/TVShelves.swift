@@ -120,7 +120,7 @@
                         } else {
                             TVCaption(title: film.name, detail: film.subtitle)
                         }
-                    }.frame(width: TVLayout.tile)
+                    }.shelfTile(preferred: TVLayout.tile, spacing: TVLayout.gap)
                 }
             }
         }
@@ -160,7 +160,8 @@
                                             Text(station.current(at: now)?.title ?? "Watch live")
                                                 .font(.callout).lineLimit(2, reservesSpace: true)
                                         }
-                                        .frame(width: TVLayout.tile - 56, alignment: .leading).padding(28)
+                                        .frame(maxWidth: .infinity, alignment: .leading).padding(28)
+                                        .shelfTile(preferred: TVLayout.tile, spacing: TVLayout.gap)
                                     }.buttonStyle(.card).id(station.id)
                                 }
                             }

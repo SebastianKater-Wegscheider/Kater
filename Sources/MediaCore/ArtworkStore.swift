@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 import ImageIO
 
@@ -41,9 +42,20 @@ public struct ArtworkKey: Codable, Hashable, Sendable {
 
 @MainActor
 public final class ArtworkStore {
+    /// The original and its optional soft fill have the same cache lifetime.
+    public struct Bitmap: Sendable {
+        public let image: CGImage
+        public let fill: CGImage?
+    }
+
     private final class Entry: Sendable {
         let data: Data
-        let image: CGImage
+        let bitmap: Bitmap
+        var cost: Int {
+            let fillBytes = bitmap.fill.map { $0.bytesPerRow * $0.height } ?? 0
+            return bitmap.image.bytesPerRow * bitmap.image.height + fillBytes + data.count
+        }
+
         init?(_ bytes: Data, width: Int) {
             guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
                 let decoded = CGImageSourceCreateThumbnailAtIndex(
@@ -55,8 +67,36 @@ public final class ArtworkStore {
                         kCGImageSourceThumbnailMaxPixelSize: min(1920, width * 3 / 2),
                     ] as CFDictionary)
             else { return nil }
-            image = decoded
+            // Only cinematic requests use the full-width backing layer. Prepare it
+            // in the existing decode task, never during layout or scrolling.
+            bitmap = Bitmap(image: decoded, fill: width >= 1280 ? Self.softFill(decoded) : nil)
             data = bytes
+        }
+
+        private static func softFill(_ image: CGImage) -> CGImage? {
+            let scale = min(1, 64.0 / Double(max(image.width, image.height)))
+            let w = max(1, Int((Double(image.width) * scale).rounded()))
+            let h = max(1, Int((Double(image.height) * scale).rounded()))
+            guard let canvas = CGContext(
+                data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue),
+                let pixels = canvas.data else { return nil }
+            canvas.interpolationQuality = .high
+            canvas.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+
+            // Two small box passes soften both axes. Extend the edges so bright
+            // artwork doesn't pick up a dark border when enlarged.
+            let kernel = UInt32(min(w, h) / 8 * 2 + 1)
+            guard kernel > 1 else { return canvas.makeImage() }
+            var input = vImage_Buffer(data: pixels, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: w * 4)
+            var scratch = input
+            scratch.data = .allocate(byteCount: w * h * 4, alignment: 16)
+            defer { scratch.data.deallocate() }
+            let flags = vImage_Flags(kvImageEdgeExtend)
+            guard vImageBoxConvolve_ARGB8888(&input, &scratch, nil, 0, 0, kernel, kernel, nil, flags) == kvImageNoError,
+                vImageBoxConvolve_ARGB8888(&scratch, &input, nil, 0, 0, kernel, kernel, nil, flags) == kvImageNoError
+            else { return nil }
+            return canvas.makeImage()
         }
     }
 
@@ -91,16 +131,24 @@ public final class ArtworkStore {
     }
 
     public func cached(_ key: ArtworkKey) -> CGImage? {
-        cache.object(forKey: key.cacheKey)?.image
+        cachedBitmap(key)?.image
+    }
+
+    public func cachedBitmap(_ key: ArtworkKey) -> Bitmap? {
+        cache.object(forKey: key.cacheKey)?.bitmap
     }
 
     public func image(_ keys: [ArtworkKey]) async -> CGImage? {
+        await bitmap(keys)?.image
+    }
+
+    public func bitmap(_ keys: [ArtworkKey]) async -> Bitmap? {
         for key in keys {
             guard !closed, !Task.isCancelled else { return nil }
-            if let image = cached(key) { return image }
+            if let hit = cachedBitmap(key) { return hit }
             if let until = unavailable[key], until > .now { continue }
             if let task = pending[key] {
-                if let entry = await task.value, !closed { return entry.image }
+                if let entry = await task.value, !closed { return entry.bitmap }
                 continue
             }
             let task = Task.detached(priority: Task.currentPriority) { [restore, fetch] () -> Entry? in
@@ -113,9 +161,8 @@ public final class ArtworkStore {
             pending[key] = nil
             guard !closed else { return nil }
             if let entry {
-                cache.setObject(
-                    entry, forKey: key.cacheKey, cost: entry.image.bytesPerRow * entry.image.height + entry.data.count)
-                return entry.image
+                cache.setObject(entry, forKey: key.cacheKey, cost: entry.cost)
+                return entry.bitmap
             }
             if unavailable.count >= 256 { unavailable = unavailable.filter { $0.value > .now } }
             unavailable[key] = Date().addingTimeInterval(30)

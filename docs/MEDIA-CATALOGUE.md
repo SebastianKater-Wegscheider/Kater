@@ -5,7 +5,7 @@
 Kater uses one backdrop renderer on macOS, iOS, iPadOS and tvOS. Apple's [tvOS media catalogue sample](https://developer.apple.com/documentation/swiftui/creating-a-tvos-media-catalog-app-in-swiftui) places a masked standard material over a full-screen image. [Apple TV partners](https://tvpartners.apple.com/support/5259-epic-stage-overview) can deliver separate landscape and portrait artwork. A Jellyfin library can supply only one usable image, so Kater needs to adapt the layout locally.
 
 - Prefer a backdrop, then a still or cover. Keep the hero height independent of the selected image. Fit the full image at the top or trailing edge. Only the soft background may crop.
-- Reuse the same decoded image for both layers. The mask starts at the edge of the fitted picture and fades into the picture. Keep the title, controls and status outside the material. The [materials guidelines](https://developer.apple.com/design/human-interface-guidelines/materials) distinguish standard materials for content from Liquid Glass for controls.
+- Derive both layers from the same decoded image. The mask starts at the edge of the fitted picture and fades into the picture. Keep the title, controls and status outside the material. The [materials guidelines](https://developer.apple.com/design/human-interface-guidelines/materials) distinguish standard materials for content from Liquid Glass for controls.
 - Preserve the system-font title, a readable shadow or shade, and a neutral fallback for missing art. With Reduce Transparency, omit the material and its defocused copy. With Increase Contrast, darken the title area.
 - Keep the pager with the playback controls on wide layouts. In compact iOS layouts, put it next to the status above the title to leave the top of a group shot clear. Reserve room for a two-line title so that Play and the pager stay in place as labels change.
 - On Home, stop automatic rotation while the hero is offscreen. Respect manual selection, VoiceOver, Reduce Motion and the user's rotation setting. The next image can be prefetched when the hero is visible.
@@ -14,11 +14,17 @@ Kater uses one backdrop renderer on macOS, iOS, iPadOS and tvOS. Apple's [tvOS m
 
 Keep the existing lazy horizontal shelves, unclipped focus effects, native buttons, focus sections and system search. Preserve the active title when returning from details. The remote must reach the season selector, episodes and the previous selection without requiring a precise horizontal alignment. See [Focus and selection](https://developer.apple.com/design/human-interface-guidelines/focus-and-selection) and [Designing for tvOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-tvos).
 
-## Next experiments
+## Scroll and layout
 
-1. **Adapt shelf spacing to the container.** Try `containerRelativeFrame` for the currently fixed-width TV tiles. Compare the number of visible titles, the alignment of the first and last cards, and focused caption clearance with a long localized title. Keep this independent of artwork dimensions.
-2. **Test a scroll transition on Apple TV.** Apple's sample adjusts material opacity as the first row takes focus. Keep one stable backdrop and compare this with the current scrolling header. Try snapping only if a single press reliably reaches the expected row and Back restores focus. Respect Reduce Motion.
-3. **Check the cost of the blur on hardware.** Profile rapid paging, poster-only titles and the transition to playback on the oldest supported devices. Check frame time, transient texture memory and duplicate image requests before adding any more background effects.
+- Home and title pages use one standard material. As the top edge moves above the viewport, the gradient covers more of the sharp image. Only the mask observes the scroll distance. A smoothstep curve reaches full strength after 72% of the backdrop height. Reduce Motion keeps the resting gradient. Reduce Transparency removes the material and soft fill from the view.
+- On tvOS, use the measured stage height as the vertical scroll target. Swipes use different thresholds in each direction. A remote press can focus a fully visible tile without initiating a scroll, so also track the change between hero and shelf focus on the same page. Leave horizontal navigation, lower shelves, the sidebar and Back to the system. Skip snapping for VoiceOver and Reduce Motion.
+- Use the nearest horizontal scroll container to size each rail. Reserve space for a partial next card on iPhone, iPad and Mac. Aim for whole columns on Apple TV. Keep captions outside the image's fixed aspect ratio. The full library uses its existing adaptive grid.
+
+## Rendering and tests
+
+The artwork store prepares a soft fill for cinematic requests in the existing decode task. It downsamples to at most 64 pixels on the long edge and applies two small box filters with extended edges. The resulting bitmap costs at most 16 KiB, counts toward the artwork cache budget and leaves with the original. Ordinary cards skip this work. Resizing and scrolling reuse both images without a second full-size blur or another server request.
+
+Run the layout and cache tests in `CatalogueLayoutTests.swift`. The tvOS `testRemoteLibrary` check must exercise Down and Up on Home, then open a title, focus its season selector and second episode, and return to Details. Check the first row's position as well as focus. For performance comparisons, use the same window, artwork, paging sequence and device. Resident process memory alone cannot establish GPU frame time or texture allocations.
 
 ## Review checklist
 

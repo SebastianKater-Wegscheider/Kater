@@ -47,36 +47,35 @@ struct LibraryImage: View {
         let account: UUID?
         let keys: [ArtworkKey]
     }
-    @State private var displayed: (request: Request, image: CGImage?)?
+    @State private var displayed: (request: Request, image: ArtworkStore.Bitmap?)?
 
     var body: some View {
         let store = library.artwork
         let request = Request(account: library.accounts[.jellyfin]?.id, keys: keys)
         let current = displayed?.request == request
         // Consult memory during layout so recycling a cell never flashes the placeholder.
-        let hit = keys.lazy.compactMap { store?.cached($0) }.first
-        let preview = keys.lazy.compactMap { $0.preview }.compactMap { store?.cached($0) }.first
+        let hit = keys.lazy.compactMap { store?.cachedBitmap($0) }.first
+        let preview = keys.lazy.compactMap { $0.preview }.compactMap { store?.cachedBitmap($0) }.first
         let image = (current ? displayed?.image : nil) ?? hit ?? preview
         GeometryReader { geo in
             ZStack {
                 ArtworkPlaceholder(seed: seed, symbol: (keys.isEmpty || current) && image == nil ? symbol : nil)
                 if let image {
-                    let artwork = Image(decorative: image, scale: 1).resizable()
                     if fitBackdrop {
-                        FittedBackdrop(image: image).transition(.opacity)
+                        FittedBackdrop(image: image.image, fill: image.fill).transition(.opacity)
                     } else {
-                        artwork.scaledToFill().transition(.opacity)
+                        Image(decorative: image.image, scale: 1).resizable().scaledToFill().transition(.opacity)
                     }
                 }
             }.frame(width: geo.size.width, height: geo.size.height).clipped()
         }
         .task(id: request) {
             guard let store, !keys.isEmpty else { return }
-            if let first = keys.first, let image = store.cached(first) {
+            if let first = keys.first, let image = store.cachedBitmap(first) {
                 displayed = (request, image)
                 return
             }
-            let image = await store.image(keys)
+            let image = await store.bitmap(keys)
             guard !Task.isCancelled, store === library.artwork else { return }
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { displayed = (request, image) }
         }.accessibilityHidden(true)
@@ -89,6 +88,7 @@ private struct FittedBackdrop: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     let image: CGImage
+    let fill: CGImage?
 
     var body: some View {
         GeometryReader { geo in
@@ -106,11 +106,9 @@ private struct FittedBackdrop: View {
             let reach = gap + (1 - gap) * feather
             let art = Image(decorative: image, scale: 1).resizable()
             ZStack(alignment: horizontal ? .trailing : .top) {
-                if !reduceTransparency && gap > 0 {
-                    art.scaledToFill()
-                        .frame(width: size.width, height: size.height)
-                        .clipped()
-                        .blur(radius: min(size.width, size.height) * 0.1, opaque: true)
+                if !reduceTransparency, gap > 0, let fill {
+                    Image(decorative: fill, scale: 1).resizable().interpolation(.high)
+                        .scaledToFill().frame(width: size.width, height: size.height).clipped()
                 }
                 art.scaledToFit()
                     .mask {
@@ -125,16 +123,8 @@ private struct FittedBackdrop: View {
             .frame(width: size.width, height: size.height, alignment: horizontal ? .trailing : .top)
             .background(.black)
             .overlay {
-                if !reduceTransparency && gap > 0 {
-                    Rectangle().fill(.regularMaterial)
-                        .mask {
-                            LinearGradient(stops: [
-                                .init(color: .black.opacity(0.82), location: 0),
-                                .init(color: .black.opacity(0.65), location: gap * 0.8),
-                                .init(color: .black.opacity(0.45), location: gap),
-                                .init(color: .clear, location: reach),
-                            ], startPoint: start, endPoint: end)
-                        }
+                if !reduceTransparency {
+                    BackdropMaterial(gap: gap, reach: reach, start: start, end: end)
                 }
             }
             .overlay {
@@ -146,6 +136,41 @@ private struct FittedBackdrop: View {
             }
         }
         .environment(\.colorScheme, .dark)
+    }
+}
+
+/// Keep scroll updates local to a single native material. The sharp image,
+/// the soft fill, the title and the shelf views don't depend on the offset.
+private struct BackdropMaterial: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var progress = 0.0
+    let gap: CGFloat
+    let reach: CGFloat
+    let start: UnitPoint
+    let end: UnitPoint
+
+    private func opacity(_ base: Double) -> Color {
+        .black.opacity(base + (1 - base) * progress * 0.9)
+    }
+
+    var body: some View {
+        let reduceMotion = reduceMotion
+        let edge = min(1, Double(gap) * 60)
+        Rectangle().fill(.regularMaterial)
+            .mask {
+                LinearGradient(stops: [
+                    .init(color: opacity(0.82 * edge), location: 0),
+                    .init(color: opacity(0.65 * edge), location: gap * 0.8),
+                    .init(color: opacity(0.45 * edge), location: gap),
+                    .init(color: opacity(0), location: reach),
+                    .init(color: opacity(0), location: 1),
+                ], startPoint: start, endPoint: end)
+            }
+            .onGeometryChange(for: Double.self) { proxy in
+                guard !reduceMotion else { return 0 }
+                let frame = proxy.frame(in: .scrollView(axis: .vertical))
+                return CatalogueLayout.blurProgress(top: frame.minY, height: frame.height)
+            } action: { progress = $0 }
     }
 }
 

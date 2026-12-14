@@ -26,9 +26,70 @@
         static let corner: CGFloat = 16
     }
 
+    private struct StageHeight: PreferenceKey {
+        static let defaultValue: CGFloat = 0
+        static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+            value = max(value, nextValue())
+        }
+    }
+
+    private struct StageSnap: ScrollTargetBehavior {
+        let height: CGFloat
+
+        func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+            guard context.axes.contains(.vertical), height > 0 else { return }
+            target.rect.origin.y = CatalogueLayout.snapTarget(
+                from: context.originalTarget.rect.minY, to: target.rect.minY, hero: height,
+                limit: context.contentSize.height - context.containerSize.height)
+        }
+    }
+
+    private struct StageFocus: Equatable {
+        let page: Namespace.ID
+        let inHero: Bool
+    }
+
+    private extension FocusedValues {
+        @Entry var stageFocus: StageFocus?
+    }
+
+    private extension EnvironmentValues {
+        @Entry var stagePage: Namespace.ID?
+    }
+
+    struct TVStageScroll: ViewModifier {
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+        @State private var height: CGFloat = 0
+        @State private var position = ScrollPosition(edge: .top)
+        @Namespace private var page
+        @FocusedValue(\.stageFocus) private var focus
+
+        func body(content: Content) -> some View {
+            let enabled = !reduceMotion && !voiceOver && height > 0
+            content
+                .environment(\.stagePage, page)
+                .focusedValue(\.stageFocus, StageFocus(page: page, inHero: false))
+                .onPreferenceChange(StageHeight.self) { height = $0 }
+                .scrollPosition($position)
+                .scrollTargetBehavior(StageSnap(height: enabled ? height : 0))
+                .onChange(of: focus) { previous, current in
+                    // A remote press can focus an already-visible tile without
+                    // generating a scroll target. Only follow a change of region
+                    // on this page, never a sidebar or a navigation transition.
+                    guard enabled, let previous, let current, previous.page == page, current.page == page,
+                        previous.inHero != current.inHero else { return }
+                    withAnimation(.easeInOut(duration: 0.32)) {
+                        position.scrollTo(y: current.inHero ? 0 : height)
+                    }
+                }
+        }
+    }
+
     struct TVStage<Pages: View>: View {
         @Environment(\.locale) private var locale
         @Environment(Library.self) private var library
+        @Environment(\.stagePage) private var page
         @FocusState private var playFocused: Bool
         let film: Film
         let title: Catalogue.Title?
@@ -118,8 +179,14 @@
                 }.buttonStyle(.glass).controlSize(.large).focusSection()
             }
             .defaultFocus($playFocused, true)
+            .focusedValue(\.stageFocus, page.map { StageFocus(page: $0, inHero: true) })
             .padding(.bottom, 10)
             .frame(maxWidth: .infinity, minHeight: 620, alignment: .bottomLeading)
+            .background {
+                GeometryReader { geo in
+                    Color.clear.preference(key: StageHeight.self, value: geo.size.height)
+                }
+            }
             .background {
                 LibraryImage(
                     keys: images ?? ArtworkKey.images(for: film, cinematic: true), seed: film.titleItemID,

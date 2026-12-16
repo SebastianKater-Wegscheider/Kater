@@ -2,9 +2,18 @@ import MediaCore
 import SwiftUI
 
 extension Library {
-    func groupTitle(_ group: LiveGroup) -> String {
-        group.raw.isEmpty ? String(localized: "Ungrouped") : group.raw
+    func groupTitle(_ group: LiveGroup, nested: Bool = false) -> String {
+        if group.raw.isEmpty { return String(localized: "Ungrouped") }
+        guard !live.original else { return group.raw }
+        if let name = live.organisation.aliases[group.id] { return name }
+        guard let path = group.path else { return group.raw }
+        return nested ? path.leaf : path.prefix + " · " + path.leaf
     }
+}
+
+private extension LiveGroup {
+    // A pin and the original row can be visible in the same lazy stack.
+    var pinID: String { "pin/" + id }
 }
 
 struct LiveGroups: View {
@@ -12,16 +21,20 @@ struct LiveGroups: View {
     var focus: FocusState<String?>.Binding
     let choose: (String) -> Void
     @State private var search = ""
+    @State private var expanded = Set<String>()
+    @State private var managing = false
+    @State private var editing: LiveGroup?
 
     var body: some View {
         let index = library.stations
         let live = library.live
-        let groups = index.liveGroups
+        let groups = index.visibleGroups
         let pinned = live.pinned.compactMap { id in groups.first { $0.id == id } }
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         let filtered = query.isEmpty ? groups : groups.filter {
-            library.groupTitle($0).localizedStandardContains(query)
+            $0.matches(query, alias: live.original ? nil : live.organisation.aliases[$0.id])
         }
+        let sections = LiveGroup.sections(filtered, folders: query.isEmpty && live.organisation.folders && !live.original)
         VStack(spacing: 0) {
             TextField("Search groups", text: $search)
                 .accessibilityIdentifier("live.groupSearch")
@@ -37,11 +50,37 @@ struct LiveGroups: View {
                         shortcut("All channels", "list.bullet", "", library.channels.count)
                         if !pinned.isEmpty {
                             label("Pinned")
-                            ForEach(pinned) { group in row(group, pinned: true) }
+                            ForEach(pinned, id: \.pinID) { group in row(group, pinned: true) }
                         }
                         label("Provider groups")
                     }
-                    ForEach(filtered) { group in row(group, pinned: false) }
+                    ForEach(sections) { section in
+                        if let prefix = section.prefix {
+                            let open = expanded.contains(section.id)
+                            Button {
+                                if open { expanded.remove(section.id) }
+                                else { expanded.insert(section.id) }
+                            } label: {
+                                HStack {
+                                    Image(systemName: open ? "chevron.down" : "chevron.right").font(.caption)
+                                    Text(prefix).fontWeight(.semibold)
+                                    Spacer()
+                                    Text(section.groups.count, format: .number).foregroundStyle(.secondary)
+                                }.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                            }
+                            .accessibilityValue(open ? "Expanded" : "Collapsed")
+                            .accessibilityIdentifier("live.folder." + prefix)
+                            .focused(focus, equals: section.id)
+                            #if !os(tvOS)
+                                .buttonStyle(.plain)
+                            #endif
+                            if open {
+                                ForEach(section.groups) { group in row(group, pinned: false, nested: true).padding(.leading, 14) }
+                            }
+                        } else if let group = section.groups.first {
+                            row(group, pinned: false)
+                        }
+                    }
                     if filtered.isEmpty && !query.isEmpty { Text("No matching groups").padding() }
                 }.padding(.horizontal, 12)
                 #if os(tvOS)
@@ -49,10 +88,26 @@ struct LiveGroups: View {
                 #endif
             }
             Divider()
-            Toggle("Original playlist", isOn: Binding(get: { library.live.original }, set: { value in
-                library.updateLive { $0.original = value }
-            })).padding(12)
-                .accessibilityHint("Show provider dividers as channels")
+            Button { managing = true } label: {
+                Label("Manage groups", systemImage: "slider.horizontal.3")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }.padding(10).accessibilityIdentifier("live.manage")
+        }
+        .sheet(isPresented: $managing) { LiveManagement() }
+        .sheet(item: $editing) { group in NavigationStack { LiveGroupEditor(group: group) } }
+        .onChange(of: library.live.scope, initial: true) { _, key in
+            search = ""
+            if !live.original, live.organisation.folders,
+                let folder = LiveGroup.sections(groups, folders: true).first(where: {
+                    $0.prefix != nil && $0.groups.contains(where: { $0.id == key })
+                }) {
+                expanded.insert(folder.id)
+            }
+        }
+        .onChange(of: focus.wrappedValue) { _, key in
+            if key == library.live.scope, let folder = sections.first(where: { section in
+                section.groups.contains(where: { $0.id == key })
+            }) { expanded.insert(folder.id) }
         }
         #if os(tvOS)
             .padding(.horizontal, 15)
@@ -80,15 +135,25 @@ struct LiveGroups: View {
         #endif
     }
 
-    private func row(_ group: LiveGroup, pinned: Bool) -> some View {
+    private func togglePin(_ group: LiveGroup) {
+        library.updateLive {
+            if $0.pinned.contains(group.id) { $0.pinned.removeAll { $0 == group.id } }
+            else { $0.pinned.append(group.id) }
+        }
+    }
+
+    private func row(_ group: LiveGroup, pinned: Bool, nested: Bool = false) -> some View {
         let active = library.live.scope == group.id
         let isPinned = library.live.pinned.contains(group.id)
-        let title = library.groupTitle(group)
+        let title = library.groupTitle(group, nested: nested)
         return HStack(spacing: 0) {
             Button { choose(group.id) } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(title).multilineTextAlignment(.leading)
+                            #if os(tvOS)
+                                .lineLimit(2).minimumScaleFactor(0.85)
+                            #endif
                         if let id = group.source, let account = library.connections[id],
                             library.ordered.filter({ !$0.source.isMediaServer }).count > 1 {
                             Text(account.label).font(.caption).foregroundStyle(.secondary)
@@ -99,24 +164,158 @@ struct LiveGroups: View {
                     if active { Image(systemName: "checkmark") }
                 }.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
             }
-            .focused(focus, equals: pinned ? "pin/" + group.id : group.id)
+            .focused(focus, equals: pinned ? group.pinID : group.id)
             .accessibilityAddTraits(active ? .isSelected : [])
             .accessibilityIdentifier((pinned ? "live.pinned." : "live.group.") + group.raw)
             #if !os(tvOS)
                 .buttonStyle(.plain)
             #endif
-            Button {
-                library.updateLive {
-                    if isPinned { $0.pinned.removeAll { $0 == group.id } }
-                    else { $0.pinned.append(group.id) }
+            .contextMenu {
+                #if os(tvOS)
+                    Button(isPinned ? "Unpin group" : "Pin group") { togglePin(group) }
+                #endif
+                if !library.live.original { Button("Edit group") { editing = group } }
+                if isPinned {
+                    Button("Move pin to top") {
+                        library.updateLive { state in
+                            state.pinned.removeAll { $0 == group.id }
+                            state.pinned.insert(group.id, at: 0)
+                        }
+                    }
                 }
-            } label: {
-                Image(systemName: isPinned ? "pin.fill" : "pin")
-                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-            }.accessibilityLabel((isPinned ? "Unpin " : "Pin ") + title)
+            }
             #if !os(tvOS)
-                .buttonStyle(.plain)
+                Button { togglePin(group) } label: {
+                    Image(systemName: isPinned ? "pin.fill" : "pin")
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }.accessibilityLabel((isPinned ? "Unpin " : "Pin ") + title)
+                    .buttonStyle(.plain)
             #endif
         }
+    }
+}
+
+private struct LiveManagement: View {
+    @Environment(Library.self) private var library
+    @Environment(\.dismiss) private var dismiss
+    @State private var search = ""
+
+    private func setting<T>(_ key: WritableKeyPath<LiveOrganisation, T>) -> Binding<T> {
+        Binding(get: { library.live.organisation[keyPath: key] }, set: { value in
+            library.updateLive { $0.organisation[keyPath: key] = value }
+        })
+    }
+
+    var body: some View {
+        let options = library.live.organisation
+        let groups = library.stations.liveGroups
+        NavigationStack {
+            List {
+                Button("Done") { dismiss() }
+                Section {
+                    Toggle("Original playlist", isOn: Binding(get: { library.live.original }, set: { value in
+                        library.updateLive { $0.original = value }
+                    })).accessibilityIdentifier("live.original")
+                } footer: {
+                    Text("Show original names, hidden groups, all streams and provider dividers. Custom settings are kept.")
+                }
+                Section("Organisation") {
+                    Toggle("Group by prefix", isOn: setting(\.folders))
+                    Toggle("Combine quality variants", isOn: setting(\.combine))
+                        .accessibilityIdentifier("live.combine")
+                    if options.combine {
+                        Picker("Preferred quality", selection: setting(\.preferred)) {
+                            Text("Provider order").tag(nil as StreamQuality?)
+                            ForEach(StreamQuality.allCases, id: \.self) { tag in Text(tag.rawValue).tag(Optional(tag)) }
+                        }
+                    }
+                    if !options.order.isEmpty {
+                        Button("Restore provider order") { library.updateLive { $0.organisation.order = [] } }
+                    }
+                    if !options.hidden.isEmpty {
+                        Button("Show all groups") { library.updateLive { $0.organisation.hidden = [] } }
+                    }
+                }.disabled(library.live.original)
+                Section("Edit groups") {
+                    TextField("Search groups", text: $search)
+                    ForEach(groups.filter { search.isEmpty || $0.matches(search, alias: options.aliases[$0.id]) }) { group in
+                        NavigationLink {
+                            LiveGroupEditor(group: group)
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(library.groupTitle(group))
+                                    if let id = group.source, let account = library.connections[id] {
+                                        Text(account.label).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                                Spacer()
+                                if options.hidden.contains(group.id) { Image(systemName: "eye.slash").accessibilityLabel("Hidden") }
+                            }
+                        }
+                    }
+                }.disabled(library.live.original)
+            }.navigationTitle("Manage groups")
+        }
+        #if os(macOS)
+            .frame(width: 470, height: 525)
+        #endif
+    }
+}
+
+private struct LiveGroupEditor: View {
+    @Environment(Library.self) private var library
+    @Environment(\.dismiss) private var dismiss
+    let group: LiveGroup
+    @State private var name = ""
+    @State private var hidden = false
+    @State private var position = 0
+
+    var body: some View {
+        let groups = library.stations.liveGroups
+        Form {
+            Section("Provider name") {
+                Text(group.raw.isEmpty ? String(localized: "Ungrouped") : group.raw)
+                TextField("Custom name", text: $name)
+                    .accessibilityIdentifier("live.rename")
+                Toggle("Hide group", isOn: $hidden)
+                    .accessibilityIdentifier("live.hide")
+            }
+            Section("Group order") {
+                Text("Position \(position + 1) of \(groups.count)")
+                Button("Move to top") { position = 0 }.disabled(position == 0)
+                Button("Move up") { position -= 1 }.disabled(position == 0)
+                Button("Move down") { position += 1 }.disabled(position + 1 >= groups.count)
+                Button("Move to bottom") { position = max(0, groups.count - 1) }
+                    .disabled(position + 1 >= groups.count)
+            }
+            Button("Save") {
+                let title = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(100))
+                library.updateLive { state in
+                    state.organisation.aliases[group.id] = title.isEmpty ? nil : title
+                    if hidden {
+                        state.organisation.hidden.insert(group.id)
+                        if state.scope == group.id { state.scope = "" }
+                    } else { state.organisation.hidden.remove(group.id) }
+                    if position != groups.firstIndex(where: { $0.id == group.id }) {
+                        state.organisation.move(group.id, to: position, in: groups)
+                    }
+                }
+                dismiss()
+            }.disabled(!groups.contains(where: { $0.id == group.id }))
+            Button("Cancel") { dismiss() }
+        }
+        #if !os(tvOS)
+            .formStyle(.grouped)
+        #endif
+        .navigationTitle("Edit group")
+        .onAppear {
+            name = library.live.organisation.aliases[group.id] ?? ""
+            position = groups.firstIndex(where: { $0.id == group.id }) ?? 0
+            hidden = library.live.organisation.hidden.contains(group.id)
+        }
+        #if os(macOS)
+            .frame(minWidth: 360, minHeight: 415)
+        #endif
     }
 }

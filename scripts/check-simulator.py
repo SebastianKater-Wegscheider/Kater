@@ -171,10 +171,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("device", choices=["phone", "pad", "tv"])
     parser.add_argument("--upgrade-35", action="store_true", help="Launch build 35 before installing the current build in place.")
+    parser.add_argument("--clone-preview", action="store_true",
+                        help="Run the synthetic lineup check on a temporary clone of the project's stopped preview simulator.")
     parser.add_argument("--skip-build", action="store_true", help="Reuse a matching build-for-testing.")
     mobile_only = ("testAccessibleBrowsing", "testLibrary", "testOpening", "testNextEpisode", "testWatchlist",
                    "testBrowsePlayer", "testSchedule", "testSampleGuide", "testDiscovery", "testGlassPlayer", "testHeroNavigation")
-    parser.add_argument("--only", choices=["testLiveTV", "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes",
+    parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes",
                                            "testWelcome", "testQuickConnect", "testEpisode", *mobile_only])
     parser.add_argument("--playback", choices=["origin", "resume"], help="Drive the real player from inside the simulator.")
     parser.add_argument("--ui", action="store_true", help="Follow a playback check with the UI suite on the same simulator.")
@@ -185,6 +187,8 @@ def main():
     parser.add_argument("--boot-timeout", type=int, default=300, help="Maximum seconds to wait for Simulator to boot.")
     parser.add_argument("--settle", type=int, default=0, help="Seconds to wait for first-boot migrations after boot.")
     args = parser.parse_args()
+    if args.clone_preview and (args.only != "testLiveLineup" or args.playback or args.accessibility):
+        parser.error("--clone-preview is for the isolated testLiveLineup check only.")
     if args.accessibility and not (args.playback or args.only or args.ui):
         args.only = "testAccessibleBrowsing"
     if (args.accessibility or args.only in mobile_only) and args.device == "tv":
@@ -232,7 +236,17 @@ def main():
     if not bundle.exists() or not runfile.exists():
         raise SystemExit("Build the simulator tests first.")
     previous = build_previous(folder, scheme, platform, sdk) if args.upgrade_35 else None
-    device = sim("create", "Kater Test " + uuid.uuid4().hex[:8], model["identifier"], runtime["identifier"])
+    name = "Kater Test " + uuid.uuid4().hex[:8]
+    if args.clone_preview:
+        reference = root / ".local/previews" / (args.device + "-" + runtime["identifier"])
+        saved = reference.read_text().strip() if reference.is_file() else None
+        devices = json.loads(sim("list", "devices", "available", "-j"))["devices"].get(runtime["identifier"], [])
+        names = ("Kater Preview " + model["name"], "Player Preview " + model["name"])
+        if not any(d["udid"] == saved and d["name"] in names and d["state"] == "Shutdown" for d in devices):
+            raise SystemExit("No matching stopped preview. Omit --clone-preview to create a fresh simulator.")
+        device = sim("clone", saved, name)
+    else:
+        device = sim("create", name, model["identifier"], runtime["identifier"])
     result = folder / "Run.xcresult"
     frames = None
     try:
@@ -256,7 +270,7 @@ def main():
             check.unlink()
             print("In-place build 35 upgrade retained Application Support", flush=True)
         frames = container / "Library/Caches/local-fixture-frames"
-        if password.is_file():
+        if password.is_file() and args.only != "testLiveLineup":
             marker = container / "Library/Caches/local-fixture-password"
             marker.parent.mkdir(parents=True, exist_ok=True)
             with marker.open("xb") as dest, password.open("rb") as source:
@@ -277,6 +291,13 @@ def main():
             collect_frames(frames, folder)
             if not args.ui:
                 return
+            sim("terminate", device, "cloud.kater.player")
+        if args.clone_preview and platform == "iOS":
+            # A restored device can take longer than XCTest's launch deadline
+            # to register the first process. Warm up before the UI test.
+            print("Opening the synthetic lineup", flush=True)
+            sim("launch", device, "cloud.kater.player", "--lineup-fixture", "--live-tab", "-AppleLanguages", "(en)")
+            time.sleep(20)
             sim("terminate", device, "cloud.kater.player")
         print("Running", args.only or "all cases", flush=True)
         selection = [f"-only-testing:{tests}/PlayerUITests/{args.only}"] if args.only else []

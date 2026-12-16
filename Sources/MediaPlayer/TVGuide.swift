@@ -211,6 +211,12 @@
                         }
                     }.padding(.horizontal, 12)
                 }
+                .task(id: library.live.scope) {
+                    guard embedded, let target = library.live.positions[library.live.scope],
+                        stations.contains(where: { $0.id == target }) else { return }
+                    await Task.yield()
+                    if !Task.isCancelled { reader.scrollTo(target, anchor: .top) }
+                }
                 .onChange(of: playback.choice != nil) { _, playing in
                     if !playing, let id = playback.selectedChannelID {
                         selection.lastChannel = id

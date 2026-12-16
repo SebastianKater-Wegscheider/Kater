@@ -205,7 +205,25 @@ MPV reads embedded subtitles from the file. The app can also load text subtitles
 
 The sample schedule supports time navigation and search without a live provider. These channels have no streams.
 
-On iPhone, iPad and Mac, use **Live TV → Refresh** to reload channels and the programme guide. Search live channels by name, group or a combination of words in any order. When there are more than 16 groups, the group selector opens a searchable list with channel counts. Stepping through stations keeps the order of the filtered list. A fresh guide stays available across launches until its next update is due. Larger guides are read incrementally and saved in compressed blocks inside the encrypted cache.
+### Find a channel
+
+Open **Live TV** and select the group name above the channels. Wider windows and Apple TV show groups beside the list. Use the pin beside a group for quick access on iPhone, iPad and Mac. The star saves an individual channel. **Recent** lists successfully opened stations. Selecting a station starts playback. Browsing groups or moving focus opens no video streams.
+
+Use the magnifying glass to search all groups, channels and current or upcoming programmes. Select **This group** to narrow a search. A query such as `de league 3 uhd` matches a numbered channel even when the provider uses superscript lettering. Search results can include a matching group. The guide and channel controls use the selected list for stepping.
+
+Choose **Guide** for the schedule and **Channels** to return. Hold a station or open its context menu for programme details. On Mac the information button opens the same details. Where supported, the next programme offers a reminder. A missing schedule leaves the station playable.
+
+### Organise a playlist
+
+On Apple TV, hold Select on a group for the pin and edit actions. **Manage groups** opens the local display settings. Repeated prefixes such as `DE|` form expandable folders within each source. A single group stays at the top level. Turn off **Group by prefix** for a flat list. Select a group to give it a custom name, move it or hide it. Leave the custom name empty to restore the provider label. Hidden groups remain available in the editor.
+
+Repeated decorations around a label, such as `### League ###`, become a section heading. **Original playlist** temporarily restores provider names, order, dividers and individual streams, including hidden groups. This setting can expose groups previously hidden for convenience. Hiding a group provides no access control.
+
+**Combine quality variants** is off by default. When enabled, matching SD, HD, FHD, 4K or 8K streams can share one row. Set **Preferred quality** or keep provider order. Open the channel context menu for a one-time alternative. Choose **Programme details** to save an individual preference. Search, saved favourites and recent stations can still show individual versions. Quality labels come from provider names. The player does not open a stream to verify its resolution while browsing.
+
+On iPhone, iPad and Mac, use **Live TV → Refresh** to reload channels and the programme guide. Local settings stay separate from the provider playlist. A fresh guide stays available across launches until its next update is due. Larger guides are read incrementally and saved in compressed blocks inside the encrypted cache.
+
+### Live playback
 
 When an Xtream account allows one stream and offers both MPEG-TS and HLS, Kater chooses MPEG-TS. MPV receives the original bytes without re-encoding or local segmentation. Playback waits for a video frame. If decoding fails at startup, Kater can try the same station via advertised HLS or use the local AVPlayer relay. The AVPlayer-only setting uses the relay for MPEG-TS. Kater stops the previous stream before requesting another one. If the provider still counts the recently closed connection, Kater rechecks availability for up to 25 seconds. An occupied account on first tune still reports the conflict immediately.
 
@@ -229,7 +247,7 @@ Tap a programme for its details. **Watch live** is available while it airs. Tapp
 
 With only Jellyfin connected, open **Live TV → Preview TV Guide** for a read-only sample schedule. Its stations have no streams, make no network requests and never enter the library.
 
-Open **Search** to find both channels and titles. With larger accessibility text, Home puts the play button ahead of the episode details. In Live TV use **Favourites only** to narrow the guide. The current page stays visible as the stream opens. A small progress indicator with a cancel button appears for slower starts. Tap the picture to show or hide all controls together. Use the speech bubble to change audio or subtitles directly over the video. A checkmark shows the active track. Double-tap or pinch to change the video fit. The More menu offers speed and Picture in Picture when available. Closing playback returns to the previous page.
+Open **Search** to find both channels and titles. With larger accessibility text, Home puts the play button ahead of the episode details. In Live TV select **Favourites** in the group list to narrow the guide. The current page stays visible as the stream opens. A small progress indicator with a cancel button appears for slower starts. Tap the picture to show or hide all controls together. Use the speech bubble to change audio or subtitles directly over the video. A checkmark shows the active track. Double-tap or pinch to change the video fit. The More menu offers speed and Picture in Picture when available. Closing playback returns to the previous page.
 
 Leaving the app during playback can keep the sound going. Pausing an episode keeps it paused. Use **Close** to end playback and release the live stream. The system media controls can show the title and programme or episode on the Lock Screen or another display. Episode controls support ten-second skips and scrubbing. Live TV controls step through the original channel list.
 

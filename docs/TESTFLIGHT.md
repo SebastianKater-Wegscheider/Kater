@@ -33,6 +33,10 @@ xcodegen generate --spec testflight.yml
 open KaterTestFlight.xcodeproj
 ```
 
+### Additional checks for builds 38 and 39
+
+Install over a build 37 profile with saved IPTV connections and favourites. Check a fresh installation separately. The [Live TV field procedure](FIELD-TEST.md#builds-38-and-39--live-tv) covers provider labels, group edits, version selection and navigation. Verify that build 38 pins and recent stations survive the build 39 update. Test the Apple TV cache eviction path and confirm temporary sources leave no saved names or history.
+
 ### Additional checks for builds 36 and 37
 
 - Check that the [hybrid archives](BUILD-36.md#packaging-and-acceptance) contain matching SMB and player frameworks, notices and corresponding source bundles. The AVPlayer-only project omits SMB.

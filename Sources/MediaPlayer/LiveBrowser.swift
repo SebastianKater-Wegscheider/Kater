@@ -13,7 +13,7 @@ struct LiveBrowser: View {
     @State private var searching = false
     @State private var query = ""
     @State private var everywhere = true
-    @State private var matches: [Channel] = []
+    @State private var matches = StationIndex.LiveResults()
     @State private var complete: Lookup?
     @State private var top: String?
     @State private var showingScope: String?
@@ -21,6 +21,7 @@ struct LiveBrowser: View {
     @FocusState private var searchFocus: Bool
     @FocusState private var railFocus: String?
     @State private var info: Channel?
+    @State private var guideStart: String?
     @State private var wide = false
 
     private struct Lookup: Equatable {
@@ -29,6 +30,7 @@ struct LiveBrowser: View {
         let revision: UUID
         let stars: Set<String>?
         let recent: [String]?
+        let minute: Int
     }
 
     private var scope: String { library.live.scope }
@@ -36,15 +38,16 @@ struct LiveBrowser: View {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let key = term.isEmpty || !everywhere ? scope : ""
         return Lookup(term: term, scope: key, revision: library.stations.revision,
-            stars: key == LivePreferences.favourites ? library.favouriteIDs : nil,
-            recent: key == LivePreferences.recent ? library.live.recentIDs : nil)
+            stars: key == LivePreferences.favourites || !term.isEmpty ? library.favouriteIDs : nil,
+            recent: key == LivePreferences.recent ? library.live.recentIDs : nil,
+            minute: term.isEmpty ? 0 : Int(now.timeIntervalSince1970 / 60))
     }
 
     private var title: String {
         switch scope {
         case LivePreferences.favourites: String(localized: "Favourites")
         case LivePreferences.recent: String(localized: "Recent")
-        default: library.stations.liveGroups.first { $0.id == scope }.map { library.groupTitle($0) }
+        default: library.stations.visibleGroups.first { $0.id == scope }.map { library.groupTitle($0) }
             ?? String(localized: "All channels")
         }
     }
@@ -69,11 +72,11 @@ struct LiveBrowser: View {
                 #endif
             }
             .sheet(item: $info) { channel in
-                LiveInfo(channel: channel, now: now)
+                LiveInfo(channel: channel, now: now, match: matches.programmes[channel.id])
             }
             .onChange(of: library.stations.revision, initial: true) { _, _ in
                 if scope != "", scope != LivePreferences.favourites, scope != LivePreferences.recent,
-                    !library.stations.liveGroups.contains(where: { $0.id == scope }) {
+                    !library.stations.visibleGroups.contains(where: { $0.id == scope }) {
                     choose("")
                 }
                 if selection.lastChannel == nil { selection.lastChannel = library.live.lastChannel }
@@ -85,7 +88,7 @@ struct LiveBrowser: View {
     @ViewBuilder private var layout: some View {
         #if os(tvOS)
             HStack(alignment: .top, spacing: 54) {
-                rail.frame(width: 423).focusSection()
+                rail.frame(width: 495).focusSection()
                 browser(sidebar: true).focusSection()
             }.padding(.top, 16)
         #else
@@ -147,13 +150,22 @@ struct LiveBrowser: View {
             } else {
                 results
                 #if os(tvOS)
-                    .onExitCommand { railFocus = scope }
+                    .onExitCommand {
+                        railFocus = library.live.pinned.contains(scope) ? "pin/" + scope : scope
+                    }
                 #endif
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .onChange(of: guide) { _, value in
-            if value { remember() }
+        .onChange(of: guide) { _, showing in
+            if showing {
+                guideStart = selection.lastChannel
+            } else if let id = selection.lastChannel, id != guideStart,
+                selection.channels(in: library).contains(where: { $0.id == id }) {
+                library.updateLive { $0.positions[scope] = id }
+                top = id
+                focused = id
+            }
         }
     }
 
@@ -203,10 +215,11 @@ struct LiveBrowser: View {
                 }
             }
             if searching {
-                TextField("Find a channel", text: $query).focused($searchFocus)
+                TextField("Channels, groups and programmes", text: $query).focused($searchFocus)
                     .accessibilityIdentifier("live.query")
                 #if !os(tvOS)
                     .textFieldStyle(.roundedBorder)
+                    .task { searchFocus = true }
                 #endif
                 if !scope.isEmpty {
                     Picker("Search in", selection: $everywhere) {
@@ -223,20 +236,39 @@ struct LiveBrowser: View {
         #endif
     }
 
+    private var groupMatches: some View {
+        ScrollView(.horizontal) {
+            LazyHStack {
+                ForEach(matches.groups) { group in
+                    Button { choose(group.id) } label: {
+                        Label(library.groupTitle(group), systemImage: "folder").frame(minHeight: 40)
+                    }.buttonStyle(.glass)
+                }
+            }.padding(.horizontal, 12)
+        }.scrollIndicators(.hidden).padding(.vertical, 8).id("live.matchingGroups")
+    }
+
     private var results: some View {
         let request = lookup
-        let channels = request.term.isEmpty ? selection.channels(in: library) : (complete == request ? matches : [])
+        let channels = request.term.isEmpty ? selection.channels(in: library) : (complete == request ? matches.stations : [])
         return ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(spacing: 0) {
+                    if !request.term.isEmpty, complete == request, !matches.groups.isEmpty {
+                        groupMatches
+                    }
                     ForEach(channels) { channel in
                         LiveStationRow(channel: channel, now: now, wide: wide, selected: selection.lastChannel == channel.id,
                             showGroup: scope.isEmpty || !request.term.isEmpty || scope == LivePreferences.recent ||
                                 scope == LivePreferences.favourites,
                             heading: request.term.isEmpty ? library.stations.headings[channel.id] : nil,
-                            focus: $focused, details: { info = channel }) {
+                            match: request.term.isEmpty ? nil : matches.programmes[channel.id],
+                            focus: $focused, details: { info = channel }) { stream in
                                 remember()
-                                selection.tune(channel, within: channels, library: library, playback: playback)
+                                var order = channels
+                                if stream.id != channel.id, !order.contains(where: { $0.id == stream.id }),
+                                    let offset = order.firstIndex(where: { $0.id == channel.id }) { order[offset] = stream }
+                                selection.tune(stream, within: order, library: library, playback: playback)
                             }
                             .id(channel.id)
                     }
@@ -254,7 +286,7 @@ struct LiveBrowser: View {
             .overlay {
                 if !request.term.isEmpty && complete != request {
                     ProgressView()
-                } else if channels.isEmpty {
+                } else if channels.isEmpty && (request.term.isEmpty || matches.groups.isEmpty) {
                     if request.term.isEmpty {
                         ContentUnavailableView(scope == LivePreferences.favourites ? "Star a channel to see it here" :
                             scope == LivePreferences.recent ? "No recent channels" : "No channels", systemImage: "tv")
@@ -267,26 +299,31 @@ struct LiveBrowser: View {
                 if request.term.isEmpty {
                     let returning = complete != nil
                     complete = nil
-                    matches = []
+                    matches = .init()
                     let target = library.live.positions[scope]
                     if changed || returning || top == nil {
                         await Task.yield()
                         guard !Task.isCancelled else { return }
                         if let target, channels.contains(where: { $0.id == target }) {
                             reader.scrollTo(target, anchor: .top)
-                        } else { reader.scrollTo(channels.first?.id ?? "", anchor: .top) }
+                        } else if let first = channels.first {
+                            reader.scrollTo(first.id, anchor: .top)
+                        }
                     }
                 } else {
                     do {
                         try await Task.sleep(for: .milliseconds(140))
                         let index = library.stations
-                        let subset = request.scope.isEmpty ? nil : selection.channels(in: library)
-                        let found = try await index.findChannels(request.term, in: subset)
+                        let found = try await index.liveSearch(request.term, scope: request.scope,
+                            preferences: library.live, favourites: request.stars ?? [], now: now)
                         try Task.checkCancellation()
                         matches = found
                         complete = request
                         await Task.yield()
-                        if let id = found.first?.id, !Task.isCancelled { reader.scrollTo(id, anchor: .top) }
+                        if !Task.isCancelled {
+                            if !found.groups.isEmpty { reader.scrollTo("live.matchingGroups", anchor: .top) }
+                            else if let id = found.stations.first?.id { reader.scrollTo(id, anchor: .top) }
+                        }
                     } catch {}
                 }
             }
@@ -304,32 +341,49 @@ struct LiveBrowser: View {
 private struct LiveStationRow: View {
     @Environment(Library.self) private var library
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.colorSchemeContrast) private var contrast
     let channel: Channel
     let now: Date
     let wide: Bool
     let selected: Bool
     let showGroup: Bool
     let heading: String?
+    let match: Programme?
     var focus: FocusState<String?>.Binding
     let details: () -> Void
-    let tune: () -> Void
+    let tune: (Channel) -> Void
+
+    private var detailColor: Color { .primary.opacity(contrast == .increased ? 0.9 : 0.68) }
 
     var body: some View {
         let saved = library.isFavourite(channel)
         let current = channel.current(at: now)
+        let next = wide ? channel.next(at: now) : nil
+        let label = library.live.original ? nil : library.stations.label(for: channel)
+        let versions = library.stations.versions(of: channel)
         VStack(alignment: .leading, spacing: 0) {
             if let heading {
-                Text(heading).font(.subheadline.bold()).foregroundStyle(.secondary)
+                Text(heading).font(.subheadline.bold()).foregroundStyle(detailColor)
                     .padding(.vertical, 9).accessibilityAddTraits(.isHeader)
             }
             HStack(spacing: 6) {
-                Button(action: tune) {
+                Button { tune(channel) } label: {
                     HStack(spacing: 12) {
                         if !type.isAccessibilitySize { StationMark(channel: channel) }
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(channel.name).font(.headline).lineLimit(type.isAccessibilitySize ? nil : 2)
-                            if let current {
-                                Text(current.title).font(.subheadline).foregroundStyle(.secondary)
+                            HStack(spacing: 5) {
+                                Text(label?.title ?? channel.name).font(.headline).lineLimit(type.isAccessibilitySize ? nil : 2)
+                                if let quality = label?.quality {
+                                    Text(quality.rawValue).font(.caption2.bold()).fixedSize()
+                                        .padding(.horizontal, 4).padding(.vertical, 2)
+                                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
+                                }
+                            }
+                            if let match, match.start > now {
+                                Text(match.start.formatted(date: .abbreviated, time: .shortened) + " · " + match.title)
+                                    .font(.subheadline).foregroundStyle(detailColor).lineLimit(2)
+                            } else if let current {
+                                Text(current.title).font(.subheadline).foregroundStyle(detailColor)
                                     .lineLimit(type.isAccessibilitySize ? nil : 1)
                             }
                             if showGroup {
@@ -337,29 +391,34 @@ private struct LiveStationRow: View {
                                     library.ordered.filter { !$0.source.isMediaServer }.count > 1 ?
                                         library.account(for: channel)?.label ?? "" : ""].filter { !$0.isEmpty }
                                 if !context.isEmpty {
-                                    Text(context.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    Text(context.joined(separator: " · ")).font(.caption).foregroundStyle(detailColor).lineLimit(1)
                                 }
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading)
                         if !type.isAccessibilitySize {
-                            if let current {
+                            if let current, (match?.start ?? now) <= now {
                                 VStack(spacing: 4) {
-                                    Text(current.end, style: .time).font(.caption.monospacedDigit())
+                                    if next?.start != current.end {
+                                        Text(current.end, style: .time).font(.caption.monospacedDigit())
+                                    }
                                     ProgressView(value: current.fraction(at: now)).tint(.primary)
                                         .frame(width: 48)
-                                }.foregroundStyle(.secondary)
+                                }.foregroundStyle(detailColor)
                             }
-                            if wide {
+                            if wide, (match?.start ?? now) <= now {
                                 VStack(alignment: .leading, spacing: 3) {
-                                    if let upcoming = channel.next(at: now) {
+                                    if let upcoming = next {
                                         Text(upcoming.start, style: .time).font(.caption.monospacedDigit())
                                         Text(upcoming.title).font(.subheadline).lineLimit(2)
                                     }
-                                }.foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                                }.foregroundStyle(detailColor).frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
                     }
                     .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                    #if os(tvOS)
+                        .padding(.horizontal, 22)
+                    #endif
                     .padding(.vertical, 7).contentShape(Rectangle())
                 }
                 .focused(focus, equals: channel.id)
@@ -373,8 +432,16 @@ private struct LiveStationRow: View {
                 #endif
                 .contextMenu {
                     Button(action: details) { Label("Programme details", systemImage: "info.circle") }
+                    if !versions.isEmpty {
+                        Section("Watch another version") {
+                            ForEach(versions) { stream in
+                                Button(stream.name) { tune(stream) }
+                            }
+                        }
+                    }
                     #if !os(tvOS)
-                        if let show = channel.next(at: now), let account = library.account(for: channel), !library.isTemporary(account.id) {
+                        if let show = (match.flatMap { $0.start > now ? $0 : nil } ?? channel.next(at: now)),
+                            let account = library.account(for: channel), !library.isTemporary(account.id) {
                             Button { Task { await library.toggleReminder(channel, show) } } label: {
                                 Label(library.reminder(channel, show) == nil ? "Remind me" : "Remove reminder", systemImage: "bell")
                             }
@@ -389,7 +456,7 @@ private struct LiveStationRow: View {
                 #endif
                 Button { Task { await library.toggle(channel) } } label: {
                     Image(systemName: saved ? "star.fill" : "star")
-                        .foregroundStyle(saved ? .primary : .secondary)
+                        .foregroundStyle(saved ? Color.primary : detailColor)
                         .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }.accessibilityLabel((saved ? "Remove from favourites, " : "Add to favourites, ") + channel.name)
                 #if !os(tvOS)
@@ -413,6 +480,7 @@ private struct LiveInfo: View {
     @Environment(Library.self) private var library
     let channel: Channel
     let now: Date
+    let match: Programme?
 
     var body: some View {
         NavigationStack {
@@ -422,6 +490,25 @@ private struct LiveInfo: View {
                     if let account = library.account(for: channel) { Text(account.label) }
                     if !channel.group.isEmpty { Text(channel.group) }
                 }
+                if let key = library.stations.family(of: channel) {
+                    Section("Preferred version") {
+                        ForEach(library.stations.versions(of: channel)) { version in
+                            Button {
+                                library.updateLive {
+                                    $0.organisation.combine = true
+                                    $0.organisation.overrides[key] = version.id
+                                }
+                            } label: {
+                                HStack {
+                                    Text(version.name)
+                                    if library.live.organisation.overrides[key] == version.id { Image(systemName: "checkmark") }
+                                }
+                            }
+                        }
+                        Button("Use global preference") { library.updateLive { $0.organisation.overrides[key] = nil } }
+                    }
+                }
+                if let match, match.start > now, match != channel.next(at: now) { programme(match, title: "Search result") }
                 if let current = channel.current(at: now) { programme(current, title: "Now") }
                 if let next = channel.next(at: now) { programme(next, title: "Next") }
                 if channel.programmes.isEmpty { Text("Guide unavailable") }

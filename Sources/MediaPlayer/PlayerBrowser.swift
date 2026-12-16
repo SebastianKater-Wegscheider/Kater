@@ -203,7 +203,7 @@ struct PlayerBrowser: View {
                 }
                 .task(id: library.stations.revision) {
                     let ordered = playback.channelOrder.ordered(in: library.stations)
-                    options = ordered.count > 1 ? ordered : library.channels
+                    options = ordered.isEmpty ? library.channels : ordered
                     await Task.yield()
                     reader.scrollTo(playing.id, anchor: .center)
                 }

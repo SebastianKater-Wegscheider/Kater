@@ -1,6 +1,8 @@
 # First release candidate
 
-Planning scope for build 37, 16 December 2026. A check in the [roadmap](../ROADMAP.md) records the specified engineering evidence. Nothing on this page constitutes release approval. Signing, redistribution review, device acceptance and the second-person field test remain open.
+Planning scope for build 39, 16 December 2026. A check in the [roadmap](../ROADMAP.md) records the specified engineering evidence. Nothing on this page constitutes release approval. Signing, redistribution review, device acceptance and the second-person field test remain open.
+
+[Live TV browsing](BUILD-38.md) and [large playlist organisation](BUILD-39.md) are included. Check the original playlist switch, hidden groups, manual stream choice, saved navigation and remote focus during a real provider refresh.
 
 ## Acceptance by source
 

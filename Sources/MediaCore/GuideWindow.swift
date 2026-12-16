@@ -92,3 +92,31 @@ public enum GuidePreview {
         }
     }
 }
+
+#if DEBUG && (os(macOS) || targetEnvironment(simulator))
+    extension GuidePreview {
+        /// No provider, network requests or credentials. Only the first
+        /// group has a schedule so the empty-guide path stays testable.
+        public static func largeLineup(_ account: Account) -> Shelf {
+            let examples = channels(at: .now)
+            let groups = ["League HD/4K", "News", "Travel", "Sport", "Music", "Local", "Culture", "Films", "Nature ᵁᴴᴰ", "Events"]
+            let counts = [40, 30, 40, 45, 50, 55, 60, 65, 15, 600]
+            let url = URL(fileURLWithPath: "/dev/null")
+            var shelf = Shelf()
+            for n in 0..<60 {
+                let area = n < 3 ? ["DE", "AT", "4K"][n] : "Zone \(n)"
+                for (i, topic) in groups.enumerated() {
+                    let group = area + "| " + topic
+                    for row in 0...counts[i] {
+                        let name = row == 0 ? "### \(topic) ###" : "\(i == 0 ? "Field" : "Stage") \(row) \(row.isMultiple(of: 3) ? "4K" : "HD")"
+                        var channel = Channel(id: account.mediaID("\(n)-\(i)-\(row)"),
+                            name: name, group: group, guideID: "", url: url)
+                        if i == 0, n == 0, row > 0 { channel.programmes = examples[row % examples.count].programmes }
+                        shelf.channels.append(channel)
+                    }
+                }
+            }
+            return shelf
+        }
+    }
+#endif

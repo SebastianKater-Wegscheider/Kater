@@ -64,3 +64,13 @@ These [local results](BUILD-32.md) use synthetic media. Physical-device entries 
 The [build 37 report](BUILD-37.md) records the local upgrade, direct-play, timing, recovery and memory measurements. The iPhone to Apple TV and Apple TV to iPad Simulator handoffs preserved position and track selection. iPhone and TV each passed ten channel changes with a peak of one provider connection. The iPad run reached Home after 106.217 s and a stream with missing guide data became ready after 29.666 s. Separate login, main-thread work and time to the first video frame when repeating those cases.
 
 Hardware acceptance remains open. Include sleep and wake on a NAS, denied LAN access, interruptions during seeks, a 30-minute continuous live session, route changes, remote controls and memory pressure on each supported device family. The 30-minute media timing fixture and shorter Mac playback runs cover separate engineering checks.
+## Builds 38 and 39 · Live TV
+
+Use a saved test playlist that contains a repeated group prefix, a decorative heading, duplicate quality variants and a channel without listings. Keep provider addresses and credentials out of screenshots and reports.
+
+1. Open Live TV on iPhone at the default text size. Count full channel rows. Target eight. Confirm the group selector and Guide action remain accessible with large text.
+2. Pin a group. Switch to another, then return to the pin in two taps on iPhone. On Apple TV check movement between the rail, channels and guide with the Siri Remote. Check the Mac split view at minimum and maximum window widths.
+3. Scroll inside a group, tune a station, change channels, close playback and check the returned row. Relaunch the app, switch profiles and switch back. Verify the last group, recent list and favourites stay in the correct profile.
+4. Save an alias, hide another group, reorder two groups, refresh and check the result. Toggle Original playlist and back. Verify the hidden rows reappear only in the expected views. Confirm a decorative separator is excluded from normal stepping.
+5. Combine quality variants, change the preferred quality, choose a manual alternative and refresh after removing the preferred stream. Check the provider connection count during browsing and playback. Compare the badge against playback details.
+6. Measure first usable rows, search response, memory during fast scrolling and a refresh with a large real schedule. Repeat after a network interruption. Record device type, OS, channel count and group count.

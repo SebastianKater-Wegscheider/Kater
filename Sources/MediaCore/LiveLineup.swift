@@ -14,7 +14,7 @@ public struct LiveGroup: Identifiable, Sendable, Equatable {
         id = Self.key(station)
     }
 
-    static func key(_ station: Channel) -> String {
+    public static func key(_ station: Channel) -> String {
         String(station.id.prefix(while: { $0 != "/" })) + "/group/" + station.group
     }
 }
@@ -29,6 +29,12 @@ public struct LivePreferences: Codable, Equatable, Sendable {
     public private(set) var recentIDs: [String] = []
     public private(set) var visits: [String: Int] = [:]
     public var original = false
+    // Optional on disk so an encrypted build 38 profile decodes unchanged.
+    private var custom: LiveOrganisation?
+    public var organisation: LiveOrganisation {
+        get { custom ?? .init() }
+        set { custom = newValue == LiveOrganisation() ? nil : newValue }
+    }
 
     public init() {}
 
@@ -55,6 +61,12 @@ public struct LivePreferences: Codable, Equatable, Sendable {
         var result = self
         if !validScope(scope) { result.scope = "" }
         result.pinned = pinned.filter(allowed)
+        var options = organisation
+        options.hidden = options.hidden.filter(allowed)
+        options.aliases = options.aliases.filter { allowed($0.key) }
+        options.order = options.order.filter(allowed)
+        options.overrides = options.overrides.filter { allowed($0.key) && allowed($0.value) }
+        result.organisation = options
         result.positions = positions.filter { validScope($0.key) && allowed($0.value) }
         result.recentIDs = recentIDs.filter(allowed)
         result.visits = visits.filter { allowed($0.key) }
@@ -78,7 +90,7 @@ extension StationIndex {
 
     public func liveChannels(in scope: String, favourites: Set<String>, recent: [String]) -> [Channel] {
         switch scope {
-        case "": return channels
+        case "": return lineup
         case LivePreferences.favourites: return stations(favourites: favourites)
         case LivePreferences.recent: return recent.compactMap { self[$0] }
         default: return (liveRows[scope] ?? []).map { channels[$0] }

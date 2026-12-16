@@ -1,8 +1,8 @@
 # What changed since the roadmap request
 
-**Kater 0.1.0 · Builds 32–37 · 16 December 2026**
+**Kater 0.1.0 · Builds 32–39 · 16 December 2026**
 
-The comparison starts with the saved build 31 working tree, including changes that already existed outside Git. Since then, **50 more [roadmap](../ROADMAP.md) entries have been checked**. A1 was checked in build 31. That brings the total to **51 of 76**. The [25 remaining entries](#implemented-in-part-and-still-open) include 15 with partial implementations or local checks. Several entries contribute to a single feature. Counts also include testing, preparation and research.
+The comparison starts with the saved build 31 working tree, including changes that already existed outside Git. Since then, **52 more [roadmap](../ROADMAP.md) entries have been checked**. A1 was checked in build 31. That brings the total to **53 of 78**. The [25 remaining entries](#implemented-in-part-and-still-open) include 15 with partial implementations or local checks. Several entries contribute to a single feature. Counts also include testing, preparation and research.
 
 | Build | Newly checked | Total | What changed |
 | --- | ---: | ---: | --- |
@@ -12,8 +12,10 @@ The comparison starts with the saved build 31 working tree, including changes th
 | [35](BUILD-35.md) | 2 | 50 | Trakt history, sharing and ratings. Nextcloud WebDAV integration checks. |
 | [36](BUILD-36.md) | 0 | 50 | SMB and NFS file libraries, folder browsing and playback over a local relay. |
 | [37](BUILD-37.md) | 1 | 51 | NFS acceptance against the shared network fixture, playback recovery, large files and diagnostics. |
+| [38](BUILD-38.md) | 1 | 52 | Compact channel list, group shortcuts, return position and scoped guide. |
+| [39](BUILD-39.md) | 1 | 53 | Provider folders, editable group order, quality variants and search across large playlists. |
 
-The [setup guide](GUIDE.md) covers the new controls. The [candidate checklist](CANDIDATE.md) separates local evidence from live-service, hardware and distribution checks. Build 37 covered **170 distinct passing tests** across the main and dedicated server runs. See the [latest checks](BUILD-37.md) for channel switching and outstanding device tests.
+The [setup guide](GUIDE.md) covers the new controls. The [candidate checklist](CANDIDATE.md) separates local evidence from live-service, hardware and distribution checks. Build 37 covered **170 distinct passing tests** across the main and dedicated server runs. See [build 37](BUILD-37.md) for channel switching and [build 39](BUILD-39.md) for large-playlist checks.
 
 Build 31 already had Jellyfin playback and progress, M3U, Xtream, XMLTV, AVPlayer, the hybrid mpv/FFmpeg build, autoplay, intro/recap/credit skipping, a queue, countdown, sleep timer, spoiler controls and language preferences. Earlier branding, screenshots, English documentation and licensing work also predate this report.
 
@@ -103,6 +105,8 @@ See [episode settings](GUIDE.md#episode-playback), [player tests](../scripts/che
 | L5 | Added two-channel multiview for compatible HLS stations on one Xtream account. A spare reported slot, decoder support, HD limits and thermal state are checked. Only one tile has audio. Closing a tile releases its player. The Mac fixture verified denial of a second stream on a one-slot account, switching audio and full teardown. |
 | L6 | Extended cross-source search to include movies, episodes, channels and upcoming broadcasts with source labels and direct actions. |
 | L7 | Added conversion explanations and switches to compatible audio or equivalent direct-play versions. A switch retains position and respects the configured conversion policy. |
+| L8 | Opened Live TV on channels, added persistent group navigation and separated provider headings from playable rows. |
+| L9 | Added structured provider groups, local edits, optional quality consolidation and ranked live search. |
 
 See [multiview checks](../scripts/check-multiview.py), [live recovery checks](../scripts/check-live.swift) and [playback policy tests](../Tests/MediaCoreTests/NativePlaybackTests.swift).
 

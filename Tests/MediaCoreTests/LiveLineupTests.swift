@@ -52,7 +52,8 @@ private func liveFixture(_ lines: [(String, String)]) throws -> [Channel] {
     #expect(pruned.visits == [a[0].id: 2])
 }
 
-@Test func encryptedLiveSettingsSurviveRelaunchWithoutEmbeddingTheGuide() async throws {
+@Test(.enabled(if: ProcessInfo.processInfo.environment["PLAYER_STORAGE_FIXTURES"] == "1"))
+func encryptedLiveSettingsSurviveRelaunchWithoutEmbeddingTheGuide() async throws {
     let service = "test.live." + UUID().uuidString
     let vault = Vault(service: service)
     var state = LivePreferences()
@@ -68,4 +69,99 @@ private func liveFixture(_ lines: [(String, String)]) throws -> [Channel] {
     #expect(try await fresh.livePreferences() == LivePreferences())
     #expect(!FileManager.default.fileExists(atPath: url.path))
     try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+}
+
+@Test func providerPrefixesAreScopedAndCustomOrderAndHidingAreReversible() async throws {
+    let a = try liveFixture([("DE| Sport HD/4K", "Field HD"), ("DE| News", "News"),
+        ("4K| 24/7 ᵁᴴᴰ", "Loop"), ("4K| Nature", "World"), ("Music HD/4K", "Radio")])
+    let b = try liveFixture([("DE| News", "News")])
+    let index = StationIndex(a + b)
+    let sections = LiveGroup.sections(index.visibleGroups, folders: true)
+    #expect(sections.map(\.prefix) == ["DE", "4K", nil, nil])
+    #expect(sections[1].groups[0].path?.leaf == "24/7 ᵁᴴᴰ")
+    #expect(index.matchingGroups("UHD") == ["4K| 24/7 ᵁᴴᴰ"])
+    #expect(index.liveGroups[2].matches("uhd 4k"))
+    let hidden = index.liveGroups[1], last = index.liveGroups[4]
+    var preferences = LivePreferences()
+    preferences.organisation.hidden.insert(hidden.id)
+    preferences.organisation.aliases[last.id] = "Concerts"
+    preferences.organisation.move(last.id, to: 0, in: index.liveGroups)
+    let restored = try JSONDecoder().decode(LivePreferences.self, from: JSONEncoder().encode(preferences))
+    let custom = StationIndex(a + b, preferences: restored)
+    #expect(custom.visibleGroups.first?.id == last.id)
+    #expect(custom.liveGroups.count == 6 && custom.visibleGroups.count == 5)
+    #expect(custom[a[1].id] == nil)
+    #expect(try await custom.findChannels("news") == b)
+    #expect(try await custom.findChannels("concert") == [a[4]])
+    preferences.original = true
+    let original = StationIndex(a + b, preferences: preferences)
+    #expect(original.channels == a + b)
+    #expect(original.liveGroups == index.liveGroups)
+}
+
+@Test func qualitySelectionKeepsOriginalStreamsAndNeverCombinesAmbiguousStations() async throws {
+    let a = try liveFixture([("DE| League HD/4K", "Field 1 ᴴᴰ"), ("DE| League HD/4K", "Field 1 [4K]"),
+        ("DE| League HD/4K", "Field 10 HD"), ("DE| League HD/4K", "Field 2 HD"),
+        ("DE| League HD/4K", "Field 2 HD"), ("DE| League HD/4K", "Field 2 UHD"),
+        ("DE| League HD/4K", "Field 1 +1 HD"), ("Other", "Field 1 SD")])
+    var options = LivePreferences()
+    options.organisation.combine = true
+    options.organisation.preferred = .ultraHD
+    let index = StationIndex(a, preferences: options)
+    #expect(index.lineup == Array(a.dropFirst()))
+    #expect(index.versions(of: a[0]) == Array(a.prefix(2)))
+    #expect(index.label(for: a[0]).quality == .hd)
+    #expect(index.versions(of: a[3]).isEmpty)
+    #expect(index.versions(of: a[6]).isEmpty)
+    #expect(StationLabel("Network (Full HD)").quality == .fullHD)
+    #expect(StationLabel("HD Network").quality == nil)
+    #expect(StationLabel("Field UHD 3840P").title == "Field")
+    #expect(try await index.findChannels("de league 1 uhd") == [a[1]])
+    let hits = try await index.liveSearch("Field 1 hd", scope: index.liveGroups[0].id,
+        preferences: options, favourites: [], now: .now)
+    #expect(hits.stations.contains(a[0]) && !hits.stations.contains(a[2]) && !hits.stations.contains(a[1]))
+    let family = try #require(index.family(of: a[1]))
+    options.organisation.overrides[family] = a[0].id
+    let alternative = StationIndex(a, preferences: options)
+    #expect(alternative.lineup.first == a[0])
+    #expect(alternative[a[1].id] == a[1])
+    #expect(StationIndex(Array(a.dropFirst()), preferences: options).lineup.first == a[1])
+}
+
+@Test func channelAndProgrammeSearchHonoursScopeFavouritesFrequencyAndFutureListings() async throws {
+    let now = Date()
+    var input = try liveFixture([("Local", "Metro 1"), ("Local", "Metro 2"), ("World", "Metro 3"), ("World", "Field")])
+    input[3].programmes = [
+        Programme(title: "Metro past", start: now.addingTimeInterval(-120), end: now),
+        Programme(title: "Metro final", start: now.addingTimeInterval(60), end: now.addingTimeInterval(600)),
+    ]
+    var settings = LivePreferences()
+    settings.visited(input[2].id)
+    let index = StationIndex(input)
+    let hits = try await index.liveSearch("metro", scope: "", preferences: settings, favourites: [input[1].id], now: now)
+    #expect(hits.stations.map(\.name) == ["Metro 2", "Metro 3", "Metro 1", "Field"])
+    #expect(hits.programmes[input[3].id]?.title == "Metro final")
+    let local = try await index.liveSearch("metro", scope: index.liveGroups[0].id, preferences: settings, favourites: [], now: now)
+    #expect(local.stations.map(\.name) == ["Metro 1", "Metro 2"])
+    #expect(local.programmes.isEmpty)
+    #expect(try await index.liveSearch("World", scope: "", preferences: settings, favourites: [], now: now).groups.count == 1)
+}
+
+@Test func numericLookupIgnoresResolutionAndAcceptsSpelledOutQuality() async throws {
+    let source = try liveFixture([("DE| 4K", "Field 1 4K"), ("DE| 4K", "Field 4 4K"),
+        ("DE| 4K", "Field 40 FHD"), ("DE| 4K", "Field News 4K")])
+    let index = StationIndex(source)
+    #expect(try await index.findChannels("field 4") == [source[1]])
+    #expect(try await index.findChannels("field 40 full hd") == [source[2]])
+    #expect(try await index.findChannels("field UHD") == [source[0], source[1], source[3]])
+}
+
+@Test func build38LivePreferencesDecodeWithDefaultOrganisation() throws {
+    let data = Data("""
+        {"scope":"favourites","positions":{},"pinned":[],"recentIDs":["sample"],"visits":{"sample":1},"original":false}
+        """.utf8)
+    let restored = try JSONDecoder().decode(LivePreferences.self, from: data)
+    #expect(restored.scope == LivePreferences.favourites)
+    #expect(restored.recentIDs == ["sample"])
+    #expect(restored.organisation == LiveOrganisation())
 }

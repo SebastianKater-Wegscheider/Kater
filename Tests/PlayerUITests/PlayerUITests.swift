@@ -729,6 +729,64 @@ final class PlayerUITests: XCTestCase {
         }
     #endif
 
+    func testLiveLineup() throws {
+        #if targetEnvironment(simulator)
+            continueAfterFailure = false
+            let app = XCUIApplication()
+            app.launchArguments = ["--lineup-fixture", "--live-tab", "-AppleLanguages", "(en)"]
+            app.launch()
+            let first = app.buttons["channel.Field 1 HD"].firstMatch
+            XCTAssertTrue(first.waitForExistence(timeout: 90))
+            XCTAssertFalse(app.buttons["featured.play"].exists)
+            XCTAssertFalse(app.buttons["channel.### League HD/4K ###"].exists)
+            record("Channel browser")
+            if !app.buttons["live.groups"].exists {
+                XCTAssertTrue(app.buttons["live.pinned.DE| League HD/4K"].firstMatch.exists)
+                XCTAssertTrue(app.buttons["live.group.DE| League HD/4K"].firstMatch.waitForExistence(timeout: 8))
+            }
+            #if os(iOS)
+                let picker = app.buttons["live.groups"]
+                if picker.exists { picker.tap() }
+                let search = app.textFields["live.groupSearch"].firstMatch
+                XCTAssertTrue(search.waitForExistence(timeout: 10))
+                search.tap()
+                search.typeText("AT League")
+                let group = app.buttons["live.group.AT| League HD/4K"].firstMatch
+                XCTAssertTrue(group.waitForExistence(timeout: 8))
+                record("Group search")
+                group.tap()
+                app.buttons["live.search"].firstMatch.tap()
+                let channels = app.textFields["live.query"].firstMatch
+                XCTAssertTrue(channels.waitForExistence(timeout: 8))
+                channels.tap()
+                channels.typeText("de league 3 uhd")
+                let result = app.buttons["channel.Field 3 4K"].firstMatch
+                XCTAssertTrue(result.waitForExistence(timeout: 10))
+                record("Quality search")
+                app.buttons["live.search"].firstMatch.tap()
+                app.buttons["guide.open"].firstMatch.tap()
+                XCTAssertTrue(app.buttons["station.Field 1 HD"].firstMatch.waitForExistence(timeout: 12))
+                record("Scoped guide")
+                app.buttons["guide.close"].firstMatch.tap()
+                XCTAssertTrue(first.waitForExistence(timeout: 10))
+            #else
+                XCTAssertTrue(app.buttons["guide.open"].exists)
+                XCTAssertTrue(app.buttons["live.shortcut.favourites"].exists)
+                let remote = XCUIRemote.shared
+                let channel = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'channel.' AND hasFocus == YES"))
+                for _ in 0..<3 where channel.count == 0 {
+                    remote.press(.right)
+                    if app.buttons["live.search"].hasFocus { remote.press(.down) }
+                }
+                record("Remote focus")
+                XCTAssertEqual(channel.count, 1)
+                XCTAssertFalse(app.buttons["playback.close"].exists)
+            #endif
+        #else
+            throw XCTSkip("Synthetic lineup requires Simulator.")
+        #endif
+    }
+
     func testLiveTV() async throws {
         let app = try launch()
         let field = app.buttons["channel.Field One"]

@@ -85,6 +85,7 @@ final class Library {
         updatingHome = []
         stations = StationIndex()
         live = .init()
+        refreshLineup?.cancel()
         liveWrite = nil
         persistedLive = .init()
         indexFilms()
@@ -350,16 +351,23 @@ final class Library {
     private(set) var live = LivePreferences()
     private var liveWrite: Task<Void, Never>?
     private var persistedLive = LivePreferences()
+    private var refreshLineup: Task<Void, Never>?
 
     func updateLive(_ edit: (inout LivePreferences) -> Void) {
         var next = live
         edit(&next)
         guard next != live else { return }
-        let rebuild = next.original != live.original
+        let rebuild = next.original != live.original || next.organisation != live.organisation
         live = next
         let saved = Set(connections.values.filter { !$0.source.isMediaServer && !isTemporary($0.id) }.map(\.id))
         let snapshot = saved.isEmpty ? LivePreferences() : next.restricted(to: saved)
-        if rebuild { Task { await reindex(.playlist) } }
+        if rebuild {
+            refreshLineup?.cancel()
+            refreshLineup = Task { [profileID = profile.id] in
+                do { try await Task.sleep(for: .milliseconds(90)) } catch { return }
+                if profile.id == profileID, !switching { await reindex(.playlist) }
+            }
+        }
         guard snapshot != persistedLive else { return }
         persistedLive = snapshot
         let previous = liveWrite
@@ -455,7 +463,7 @@ final class Library {
         }
         return updated
     }
-    var channels: [Channel] { stations.channels }
+    var channels: [Channel] { stations.lineup }
     var favourites: [Channel] { stations.stations(favourites: favouriteIDs) }
     var resumed: [Film] {
         let ids = pending.map(\.0) + resumeIDs
@@ -471,6 +479,20 @@ final class Library {
         restoring = true
         defer { restoring = false }
         #if DEBUG && (os(macOS) || targetEnvironment(simulator))
+            if ProcessInfo.processInfo.arguments.contains("--lineup-fixture"),
+                let input = try? Account(source: .playlist, address: "https://example.invalid/fixture.m3u") {
+                temporary.insert(input.id)
+                connections[input.id] = input
+                let sample = await Task.detached { GuidePreview.largeLineup(input) }.value
+                libraries[input.id] = sample
+                await reindex(.playlist)
+                if let group = stations.visibleGroups.first {
+                    live.scope = group.id
+                    live.pinned = [group.id]
+                }
+                restored = true
+                return
+            }
             if ProcessInfo.processInfo.arguments.contains("--local-fixtures") {
                 #if os(macOS)
                     let file = Bundle.main.bundleURL.deletingLastPathComponent().appending(path: "jf/test-password")

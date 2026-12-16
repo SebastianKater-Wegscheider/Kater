@@ -18,3 +18,5 @@ The index treats matching runs of three or more supported decoration characters 
 - The [Mac navigation check](../scripts/check-guide.swift) opened the real browser in a window, stepped from station 1 to 10,000 and back, returned to the selected station and switched between favourites and a provider group. A failed guide refresh retained the previous schedule with the refreshed station URL.
 - Four targeted tests passed for live search, duplicate provider labels, scope isolation, reversible dividers and encrypted preferences.
 - Local archive inspection passed for unsigned iOS and tvOS arm64 builds and a universal macOS build. The hybrid candidate includes the local mpv and FFmpeg build. No Apple validation or upload took place.
+
+See [build 39](BUILD-39.md) for provider folders, quality variants, ranked search and additional tests. [Field checks](FIELD-TEST.md) remain open for physical devices.

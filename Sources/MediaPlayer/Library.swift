@@ -84,6 +84,9 @@ final class Library {
         resolvingIDs = []
         updatingHome = []
         stations = StationIndex()
+        live = .init()
+        liveWrite = nil
+        persistedLive = .init()
         indexFilms()
         profile = actual
         vault = next
@@ -344,6 +347,39 @@ final class Library {
         return Catalogue(films, resumeIDs: resumed.map(\.id), nextIDs: nextIDs)
     }
 
+    private(set) var live = LivePreferences()
+    private var liveWrite: Task<Void, Never>?
+    private var persistedLive = LivePreferences()
+
+    func updateLive(_ edit: (inout LivePreferences) -> Void) {
+        var next = live
+        edit(&next)
+        guard next != live else { return }
+        let rebuild = next.original != live.original
+        live = next
+        let saved = Set(connections.values.filter { !$0.source.isMediaServer && !isTemporary($0.id) }.map(\.id))
+        let snapshot = saved.isEmpty ? LivePreferences() : next.restricted(to: saved)
+        if rebuild { Task { await reindex(.playlist) } }
+        guard snapshot != persistedLive else { return }
+        persistedLive = snapshot
+        let previous = liveWrite
+        liveWrite = Task { [vault, profileID = profile.id] in
+            await previous?.value
+            do { try await vault.saveLivePreferences(snapshot) }
+            catch { if profile.id == profileID { actionError = PlaybackIssue.keychain.localizedDescription } }
+        }
+    }
+
+    private func pruneLive() {
+        let remaining = Set(connections.values.filter { !$0.source.isMediaServer }.map(\.id))
+        updateLive { $0 = remaining.isEmpty ? .init() : $0.restricted(to: remaining) }
+    }
+
+    func recordTune(_ channel: Channel) {
+        guard account(for: channel) != nil, channel.replayTitle == nil else { return }
+        updateLive { $0.visited(channel.id) }
+    }
+
     private(set) var stations = StationIndex()
     private var stationGeneration = UUID()
     private(set) var filmGeneration = UUID()
@@ -355,7 +391,10 @@ final class Library {
         stationGeneration = generation
         let live = visible(.playlist) + visible(.xtream)
         let channels = live.flatMap { libraries[$0.id]?.channels ?? [] }
-        let snapshot = await Task.detached(priority: .userInitiated) { StationIndex(channels) }.value
+        let options = self.live
+        let snapshot = await Task.detached(priority: .userInitiated) {
+            StationIndex(channels, preferences: options)
+        }.value
         if generation == stationGeneration { stations = snapshot }
     }
 
@@ -473,6 +512,8 @@ final class Library {
         }
         await trakt.restore()
         do {
+            do { live = try await vault.livePreferences(); persistedLive = live }
+            catch { actionError = PlaybackIssue.keychain.localizedDescription }
             do { fileLibraries = try await vault.fileLibraries() }
             catch { actionError = PlaybackIssue.keychain.localizedDescription }
             for id in try await vault.connectionIDs() {
@@ -888,6 +929,7 @@ final class Library {
             if remember { temporary.remove(id) } else { temporary.insert(id) }
             connections[id] = account
             libraries[id] = shelf
+            if !source.isMediaServer, let old, old.id != id { pruneLive() }
             initialErrors[source] = nil
             failures[id] = nil
             await reindex(source)
@@ -1042,6 +1084,7 @@ final class Library {
             await stopTransfers()
             downloadErrors = [:]
         #endif
+        await liveWrite?.value
         await flushFiles()
         for account in servers where temporary.contains(account.id) { try? await Jellyfin(account).logout() }
     }
@@ -1076,6 +1119,7 @@ final class Library {
         do {
             if !temporary.contains(id) { try await vault.remove(connection: id) }
             forget(id)
+            if !old.source.isMediaServer { pruneLive(); await liveWrite?.value }
             await reindex(old.source)
             if old.source.isMediaServer { try? await Jellyfin(old).logout() }
         } catch {

@@ -25,7 +25,38 @@ public struct StationIndex: Sendable {
     private let channelKeys: [String]
     private let listings: [[String]]
 
-    public init(_ stations: [Channel] = []) {
+    public let liveGroups: [LiveGroup]
+    public let headings: [String: String]
+    let liveRows: [String: [Int]]
+
+    public init(_ input: [Channel] = [], preferences: LivePreferences = .init()) {
+        var stations = [Channel]()
+        stations.reserveCapacity(input.count)
+        var groupRows = [String: [Int]]()
+        var groupsInOrder = [LiveGroup]()
+        var groupOffsets = [String: Int]()
+        var pending = [String: String]()
+        var sections = [String: String]()
+        var seen = Set<String>()
+        for channel in input {
+            guard seen.insert(channel.id).inserted else { continue }
+            let key = LiveGroup.key(channel)
+            if !preferences.original, let title = Self.divider(channel.name) {
+                pending[key] = title
+                continue
+            }
+            if groupOffsets[key] == nil {
+                groupOffsets[key] = groupsInOrder.count
+                groupsInOrder.append(LiveGroup(channel))
+            }
+            if let offset = groupOffsets[key] { groupsInOrder[offset].count += 1 }
+            if let heading = pending.removeValue(forKey: key) { sections[channel.id] = heading }
+            groupRows[key, default: []].append(stations.count)
+            stations.append(channel)
+        }
+        liveGroups = groupsInOrder
+        liveRows = groupRows
+        headings = sections
         channels = stations
         var rows = [String: Int]()
         var buckets = [String: [Int]]()

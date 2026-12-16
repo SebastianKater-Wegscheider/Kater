@@ -535,6 +535,7 @@ final class Playback {
     var traktLookup: ((Film) -> (TraktSession, TraktTitle)?)?
     private(set) var traktPlayback: (TraktSession, TraktTitle)?
     private var traktPlayID = UUID()
+    var didTune: ((Channel) -> Void)?
     var didStart: ((Film) -> Void)?
     var didStop: ((Film) -> Void)?
     var fileProgress: ((FilePlayback, Double) -> Void)?
@@ -725,6 +726,7 @@ final class Playback {
                 if case .channel(let channel, _) = selection, channel.id != tunedID {
                     previousChannelID = tunedID
                     tunedID = channel.id
+                    didTune?(channel)
                 }
                 applySpeed(Float(speed))
                 if let ticket {

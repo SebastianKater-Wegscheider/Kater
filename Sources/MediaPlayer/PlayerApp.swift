@@ -127,6 +127,7 @@ struct PlayerApp: App {
         }
         playback.savedDelay = { [weak library] ticket in library?.shelf(for: ticket.item)?.subtitleDelay(for: ticket) ?? 0 }
         playback.didChangeDelay = { [weak library] ticket, value in library?.rememberDelay(ticket, value: value) }
+        playback.didTune = { [weak library] channel in library?.recordTune(channel) }
         playback.didStart = { [weak library] film in
             library?.dismiss(film, hidden: false)
             library?.recordViewing(film)

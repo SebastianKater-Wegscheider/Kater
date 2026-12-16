@@ -1,0 +1,87 @@
+import Foundation
+
+/// A provider label is only unique within one connection. Never use a display
+/// name as a key for playback or saved customisations.
+public struct LiveGroup: Identifiable, Sendable, Equatable {
+    public let id: String
+    public let source: UUID?
+    public let raw: String
+    public var count = 0
+
+    init(_ station: Channel) {
+        source = UUID(uuidString: String(station.id.prefix(36)))
+        raw = station.group
+        id = Self.key(station)
+    }
+
+    static func key(_ station: Channel) -> String {
+        String(station.id.prefix(while: { $0 != "/" })) + "/group/" + station.group
+    }
+}
+
+public struct LivePreferences: Codable, Equatable, Sendable {
+    public static let favourites = "favourites"
+    public static let recent = "recent"
+    public var scope = ""
+    public var pinned: [String] = []
+    public var positions: [String: String] = [:]
+    public var lastChannel: String?
+    public private(set) var recentIDs: [String] = []
+    public private(set) var visits: [String: Int] = [:]
+    public var original = false
+
+    public init() {}
+
+    public mutating func visited(_ id: String) {
+        lastChannel = id
+        recentIDs.removeAll { $0 == id }
+        recentIDs.insert(id, at: 0)
+        if recentIDs.count > 40 { recentIDs.removeLast() }
+        visits[id, default: 0] += 1
+        if visits.count > 400, let oldest = visits.filter({ !recentIDs.contains($0.key) }).min(by: { $0.value < $1.value }) {
+            visits[oldest.key] = nil
+        }
+    }
+
+    /// The vault only receives IDs for remembered connections in this profile.
+    public func restricted(to sources: Set<UUID>) -> Self {
+        func allowed(_ key: String) -> Bool {
+            guard let id = UUID(uuidString: String(key.prefix(36))) else { return false }
+            return sources.contains(id)
+        }
+        func validScope(_ key: String) -> Bool {
+            key.isEmpty || key == Self.favourites || key == Self.recent || allowed(key)
+        }
+        var result = self
+        if !validScope(scope) { result.scope = "" }
+        result.pinned = pinned.filter(allowed)
+        result.positions = positions.filter { validScope($0.key) && allowed($0.value) }
+        result.recentIDs = recentIDs.filter(allowed)
+        result.visits = visits.filter { allowed($0.key) }
+        if let lastChannel, !allowed(lastChannel) { result.lastChannel = nil }
+        return result
+    }
+}
+
+extension StationIndex {
+    /// Require symmetrical, repeated decoration. Single hashes and internal
+    /// punctuation are ordinary parts of station names. Keep the original
+    /// entry and URL intact in the source shelf for the unfiltered view.
+    static func divider(_ value: String) -> String? {
+        let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let mark = name.first, "#*=─━★•".contains(mark),
+            name.hasPrefix(String(repeating: mark, count: 3)), name.hasSuffix(String(repeating: mark, count: 3))
+        else { return nil }
+        let title = name.trimmingCharacters(in: CharacterSet(charactersIn: String(mark)).union(.whitespaces))
+        return title.isEmpty ? nil : title
+    }
+
+    public func liveChannels(in scope: String, favourites: Set<String>, recent: [String]) -> [Channel] {
+        switch scope {
+        case "": return channels
+        case LivePreferences.favourites: return stations(favourites: favourites)
+        case LivePreferences.recent: return recent.compactMap { self[$0] }
+        default: return (liveRows[scope] ?? []).map { channels[$0] }
+        }
+    }
+}

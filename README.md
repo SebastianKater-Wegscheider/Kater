@@ -22,7 +22,7 @@ Mac Home and the movie library on iPad. Captured in a local preview build and Si
 
 ## Features and project status
 
-**0.1.0 (37) · Private development build.** No public TestFlight or App Store release yet.
+**0.1.0 (38) · Private development build.** No public TestFlight or App Store release yet.
 
 - **Jellyfin** stores playback progress. Kater uses language and track roles to preserve audio and subtitle preferences across episodes.
 - **[Files and downloads](docs/GUIDE.md#files-and-downloads)** keep selected local videos and permitted Jellyfin originals available on Mac, iPhone and iPad.

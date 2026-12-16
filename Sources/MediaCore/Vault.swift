@@ -325,8 +325,7 @@ public actor Vault {
 
     // Bookmarks and paths can reveal private filenames. Keep the whole file
     // catalogue in an authenticated box with a dedicated device-only key.
-    private func documentKey(create: Bool) throws -> SymmetricKey? {
-        let name = "files/v1"
+    private func documentKey(create: Bool, name: String = "files/v1") throws -> SymmetricKey? {
         if let key = try data(name) {
             guard key.count == 32 else { throw PlaybackIssue.keychain }
             return SymmetricKey(data: key)
@@ -335,6 +334,28 @@ public actor Vault {
         let key = SymmetricKey(size: .bits256)
         try put(key.withUnsafeBytes { Data($0) }, in: name, updating: false)
         return key
+    }
+
+    public func livePreferences() throws -> LivePreferences {
+        let url = directory.appending(component: "live.v1")
+        guard FileManager.default.fileExists(atPath: url.path) else { return .init() }
+        guard let key = try documentKey(create: false, name: "live/v1") else { throw PlaybackIssue.keychain }
+        let box = try AES.GCM.SealedBox(combined: Data(contentsOf: url))
+        let clear = try AES.GCM.open(box, using: key, authenticating: Data("live/v1".utf8))
+        return try JSONDecoder().decode(LivePreferences.self, from: clear)
+    }
+
+    public func saveLivePreferences(_ state: LivePreferences) throws {
+        let url = directory.appending(component: "live.v1")
+        if state == LivePreferences() {
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            try delete("live/v1")
+            return
+        }
+        guard let key = try documentKey(create: true, name: "live/v1") else { throw PlaybackIssue.keychain }
+        let sealed = try AES.GCM.seal(JSONEncoder().encode(state), using: key, authenticating: Data("live/v1".utf8))
+        guard let data = sealed.combined else { throw PlaybackIssue.keychain }
+        try store(data, at: url)
     }
 
     public func fileLibraries() throws -> [FileLibrary] {

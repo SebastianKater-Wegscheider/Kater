@@ -15,6 +15,7 @@
         private struct SearchRequest: Equatable {
             let query: String
             let revision: UUID
+            let scope: String
             let minute: Int
         }
         let selection: GuideSelection
@@ -103,7 +104,7 @@
             .searchable(text: $query, prompt: "Channels and programmes")
             .task(
                 id: SearchRequest(
-                    query: query, revision: library.stations.revision, minute: Int(now.timeIntervalSince1970 / 60))
+                    query: query, revision: library.stations.revision, scope: library.live.scope, minute: Int(now.timeIntervalSince1970 / 60))
             ) {
                 matches = []
                 guard !query.isEmpty else { return }

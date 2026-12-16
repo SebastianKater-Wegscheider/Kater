@@ -21,6 +21,14 @@ struct CheckGuide {
             else { throw Check.setup }
             let listing = folder.appending(component: source.id.uuidString)
             let original = try Data(contentsOf: listing)
+            library.updateLive { state in
+                state.pinned = library.stations.liveGroups.map(\.id)
+                state.positions[""] = first.id
+                state.visited(first.id)
+            }
+            await library.endTemporarySessions()
+            let saved = try await vault.livePreferences()
+            guard saved == library.live else { throw Check.preserved }
             await library.toggle(first)
             let restored = try await vault.restore(.playlist)
             guard restored?.1.favourites == [first.id], try Data(contentsOf: listing) == original else {
@@ -43,8 +51,9 @@ struct CheckGuide {
                 library.favourites.first?.current(at: .now)?.title == "Latest",
                 library.shelves[.playlist]?.guideFailed == false
             else { throw Check.replaced }
+            guard try await vault.livePreferences() == saved else { throw Check.preserved }
             await library.disconnect(.playlist)
-            guard try await vault.restore(.playlist) == nil,
+            guard try await vault.livePreferences() == LivePreferences(), try await vault.restore(.playlist) == nil,
                 !FileManager.default.fileExists(atPath: listing.appendingPathExtension("stars").path),
                 library.channels.isEmpty, library.favourites.isEmpty, library.accounts.isEmpty
             else {
@@ -127,12 +136,13 @@ struct CheckGuide {
         print("Guide scrolled to station 10000 and back to 1 after closing the player")
         await library.toggle(channels[19])
         await library.toggle(channels[78])
-        selection.onlyFavourites = true
+        library.updateLive { $0.scope = LivePreferences.favourites }
         try await wait { (guide.documentView?.bounds.height ?? .infinity) < 1000 }
         try await step(20, forward: true, to: 79)
-        selection.group = "Group 1"
-        guard selection.channels(in: library).map(\.name) == ["Station 079"] else { throw Check.filter }
-        print("Stepping from favourite 20 selected favourite 79 and kept the active filter")
+        guard let group = library.stations.liveGroups.first(where: { $0.raw == "Group 1" }) else { throw Check.filter }
+        library.updateLive { $0.scope = group.id }
+        guard selection.channels(in: library).count == 5000 else { throw Check.filter }
+        print("Stepping within favourites and switching to a provider group passed")
         await library.disconnect(.playlist)
     }
 }

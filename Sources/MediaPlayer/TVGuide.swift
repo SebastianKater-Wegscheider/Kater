@@ -14,6 +14,7 @@
         @Environment(\.dynamicTypeSize) private var type
         let selection: GuideSelection
         var preview = false
+        var embedded = false
         @State private var list = false
         @State private var date: Date?
         @State private var now = Date()
@@ -24,6 +25,7 @@
             let query: String
             let revision: UUID
             let count: Int
+            let scope: String
             let minute: Int
         }
         @State private var detail: Listing?
@@ -62,7 +64,7 @@
                     }
                 }
             }
-            .navigationTitle(preview ? "Sample Guide" : "TV Guide")
+            .navigationTitle(preview ? "Sample Guide" : embedded ? "Live TV" : "TV Guide")
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -108,7 +110,7 @@
             }
             .task(
                 id: SearchRequest(
-                    query: query, revision: library.stations.revision, count: stations.count,
+                    query: query, revision: library.stations.revision, count: stations.count, scope: library.live.scope,
                     minute: Int(now.timeIntervalSince1970 / 60))
             ) {
                 matches = []

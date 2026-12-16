@@ -50,7 +50,7 @@ extension FileSource {
     }
 }
 
-private func validateRead(_ offset: Int64, _ count: Int) throws {
+func validateRead(_ offset: Int64, _ count: Int) throws {
     guard offset >= 0, (1...4_194_304).contains(count), offset <= Int64.max - Int64(count)
     else { throw PlaybackIssue.invalidData }
 }

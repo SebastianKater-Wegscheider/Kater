@@ -6,6 +6,8 @@
 
 This review covers source code and selected tests from ten public repositories. GitHub links point to the revisions reviewed. Infuse and Apple documentation provide additional product references. Priorities reflect everyday usefulness and implementation effort in Kater. The comparison includes no hardware measurements of other apps’ speed, picture, audio or reliability. The acceptance criteria below are proposals.
 
+For current controls see [the playback guide](GUIDE.md#episode-playback). The roadmap tracks [player and library improvements](../ROADMAP.md#player-and-library-improvements) and [live TV and discovery](../ROADMAP.md#live-tv-and-discovery), including platform controls, subtitle automation and Direct Play alternatives.
+
 ## First three changes
 
 ### 1. Select the right version before playback

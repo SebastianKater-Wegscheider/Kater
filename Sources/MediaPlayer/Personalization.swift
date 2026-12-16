@@ -13,6 +13,7 @@ enum ShelfRow: String, CaseIterable, Identifiable {
     case movies = "New Movies"
     case shows = "New TV Shows"
     case episodes = "Recently Added Episodes"
+    case history = "Recently Watched"
     var id: String { rawValue }
 
     static func ordered(_ setting: String) -> [Self] {
@@ -23,6 +24,7 @@ enum ShelfRow: String, CaseIterable, Identifiable {
 }
 
 struct BrowseSettings: View {
+    @AppStorage("browse.hideSpoilers") private var hideSpoilers = false
     @AppStorage("browse.search") private var scope = SearchScope.all
     @AppStorage("browse.rows") private var order = ""
     @AppStorage("browse.rotate") private var rotate = true
@@ -34,6 +36,8 @@ struct BrowseSettings: View {
                 }
             }
             Section {
+                Toggle("Hide Spoilers", isOn: $hideSpoilers)
+                    .accessibilityIdentifier("settings.hideSpoilers")
                 Toggle("Rotate highlights", isOn: $rotate)
                 let rows = ShelfRow.ordered(order)
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
@@ -83,8 +87,8 @@ struct FilmActions: View {
     let film: Film
 
     var body: some View {
-        if let title = library.catalogue.title(for: film), let account = library.accounts[.jellyfin] {
-            let saved = library.shelves[.jellyfin]?.savedTitles?.contains(title.itemID) == true
+        if let title = library.catalogue.title(for: film), let account = library.account(for: film) {
+            let saved = library.isSaved(title)
             Button {
                 playback.play(.film(film, account), at: 0)
             } label: {
@@ -100,6 +104,27 @@ struct FilmActions: View {
                 Label(saved ? "Remove from Watchlist" : "Add to Watchlist", systemImage: saved ? "minus" : "plus")
             }
             .disabled(library.saving.contains(title.id))
+            #if !os(tvOS)
+                if let link = CatalogueLink(action: .open, connection: account.id, item: film.itemID) {
+                    ShareLink(item: link.url) { Label("Share Local Link", systemImage: "link") }
+                }
+            #endif
+            QueueActions(film: film)
+            if let item = library.traktTitle(film) {
+                TraktRating(session: library.trakt, title: item, episode: film.episode)
+            }
+            Button("Hide from This Profile") {
+                for queued in playback.queue.items where queued.scopedTitleID == film.scopedTitleID {
+                    playback.queue.remove(queued.id)
+                }
+                library.hide(film, hidden: true)
+            }
+            if library.isDismissed(film) {
+                Button("Restore to Continue Watching") { library.dismiss(film, hidden: false) }
+            } else if film.hasProgress || library.continueWatching.contains(where: { $0.scopedTitleID == film.scopedTitleID }) {
+                Button("Remove from Continue Watching") { library.dismiss(film, hidden: true) }
+                    .accessibilityIdentifier("resume.dismiss")
+            }
             let action = film.played == true ? "Mark as Unwatched" : "Mark as Watched"
             Button {
                 Task { await library.toggleWatched(film) }
@@ -186,6 +211,7 @@ struct HighlightPages: View {
 #endif
 
 struct Highlights: View {
+    @AppStorage("browse.hideSpoilers") private var hideSpoilers = false
     @Environment(\.locale) private var locale
     @Environment(Library.self) private var library
     @Environment(Playback.self) private var playback
@@ -208,7 +234,7 @@ struct Highlights: View {
                 actionTitle: film.hasProgress ? locale.label("Resume") + "  " + film.position.timestamp : locale.label("Play"),
                 action: { play(film) }, compact: compact, featured: film, pages: pages
             ) {
-                LibraryImage(keys: ArtworkKey.images(for: film, cinematic: true), seed: film.titleItemID,
+                LibraryImage(film: film, keys: ArtworkKey.images(for: film, cinematic: true, hideSpoilers: hideSpoilers), seed: film.titleItemID,
                     fitBackdrop: true).id(film.id).transition(.opacity)
             }
             .contextMenu { FilmActions(film: film) }
@@ -257,7 +283,7 @@ struct Highlights: View {
         let candidates = library.discovery.recommendations + library.catalogue.recentlyAdded
         let films =
             [first]
-            + candidates.filter { $0.itemID != first.titleItemID }
+            + candidates.filter { $0.itemID != first.titleItemID && !library.isDismissed($0.suggested) }
             .reduce(into: [Film]()) { result, title in
                 if result.count < 4 && !result.contains(where: { $0.titleItemID == title.itemID }) {
                     result.append(title.suggested)
@@ -294,7 +320,7 @@ struct Highlights: View {
         .task(id: visible ? next.id : nil) {
             guard visible, films.count > 1, type <= .large else { return }
             try? await Task.sleep(for: .milliseconds(500))
-            guard !Task.isCancelled, playback.choice == nil, let store = library.artwork else { return }
+            guard !Task.isCancelled, playback.choice == nil, let store = library.artwork(for: next) else { return }
             _ = await store.image(ArtworkKey.images(for: next, cinematic: true))
         }
         .task(id: visible && rotate && !manual && !voiceOver && !reduceMotion && phase == .active

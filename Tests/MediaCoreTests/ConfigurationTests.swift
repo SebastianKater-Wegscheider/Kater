@@ -49,6 +49,69 @@ struct ConfigurationTests {
         return try IPTV(account).parse(Data(list.utf8)).channels.map(\.id)
     }
 
+    private func multi(_ accounts: [Account], temporary: Set<UUID> = [], stars: Bool = false) throws -> ConfigurationSnapshot {
+        var shelves = [UUID: Shelf]()
+        for account in accounts {
+            var shelf = Shelf()
+            if stars, account.source == .playlist { shelf.favourites = [try channels(account)[0]] }
+            shelves[account.id] = shelf
+        }
+        let defaults = try #require(UserDefaults(suiteName: "kater.transfer." + UUID().uuidString))
+        return try ConfigurationSnapshot(connections: accounts, libraries: shelves, ephemeral: temporary,
+            defaults: defaults, matchingKey: key)
+    }
+
+    @Test func multiTransferRemapsLocalIDsAndReadsLegacyData() throws {
+        let a = try Account(source: .playlist, address: playlist)
+        let b = try Account(source: .playlist, address: playlist + "-other", guide: guide)
+        let temp = try jellyfin(user: "temporary-user")
+        let incoming = try multi([a, b, temp, jellyfin(), jellyfin(user: "user2")], temporary: [temp.id], stars: true)
+        let data = try JSONEncoder().encode(incoming)
+        let str = String(decoding: data, as: UTF8.self)
+        for marker in ["secret", "temporary-user", a.id.uuidString, b.id.uuidString, "tv.example"] {
+            #expect(!str.contains(marker))
+        }
+        let decoded = try JSONDecoder().decode(ConfigurationSnapshot.self, from: data)
+        #expect(decoded.version == 2 && decoded.records.count == 4)
+        let local = try Account(source: .playlist, address: playlist)
+        var target = try multi([local, jellyfin(), jellyfin(user: "user2")])
+        let first = ConfigurationImport(from: decoded, into: &target)
+        #expect(first.mappedIDs.count == 3)
+        #expect(try target.favourites(for: local, matchingKey: key) == [channels(local)[0]])
+        var resumed = try JSONDecoder().decode(ConfigurationImport.self, from: JSONEncoder().encode(first))
+        let step = try #require(resumed.awaitingAccess.keys.first)
+        let access = try Account(source: .playlist, address: playlist + "-other", guide: guide)
+        #expect(try !resumed.map(step, to: local, matchingKey: key, into: &target))
+        #expect(try resumed.map(step, to: access, matchingKey: key, into: &target))
+        #expect(resumed.isComplete)
+        #expect(try target.favourites(for: access, matchingKey: key) == [channels(access)[0]])
+        let legacy = try snapshot([a], stars: channels(a))
+        var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(legacy)) as? [String: Any])
+        json["records"] = nil
+        let old = try JSONDecoder().decode(ConfigurationSnapshot.self, from: JSONSerialization.data(withJSONObject: json))
+        let upgrade = ConfigurationImport(from: old, into: &target)
+        #expect(upgrade.isComplete)
+        #expect(try target.favourites(for: local, matchingKey: key).count == 3)
+        json["version"] = 99
+        #expect(throws: PlaybackIssue.invalidData) {
+            try JSONDecoder().decode(ConfigurationSnapshot.self, from: JSONSerialization.data(withJSONObject: json))
+        }
+    }
+
+    @Test func ambiguousMappingsRequireConfirmation() throws {
+        let remote = try Account(source: .playlist, address: playlist)
+        let local = try Account(source: .playlist, address: playlist)
+        let profile = try Account(source: .playlist, address: playlist, id: local.id, profileID: UUID())
+        var target = try multi([local, profile])
+        var plan = try ConfigurationImport(from: multi([remote], stars: true), into: &target)
+        let id = try #require(plan.awaitingAccess.keys.first)
+        #expect(plan.awaitingAccess[id]?.candidates.count == 2)
+        #expect(try !plan.map(id, to: profile, matchingKey: key, into: &target))
+        #expect(try plan.map(id, to: profile, confirmed: true, matchingKey: key, into: &target))
+        #expect(try target.favourites(for: local, matchingKey: key).isEmpty)
+        #expect(try target.favourites(for: profile, matchingKey: key) == [channels(profile)[0]])
+    }
+
     @Test func snapshotExcludesSecretsTemporarySourcesAndDeviceSettings() throws {
         let movie = try jellyfin()
         let live = try Account(source: .playlist, address: playlist, guide: guide)
@@ -76,6 +139,22 @@ struct ConfigurationTests {
         }
         let saved = try snapshot([movie, live, provider], temporary: [.jellyfin, .xtream])
         #expect(Set(saved.sources.keys) == [.playlist])
+    }
+
+    @Test func episodeOptionsKeepExplicitOptOutAndIndependentIntroChoice() throws {
+        let empty = try snapshot()
+        #expect(empty.preferences[.autoplay] == nil)
+        #expect(empty.preferences[.skipIntros] == nil)
+        let configured = try snapshot(preferences: ["playback.autoplay": false, "playback.skipIntros": true])
+        let decoded = try JSONDecoder().decode(ConfigurationSnapshot.self, from: JSONEncoder().encode(configured))
+        #expect(decoded.preferences[.autoplay] == .toggle(false))
+        #expect(decoded.preferences[.skipIntros] == .toggle(true))
+        let suite = "kater.episodes." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        decoded.applyPreferences(since: empty, to: defaults)
+        #expect(defaults.object(forKey: "playback.autoplay") as? Bool == false)
+        #expect(defaults.bool(forKey: "playback.skipIntros"))
     }
 
     @Test func mergeRemapsChannelIDsAndAsksOnlyAboutDifferentChoices() throws {

@@ -1,0 +1,190 @@
+import CryptoKit
+import Foundation
+
+public enum DownloadError: LocalizedError {
+    case space, damaged, permission, changed, version
+
+    public var errorDescription: String? {
+        switch self {
+        case .space: "Free up space before resuming the download."
+        case .damaged: "The downloaded data failed verification. Delete this copy and try again."
+        case .permission: "The server did not allow this download."
+        case .changed: "The original file changed. Delete the partial download before starting again."
+        case .version: "Only the original, directly playable version is available for download."
+        }
+    }
+}
+
+/// The encrypted shelf holds the description and selections. No stream URL,
+/// server password, token or server filename is stored in this record.
+public struct OfflineCopy: Codable, Sendable, Identifiable {
+    public let id: UUID
+    public let film: Film
+    public let bytes: Int64
+    public let source: String
+    let container: String
+    let revision: String
+    let audio: [Track]
+    let captions: [Track]
+    public var audioIndex: Int?
+    public var captionIndex: Int
+    public var baseline: WatchState
+    public var digest: Data?
+
+    public func file(in directory: URL) -> URL {
+        directory.appending(component: id.uuidString).appendingPathExtension(container)
+    }
+
+    public func remove(in directory: URL) throws {
+        let file = file(in: directory)
+        for url in [file, file.appendingPathExtension("checkpoint")] where FileManager.default.fileExists(atPath: url.path) {
+            try FileManager.default.removeItem(at: url)
+        }
+    }
+}
+
+public struct DownloadPlan: Sendable {
+    public let copy: OfflineCopy
+    public let source: HTTPFileSource
+}
+
+extension Jellyfin {
+    public func downloadPlan(for film: Film, previous: OfflineCopy? = nil, enableMPV: Bool,
+        preference: TrackPreference? = nil) async throws -> DownloadPlan {
+        guard account.source == .jellyfin else { throw PlaybackIssue.unsupported }
+        guard account.owns(film.id), previous == nil || previous?.film.id == film.id else { throw PlaybackIssue.rejected }
+        struct User: Decodable {
+            struct PolicyInfo: Decodable { let EnableContentDownloading: Bool? }
+            let Policy: PolicyInfo?
+        }
+        struct Detail: Decodable {
+            struct SourceInfo: Decodable { let Id: String?; let Size: Int64? }
+            let Id: String
+            let CanDownload: Bool?
+            let Etag: String?
+            let MediaSources: [SourceInfo]?
+        }
+        let profile = try await request("Users/Me")
+        guard try JSONDecoder().decode(User.self, from: profile).Policy?.EnableContentDownloading == true
+        else { throw DownloadError.permission }
+        let path = "Items/" + film.itemID
+        let info = try await request(path, ["userId": account.userID, "fields": "CanDownload,MediaSources,Etag"])
+        let detail = try JSONDecoder().decode(Detail.self, from: info)
+        guard detail.Id == film.itemID, detail.CanDownload == true else { throw DownloadError.permission }
+        guard let size = detail.MediaSources?.first(where: { $0.Id == film.itemID })?.Size, size > 0,
+            let tag = detail.Etag, !tag.isEmpty else { throw DownloadError.version }
+        let source = try HTTPFileSource(url: account.address.appending(path: path + "/Download"), authorization: authorization)
+        if let previous {
+            guard previous.revision == tag, previous.bytes == size else { throw DownloadError.changed }
+            return DownloadPlan(copy: previous, source: source)
+        }
+        let ticket = try await prepare(film, policy: .directOnly, mediaSource: film.itemID, enableMPV: enableMPV) { sound, text in
+            preference?.resolve(audio: sound, captions: text) ?? (nil, nil, false)
+        }
+        guard ticket.direct, ticket.mediaSource == film.itemID,
+            let ext = ticket.version?.container.lowercased(), !ext.isEmpty, ext.count <= 12,
+            ext.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) })
+        else { throw DownloadError.version }
+        let captions = ticket.captions.filter { $0.IsExternal != true }
+        let audio = ticket.audio.filter { $0.IsExternal != true }
+        let copy = OfflineCopy(id: UUID(), film: film, bytes: size, source: film.itemID, container: ext, revision: tag,
+            audio: audio, captions: captions, audioIndex: audio.first { $0.id == ticket.audioIndex }?.id,
+            captionIndex: captions.first { $0.id == ticket.captionIndex }?.id ?? -1, baseline: try await watchState(film.itemID))
+        return DownloadPlan(copy: copy, source: source)
+    }
+}
+
+/// One writer per file. A checkpoint acknowledges only a complete block.
+/// An interrupted write is truncated to that checkpoint on the next attempt.
+public actor DownloadWriter {
+    private struct Checkpoint: Codable {
+        let bytes: Int64
+        let digest: Data
+    }
+
+    private let file: URL
+    private let size: Int64
+    private let checkpoint: URL
+    private var hash = SHA256()
+    private var cursor: Int64 = 0
+
+    public init(file: URL, size: Int64) {
+        self.file = file
+        self.size = size
+        checkpoint = file.appendingPathExtension("checkpoint")
+    }
+
+    static func hasSpace(remaining: Int64, available: Int64) -> Bool {
+        remaining >= 0 && available >= remaining && available - remaining >= 32 * 1024 * 1024
+    }
+
+    private func scan(_ handle: FileHandle, length: Int64) throws -> SHA256 {
+        try handle.seek(toOffset: 0)
+        var hash = SHA256()
+        var left = length
+        while left > 0 {
+            try Task.checkCancellation()
+            guard let block = try handle.read(upToCount: Int(min(4_194_304, left))), !block.isEmpty
+            else { throw DownloadError.damaged }
+            hash.update(data: block)
+            left -= Int64(block.count)
+        }
+        return hash
+    }
+
+    private func write(_ data: Data, to handle: FileHandle, end: Int64) throws {
+        try Task.checkCancellation()
+        guard end <= size, cursor + Int64(data.count) == end else { throw DownloadError.damaged }
+        try handle.write(contentsOf: data)
+        hash.update(data: data)
+        cursor = end
+        let state = Checkpoint(bytes: cursor, digest: Data(hash.finalize()))
+        try JSONEncoder().encode(state).write(to: checkpoint, options: .atomic)
+    }
+
+    public func run(source: any FileSource, path: String = "",
+        progress: @Sendable (Int64) async -> Void) async throws -> Data {
+        try Task.checkCancellation()
+        let fm = FileManager.default
+        var root = file.deletingLastPathComponent()
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        var flags = URLResourceValues()
+        flags.isExcludedFromBackup = true
+        try root.setResourceValues(flags)
+        guard size > 0 else { throw DownloadError.damaged }
+        if !fm.fileExists(atPath: file.path) {
+            guard fm.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600])
+            else { throw DownloadError.space }
+        }
+        let handle = try FileHandle(forUpdating: file)
+        defer { try? handle.close() }
+        cursor = 0
+        hash = SHA256()
+        if fm.fileExists(atPath: checkpoint.path) {
+            let state = try JSONDecoder().decode(Checkpoint.self, from: Data(contentsOf: checkpoint))
+            guard state.bytes > 0, state.bytes <= size else { throw DownloadError.damaged }
+            hash = try scan(handle, length: state.bytes)
+            guard Data(hash.finalize()) == state.digest else { throw DownloadError.damaged }
+            cursor = state.bytes
+        }
+        try handle.truncate(atOffset: UInt64(cursor))
+        try handle.seek(toOffset: UInt64(cursor))
+        let available = try fm.attributesOfFileSystem(forPath: root.path)[.systemFreeSize] as? NSNumber
+        guard let available, Self.hasSpace(remaining: size - cursor, available: available.int64Value) else {
+            throw DownloadError.space
+        }
+        await progress(cursor)
+        if cursor < size {
+            _ = try await source.stream(path, from: cursor, chunkSize: 2 * 1024 * 1024) { data, end in
+                try await self.write(data, to: handle, end: end)
+                await progress(end)
+            }
+        }
+        try Task.checkCancellation()
+        guard cursor == size else { throw DownloadError.damaged }
+        try handle.synchronize()
+        let expected = Data(hash.finalize())
+        guard try Data(scan(handle, length: size).finalize()) == expected else { throw DownloadError.damaged }
+        return expected
+    }
+}

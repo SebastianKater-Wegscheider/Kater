@@ -12,7 +12,9 @@
 
 ## Where the alpha stands
 
-The local development version is **0.1.0 (29)**. The [hybrid build](docs/LGPL-BUILD.md) passed local archive checks for iOS, macOS and tvOS without distribution signing. [TestFlight preparation](docs/TESTFLIGHT.md), third-party notices and hardware checks are still in progress.
+The local development version is **0.1.0 (35)**. See [build 35 iPhone playback](docs/BUILD-35.md#physical-iphone-playback) and [service checks](docs/BUILD-35.md), [build 34 subtitle checks](docs/BUILD-34.md), [build 33 evidence](docs/BUILD-33.md) and the [build 32 baseline](docs/BUILD-32.md) for local checks. The build 31 [hybrid build](docs/LGPL-BUILD.md) passed local archive checks for iOS, macOS and tvOS without distribution signing. [TestFlight preparation](docs/TESTFLIGHT.md), third-party notices and hardware checks are still in progress.
+
+The [build 31 playback check](docs/PLAYBACK.md#build-31-viewing-controls) covers cross-episode behaviour on Mac. Future work is listed under [player and library improvements](ROADMAP.md#player-and-library-improvements) and [live TV and discovery](ROADMAP.md#live-tv-and-discovery).
 
 ### What earlier builds proved
 

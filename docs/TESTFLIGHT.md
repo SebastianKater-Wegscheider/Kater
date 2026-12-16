@@ -33,13 +33,31 @@ xcodegen generate --spec testflight.yml
 open KaterTestFlight.xcodeproj
 ```
 
-### Beta scope
+### Additional checks for build 35
+
+Check [Trakt](BUILD-35.md#trakt) with an authorised application and test account on each platform. Verify code approval, token refresh, withdrawal, profile switching, rating removal and the sharing defaults. Confirm which public identifiers and events leave the device. Compare the remote activity with an independent Trakt session. An interrupted completion must produce at most one new watch. Confirm the media server’s own resume state survives a conflicting Trakt entry. Review the service policy and privacy disclosures against the release settings.
+
+Repeat the [local Nextcloud checks](BUILD-35.md#nextcloud) against an approved remote HTTPS deployment. Check folder selection, account removal, seeking and renewal on Mac, iPhone and iPad. Interrupt connectivity during playback and verify recovery without changing the selected video or revealing access details in diagnostics.
+
+### Additional checks for build 34
+
+Verify [OpenSubtitles](BUILD-34.md) on each target using an authorised application key. Check privacy text, service attribution and permission for the intended distribution. Confirm that a fresh profile sends no lookup. Try a direct file, a converted stream, a different cut, a quota error and a failed download. Check that preview and apply together spend one download. Verify original tracks during a service outage. Remove the subtitle and the profile’s access, then reopen the file. Keep all service credentials out of the archive.
+
+### Additional checks for build 33
+
+See the [build 33 evidence](BUILD-33.md) and [service matrix](CANDIDATE.md). The new Plex and TMDB paths are present in development builds. Before distribution, verify the service terms, intended use, attribution and privacy details for the actual candidate. Test an authorised Plex Home profile and a shared library, including denial, re-pairing and removal. The file identification flow should transmit nothing during a scan. Test a reviewed search, token removal, offline use and a private subfolder. Keep API tokens and personal accounts out of app bundles, sample libraries and review materials.
+
+### AVPlayer-only beta scope
 
 - Jellyfin, M3U, XMLTV and Xtream Codes remain available. The reference format is MP4 with H.264 and AAC. Jellyfin can repackage compatible MKV tracks as HLS. DTS and TrueHD may require explicit permission to convert audio. This build excludes direct mpv playback, embedded PGS via mpv and on-device CarPlay. See the [mpv licensing review and alternatives](PLAYER-LICENSES.md).
-- [PrivacyInfo.xcprivacy](../Config/PrivacyInfo.xcprivacy) declares app preferences and timestamps in the app’s image cache. Review [required API reasons](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype) and the privacy report whenever functionality changes. **Privacy in Kater** is available before sign-in and through source management or TV settings. Apple may process TestFlight feedback and diagnostics separately.
+- [PrivacyInfo.xcprivacy](../Config/PrivacyInfo.xcprivacy) declares app preferences, timestamps and the available-space check before a download. Review [required API reasons](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype) and the privacy report whenever functionality changes. **Privacy in Kater** is available before sign-in and through source management or TV settings. Apple may process TestFlight feedback and diagnostics separately.
 - [Mobile devices](../Config/DistributionMobile.plist) retain background playback. All platforms use a narrow exception for local networks. Use HTTPS with a trusted certificate for external servers. Public HTTP streams may fail. The [Mac sandbox](../Config/DistributionMac.entitlements) permits connections to selected sources and the [TV relay](../Sources/MediaCore/LiveRelay.swift) bound to 127.0.0.1.
 - [ITSAppUsesNonExemptEncryption](https://developer.apple.com/documentation/bundleresources/information-property-list/itsappusesnonexemptencryption) is `false` for this variant. The reviewed configuration uses system services including CryptoKit, Security and TLS. Confirm the [export classification](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption/) before first submission. Reassess it after adding libraries or custom cryptography.
 - Local Mac builds still use `cloud.kater.player.mac`. The new sandbox has separate app storage. Sign-ins, favourites and progress may not transfer. The code uses the same Keychain service name. Start with a separate test account and verify that the existing installation remains unaffected. iOS and tvOS already use the beta identifier. TestFlight and local builds can replace each other.
+
+### Additional build 32 checks
+
+The [engineering report](BUILD-32.md) covers the hybrid build. The archive verifier checks the local URL scheme, disk-space declaration, packaged key and playlist files and test-only binary markers. A temporary copy of the iOS archive failed each negative test as intended when its URL scheme was removed or when a playlist, key file, credentials file or fixture address was inserted. Signed Mac validation also checks user-selected read access and application-scoped bookmarks. Static checks cannot establish the network behaviour of a signed installation.
 
 ### Local results on 14 December 2026
 
@@ -51,10 +69,10 @@ The local suite passed 88 tests, including [avOnlyDistributionNeverFallsBackToMP
 
 1. Select the appropriate individual or organisation in the [Apple Developer Program](https://developer.apple.com/programs/enroll/) and review the agreements. Check availability of `cloud.kater.player` and “Kater” in the intended team. Create an explicit App ID and [one record for iOS, macOS and tvOS](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app/). The suggested SKU is `KATER-001`. If the identifier changes before first upload, update the script checks as well.
 2. Assign the team to the app targets in **Signing & Capabilities**. Automatic signing is configured. Verify device installation and the required profiles. The local preview is unsigned. Archive again with the team for distribution.
-3. Select a generic device destination or **Any Mac** for each scheme and run **Product → Archive**. Alternatively, the script can use existing signing profiles. The example assumes build number 28 is available. Select a new unused number for each subsequent upload. Version values come from [project.yml](../project.yml).
+3. Select a generic device destination or **Any Mac** for each scheme and run **Product → Archive**. Alternatively, the script can use existing signing profiles. The example assumes build number 33 is available. Select a new unused number for each subsequent upload. Version values come from [project.yml](../project.yml).
 
    ```sh
-   python3 scripts/testflight.py --team "$APPLE_TEAM_ID" --build-number 28
+   python3 scripts/testflight.py --team "$APPLE_TEAM_ID" --build-number 33
    ```
 
 4. Open the signed `.xcarchive` files in Organizer. Check team, version, build number and privacy report. Run **Validate App** and upload through [Distribute App → App Store Connect](https://developer.apple.com/documentation/xcode/distributing-your-app-for-beta-testing-and-releases). Use standard App Store Connect distribution if external testing is planned. **TestFlight Internal Only** restricts testing to team members. The script performs no upload.

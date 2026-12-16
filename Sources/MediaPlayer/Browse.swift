@@ -27,6 +27,7 @@ struct Browse: View {
     @AppStorage("browse.rows") private var rowOrder = ""
     @AppStorage("browse.search") private var preferredScope = SearchScope.all
     @State private var selectedScope: SearchScope?
+    @State private var searchConnection: UUID?
     @State private var query = ""
     @State private var mediaResults = LibraryDiscovery.Results()
     @State private var channelQuery = ""
@@ -52,6 +53,7 @@ struct Browse: View {
     private struct SearchRequest: Equatable {
         let term: String
         let scope: SearchScope
+        let connection: UUID?
         let media: UUID
         let stations: UUID
         let minute: Int
@@ -139,8 +141,11 @@ struct Browse: View {
                 ContentUnavailableView("Title unavailable", systemImage: "film")
             }
         }
-        .task(id: library.shelves[.jellyfin]?.updated) {
+        .task(id: library.servers.map { library.libraries[$0.id]?.updated }) {
             if destination == .home, library.restored { await library.updateHome() }
+        }
+        .onChange(of: Set(library.connections.keys)) { _, ids in
+            if let searchConnection, !ids.contains(searchConnection) { self.searchConnection = nil }
         }
         .onChange(of: destination) { _, _ in
             query = ""
@@ -149,7 +154,7 @@ struct Browse: View {
         .onChange(of: preferredScope) { _, _ in selectedScope = nil }
         .task(
             id: SearchRequest(
-                term: query, scope: scope, media: library.filmGeneration, stations: library.stations.revision,
+                term: query, scope: scope, connection: searchConnection, media: library.filmGeneration, stations: library.stations.revision,
                 minute: Int(now.timeIntervalSince1970 / 60))
         ) {
             guard destination == .search else { return }
@@ -161,12 +166,16 @@ struct Browse: View {
             guard looking else { return }
             do {
                 try await Task.sleep(for: .milliseconds(160))
-                let results = try await library.discovery.search(term, scope: scope)
+                let results = try await library.discovery.search(term, scope: scope, connection: searchConnection)
                 try Task.checkCancellation()
-                mediaResults = results
+                var grouped = results
+                if searchConnection == nil { grouped.titles = library.matches.unique(results.titles) }
+                mediaResults = grouped
                 if scope.includes(.channels) || scope.includes(.programmes) {
                     let matches = try await library.stations.search(
-                        term, now: now, programmes: scope.includes(.programmes))
+                        term, in: searchConnection.map { id in
+                            library.channels.filter { library.account(for: $0)?.id == id }
+                        }, now: now, programmes: scope.includes(.programmes))
                     try Task.checkCancellation()
                     stationResults = matches
                 }
@@ -246,7 +255,7 @@ struct Browse: View {
                         HStack(spacing: 16) {
                             if !largeText {
                                 Image(
-                                    systemName: source == .jellyfin
+                                    systemName: source.isMediaServer
                                         ? "film" : source == .playlist ? "list.bullet.rectangle" : "tv"
                                 )
                                 .font(.title2).foregroundStyle(.tint).frame(width: symbolWidth)
@@ -254,7 +263,7 @@ struct Browse: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(LocalizedStringKey(source == .playlist ? "M3U playlist" : source.rawValue)).font(.headline)
                                 Text(
-                                    source == .jellyfin
+                                    source.isMediaServer
                                         ? "Films and series from your server"
                                         : source == .playlist
                                             ? "Live TV from a playlist URL" : "Live TV with a provider sign-in"
@@ -305,51 +314,59 @@ struct Browse: View {
     }
 
     @ViewBuilder private var notices: some View {
-        ForEach(Source.allCases) { source in
-            if source == .jellyfin, library.issues[source] == .rejected {
+        if library.issues.values.contains(.keychain) {
+            Label(PlaybackIssue.keychain.localizedDescription, systemImage: "lock.trianglebadge.exclamationmark")
+        }
+        ForEach(library.ordered) { account in
+            let source = account.source
+            if source.isMediaServer, library.failures[account.id] == .rejected {
                 VStack(alignment: .leading, spacing: 8) {
                     Label(
-                        "Your Jellyfin sign-in has expired",
+                        "Sign in again to \(account.label)",
                         systemImage: "person.crop.circle.badge.exclamationmark"
                     )
                     .font(.headline)
-                    Button("Sign In Again") { manage(.jellyfin) }
+                    Button("Sign In Again") { manage(account.source) }
                 }
-            } else if let issue = library.issues[source] {
+            } else if let issue = library.failures[account.id] {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("\(source.rawValue) unavailable", systemImage: "exclamationmark.triangle")
+                    Label("\(account.label) unavailable", systemImage: "exclamationmark.triangle")
                         .font(.headline)
                     Text(issue.localizedDescription).foregroundStyle(detailColor)
                     HStack {
-                        Button("Retry \(source.rawValue)") { Task { await library.refresh(source) } }
-                            .disabled(library.loading.contains(source))
+                        Button("Retry \(account.label)") { Task { await library.refresh(connection: account.id) } }
+                            .disabled(library.busy.contains(account.id))
                         Button("Manage") { manage(source) }
                     }
                 }
-            } else if let shelf = library.shelves[source], shelf.guideFailed, destination == .live {
+            } else if let shelf = library.libraries[account.id], shelf.guideFailed, destination == .live {
                 VStack(alignment: .leading, spacing: 6) {
                     if let saved = shelf.guideLastUpdated {
-                        Label("Showing saved \(source.rawValue) listings", systemImage: "clock")
+                        Label("Showing saved \(account.label) listings", systemImage: "clock")
                             .font(.headline)
                         Text(
                             "Guide update failed. Last updated \(saved.formatted(date: .abbreviated, time: .shortened))."
                         )
                         .foregroundStyle(detailColor)
                     } else {
-                        Text("\(source.rawValue) guide unavailable. Channels are still playable.")
+                        Text("\(account.label) guide unavailable. Channels are still playable.")
                             .foregroundStyle(detailColor)
                     }
-                    Button("Retry guide") { Task { await library.refresh(source) } }
-                        .disabled(library.loading.contains(source))
+                    Button("Retry guide") { Task { await library.refresh(connection: account.id) } }
+                        .disabled(library.busy.contains(account.id))
                 }
             }
         }
     }
 
     @ViewBuilder private var pendingPositions: some View {
-        if destination == .home, let history = library.history {
-            ForEach(history.positions) { position in
-                SavedPosition(position: position, onDisk: history.keepsOnDisk)
+        if destination == .home {
+            ForEach(library.servers) { account in
+                if let history = library.journals[account.id] {
+                    ForEach(history.positions) { position in
+                        SavedPosition(position: position, onDisk: history.keepsOnDisk)
+                    }
+                }
             }
         }
     }
@@ -380,15 +397,17 @@ struct Browse: View {
                     }
                     notices
                     switch destination {
-                    case .home: home
+                    case .home:
+                        QueueButton()
+                        home
                     case .live: live
                     case .library:
-                        if library.accounts[.jellyfin] == nil {
+                        if library.servers.isEmpty {
                             add(.jellyfin)
                         } else if library.films.isEmpty {
                             empty("No films or episodes yet")
                         } else {
-                            LibraryGrid(initialFolder: initialFolder).id(library.accounts[.jellyfin]?.id)
+                            LibraryGrid(initialFolder: initialFolder).id(library.servers.first?.id)
                         }
                     case .search: results
                     }
@@ -425,17 +444,18 @@ struct Browse: View {
                 if destination != .settings { notices }
                 switch destination {
                 case .home:
+                    QueueButton()
                     TVHome(channels: homeChannels, now: now, tune: tune, play: play)
                 case .library:
-                    if library.accounts[.jellyfin] == nil {
+                    if library.servers.isEmpty {
                         add(.jellyfin)
                     } else if library.films.isEmpty {
                         empty("No films or episodes yet")
                     } else {
-                        LibraryGrid(initialFolder: initialFolder).id(library.accounts[.jellyfin]?.id)
+                        LibraryGrid(initialFolder: initialFolder).id(library.servers.first?.id)
                     }
                 case .watchlist:
-                    if library.accounts[.jellyfin] == nil {
+                    if library.servers.isEmpty {
                         add(.jellyfin)
                     } else if library.watchlist.isEmpty {
                         ContentUnavailableView("Your Watchlist is empty", systemImage: "bookmark",
@@ -545,13 +565,13 @@ struct Browse: View {
     @ViewBuilder private func posterRow(_ row: ShelfRow, _ titles: [Catalogue.Title]) -> some View {
         if !titles.isEmpty {
             heading(row.rawValue)
-            PosterRail(titles: titles, inset: catalogueInset)
+            PosterRail(titles: library.matches.unique(titles), inset: catalogueInset)
         }
     }
 
     @ViewBuilder private var home: some View {
         let resume = library.continueWatching
-        let upcoming = library.catalogue.nextUp.filter { $0.id != library.featuredFilm?.id }
+        let upcoming = library.nextUp.filter { $0.id != library.featuredFilm?.id }
         ForEach(ShelfRow.ordered(rowOrder)) { row in
             switch row {
             case .resume:
@@ -574,6 +594,11 @@ struct Browse: View {
             case .picks: posterRow(row, library.discovery.recommendations)
             case .movies: posterRow(row, library.discovery.movies)
             case .shows: posterRow(row, library.discovery.shows)
+            case .history:
+                if !library.recentlyWatched.isEmpty {
+                    heading(row.rawValue)
+                    rail(library.recentlyWatched)
+                }
             case .episodes:
                 if !library.discovery.episodes.isEmpty {
                     heading(row.rawValue)
@@ -582,6 +607,9 @@ struct Browse: View {
             }
         }
         heading("Your sources")
+        #if !os(tvOS)
+            Button { library.showFiles = true } label: { Label("Files & Folders", systemImage: "folder") }
+        #endif
         ForEach(Source.allCases) { source in
             if library.accounts[source] != nil {
                 Button {
@@ -733,6 +761,14 @@ struct Browse: View {
             .pickerStyle(.menu)
         #endif
         .accessibilityIdentifier("search.scope")
+        if library.ordered.count > 1 {
+            Picker("Source", selection: $searchConnection) {
+                Text("All Sources").tag(nil as UUID?)
+                ForEach(library.ordered) { account in Text(account.label).tag(Optional(account.id)) }
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("search.connection")
+        }
         if term.isEmpty {
             #if os(tvOS)
                 if !library.catalogue.recentlyAdded.isEmpty && scope == .all {
@@ -770,19 +806,33 @@ struct Browse: View {
                         ForEach(row.shows, id: \.self) { show in
                             let live = show.start <= now && now < show.end
                             Button {
-                                if live { tune(row.channel, within: shows.map(\.channel)) }
+                                #if os(tvOS)
+                                    tune(row.channel, within: shows.map(\.channel))
+                                #else
+                                    if !live, let account = library.account(for: row.channel), !library.isTemporary(account.id) {
+                                        Task { await library.toggleReminder(row.channel, show) }
+                                    } else { tune(row.channel, within: shows.map(\.channel)) }
+                                #endif
                             } label: {
                                 VStack(alignment: .leading, spacing: 5) {
                                     Label(show.title, systemImage: live ? "play.circle.fill" : "calendar")
                                         .font(.headline)
                                     Text(
-                                        row.channel.name + " · "
+                                        row.channel.name + " · " + (library.account(for: row.channel)?.label ?? "") + " · "
                                             + (show.start..<show.end).formatted(date: .abbreviated, time: .shortened)
                                     )
                                     .font(.subheadline)
-                                    if let text = show.summary { Text(text).font(.subheadline).lineLimit(3) }
+                                    if !live {
+                                        #if os(tvOS)
+                                            Text("Watch channel live").font(.caption)
+                                        #else
+                                            if let account = library.account(for: row.channel), !library.isTemporary(account.id) {
+                                                reminderLabel(row.channel, show)
+                                            } else { Text("Watch channel live").font(.caption) }
+                                        #endif
+                                    } else if let text = show.summary { Text(text).font(.subheadline).lineLimit(3) }
                                 }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                            }.buttonStyle(.plain).disabled(!live)
+                            }.buttonStyle(.plain)
                         }
                     }
                 }
@@ -850,6 +900,9 @@ struct Browse: View {
                                 .accessibilityHidden(true)
                         }
                     }.clipShape(RoundedRectangle(cornerRadius: 14))
+                if library.servers.count > 1, let account = library.account(for: film) {
+                    Text(account.label).font(.caption).foregroundStyle(detailColor)
+                }
                 if let shelfLines {
                     ShelfCaption(title: film.name, detail: film.subtitle, detailLines: shelfLines, detailColor: detailColor)
                 } else {
@@ -867,11 +920,22 @@ struct Browse: View {
     private func channelTitle(_ channel: Channel) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(channel.name).font(.headline)
+            if library.ordered.count > 1, let account = library.account(for: channel) {
+                Text(account.label).font(.caption).foregroundStyle(detailColor)
+            }
             if !channel.group.isEmpty && (destination == .search || !lookup.term.isEmpty) {
                 Text(channel.group).font(.caption).foregroundStyle(detailColor).lineLimit(1)
             }
         }
     }
+
+    #if !os(tvOS)
+        private func reminderLabel(_ channel: Channel, _ show: Programme) -> some View {
+            let saved = library.reminder(channel, show) != nil
+            return Label(saved ? "Remove Event Reminder" : "Favourite & Remind Me", systemImage: saved ? "bell.fill" : "bell")
+                .font(.subheadline)
+        }
+    #endif
 
     @ViewBuilder private func channels(_ items: [Channel]) -> some View {
         let visible = destination == .live ? min(channelPage, items.count) : items.count
@@ -904,6 +968,14 @@ struct Browse: View {
                         .accessibilityIdentifier("channel." + channel.name)
                         .accessibilityHint("Watch live")
                         .accessibilityAddTraits(selection.lastChannel == channel.id ? .isSelected : [])
+                    #if !os(tvOS)
+                        if let account = library.account(for: channel), !library.isTemporary(account.id),
+                           let show = channel.next(at: now) {
+                            Button { Task { await library.toggleReminder(channel, show) } } label: {
+                                reminderLabel(channel, show).labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
+                            }.buttonStyle(.plain).accessibilityValue(show.title)
+                        }
+                    #endif
                     let saved = library.isFavourite(channel)
                     Button {
                         Task { await library.toggle(channel) }
@@ -962,9 +1034,9 @@ struct Browse: View {
     }
 
     private func play(_ film: Film) {
-        guard let account = library.accounts[.jellyfin] else { return }
-        if library.issues[.jellyfin] == .rejected {
-            manage(.jellyfin)
+        guard let account = library.account(for: film) else { return }
+        if library.failures[account.id] == .rejected {
+            manage(account.source)
             return
         }
         selection.lastChannel = nil
@@ -989,7 +1061,8 @@ private struct SavedPosition: View {
     }
 
     private var title: String {
-        guard let film = library.shelves[.jellyfin]?.films.first(where: { $0.itemID == position.item }) else {
+        guard library.failures[position.accountID] != .rejected,
+            let film = library.libraries[position.accountID]?.films.first(where: { $0.itemID == position.item }) else {
             return "Jellyfin title"
         }
         return film.episode.map { film.name + " · " + $0 } ?? film.name
@@ -1007,15 +1080,15 @@ private struct SavedPosition: View {
             } else {
                 Text("Waiting to sync \(position.local.timestamp) with Jellyfin.")
                 HStack {
-                    if library.issues[.jellyfin] != .rejected {
-                        Button("Sync Now") { Task { await library.refresh(.jellyfin, resumeOnly: true) } }
+                    if library.failures[position.accountID] != .rejected {
+                        Button("Sync Now") { Task { await library.refresh(connection: position.accountID, resumeOnly: true) } }
                     }
                     Button("Discard…", role: .destructive) { discard = true }
                 }
             }
             if !onDisk { Text("This position will be lost if you quit before syncing.").foregroundStyle(.secondary) }
         }
-        .disabled(library.loading.contains(.jellyfin) || library.resolving)
+        .disabled(library.busy.contains(position.accountID) || library.resolving)
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
         .background(.quaternary, in: RoundedRectangle(cornerRadius: 16))
         .confirmationDialog("Discard the saved position for \(title)?", isPresented: $discard) {

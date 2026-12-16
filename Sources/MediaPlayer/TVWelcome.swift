@@ -58,6 +58,8 @@
         private func row(_ source: Source) -> some View {
             let item: (icon: String, title: String, detail: String) =
                 switch source {
+                case .plex: ("film", "Plex", "Pair with a code and choose a server")
+                case .emby: ("film", "Emby", "Films and series from your server")
                 case .jellyfin: ("film", "Jellyfin", "Films and series from your server")
                 case .playlist: ("list.bullet.rectangle", "M3U playlist", "Live TV from a playlist URL")
                 case .xtream: ("tv", "Xtream Codes", "Live TV with a provider sign-in")

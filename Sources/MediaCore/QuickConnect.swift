@@ -21,8 +21,8 @@ extension Jellyfin {
         private let client: Jellyfin
         private let deadline: ContinuousClock.Instant
 
-        public init(address: String) async throws {
-            let client = Jellyfin(try Account(source: .jellyfin, address: address))
+        public init(address: String, profileID: UUID? = nil) async throws {
+            let client = Jellyfin(try Account(source: .jellyfin, address: address, profileID: profileID))
             let data: Data
             do {
                 data = try await client.request("QuickConnect/Initiate", post: Data("{}".utf8))

@@ -23,7 +23,7 @@ To keep a known build, run `python3 scripts/snapshot-mac.py` from a clean Git ch
 ## Connecting the first source
 
 1. On first launch on Mac, choose **Connect Jellyfin**, enter the full server URL and choose **Continue**. Sign in with Quick Connect or a password. For live channels, choose **Set Up Live TV** and select **M3U playlist** or **Xtream Codes**. For M3U, paste the playlist URL. Add a separate XMLTV guide if the playlist doesn't advertise one. Use HTTPS where possible. HTTP exposes requests on the network.
-2. Keep **Remember on this device** enabled to save the connection in Keychain and listings in encrypted local storage. Turn it off for a session-only test. Each source type has one connection slot.
+2. Keep **Remember on this device** enabled to save the connection in Keychain and listings in encrypted local storage. Turn it off for a session-only test. Add further connections of the same type under **Manage Sources**. Give each a distinct name. Renew a login for the same account to retain pending positions.
 3. On Home, choose **Resume** or start a channel directly. Star a channel to keep it on Home. Search covers movies, series, episodes, cast and crew, channels, and current and upcoming programmes. Choose a default under **Sources → Home & Search → Default Search Focus**. The guide uses the Mac's time zone. If a guide update fails, Kater keeps unexpired listings for matching channels. Choose **Retry guide** in Live TV to update them.
 4. In **Library**, choose **Movies** or **TV Shows**. Choose a Jellyfin library or collection. Combine genre, year, minimum community rating and watch status in the filter menu. The sidebar on the Mac provides direct access to libraries and collections. Open a movie for its synopsis, or open a series and choose a season. Tap an episode to play it. The main button resumes the most recent unfinished episode or selects the first unwatched one. Specials follow the numbered seasons.
 5. During playback, use **Audio & Subtitles** for Jellyfin track changes. New episodes can reuse the series’ last explicit track choice by language and role. A resumed item uses the server selection.
@@ -31,12 +31,66 @@ To keep a known build, run `python3 scripts/snapshot-mac.py` from a clean Git ch
 
 If a playing live channel loses its connection, Kater closes the old stream and tries once to reconnect. Use **Close** on iPhone or iPad, or **Cancel** on Mac or Apple TV, to stop that attempt. If the provider is busy, refuses access or no longer has the channel, Kater waits for a new selection. Switching channels closes the previous stream first.
 
-On iPhone and iPad, start with any of the three sources. A Jellyfin connection alone also allows access to the [sample guide](#live-tv-and-the-programme-guide).
+On iPhone and iPad, start with any supported source. A Jellyfin connection alone also allows access to the [sample guide](#live-tv-and-the-programme-guide).
 
 <p align="center">
   <a href="images/iphone-welcome.jpg"><img src="images/iphone-welcome.jpg" width="30%" alt="Kater welcome screen with Jellyfin, M3U playlist and Xtream Codes options"></a>
   <a href="images/iphone-library.jpg"><img src="images/iphone-library.jpg" width="30%" alt="The Library tab after connecting a sample Jellyfin library"></a>
 </p>
+
+## Profiles and library choices
+
+Each local household profile has its own saved connections, lists, hidden titles and viewing preferences. Stop playback before changing profiles. Switching profiles clears the session queue. An optional PIN guards the profile picker. Five failed attempts delay further tries for a minute. A PIN does not change server permissions. Use separate server accounts for separate server histories.
+
+Matching provider IDs can combine entries from different libraries. Check the source and version in details before starting a different cut. Movies with the same name alone remain separate. A local correction takes precedence over an automatic match. For series, episode numbers must agree. Each server keeps its own playback record.
+
+## Trakt
+
+Open **Sources → Trakt** in the active household profile. Enter the public client ID and registered redirect URI of an authorised [Trakt application](https://developer.trakt.tv/docs/create-an-app). Select **Get Trakt Code**, visit the displayed Trakt address on a trusted device and approve the code. The password belongs on Trakt’s sign-in page. Kater never needs a Trakt password or client secret. A separate approval is needed for each profile.
+
+**History**, **Progress** and **Ratings** load a page of Trakt activity on request. These views leave each media server’s watched flags, progress and track choices intact. Choose **Rate on Trakt** from an identified title’s menu or **Playback Info** to send a personal rating from 1 to 10 or remove it. Check the episode label before rating a series entry.
+
+**Share Playback and History** starts off. When enabled, playback events from identified titles on remembered servers, including downloaded copies, can send a public media identifier, episode coordinates, playback percentage and watch time. Live channels and temporary server connections are excluded. **Include Identified Local Files** separately permits automatic sharing for supported local and WebDAV files. A local episode needs a confirmed series match. Name-only matches are skipped. An explicit rating can still be sent with automatic sharing off.
+
+A pending transfer survives a restart in encrypted device storage. **Retry Transfers** checks for acknowledgements when delivery is uncertain. An unconfirmed transfer may require **Discard Unconfirmed Transfers**. **Cancel Pending Transfers** clears the whole queue. Turning playback sharing off clears pending playback events and leaves explicit ratings alone. A cancellation cannot recall activity that Trakt already received.
+
+**Unlink Trakt** removes local access, the in-memory activity list and pending transfers, then requests remote revocation. If Trakt is unreachable, revoke access in the account’s connected apps. Manage past watches, ratings and their visibility directly on Trakt. The [build 35 checks](BUILD-35.md) used simulated service responses.
+
+## Files and downloads
+
+On Mac, iPhone and iPad, open **Files** and choose a file or folder. Mac also accepts drops. Select a location to rescan or reconnect it after moving a drive or changing permissions. File-provider content must be readable on the device. Removing the location clears its local history and leaves the originals in place. [Link files](LINKS.md#files-that-contain-links) require destination confirmation.
+
+**Connect WebDAV** accepts the full HTTPS folder address, a username and an app password. On [Nextcloud](https://docs.nextcloud.com/server/latest/developer_manual/client_apis/WebDAV/basic.html), use the WebDAV address for the intended files folder. Pick a narrow folder first. Indexing visits its subfolders and reads parts of each video, sidecar and metadata file. Credentials and listings are saved in the encrypted file index. **Manage Location → Reconnect** replaces an expired password. A different username or folder needs a new location.
+
+Playback requires an online provider. The player reads the selected video through a temporary address on this device. That address expires when playback closes. WebDAV link files are excluded from indexing. [Mac checks with Nextcloud 35.0.4](BUILD-35.md#nextcloud) covered folder indexing, password renewal, transfer recovery and seeking on both players.
+
+Choose **Download Original** on an eligible Jellyfin title. Keep Kater open during transfer. **Pause** preserves the partial file. **Resume Download** checks whether the server still offers the same version. **Files → Downloads** lists the local copies. The original file determines which audio and subtitle tracks travel with it. Separate online tracks may be unavailable. A cached listing alone cannot play offline.
+
+Use **Delete Download** to free space. The original video is stored in the app’s private directory and excluded from backup. The encrypted index and the profile PIN do not add a separate encryption layer to the video. A saved connection keeps pending positions until it can reach the same server again. Reconcile conflicting positions before removing a connection. Local folders and downloads are unavailable on Apple TV.
+
+### Optional file identification
+
+In **Files**, open the file’s options menu and choose **Identify with TMDB**. This is available on Mac, iPhone and iPad for unlinked media without provider IDs. Lookups start disabled. Enabling the displayed folder leaves subfolders private. **Manage Location → Disable TMDB for All Folders** turns off new searches for a location.
+
+Use an authorised [TMDB API read token](https://developer.themoviedb.org/docs/authentication-application). Review the search title, choose Movie or TV Series, enter a language such as `fr-FR` and press **Search**. TMDB receives the token, search text, language and category. File paths, file contents, progress and library credentials stay local. No query runs on a rescan. The optional **Remember token** switch uses this profile’s Keychain. **Forget TMDB Token** removes it.
+
+Review the alternatives, year and synopsis, then confirm **Save Match**. **Review TMDB Match** allows a different selection or removal. A saved match works offline. Manual title corrections and sidecar descriptions take precedence. A newly discovered provider ID supersedes the cached match on rescan. A TV series search identifies the series and preserves the episode title.
+
+Local NFO files can provide named ratings for IMDb, TMDB and Rotten Tomatoes. Each score shows its source and original scale. Unknown names or impossible values are ignored. A generic server score stays labelled **Library**. The player does not contact IMDb or Rotten Tomatoes.
+
+## Plex
+
+The [Plex integration](BUILD-33.md) is experimental. Choose **Sources → Plex → Get Plex Code**, open [plex.tv/link](https://plex.tv/link) on a trusted device and approve the code. Choose the Plex Home profile, supply its PIN if prompted, then select the expected HTTPS route for an owned or shared server. Prefer the local route on the home network. Check the displayed host before connecting. An unavailable library may need the server owner to grant access to that profile.
+
+**Sign In Again** renews the same server and profile, including a change between local and remote routes. **Switch Plex Profile** pairs again and replaces the connection with a different Home profile on that server. Sync any pending position first. Use **Add Connection** to retain both sets of local choices. A protected Plex profile can remain signed in after pairing. Use a PIN on the local household profile to restrict access to remembered connections.
+
+Playback uses direct single-part files and embedded tracks. Plex conversion, downloads, external subtitle streams and cloud watchlist changes are unavailable. A saved title stays on this device. Removing a connection clears local access. To revoke the paired device, also remove it from Plex’s authorised devices.
+
+## Emby
+
+Choose **Connect Emby** or **Sources → Emby**. For a manual connection, enter the server URL with its base path and use the local server credentials. Kater appends the Emby API path when needed.
+
+For **Use Emby Connect**, open [Emby PIN](https://emby.media/pin) on another device, enter the displayed code and choose the expected HTTPS server address in Kater. The code flow stops after five minutes. It contacts Emby Connect with a temporary device identifier. Only the selected server’s access key and local session are saved when remembering a connection. Use a manual login for servers without an HTTPS address. Quick Connect is specific to Jellyfin. Emby playback is experimental and downloads are unavailable.
 
 ## Jellyfin Quick Connect
 
@@ -58,11 +112,62 @@ Home puts the most recent unfinished title first. Tap **Resume** to continue or 
 
 Open a movie or series for its backdrop, synopsis, rating, genres, cast and similar titles where Jellyfin supplies them. The **+** and checkmark on this page add and remove Jellyfin favourites for the current user. Saved movies and series appear under Watchlist on Home. Live channel stars remain local.
 
-During the last 30 seconds or a marked outro, **Next Episode** goes straight to the following episode. At the end, choose Play Next Episode or Close. The queue crosses season boundaries and stops before specials. Playing specials separately stays within specials. A marked intro or outro also enables **Skip Intro** or **Skip Credits**. Use the inline player for these app actions on iPhone and iPad.
+## Episode playback
 
-Under **Sources → Playback**, turn on automatic continuation if desired. The ten-second countdown starts after playback finishes and can be cancelled. It pauses outside the foreground and waits for manual selection with VoiceOver. Use this same screen to set the language, subtitle and bitrate preferences for this device. Explicit series choices and saved Jellyfin tracks take precedence over language defaults.
+Open **More (…) → Playback Settings** in the player, **Sources → Playback** in the library or **Settings → Playback** on Apple TV. On iPhone and iPad, use the inline player for these controls.
+
+**Autoplay Next Episode** starts the next episode or queued item unless disabled. The countdown defaults to ten seconds and can run for 5, 10, 15 or 30 seconds. **Cancel Autoplay** stops it for this transition. **Play Next** starts the next item immediately. The timer pauses in the background. VoiceOver users can start the next item manually.
+
+The regular episode order crosses seasons and ends after the final regular episode. Playing specials separately stays within specials. A marked outro or the last 30 seconds also allows a manual jump to the next item.
+
+### Intros, recaps and credits
+
+Each has its own **Off**, **Manual** and **Automatic** setting. Manual is the default. An existing automatic intro preference carries over. Manual skip buttons stay available when the other controls fade. Automatic skipping runs once per marker and allows a rewind without another jump.
+
+Kater uses Jellyfin intro markers first. If none are available, a chapter named **Intro** or **Opening Credits** can supply the start time and the following chapter supplies the end. Without a reliable end time, playback continues normally.
+
+| Skip Credits | Countdown with autoplay enabled |
+| --- | --- |
+| Off | Wait for playback to end. |
+| Manual | Count down over the last seconds of marked credits. Play through the final frame. |
+| Automatic | Start at the final credits marker. Advance when the countdown ends. |
+
+When a scene follows the credits, **Automatic** skips only to the end of the marked segment. A countdown that outlasts the video continues on the next item’s preview.
+
+**Community Skip Buttons** has separate opt-ins for IntroDB.app and TheIntroDB.org. Kater checks server markers and chapters first. For eligible missing segments the selected service receives the series ID and episode numbers. TheIntroDB.org also receives the runtime. Missing identifiers, ambiguous versions and implausible ranges suppress the suggestion. Community markers always require confirmation, even with automatic skipping enabled.
+
+### Stopping and resuming
+
+- **Stop After** limits an uninterrupted run to the current item or up to ten items. The current item counts towards the limit. The default is **No Limit**.
+- **Still Watching?** waits for confirmation after three unattended items by default. Choose two to five items or turn the prompt off.
+- **More (…) → Sleep Timer** stops playback after 15, 30 or 60 minutes, or at the end of the current film or episode. The timer takes priority over autoplay. Live TV supports the timed options.
+- **Finishes at** estimates the end time at the current playback speed. An active sleep timer shows a separate stop time.
+- **Smart Resume** is optional. After a pause of at least 15 minutes, playback resumes ten seconds earlier. The same rule applies when reopening a title. Without a reliable last-played date, Kater uses the saved time. Explicit start positions take priority.
+
+### Play queue
+
+Use a movie or episode’s context menu to choose **Play Next** or **Add to Queue**. Each title appears once. The queue takes priority over the usual episode order and ends after the last queued item. Open **Play Queue** on Home or in the player’s **More** menu to play an item, move it up or down, remove it, shuffle the list or clear the queue. Closing the player preserves pending items. The queue is temporary and clears when the Jellyfin account changes or the app quits.
+
+### Home and subtitles
+
+In **Home & Search**, enable **Hide Spoilers** to blur unwatched episode stills and descriptions. The context menu’s **Remove from Continue Watching** hides a movie or series on this device. The saved position stays on Jellyfin. Use **Restore to Continue Watching** in the library or play the title again to restore it.
+
+**Playback → Subtitle Appearance** previews the font, size, text colour and background. Choose a bottom, raised or top position. This style applies to text rendered by Kater. Bitmap subtitles and tracks rendered by a native player retain their own styling. Use **More → Playback Info → Subtitle timing** to adjust supported tracks in 100 ms steps. Each file version and track has its own offset. **Reset timing** clears that adjustment. Temporary connections keep these choices in memory for the session.
+
+### Online subtitles
+
+Open **Playback Info → OpenSubtitles** while a film or episode is playing. Enter an authorised application API key and choose a language. An optional account login uses the account’s allowance. **Save Settings** stores the key and session in this profile’s Keychain. The account password is used only during sign-in. No shared key ships with Kater. The [build 34 checks](BUILD-34.md) use simulated service replies.
+
+1. For a direct file, choose **Search by File**. Kater computes a fingerprint from its size and the first and last 64 KiB. The service receives the fingerprint and language. File paths, source addresses and media credentials stay out of the query. A file without byte-range support or a converted stream needs a manually entered title. Any title entered for search also goes to OpenSubtitles.
+2. Choose a release and confirm **Download Preview**. A preview can spend one download. Check the sample lines and timings before choosing **Use Subtitle**. Applying that preview uses the same data. The download balance appears when supplied by the service.
+3. Adjust **Playback Info → Subtitle timing** in 100 ms steps. **Return to Original Subtitles** restores the original track and its timing. **Use Saved Subtitle** switches back. Remembered sources keep the chosen text and offset encrypted on this device for the selected version. A temporary source keeps them for this playback session.
+4. **Remove Subtitle** deletes the saved text and timing and prevents the next play from downloading it again. **Allow Automatic Downloads Again for This File** lifts that restriction. **Sources → Forget OpenSubtitles Access** clears the profile’s key, sign-in and automatic settings. Saved tracks can still be used or removed individually.
+
+**Automatically Download for This Source** starts off. Enable it only on a remembered source with a direct file. The selected language is stored independently for each enabled source. With no existing track selected, Kater looks for a single eligible match by fingerprint and language. Ambiguous results, incomplete result pages, machine translations and foreign-parts-only tracks require manual selection. A changed file requires a fresh match. A manually selected track without a fingerprint needs manual activation on replay.
 
 ## Jellyfin playback on a low-power server
+
+**Playback** also includes language, subtitle and bitrate preferences for this device. Explicit series choices and saved Jellyfin tracks take precedence over language defaults.
 
 **Sources → Playback → Player** defaults to **Automatic (AVPlayer + MPV)**. Compatible MP4, M4V and MOV files use AVPlayer first. MPV opens supported MKV and WebM files directly and handles tracks such as DTS, TrueHD and embedded PGS subtitles. Jellyfin must allow Direct Play for that file. MPV requests VideoToolbox hardware decoding when available. Decoding still consumes device resources, especially if a codec requires software decoding. HLS uses AVPlayer. Continuous MPEG-TS uses MPV in automatic mode. Choose **AVPlayer only** to disable MPV on this device.
 
@@ -81,6 +186,8 @@ The HLS copy path uses H.264 or HEVC video and AAC, AC-3 or E-AC-3 audio. Direct
 
 MPV reads embedded subtitles from the file. The app can also load text subtitles from Jellyfin. Image subtitles that require server burn-in remain unavailable. **Playback Info** shows the selected player, playback path, tracks, buffer and chapters. Decoder or dropped-frame information depends on the player. When scrubbing, Kater uses Jellyfin trickplay images or chapter pictures where available. Under **Sources → Playback**, enable temporary subtitles for short backward jumps without changing the saved subtitle track.
 
+**Playback Info** explains conversion decisions and offers compatible tracks or equivalent versions when available. A switch keeps the position and honours the conversion setting. In mpv, **Dialogue** emphasises speech frequencies and **Night** lowers volume and bass. Switch to **Original** to remove the filter.
+
 ## Live TV and the programme guide
 
 [![Sample Guide on Mac showing six fictional channels and the programme timeline](images/mac-guide.png)](images/mac-guide.png)
@@ -93,7 +200,15 @@ When an Xtream account allows one stream and offers both MPEG-TS and HLS, Kater 
 
 Quick channel steps update the pending station immediately and tune after 95 ms without further input while playback is running. Direct picks start immediately. **More** offers live seeking within the current stream’s seekable range, including the programme start when the guide and stream clock match. The optional extended MPEG-TS history keeps roughly one minute in memory, subject to segment size and bitrate. HLS history depends on the provider. Closing the stream discards the buffer.
 
+In the player, use **Last Channel** to return to the previously opened station. The guide offers **Restart** and past programmes for playlists with a supported catch-up template and an advertised replay window. Kater uses at most seven days of available XMLTV history. A replay link must stay on the stream’s origin. Providers can expire an item early.
+
+### Watch two live channels
+
+While a compatible Xtream HLS station is playing, open the channel list and use the context menu on a second station from the same account. Choose **Watch Both Channels**. Kater requires an explicit spare provider slot, an active HD or smaller main picture, hardware decoding support and acceptable thermal conditions. The smaller tile has a speaker button to switch audio and a close button. Changing the main channel closes the second tile. A missing provider limit, external playback or a single allowed stream keeps playback on one channel.
+
 ## Watching on iPhone and iPad
+
+Double-tap near either edge during on-demand playback to move ten seconds. Press and hold for temporary 2× playback, then release to return to the selected speed. Use the left edge for brightness and the vertical system volume control on the right. **Lock Controls** prevents accidental playback changes. **Unlock Controls** restores interaction. These gestures still need device and accessibility checks.
 
 **Change episodes.** Start a Jellyfin episode. Tap the list button over the video to see the current season. Use the season picker to jump to another season or specials, then tap an episode. A saved position takes precedence when available. Tap the playing episode to dismiss the list.
 
@@ -111,9 +226,13 @@ The [iOS playback checks](SIMULATORS.md#background-playback-and-carplay) cover t
 
 ## Watching on Apple TV
 
+The player has a subtitle toggle, **Chapters** when available and a **Scrub** control for compatible content. Preview the position, then choose **Seek Here** to commit. Physical Siri Remote wheel behaviour and focus recovery remain unverified.
+
 Open **Live TV → TV Guide**. Move up and down to select a channel. Move left or right to shift the timeline by two hours. Select plays the live channel. Press Back to return to the guide. During an episode, use the list button to browse seasons and episodes.
 
 ## Mac keyboard controls
+
+Under **Playback → Mac Controls**, customise available keys or choose **Restore Default Shortcuts**. **Seek with scroll wheel** is opt-in and uses five-second steps. **Use mouse side buttons** controls the forward and back actions. **Keep player on top** restores the host window’s prior level when playback closes. The table lists defaults.
 
 | Task | Shortcut |
 | --- | --- |

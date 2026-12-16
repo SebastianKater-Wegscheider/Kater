@@ -1,75 +1,362 @@
 import CryptoKit
 import MediaCore
 import SwiftUI
+#if !os(tvOS)
+    import UserNotifications
+#endif
 
 @Observable @MainActor
 final class Library {
-    private let vault: Vault
-    private(set) var artwork: ArtworkStore?
+    private let rootVault: Vault
+    private var vault: Vault
+    var subtitleVault: Vault { vault }
+    private(set) var trakt: TraktSession
+    private let defaults: UserDefaults
+    init(vault: Vault = Vault(), defaults: UserDefaults = .standard) {
+        self.vault = vault
+        self.rootVault = vault
+        self.trakt = TraktSession(vault: vault)
+        self.defaults = defaults
+    }
+
+    private(set) var profiles: [HouseholdProfile] = []
+    private(set) var profile = HouseholdProfile.primary
+    private(set) var selectingProfile = false
+    private(set) var switching = false
+    private var queuedIDs: [UUID: [String]] = [:]
+    private var profileSelected = false
+
+    func editProfile(existing: Bool, name: String, currentPIN: String, pin: String) async throws {
+        let saved = try await rootVault.editProfile(id: existing ? profile.id : nil, name: name,
+            currentPIN: currentPIN, pin: pin)
+        if existing { profile = saved }
+        profiles = try await rootVault.profiles()
+    }
+
+    /// The app uses @AppStorage for presentation. Only preferences belonging
+    /// to the previous profile are moved out of the active defaults.
+    private func activatePreferences(_ id: UUID) {
+        let active = "household.preferences.active"
+        let old = defaults.string(forKey: active) ?? HouseholdProfile.primary.id.uuidString
+        guard old != id.uuidString else { return }
+        let prefixes = ["playback.", "browse.", "language.", "caption.", "captions.", "mac."]
+        let saved = defaults.dictionaryRepresentation().filter { entry in
+            prefixes.contains { entry.key.hasPrefix($0) }
+        }
+        let key = "household.preferences."
+        defaults.set(saved, forKey: key + old)
+        for name in saved.keys { defaults.removeObject(forKey: name) }
+        for (name, value) in defaults.dictionary(forKey: key + id.uuidString) ?? [:]
+            where prefixes.contains(where: { name.hasPrefix($0) }) {
+            defaults.set(value, forKey: name)
+        }
+        defaults.set(id.uuidString, forKey: active)
+    }
+
+    func switchProfile(to target: HouseholdProfile, pin: String, playback: Playback) async throws {
+        guard !switching, !restoring, editing.isEmpty, playback.choice == nil else { throw PlaybackIssue.busy }
+        switching = true
+        defer { switching = false }
+        let next = try await rootVault.openProfile(target.id, pin: pin)
+        guard let actual = profiles.first(where: { $0.id == target.id }),
+            editing.isEmpty, playback.choice == nil else { throw PlaybackIssue.busy }
+        selectingProfile = true
+        await trakt.suspend()
+        revision.removeAll()
+        stationGeneration = UUID()
+        restored = false
+        if profileSelected {
+            queuedIDs[profile.id] = playback.queue.items.map(\.id)
+            playback.resetProfile()
+            let old = ordered
+            for account in old { await journals[account.id]?.flush() }
+            await endTemporarySessions()
+            for item in old { forget(item.id) }
+        }
+        fileLibraries = []
+        showFiles = false
+        fileWrites = nil
+        initialErrors = [:]
+        actionError = nil
+        failures = [:]
+        busy = []
+        saving = []
+        resolvingIDs = []
+        updatingHome = []
+        stations = StationIndex()
+        indexFilms()
+        profile = actual
+        vault = next
+        trakt = TraktSession(vault: next)
+        profileSelected = true
+        activatePreferences(profile.id)
+        await restore()
+        let available = Dictionary(films.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for item in queuedIDs[profile.id] ?? [] {
+            if let film = available[item] { playback.queue.add(film) }
+        }
+        selectingProfile = false
+    }
+
+    func hide(_ film: Film, hidden: Bool) {
+        guard let account = account(for: film) else { return }
+        var values = libraries[account.id]?.hiddenTitles ?? []
+        if hidden { values.insert(film.titleItemID) } else { values.remove(film.titleItemID) }
+        libraries[account.id]?.hiddenTitles = values
+        indexFilms()
+        saveLocalChoices(account.id)
+    }
+
+    var hiddenFilms: [Film] {
+        visibleServers.flatMap { account -> [Film] in
+            guard let shelf = libraries[account.id], var wanted = shelf.hiddenTitles else { return [] }
+            return shelf.films.filter { wanted.remove($0.titleItemID) != nil }
+        }
+    }
+
+    #if !os(tvOS)
+        private var transfers: [String: Task<Void, Never>] = [:]
+        private(set) var received: [String: Int64] = [:]
+        private(set) var downloadErrors: [String: String] = [:]
+
+        var offlineCopies: [OfflineCopy] {
+            visibleServers.flatMap { account -> [OfflineCopy] in
+                guard let shelf = libraries[account.id] else { return [] }
+                return (shelf.downloads ?? [:]).values.filter {
+                    shelf.hiddenTitles?.contains($0.film.titleItemID) != true
+                }
+            }.sorted { $0.film.name.localizedStandardCompare($1.film.name) == .orderedAscending }
+        }
+
+        func download(_ film: Film) {
+            guard let account = account(for: film), !isTemporary(account.id), transfers[film.id] == nil,
+                !switching, !editing.contains(account.id), shelf(for: film)?.downloads?[film.itemID]?.digest == nil
+            else { return }
+            downloadErrors[film.id] = nil
+            received[film.id] = 0
+            transfers[film.id] = Task {
+                defer {
+                    received[film.id] = nil
+                    transfers[film.id] = nil
+                }
+                do {
+                    let id = account.id
+                    let previous = libraries[id]?.downloads?[film.itemID]
+                    let plan = try await Jellyfin(account).downloadPlan(for: film, previous: previous,
+                        enableMPV: ViewingPreferences.enableMPV, preference: preferences(for: film))
+                    try Task.checkCancellation()
+                    guard self.account(for: film) == account else { return }
+                    let directory = try await vault.downloadDirectory(id)
+                    try Task.checkCancellation()
+                    var entries = libraries[id]?.downloads ?? [:]
+                    let copy = plan.copy
+                    entries[film.itemID] = copy
+                    libraries[id]?.downloads = entries
+                    try await persist(id)
+                    let writer = DownloadWriter(file: copy.file(in: directory), size: copy.bytes)
+                    let digest = try await writer.run(source: plan.source) { [weak self] total in
+                        await self?.reportDownload(film.id, bytes: total)
+                    }
+                    try Task.checkCancellation()
+                    guard self.account(for: film) == account, libraries[id]?.downloads?[film.itemID]?.id == copy.id else { return }
+                    libraries[id]?.downloads?[film.itemID]?.digest = digest
+                    try await persist(id)
+                } catch {
+                    if !Task.isCancelled, self.account(for: film) == account {
+                        downloadErrors[film.id] = (error as? DownloadError)?.localizedDescription
+                            ?? (error as? PlaybackIssue)?.localizedDescription ?? String(localized: "Download interrupted. Try again.")
+                    }
+                }
+            }
+        }
+
+        private func reportDownload(_ id: String, bytes: Int64) { received[id] = bytes }
+        func pauseDownload(_ film: Film) { transfers[film.id]?.cancel() }
+
+        private func stopTransfers(_ id: UUID? = nil) async {
+            let jobs = transfers.filter { key, _ in id.map { key.hasPrefix($0.uuidString + "/") } ?? true }
+            for task in jobs.values { task.cancel() }
+            for task in jobs.values { await task.value }
+        }
+
+        func removeDownload(_ copy: OfflineCopy) async throws {
+            let film = copy.film
+            guard let account = account(for: film), shelf(for: film)?.downloads?[film.itemID]?.id == copy.id
+            else { throw PlaybackIssue.missing }
+            pauseDownload(film)
+            await transfers[film.id]?.value
+            let directory = try await vault.downloadDirectory(account.id)
+            guard self.account(for: film) == account else { return }
+            try copy.remove(in: directory)
+            libraries[account.id]?.downloads?[film.itemID] = nil
+            downloadErrors[film.id] = nil
+            try await persist(account.id)
+        }
+
+        func openDownload(_ copy: OfflineCopy) async throws -> FilePlayback {
+            guard let account = account(for: copy.film),
+                let saved = shelf(for: copy.film)?.downloads?[copy.film.itemID], saved.id == copy.id,
+                let film = films.first(where: { $0.id == copy.film.id }) else { throw PlaybackIssue.missing }
+            let folder = try await vault.downloadDirectory(account.id)
+            guard self.account(for: film) == account else { throw PlaybackIssue.rejected }
+            return try FilePlayback(download: saved, directory: folder, film: film)
+        }
+    #endif
+
+    var showFiles = false
+    private(set) var fileLibraries = [FileLibrary]()
+    private var fileWrites: Task<Void, Never>?
+    private var fileRevision = UUID()
+
+    func tmdbToken() async throws -> String? { try await vault.tmdbToken() }
+    func rememberTMDB(_ token: String?) async throws { try await vault.saveTMDBToken(token) }
+
+    func store(_ library: FileLibrary) {
+        if let index = fileLibraries.firstIndex(where: { $0.id == library.id }) {
+            fileLibraries[index] = library
+        } else { fileLibraries.append(library) }
+        saveFiles()
+    }
+
+    func removeFiles(_ id: UUID) {
+        Task { [vault] in await vault.removeSubtitles(owner: id) }
+        fileLibraries.removeAll { $0.id == id }
+        saveFiles()
+    }
+
+    func recordFile(_ file: FilePlayback, seconds: Double) {
+        guard let index = fileLibraries.firstIndex(where: { $0.id == file.library }) else { return }
+        fileLibraries[index].index.choices[file.item.itemID, default: .init()].seconds = seconds
+        saveFiles()
+    }
+
+    private func saveFiles() {
+        let state = fileLibraries
+        let previous = fileWrites
+        let revision = UUID()
+        fileRevision = revision
+        fileWrites = Task {
+            await previous?.value
+            guard fileRevision == revision else { return }
+            do { try await vault.saveFileLibraries(state) }
+            catch { actionError = PlaybackIssue.keychain.localizedDescription }
+        }
+    }
+
+    func flushFiles() async { await fileWrites?.value }
+
+    private(set) var connections: [UUID: Account] = [:]
+    private(set) var libraries: [UUID: Shelf] = [:]
+    private(set) var failures: [UUID: PlaybackIssue] = [:]
+    private(set) var busy = Set<UUID>()
+    private(set) var journals: [UUID: ProgressJournal] = [:]
+    private var images: [UUID: ArtworkStore] = [:]
+    private var temporary = Set<UUID>()
+    private var revision: [UUID: UUID] = [:]
+    private var editing = Set<UUID>()
+    private var initialErrors: [Source: PlaybackIssue] = [:]
+    private var resolvingIDs = Set<UUID>()
+    private var updatingHome = Set<UUID>()
+    private var watchRevision: [UUID: UUID] = [:]
+    private(set) var saving = Set<String>()
+    private(set) var restored = false
+    private var restoring = false
+    var actionError: String?
+
+    var ordered: [Account] {
+        connections.values.sorted { a, b in
+            let comparison = a.label.localizedStandardCompare(b.label)
+            return comparison == .orderedSame ? a.id.uuidString < b.id.uuidString : comparison == .orderedAscending
+        }
+    }
+    var servers: [Account] { ordered.filter { $0.source.isMediaServer } }
+    var visibleServers: [Account] { servers.filter { libraries[$0.id]?.accessRevoked != true } }
+    func list(_ source: Source) -> [Account] { ordered.filter { $0.source == source } }
+    func visible(_ source: Source) -> [Account] {
+        list(source).filter { libraries[$0.id]?.accessRevoked != true }
+    }
+    func isTemporary(_ id: UUID) -> Bool { temporary.contains(id) }
+
+    // Type-level summaries for setup, diagnostics and the single-source fixture runner.
+    var accounts: [Source: Account] {
+        Dictionary(ordered.map { ($0.source, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+    var issues: [Source: PlaybackIssue] {
+        var summary = initialErrors
+        for account in ordered {
+            if let error = failures[account.id] { summary[account.source] = error }
+        }
+        return summary
+    }
+    var loading: Set<Source> { Set(busy.compactMap { connections[$0]?.source }) }
+    var shelves: [Source: Shelf] { accounts.compactMapValues { libraries[$0.id] } }
+    var history: ProgressJournal? { servers.first.flatMap { journals[$0.id] } }
+    var resolving: Bool { !resolvingIDs.isEmpty }
+
+    private func owner(_ key: String) -> Account? {
+        guard let prefix = key.split(separator: "/", maxSplits: 1).first,
+            let id = UUID(uuidString: String(prefix)) else { return nil }
+        return libraries[id]?.accessRevoked == true ? nil : connections[id]
+    }
+    func account(for film: Film) -> Account? { owner(film.id) }
+    func account(for channel: Channel) -> Account? { owner(channel.id) }
+    func shelf(for film: Film) -> Shelf? { account(for: film).flatMap { libraries[$0.id] } }
+    func history(for film: Film) -> ProgressJournal? { account(for: film).flatMap { journals[$0.id] } }
+    func artwork(for film: Film) -> ArtworkStore? { account(for: film).flatMap { images[$0.id] } }
+    func isSaved(_ title: Catalogue.Title) -> Bool { shelf(for: title.artwork)?.savedTitles?.contains(title.itemID) == true }
 
     private func startArtwork(_ account: Account) {
-        artwork?.close()
-        let storage = temporary.contains(.jellyfin) ? nil : vault
-        let store = ArtworkStore(account: account, vault: storage)
-        artwork = store
+        images[account.id]?.close()
+        images[account.id] = ArtworkStore(account: account, vault: temporary.contains(account.id) ? nil : vault)
         preloadArtwork(account)
     }
 
     private func preloadArtwork(_ account: Account) {
-        guard let artwork else { return }
+        guard let artwork = images[account.id] else { return }
         let catalogue = catalogue
         var requests = [[ArtworkKey]]()
-        if let hero = featuredFilm {
+        if let hero = featuredFilm, account.owns(hero.id) {
             requests.append(ArtworkKey.images(for: hero, cinematic: true))
         }
-        #if os(tvOS)
-            let firstRow = continueWatching.prefix(5)
-        #else
-            let firstRow = continueWatching.dropFirst().prefix(3)
-        #endif
-        for item in (Array(firstRow) + catalogue.nextUp.prefix(2)) {
+        for item in (Array(continueWatching.prefix(5)) + catalogue.nextUp.prefix(2)) where account.owns(item.id) {
             requests.append(ArtworkKey.images(for: item, still: item.isEpisode))
         }
-        let covers =
-            Array(watchlist.prefix(2)) + catalogue.recentlyAdded.prefix(3)
+        let covers = Array(watchlist.prefix(2)) + catalogue.recentlyAdded.prefix(3)
             + catalogue.movies.prefix(4) + catalogue.shows.prefix(2)
-        requests += covers.map { ArtworkKey.images(for: $0.artwork) }
-        artwork.preload(requests, account: account, vault: temporary.contains(.jellyfin) ? nil : vault)
+        requests += covers.filter { account.owns($0.artwork.id) }.map { ArtworkKey.images(for: $0.artwork) }
+        artwork.preload(requests, account: account, vault: temporary.contains(account.id) ? nil : vault)
     }
 
-    private(set) var history: ProgressJournal?
-    private(set) var resolving = false
-    init(vault: Vault = Vault()) { self.vault = vault }
-    private(set) var accounts: [Source: Account] = [:]
     private var index = Catalogue()
     private(set) var discovery = LibraryDiscovery()
-    var folders: [Jellyfin.Collection] { shelves[.jellyfin]?.folders ?? [] }
-    var boxSets: [Jellyfin.Collection] { shelves[.jellyfin]?.boxSets ?? [] }
-    var actionError: String?
-    private var updatingHome = false
-    var catalogue: Catalogue {
-        guard let pending = history?.positions, !pending.isEmpty else { return index }
-        return Catalogue(films, resumeIDs: resumed.map(\.id), nextIDs: shelves[.jellyfin]?.nextIDs)
+    private(set) var matches = TitleMatches()
+    var folders: [MediaCollection] { collections(\.folders) }
+    var boxSets: [MediaCollection] { collections(\.boxSets) }
+    private func collections(_ path: KeyPath<Shelf, [MediaCollection]?>) -> [MediaCollection] {
+        visibleServers.flatMap { account in
+            (libraries[account.id]?[keyPath: path] ?? []).map { $0.scoped(to: account) }
+        }
     }
-    private(set) var shelves: [Source: Shelf] = [:]
+    var resumeIDs: [String] { visibleServers.flatMap { libraries[$0.id]?.resumeIDs ?? [] } }
+    private var nextIDs: [String] { visibleServers.flatMap { libraries[$0.id]?.nextIDs ?? [] } }
+    var catalogue: Catalogue {
+        guard journals.values.contains(where: { !$0.positions.isEmpty }) else { return index }
+        return Catalogue(films, resumeIDs: resumed.map(\.id), nextIDs: nextIDs)
+    }
+
     private(set) var stations = StationIndex()
     private var stationGeneration = UUID()
     private(set) var filmGeneration = UUID()
-    var favouriteIDs: Set<String> {
-        (shelves[.playlist]?.favourites ?? []).union(shelves[.xtream]?.favourites ?? [])
-    }
+    var favouriteIDs: Set<String> { libraries.values.reduce(into: Set<String>()) { $0.formUnion($1.favourites) } }
 
     private func reindex(_ source: Source) async {
-        if source == .jellyfin {
-            indexFilms()
-        } else {
-            let generation = UUID()
-            stationGeneration = generation
-            let playlist = shelves[.playlist]?.channels ?? []
-            let streams = shelves[.xtream]?.channels ?? []
-            let snapshot = await Task.detached(priority: .userInitiated) { StationIndex(playlist + streams) }.value
-            if generation == stationGeneration { stations = snapshot }
-        }
+        if source.isMediaServer { indexFilms(); return }
+        let generation = UUID()
+        stationGeneration = generation
+        let live = visible(.playlist) + visible(.xtream)
+        let channels = live.flatMap { libraries[$0.id]?.channels ?? [] }
+        let snapshot = await Task.detached(priority: .userInitiated) { StationIndex(channels) }.value
+        if generation == stationGeneration { stations = snapshot }
     }
 
     private(set) var presentation = MediaLanguage()
@@ -80,60 +367,70 @@ final class Library {
         let reload = preference.language != presentation.language
         presentation = preference
         indexFilms()
-        if reload && restored && accounts[.jellyfin] != nil {
-            Task { await refresh(.jellyfin) }
-        }
+        if reload && restored { Task { await refreshServers() } }
     }
 
     private func indexFilms() {
-        let shelf = shelves[.jellyfin]
-        displayedFilms = shelf?.films.map { presentation.display($0, metadata: shelf?.metadata?[$0.titleItemID]) } ?? []
-        index = Catalogue(displayedFilms, resumeIDs: shelf?.resumeIDs ?? [], nextIDs: shelf?.nextIDs)
-        discovery = LibraryDiscovery(
-            catalogue: index, films: displayedFilms, metadata: shelf?.metadata ?? [:],
-            saved: shelf?.savedTitles ?? [])
+        var items = [Film]()
+        var metadata = [String: TitleMetadata]()
+        var saved = Set<String>()
+        for account in visibleServers {
+            guard let shelf = libraries[account.id] else { continue }
+            let hidden = shelf.hiddenTitles ?? []
+            items += shelf.films.filter { !hidden.contains($0.titleItemID) }
+                .map { presentation.display($0, metadata: shelf.metadata?[$0.titleItemID]) }
+            for (id, value) in shelf.metadata ?? [:] where !hidden.contains(id) { metadata[account.mediaID(id)] = value }
+            for id in shelf.savedTitles ?? [] { saved.insert(account.mediaID(id)) }
+        }
+        displayedFilms = items
+        indexHistory()
+        index = Catalogue(items, resumeIDs: resumeIDs, nextIDs: nextIDs)
+        discovery = LibraryDiscovery(catalogue: index, films: items, metadata: metadata, saved: saved, scoped: true)
+        var corrections = [String: MatchCorrection]()
+        for account in visibleServers {
+            for (id, value) in libraries[account.id]?.matchCorrections ?? [:] {
+                corrections[account.mediaID(id)] = value
+            }
+        }
+        matches = TitleMatches(catalogue: index, metadata: metadata, corrections: corrections)
         filmGeneration = UUID()
     }
 
-    private(set) var issues: [Source: PlaybackIssue] = [:]
-    private(set) var loading: Set<Source> = []
-    private(set) var restored = false
-    private var temporary = Set<Source>()
-    private var revision: [Source: UUID] = [:]
-
     func configurationSnapshot(matchingKey: SymmetricKey) throws -> ConfigurationSnapshot {
         guard restored, !issues.values.contains(.keychain) else { throw PlaybackIssue.keychain }
-        return try ConfigurationSnapshot(
-            accounts: accounts, shelves: shelves, temporary: temporary,
+        return try ConfigurationSnapshot(connections: ordered, libraries: libraries, ephemeral: temporary,
             defaults: .standard, matchingKey: matchingKey)
     }
 
+    private var pending: [(String, Double)] {
+        visibleServers.flatMap { account in
+            (journals[account.id]?.positions ?? []).map { (account.mediaID($0.item), $0.local) }
+        }
+    }
     var films: [Film] {
-        let saved = displayedFilms
-        guard let positions = history?.positions, !positions.isEmpty else { return saved }
-        let pending = Dictionary(uniqueKeysWithValues: positions.map { ($0.item, $0.local) })
-        var updated = saved
+        let positions = Dictionary(uniqueKeysWithValues: pending)
+        guard !positions.isEmpty else { return displayedFilms }
+        var updated = displayedFilms
         for index in updated.indices {
-            if let local = pending[updated[index].itemID] { updated[index].position = local }
+            if let local = positions[updated[index].id] { updated[index].position = local }
         }
         return updated
     }
     var channels: [Channel] { stations.channels }
     var favourites: [Channel] { stations.stations(favourites: favouriteIDs) }
     var resumed: [Film] {
-        let ids = shelves[.jellyfin]?.resumeIDs ?? []
-        let items = films
-        let pending = history?.positions ?? []
-        let recent = pending.compactMap { position in items.first { $0.itemID == position.item } }
-        let seen = Set(recent.map(\.id))
+        let ids = pending.map(\.0) + resumeIDs
         let wanted = Set(ids)
-        let lookup = Dictionary(
-            items.lazy.filter { wanted.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return recent + ids.filter { !seen.contains($0) }.compactMap { lookup[$0] }
+        let lookup = Dictionary(films.lazy.filter { wanted.contains($0.id) }.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first })
+        var seen = Set<String>()
+        return ids.filter { seen.insert($0).inserted }.compactMap { lookup[$0] }.filter { !isDismissed($0) }
     }
 
     func restore() async {
-        guard !restored else { return }
+        guard !restored, !restoring else { return }
+        restoring = true
+        defer { restoring = false }
         #if DEBUG && (os(macOS) || targetEnvironment(simulator))
             if ProcessInfo.processInfo.arguments.contains("--local-fixtures") {
                 #if os(macOS)
@@ -147,370 +444,778 @@ final class Library {
                             source: .jellyfin, address: "http://127.0.0.1:18792",
                             username: "Fixture", secret: password)
                         try await connect(account, remember: false)
-                    } catch { issues[.jellyfin] = error as? PlaybackIssue ?? .invalidData }
+                    } catch { initialErrors[.jellyfin] = error as? PlaybackIssue ?? .invalidData }
                 }
                 if !ProcessInfo.processInfo.arguments.contains("--jellyfin-only") {
                     do {
                         let input = try Account(source: .playlist, address: "http://127.0.0.1:18791/channels.m3u")
                         try await connect(input, remember: false)
-                    } catch { issues[.playlist] = error as? PlaybackIssue ?? .invalidData }
+                    } catch { initialErrors[.playlist] = error as? PlaybackIssue ?? .invalidData }
                 }
                 restored = true
                 return
             }
         #endif
-        for source in Source.allCases {
+        if !profileSelected {
             do {
-                guard let (account, shelf) = try await vault.restore(source) else { continue }
-                accounts[source] = account
-                shelves[source] = shelf
-                if source == .jellyfin { indexFilms() }
-                if source == .jellyfin {
-                    let journal = ProgressJournal(account: account, vault: vault)
-                    history = journal
-                    try await journal.restore()
-                    startArtwork(account)
+                profiles = try await rootVault.profiles()
+                guard profiles.count == 1, let primary = profiles.first, !primary.protected else {
+                    selectingProfile = true
+                    return
                 }
-            } catch { issues[source] = .keychain }
+                profile = primary
+                profileSelected = true
+            } catch {
+                actionError = PlaybackIssue.keychain.localizedDescription
+                selectingProfile = true
+                return
+            }
         }
-        if accounts[.playlist] != nil || accounts[.xtream] != nil { await reindex(.playlist) }
+        await trakt.restore()
+        do {
+            do { fileLibraries = try await vault.fileLibraries() }
+            catch { actionError = PlaybackIssue.keychain.localizedDescription }
+            for id in try await vault.connectionIDs() {
+                do {
+                    guard let (account, shelf) = try await vault.restore(connection: id) else { continue }
+                    connections[id] = account
+                    libraries[id] = shelf
+                    if shelf.accessRevoked == true { failures[id] = .rejected }
+                    if account.source.isMediaServer {
+                        let journal = ProgressJournal(account: account, vault: vault)
+                        journals[id] = journal
+                        try await journal.restore()
+                    }
+                } catch {
+                    if connections[id] != nil { failures[id] = .keychain }
+                    else { initialErrors[.jellyfin] = .keychain }
+                }
+            }
+        } catch { initialErrors[.jellyfin] = .keychain }
+        indexFilms()
+        for account in visibleServers where !account.usesEmbyConnect { startArtwork(account) }
+        await reindex(.playlist)
         restored = true
-        for source in accounts.keys {
-            // Avoid downloading a full XMLTV feed at every cold launch.
-            // A manual refresh still updates both stations and listings immediately.
-            if source != .jellyfin, let due = shelves[source]?.guideRefreshAfter, due > .now { continue }
-            Task { await refresh(source) }
+        for account in ordered where failures[account.id] == nil {
+            if !account.source.isMediaServer, let due = libraries[account.id]?.guideRefreshAfter, due > .now { continue }
+            if account.usesEmbyConnect {
+                Task { await restoreEmby(account) }
+            } else {
+                Task { await refresh(connection: account.id) }
+            }
         }
     }
 
-    private var watchRevision = UUID()
-    private(set) var saving = Set<String>()
+    private func restoreEmby(_ account: Account) async {
+        do {
+            try await connect(remember: true, replacing: account, requireSame: true) {
+                try await EmbyConnect().renew(account)
+            }
+        } catch {
+            guard connections[account.id] == account, !Task.isCancelled, !(error is CancellationError) else { return }
+            if error as? PlaybackIssue == .rejected {
+                revoke(account)
+                await saveRevocation(account)
+            } else {
+                failures[account.id] = error as? PlaybackIssue ?? .invalidData
+            }
+        }
+    }
+
+    func isDismissed(_ film: Film) -> Bool {
+        shelf(for: film)?.dismissedTitles?.contains(film.titleItemID) == true
+    }
+
+    func dismiss(_ film: Film, hidden: Bool) {
+        guard let id = account(for: film)?.id, isDismissed(film) != hidden else { return }
+        var values = libraries[id]?.dismissedTitles ?? []
+        if hidden { values.insert(film.titleItemID) } else { values.remove(film.titleItemID) }
+        libraries[id]?.dismissedTitles = values
+        saveLocalChoices(id)
+    }
+
+    func saveGroup(_ group: LibraryGroup, on id: UUID, remove: Bool = false) {
+        guard connections[id] != nil, libraries[id]?.accessRevoked != true else { return }
+        var groups = libraries[id]?.groups ?? []
+        groups.removeAll { $0.id == group.id }
+        if !remove { groups.append(group) }
+        libraries[id]?.groups = groups
+        saveLocalChoices(id)
+    }
+
+    func correct(_ title: Catalogue.Title, as correction: MatchCorrection?) {
+        guard let id = account(for: title.artwork)?.id else { return }
+        var values = libraries[id]?.matchCorrections ?? [:]
+        values[title.itemID] = correction
+        libraries[id]?.matchCorrections = values
+        indexFilms()
+        saveLocalChoices(id)
+    }
+
+    func link(_ title: Catalogue.Title, to target: Catalogue.Title) {
+        guard title.series == target.series, target.id != title.id else { return }
+        let group = MatchCorrection.group(UUID())
+        let copies = matches.copies(of: target.artwork)
+        var changed = Set<UUID>()
+        for copy in (copies.isEmpty ? [target] : copies) + [title] {
+            guard let id = account(for: copy.artwork)?.id else { return }
+            var values = libraries[id]?.matchCorrections ?? [:]
+            values[copy.itemID] = group
+            libraries[id]?.matchCorrections = values
+            changed.insert(id)
+        }
+        indexFilms()
+        for id in changed { saveLocalChoices(id) }
+    }
+
+    func preferred(_ film: Film) -> Film {
+        let options = matches.versions(of: film)
+        let dated = options.compactMap { copy -> (Film, Date)? in
+            guard let date = shelf(for: copy)?.viewingDates?[copy.itemID] else { return nil }
+            return (copy, date)
+        }
+        return dated.max(by: { $0.1 < $1.1 })?.0 ?? film
+    }
+
+    func unique(_ titles: [Catalogue.Title]) -> [Catalogue.Title] {
+        let catalogue = catalogue
+        return matches.unique(titles).map { title in
+            let copy = preferred(title.suggested)
+            return catalogue.title(for: copy) ?? title
+        }
+    }
+
+    var nextUp: [Film] {
+        var seen = Set<String>()
+        return catalogue.nextUp.filter { !isDismissed($0) && seen.insert(matches.group(for: $0)).inserted }
+    }
+
+    private func saveLocalChoices(_ id: UUID) {
+        Task {
+            do { try await persist(id) } catch { if connections[id] != nil { failures[id] = .keychain } }
+        }
+    }
+
+    private(set) var recentlyWatched = [Film]()
+
+    private func indexHistory() {
+        let lookup = Dictionary(displayedFilms.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let events: [(Date, Film)] = visibleServers.flatMap { account in
+            (libraries[account.id]?.viewingDates ?? [:]).compactMap { item, date in
+                lookup[account.mediaID(item)].map { (date, $0) }
+            }
+        }
+        recentlyWatched = events.sorted { $0.0 > $1.0 }.prefix(50).map(\.1)
+    }
+
+    func traktTitle(_ film: Film) -> TraktTitle? {
+        guard trakt.linked, !selectingProfile, !switching else { return nil }
+        if let account = account(for: film) {
+            guard !isTemporary(account.id), failures[account.id] != .rejected,
+                let providers = shelf(for: film)?.metadata?[film.titleItemID]?.providerIDs else { return nil }
+            return TraktTitle(film: film, providers: providers)
+        }
+        // Episode NFO IDs can refer to the episode itself. Only use a
+        // confirmed series match when resolving episode coordinates.
+        guard let location = fileLibraries.first(where: { film.id == $0.id.uuidString + "/" + film.itemID }),
+              let video = location.index.videos.first(where: { $0.id == film.itemID }) else { return nil }
+        var ids = film.isEpisode ? [:] : video.identifiers
+        if let match = location.index.choices[video.id]?.match, match.kind == (film.isEpisode ? .tv : .movie) {
+            ids["tmdb"] = String(match.id)
+        }
+        return TraktTitle(film: film, providers: ids, local: true)
+    }
+
+    func recordViewing(_ film: Film) {
+        guard let id = account(for: film)?.id else { return }
+        libraries[id]?.recordViewing(film)
+        indexHistory()
+        saveLocalChoices(id)
+    }
+
+    func rememberSpeed(_ film: Film, rate: Double) {
+        guard let id = account(for: film)?.id, let shelf = libraries[id], film.seriesID != nil,
+            shelf.speed(for: film) != rate else { return }
+        libraries[id]?.setSpeed(rate, for: film)
+        saveLocalChoices(id)
+    }
+
+    func rememberAudioDelay(_ ticket: Ticket, value: Int) {
+        guard let id = account(for: ticket.item)?.id else { return }
+        libraries[id]?.setAudioDelay(value, for: ticket)
+        saveLocalChoices(id)
+    }
+
+    func rememberDelay(_ ticket: Ticket, value: Int) {
+        guard let id = account(for: ticket.item)?.id else { return }
+        libraries[id]?.setSubtitleDelay(value, for: ticket)
+        saveLocalChoices(id)
+    }
 
     var continueWatching: [Film] {
         var seen = Set<String>()
-        return resumed.filter { seen.insert($0.titleItemID).inserted }
+        return resumed.filter { seen.insert(matches.group(for: $0)).inserted }
     }
 
     var featuredFilm: Film? {
-        resumed.first ?? catalogue.nextUp.first ?? catalogue.recentlyAdded.first?.suggested
-            ?? catalogue.movies.first?.suggested ?? catalogue.shows.first?.suggested
+        if let first = resumed.first ?? nextUp.first { return first }
+        let library = catalogue
+        for titles in [library.recentlyAdded, library.movies, library.shows] {
+            if let title = titles.first(where: { !isDismissed($0.suggested) }) { return title.suggested }
+        }
+        return nil
     }
 
-    var watchlist: [Catalogue.Title] {
-        guard let saved = shelves[.jellyfin]?.savedTitles, !saved.isEmpty else { return [] }
-        return (catalogue.movies + catalogue.shows).filter { saved.contains($0.itemID) }
-    }
+    var watchlist: [Catalogue.Title] { matches.unique((catalogue.movies + catalogue.shows).filter(isSaved)) }
 
-    /// The local catalogue remains usable if optional discovery requests fail.
     func updateHome() async {
-        guard let account = accounts[.jellyfin], issues[.jellyfin] == nil else { return }
-        guard !updatingHome else { return }
-        updatingHome = true
-        defer { updatingHome = false }
+        let tasks = servers.map { account in Task { await updateHome(for: account) } }
+        for task in tasks { await task.value }
+    }
+
+    func updateHome(for account: Account) async {
+        guard account.source != .plex else { return }
+        let id = account.id
+        guard connections[id] == account, failures[id] == nil, updatingHome.insert(id).inserted else { return }
+        defer { updatingHome.remove(id) }
         let client = Jellyfin(account)
-        let token = watchRevision
+        let token = watchRevision[id]
         async let picks = try? client.nextEpisodes()
         async let favourites = try? client.savedTitles()
         let (next, saved) = await (picks, favourites)
-        guard !Task.isCancelled, accounts[.jellyfin]?.id == account.id, var shelf = shelves[.jellyfin] else { return }
+        guard !Task.isCancelled, connections[id] == account, var shelf = libraries[id] else { return }
         if let next { shelf.nextIDs = next }
-        if let saved, token == watchRevision, saving.isEmpty { shelf.savedTitles = saved }
-        guard shelf.nextIDs != shelves[.jellyfin]?.nextIDs || shelf.savedTitles != shelves[.jellyfin]?.savedTitles
-        else { return }
-        shelves[.jellyfin] = shelf
+        if let saved, token == watchRevision[id], !saving.contains(where: { account.owns($0) }) { shelf.savedTitles = saved }
+        guard shelf.nextIDs != libraries[id]?.nextIDs || shelf.savedTitles != libraries[id]?.savedTitles else { return }
+        libraries[id] = shelf
         indexFilms()
         preloadArtwork(account)
-        try? await persist(.jellyfin)
+        try? await persist(id)
     }
 
-    func members(of folder: Jellyfin.Collection) async throws -> Set<String> {
-        guard let account = accounts[.jellyfin] else { throw PlaybackIssue.offline }
-        let cached = shelves[.jellyfin]?.membership?[folder.id]
-        if let cached, issues[.jellyfin] != nil { return cached }
+    func cachedMembers(_ folder: MediaCollection) -> Set<String>? {
+        guard let id = folder.owner, let account = connections[id],
+            let cached = libraries[id]?.membership?[folder.serverID] else { return nil }
+        return Set(cached.map(account.mediaID))
+    }
+
+    func members(of folder: MediaCollection) async throws -> Set<String> {
+        guard let id = folder.owner, let account = connections[id] else { throw PlaybackIssue.offline }
+        let cached = cachedMembers(folder)
+        if let cached, failures[id] != nil || account.source == .plex { return cached }
         do {
             let ids = try await Jellyfin(account).members(of: folder)
-            guard accounts[.jellyfin]?.id == account.id, !Task.isCancelled else { throw CancellationError() }
-            if ids != cached {
-                var membership = shelves[.jellyfin]?.membership ?? [:]
-                membership[folder.id] = ids
-                shelves[.jellyfin]?.membership = membership
-                try? await persist(.jellyfin)
+            guard connections[id] == account, !Task.isCancelled else { throw CancellationError() }
+            if ids != libraries[id]?.membership?[folder.serverID] {
+                var membership = libraries[id]?.membership ?? [:]
+                membership[folder.serverID] = ids
+                libraries[id]?.membership = membership
+                try? await persist(id)
             }
-            return ids
+            return Set(ids.map(account.mediaID))
         } catch {
-            if let cached, accounts[.jellyfin]?.id == account.id, !Task.isCancelled { return cached }
+            if let cached, connections[id] == account, !Task.isCancelled { return cached }
             throw error
         }
     }
 
     func toggleWatched(_ film: Film) async {
-        guard let account = accounts[.jellyfin], saving.insert(film.id).inserted else { return }
+        guard let account = account(for: film), saving.insert(film.id).inserted else { return }
         defer { saving.remove(film.id) }
-        guard history?.positions.contains(where: { $0.item == film.itemID }) != true else {
+        guard journals[account.id]?.positions.contains(where: { $0.item == film.itemID }) != true else {
             actionError = "Sync the saved position on Home before changing watched status."
             return
         }
         let flag = film.played != true
         do {
-            try await Jellyfin(account).mark(film, played: flag)
-            guard accounts[.jellyfin]?.id == account.id, var shelf = shelves[.jellyfin],
+            if account.source == .plex { try await PlexServer(account).mark(film, played: flag) }
+            else { try await Jellyfin(account).mark(film, played: flag) }
+            guard connections[account.id] == account, var shelf = libraries[account.id],
                 let i = shelf.films.firstIndex(where: { $0.id == film.id })
             else { return }
             shelf.films[i].setWatched(flag)
             shelf.resumeIDs.removeAll { $0 == film.id }
             shelf.nextIDs?.removeAll { $0 == film.id }
-            shelves[.jellyfin] = shelf
+            libraries[account.id] = shelf
             indexFilms()
-            try await persist(.jellyfin)
-            await updateHome()
-        } catch { actionError = error.localizedDescription }
+            try await persist(account.id)
+            await updateHome(for: account)
+        } catch { if connections[account.id] != nil { actionError = error.localizedDescription } }
     }
 
     func toggleSaved(_ title: Catalogue.Title) async throws {
-        guard let account = accounts[.jellyfin], title.artwork.id.hasPrefix(account.id.uuidString + "/"),
+        guard let account = account(for: title.artwork),
             saving.insert(title.id).inserted
         else { return }
         defer { saving.remove(title.id) }
         let client = Jellyfin(account)
         let current: Set<String>
-        if let cached = shelves[.jellyfin]?.savedTitles {
+        if let cached = libraries[account.id]?.savedTitles {
             current = cached
         } else {
-            current = try await client.savedTitles()
+            current = account.source == .plex ? [] : try await client.savedTitles()
         }
-        guard accounts[.jellyfin]?.id == account.id else { return }
+        guard connections[account.id] == account else { return }
         let save = !current.contains(title.itemID)
-        try await client.setFavourite(title.itemID, saved: save)
-        guard accounts[.jellyfin]?.id == account.id else { return }
-        watchRevision = UUID()
-        var ids = shelves[.jellyfin]?.savedTitles ?? current
+        // Plex watchlist writes would require a separate cloud grant.
+        if account.source != .plex { try await client.setFavourite(title.itemID, saved: save) }
+        guard connections[account.id] == account else { return }
+        watchRevision[account.id] = UUID()
+        var ids = libraries[account.id]?.savedTitles ?? current
         if save { ids.insert(title.itemID) } else { ids.remove(title.itemID) }
-        shelves[.jellyfin]?.savedTitles = ids
+        libraries[account.id]?.savedTitles = ids
         indexFilms()
-        try? await persist(.jellyfin)
+        try? await persist(account.id)
     }
 
     func requestLogin(for account: Account) {
-        guard account.id == accounts[.jellyfin]?.id else { return }
-        issues[.jellyfin] = .rejected
+        guard connections[account.id] == account else { return }
+        revision[account.id] = nil
+        busy.remove(account.id)
+        revoke(account)
+        Task { await saveRevocation(account) }
     }
 
-    func renew(password: String) async throws {
-        guard let old = accounts[.jellyfin] else { throw PlaybackIssue.rejected }
-        let input = try Account(
-            source: .jellyfin, address: old.address.absoluteString, username: old.username, secret: password)
-        try await connect(input, remember: !temporary.contains(.jellyfin), renewing: old)
+    private func revoke(_ account: Account) {
+        let id = account.id
+        clearAlerts(id)
+        #if !os(tvOS)
+            for (key, task) in transfers where account.owns(key) { task.cancel() }
+        #endif
+        failures[id] = .rejected
+        libraries[id]?.accessRevoked = true
+        images.removeValue(forKey: id)?.close()
+        if account.source.isMediaServer { indexFilms() }
     }
 
-    func connect(_ input: Account, remember: Bool, renewing old: Account? = nil) async throws {
-        try await connect(source: input.source, remember: remember, renewing: old) {
-            input.source == .jellyfin ? try await Jellyfin(input).login() : input
+    private func saveRevocation(_ account: Account) async {
+        if !account.source.isMediaServer { await reindex(account.source) }
+        guard connections[account.id] == account else { return }
+        do { try await persist(account.id) } catch { actionError = error.localizedDescription }
+    }
+
+    func rename(_ account: Account, to name: String) async throws {
+        guard connections[account.id] == account else { throw PlaybackIssue.missing }
+        let label = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = label.isEmpty ? nil : String(label.prefix(80))
+        if !temporary.contains(account.id) { try await vault.rename(connection: account.id, to: value) }
+        connections[account.id]?.name = value
+    }
+
+    func renew(password: String, for account: Account? = nil) async throws {
+        guard let old = account ?? servers.first else { throw PlaybackIssue.rejected }
+        let input = try Account(source: old.source, address: old.address.absoluteString, username: old.username,
+            secret: password, id: old.scope.connectionID, profileID: old.profileID, name: old.name)
+        try await connect(input, remember: !temporary.contains(old.id), renewing: old)
+    }
+
+    func connect(_ input: Account, remember: Bool, renewing old: Account? = nil, replacing previous: Account? = nil) async throws {
+        try await connect(remember: remember, replacing: old ?? previous, requireSame: old != nil) {
+            input.source.isMediaServer ? try await Jellyfin(input).login() : input
         }
     }
 
-    func connect(_ code: Jellyfin.QuickConnect, remember: Bool, renewing old: Account?) async throws {
-        let save = old == nil ? remember : !temporary.contains(.jellyfin)
-        try await connect(source: .jellyfin, remember: save, renewing: old) { try await code.login() }
+    func connect(_ server: PlexPairing.Server, pairing: PlexPairing, remember: Bool, renewing old: Account?,
+                 switchProfile: Bool) async throws {
+        let scope = profile.scopeID
+        let save = old.map { !temporary.contains($0.id) } ?? remember
+        try await connect(remember: save, replacing: old, requireSame: old != nil && !switchProfile) {
+            let account = try await pairing.login(server, profile: scope, previous: switchProfile ? nil : old)
+            if switchProfile, let old, !account.isOtherPlexProfile(of: old) { throw PlaybackIssue.rejected }
+            return account
+        }
+    }
+
+    func connect(_ server: EmbyConnect.Server, remember: Bool, renewing old: Account?) async throws {
+        let save = old.map { !temporary.contains($0.id) } ?? remember
+        let scope = profile.scopeID
+        try await connect(remember: save, replacing: old, requireSame: old != nil) {
+            try await EmbyConnect().login(server, profile: scope, previous: old)
+        }
+    }
+
+    func connect(_ code: Jellyfin.QuickConnect, remember: Bool, renewing old: Account?, name: String? = nil) async throws {
+        let save = old.map { !temporary.contains($0.id) } ?? remember
+        try await connect(remember: save, replacing: old, requireSame: old != nil) {
+            var account = try await code.login()
+            account.name = old?.name ?? name
+            return account
+        }
     }
 
     private func connect(
-        source: Source, remember: Bool, renewing old: Account?, authenticate: () async throws -> Account
+        remember: Bool, replacing old: Account?, requireSame: Bool, authenticate: () async throws -> Account
     ) async throws {
+        guard !switching, !selectingProfile else { throw PlaybackIssue.busy }
         let request = UUID()
-        revision[source] = request
-        loading.insert(source)
-        defer { if revision[source] == request { loading.remove(source) } }
+        let slot = old?.id ?? UUID()
+        if let old {
+            guard connections[slot] == old, !editing.contains(slot) else { throw PlaybackIssue.busy }
+        }
+        revision[slot] = request
+        busy.insert(slot)
+        defer { if revision[slot] == request { busy.remove(slot); revision[slot] = nil } }
         let account = try await authenticate()
+        let id = account.id
+        let source = account.source
         do {
             try Task.checkCancellation()
-            if let old, !old.sameJellyfinUser(as: account) { throw PlaybackIssue.rejected }
+            guard account.profileID == profile.scopeID, connections[id] == nil || old?.id == id else { throw PlaybackIssue.rejected }
+            let same = old?.canRenew(with: account) == true
+            guard !requireSame || same, old == nil || source == old?.source else { throw PlaybackIssue.rejected }
             var shelf = try await load(account)
-            if let current = accounts[source], current.sameJellyfinUser(as: account) {
-                shelf.languages = shelves[source]?.languages
-                shelf.selectedVersions = shelves[source]?.selectedVersions
-                shelf.savedTitles = shelves[source]?.savedTitles
-                shelf.nextIDs = shelves[source]?.nextIDs
-            }
             try Task.checkCancellation()
-            guard revision[source] == request else { throw CancellationError() }
-            if source == .jellyfin {
-                history = try await ProgressJournal.connect(
-                    account, shelf: shelf, vault: vault, remember: remember, replacing: history)
+            guard revision[slot] == request, connections[slot] == old else { throw CancellationError() }
+            if same, let previous = libraries[slot] { shelf.inheritChoices(from: previous, account: account) }
+            editing.insert(slot)
+            defer { editing.remove(slot) }
+            #if !os(tvOS)
+                await stopTransfers(slot)
+            #endif
+            let replacement = temporary.contains(slot) ? nil : old?.id
+            if source.isMediaServer {
+                journals[id] = try await ProgressJournal.connect(
+                    account, shelf: shelf, vault: vault, remember: remember, replacing: journals[slot])
             } else if remember {
-                try await vault.save(account, shelf: shelf)
-            } else if accounts[source] != nil {
-                try await vault.remove(source)
+                try await vault.save(account, shelf: shelf, replacing: replacement)
+            } else if let replacement {
+                try await vault.remove(connection: replacement)
             }
-            if remember { temporary.remove(source) } else { temporary.insert(source) }
-            if let old = accounts[source], source == .jellyfin { Task { try? await Jellyfin(old).logout() } }
-            accounts[source] = account
-            shelves[source] = shelf
+            if let old {
+                if old.id != id { forget(old.id) }
+                if source.isMediaServer, old.id != id { Task { try? await Jellyfin(old).logout() } }
+            }
+            if remember { temporary.remove(id) } else { temporary.insert(id) }
+            connections[id] = account
+            libraries[id] = shelf
+            initialErrors[source] = nil
+            failures[id] = nil
             await reindex(source)
-            guard revision[source] == request else { return }
-            if source == .jellyfin { startArtwork(account) }
-            issues[source] = nil
-            if history?.needsRetry == true, source == .jellyfin {
-                Task { await refresh(.jellyfin, resumeOnly: true) }
+            guard connections[id] == account else { return }
+            if source.isMediaServer { startArtwork(account) }
+            if journals[id]?.needsRetry == true {
+                Task { await refresh(connection: id, resumeOnly: true) }
             }
         } catch {
-            if source == .jellyfin { Task { try? await Jellyfin(account).logout() } }
+            if source.isMediaServer { Task { try? await Jellyfin(account).logout() } }
             throw error
         }
     }
 
     private func load(_ account: Account) async throws -> Shelf {
-        if account.source == .jellyfin { return try await Jellyfin(account, metadataLanguage: presentation.language).library() }
-        return try await IPTV(account).load()
+        if account.source == .plex { return try await PlexServer(account).library() }
+        let provider: any CatalogueProvider = account.source.isMediaServer
+            ? Jellyfin(account, metadataLanguage: presentation.language) : IPTV(account)
+        return try await provider.library()
+    }
+
+    func refreshServers(resumeOnly: Bool = false) async {
+        let tasks = servers.map { account in
+            Task { await refresh(connection: account.id, resumeOnly: resumeOnly) }
+        }
+        for task in tasks { await task.value }
     }
 
     func refresh(_ source: Source, resumeOnly: Bool = false, stopped: String? = nil) async {
-        guard let account = accounts[source], !loading.contains(source) else { return }
+        let tasks = list(source).map { account in
+            Task { await refresh(connection: account.id, resumeOnly: resumeOnly, stopped: stopped) }
+        }
+        for task in tasks { await task.value }
+    }
+
+    func refresh(connection id: UUID, resumeOnly: Bool = false, stopped: String? = nil) async {
+        guard let account = connections[id], !busy.contains(id) else { return }
+        if account.usesEmbyConnect && failures[id] != nil && failures[id] != .rejected && !resumeOnly {
+            await restoreEmby(account)
+            return
+        }
+        let source = account.source
         let request = UUID()
-        revision[source] = request
-        loading.insert(source)
-        defer { if revision[source] == request { loading.remove(source) } }
+        revision[id] = request
+        busy.insert(id)
+        defer { if revision[id] == request { busy.remove(id) } }
         do {
-            if source == .jellyfin {
-                try await history?.retryPending()
-                guard revision[source] == request else { return }
+            if source.isMediaServer {
+                try await journals[id]?.retryPending()
+                guard revision[id] == request else { return }
             }
             var shelf: Shelf
-            if resumeOnly, source == .jellyfin, var current = shelves[source], !current.films.isEmpty {
+            if resumeOnly, source.isMediaServer, source != .plex, var current = libraries[id], !current.films.isEmpty {
                 try await Jellyfin(account, metadataLanguage: presentation.language).refreshResume(&current, stopped: stopped)
                 shelf = current
             } else {
                 shelf = try await load(account)
             }
-            guard revision[source] == request else { return }
-            if source != .jellyfin, let previous = shelves[source] {
+            try Task.checkCancellation()
+            guard revision[id] == request else { return }
+            shelf.accessRevoked = nil
+            if !source.isMediaServer, let previous = libraries[id] {
                 shelf.keepAvailableListings(from: previous)
             }
-            if source == .jellyfin, let old = shelves[source] {
+            if source.isMediaServer, let old = libraries[id] {
                 shelf.metadata = shelf.metadata ?? old.metadata
                 shelf.folders = shelf.folders ?? old.folders
                 shelf.boxSets = shelf.boxSets ?? old.boxSets
-                shelf.membership = old.membership
+                shelf.membership = shelf.membership ?? old.membership
             }
-            shelf.favourites = shelves[source]?.favourites ?? []
-            shelf.languages = shelves[source]?.languages
-            shelf.selectedVersions = shelves[source]?.selectedVersions
-            shelf.savedTitles = shelves[source]?.savedTitles
-            shelf.nextIDs = shelves[source]?.nextIDs
-            shelves[source] = shelf
+            if let previous = libraries[id] { shelf.inheritChoices(from: previous, account: account) }
+            libraries[id] = shelf
             await reindex(source)
-            guard revision[source] == request else { return }
-            if source == .jellyfin { preloadArtwork(account) }
-            issues[source] = nil
-            try await persist(source)
+            guard revision[id] == request else { return }
+            if source.isMediaServer {
+                if images[id] == nil { startArtwork(account) } else { preloadArtwork(account) }
+            }
+            failures[id] = nil
+            #if !os(tvOS)
+                if !resumeOnly { reconcileAlerts(id) }
+            #endif
+            try await persist(id)
         } catch {
-            if revision[source] == request { issues[source] = error as? PlaybackIssue ?? .invalidData }
+            guard revision[id] == request, !Task.isCancelled, !(error is CancellationError) else { return }
+            let issue = error as? PlaybackIssue ?? .invalidData
+            if issue == .rejected {
+                revoke(account)
+                await saveRevocation(account)
+            } else if libraries[id]?.accessRevoked != true {
+                failures[id] = issue
+            }
         }
     }
 
-    /// Reuse the normal refresh path, including the guard against a source
-    /// being replaced or removed while its response is in flight.
     func refreshDueGuides(at now: Date = Date()) async {
-        for source in [Source.playlist, .xtream] {
-            guard !Task.isCancelled else { return }
-            if issues[source] == nil, let after = shelves[source]?.guideRefreshAfter, after <= now {
-                await refresh(source)
-            }
-        }
+        let tasks = ordered.filter { account in
+            guard !account.source.isMediaServer, failures[account.id] == nil,
+                let after = libraries[account.id]?.guideRefreshAfter else { return false }
+            return after <= now
+        }.map { account in Task { await refresh(connection: account.id) } }
+        for task in tasks { await task.value }
     }
 
     func resolve(_ position: PendingPosition, preferLocal: Bool) async {
-        guard let history, !resolving, !loading.contains(.jellyfin) else { return }
-        resolving = true
-        defer { resolving = false }
+        let id = position.accountID
+        guard let history = journals[id], !busy.contains(id), resolvingIDs.insert(id).inserted else { return }
+        defer { resolvingIDs.remove(id) }
         do {
             try await history.resolve(position, preferLocal: preferLocal)
-            if self.history === history { await refresh(.jellyfin, resumeOnly: true) }
+            if journals[id] === history { await refresh(connection: id, resumeOnly: true) }
         } catch {
-            if self.history === history { issues[.jellyfin] = error as? PlaybackIssue ?? .offline }
+            if journals[id] === history { failures[id] = error as? PlaybackIssue ?? .offline }
         }
     }
 
     func preferences(for film: Film) -> TrackPreference? {
-        // A resumed title uses the server selection so another device can change tracks.
         guard film.position == 0, let series = film.seriesID else { return nil }
-        return shelves[.jellyfin]?.languages?[series]
+        return shelf(for: film)?.languages?[series]
     }
 
     func rememberVersion(_ ticket: Ticket) {
-        guard let account = accounts[.jellyfin], ticket.item.id.hasPrefix(account.id.uuidString + "/"),
-            shelves[.jellyfin]?.selectedVersions?[ticket.item.itemID] != ticket.mediaSource else { return }
-        var values = shelves[.jellyfin]?.selectedVersions ?? [:]
+        guard let id = account(for: ticket.item)?.id,
+            libraries[id]?.selectedVersions?[ticket.item.itemID] != ticket.mediaSource else { return }
+        var values = libraries[id]?.selectedVersions ?? [:]
         values[ticket.item.itemID] = ticket.mediaSource
-        shelves[.jellyfin]?.selectedVersions = values
-        Task {
-            do { try await persist(.jellyfin) } catch { issues[.jellyfin] = .keychain }
-        }
+        libraries[id]?.selectedVersions = values
+        saveLocalChoices(id)
     }
 
     func remember(_ ticket: Ticket) {
-        guard let series = ticket.item.seriesID,
-            let account = accounts[.jellyfin],
-            ticket.item.id.hasPrefix(account.id.uuidString + "/")
-        else { return }
-        var values = shelves[.jellyfin]?.languages ?? [:]
-        values[series] = ticket.selection
-        shelves[.jellyfin]?.languages = values
-        Task {
-            do { try await persist(.jellyfin) } catch { issues[.jellyfin] = .keychain }
+        if ticket.url.isFileURL, let id = account(for: ticket.item)?.id {
+            libraries[id]?.downloads?[ticket.item.itemID]?.audioIndex = ticket.audioIndex
+            libraries[id]?.downloads?[ticket.item.itemID]?.captionIndex = ticket.captionIndex
+            saveLocalChoices(id)
         }
+        guard let series = ticket.item.seriesID, let id = account(for: ticket.item)?.id else { return }
+        var values = libraries[id]?.languages ?? [:]
+        values[series] = ticket.selection
+        libraries[id]?.languages = values
+        saveLocalChoices(id)
     }
 
-    private func persist(_ source: Source) async throws {
-        if let account = accounts[source], let shelf = shelves[source], !temporary.contains(source) {
+    private func persist(_ id: UUID) async throws {
+        if let account = connections[id], let shelf = libraries[id], !temporary.contains(id) {
             try await vault.update(account, shelf: shelf)
         }
     }
 
     func endTemporarySessions() async {
-        if temporary.contains(.jellyfin), let account = accounts[.jellyfin] {
-            try? await Jellyfin(account).logout()
-        }
+        await trakt.flush()
+        #if !os(tvOS)
+            await stopTransfers()
+            downloadErrors = [:]
+        #endif
+        await flushFiles()
+        for account in servers where temporary.contains(account.id) { try? await Jellyfin(account).logout() }
+    }
+
+    private func forget(_ id: UUID) {
+        clearAlerts(id)
+        revision[id] = nil
+        busy.remove(id)
+        images.removeValue(forKey: id)?.close()
+        journals.removeValue(forKey: id)?.disconnect()
+        connections[id] = nil
+        temporary.remove(id)
+        libraries[id] = nil
+        failures[id] = nil
+        watchRevision[id] = nil
     }
 
     func disconnect(_ source: Source) async {
-        revision[source] = UUID()
-        loading.remove(source)
-        do {
-            if !temporary.contains(source) { try await vault.remove(source) }
-            if source == .jellyfin {
-                artwork?.close()
-                artwork = nil
-                history?.disconnect()
-                history = nil
-            }
-            let old = accounts.removeValue(forKey: source)
-            temporary.remove(source)
-            shelves[source] = nil
-            issues[source] = nil
-            await reindex(source)
-            if let old, source == .jellyfin { try? await Jellyfin(old).logout() }
-        } catch { issues[source] = .keychain }
+        let matches = list(source)
+        guard matches.count == 1, let account = matches.first else { return }
+        await disconnect(connection: account.id)
     }
 
-    func account(for channel: Channel) -> Account? {
-        accounts.values.first { channel.id.hasPrefix($0.id.uuidString + "/") }
+    func disconnect(connection id: UUID) async {
+        guard let old = connections[id], editing.insert(id).inserted else { return }
+        #if !os(tvOS)
+            await stopTransfers(id)
+        #endif
+        defer { editing.remove(id) }
+        revision[id] = nil
+        busy.insert(id)
+        do {
+            if !temporary.contains(id) { try await vault.remove(connection: id) }
+            forget(id)
+            await reindex(old.source)
+            if old.source.isMediaServer { try? await Jellyfin(old).logout() }
+        } catch {
+            busy.remove(id)
+            failures[id] = .keychain
+        }
     }
+
+    private func clearAlerts(_ id: UUID) {
+        #if !os(tvOS)
+            guard let shelf = libraries[id] else { return }
+            let ids = (shelf.reminders ?? []).map(\.id) + (shelf.followedShows ?? [:]).values.map(\.id)
+            cancelAlerts(ids)
+        #endif
+    }
+
+    #if !os(tvOS)
+        private func cancelAlerts(_ ids: [UUID]) {
+            guard !ids.isEmpty else { return }
+            let center = UNUserNotificationCenter.current()
+            let names = ids.map(\.uuidString)
+            center.removePendingNotificationRequests(withIdentifiers: names)
+            center.removeDeliveredNotifications(withIdentifiers: names)
+        }
+
+        private func schedule(_ key: UUID, for id: UUID, at date: Date? = nil) {
+            let content = UNMutableNotificationContent()
+            content.title = "Kater"
+            content.body = date == nil ? String(localized: "New episodes are available.")
+                : String(localized: "A favourite programme is starting.")
+            let trigger = date.map { UNTimeIntervalNotificationTrigger(timeInterval: max(1, $0.timeIntervalSinceNow), repeats: false) }
+            let request = UNNotificationRequest(identifier: key.uuidString, content: content, trigger: trigger)
+            UNUserNotificationCenter.current().add(request) { [weak self] error in
+                let failed = error != nil
+                Task { @MainActor in
+                    guard let self else { return }
+                    let shelf = self.libraries[id]
+                    let active = shelf?.accessRevoked != true && (shelf?.reminders?.contains { $0.id == key && $0.start == date } == true
+                        || shelf?.followedShows?.values.contains { $0.id == key } == true)
+                    if !active { self.cancelAlerts([key]) }
+                    else if failed { self.actionError = String(localized: "Couldn’t schedule a notification.") }
+                }
+            }
+        }
+
+        private func permission() async -> Bool {
+            if (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])) == true { return true }
+            actionError = String(localized: "Allow notifications in System Settings to receive alerts.")
+            return false
+        }
+
+        func follow(_ film: Film) async {
+            guard let account = account(for: film), let series = film.seriesID, !isTemporary(account.id) else { return }
+            let id = account.id
+            if let old = libraries[id]?.followedShows?.removeValue(forKey: series) {
+                cancelAlerts([old.id])
+            } else {
+                guard await permission(), self.account(for: film) == account, let shelf = libraries[id] else { return }
+                var follows = shelf.followedShows ?? [:]
+                follows[series] = EpisodeFollow(series: series, films: shelf.films)
+                libraries[id]?.followedShows = follows
+            }
+            saveLocalChoices(id)
+        }
+
+        func reminder(_ channel: Channel, _ show: Programme) -> ProgrammeReminder? {
+            guard let account = account(for: channel) else { return nil }
+            return libraries[account.id]?.reminders?.first { $0.matches(channel: channel.id, show: show) }
+        }
+
+        func toggleReminder(_ channel: Channel, _ show: Programme) async {
+            guard let account = account(for: channel), !isTemporary(account.id) else { return }
+            let id = account.id
+            if let old = reminder(channel, show) {
+                libraries[id]?.reminders?.removeAll { $0.id == old.id }
+                cancelAlerts([old.id])
+            } else {
+                guard await permission(), self.account(for: channel) == account, reminder(channel, show) == nil,
+                    show.start > .now, libraries[id]?.channels.first(where: { $0.id == channel.id })?.programmes.contains(show) == true
+                else { return }
+                let reminder = ProgrammeReminder(channel: channel.id, show: show)
+                libraries[id]?.reminders = (libraries[id]?.reminders ?? []) + [reminder]
+                schedule(reminder.id, for: id, at: show.start)
+            }
+            saveLocalChoices(id)
+        }
+
+        private func reconcileAlerts(_ id: UUID) {
+            guard var shelf = libraries[id], !isTemporary(id) else { return }
+            if var follows = shelf.followedShows, !follows.isEmpty {
+                for series in Array(follows.keys) {
+                    if let count = follows[series]?.discover(series: series, films: shelf.films), count > 0,
+                        let key = follows[series]?.id { schedule(key, for: id) }
+                }
+                shelf.followedShows = follows
+            }
+            cancelAlerts(shelf.refreshReminders(now: .now))
+            libraries[id] = shelf
+            for event in shelf.reminders ?? [] where event.start > .now { schedule(event.id, for: id, at: event.start) }
+        }
+    #endif
 
     func isFavourite(_ channel: Channel) -> Bool {
-        guard let account = account(for: channel) else { return false }
-        return shelves[account.source]?.favourites.contains(channel.id) == true
+        guard let id = account(for: channel)?.id else { return false }
+        return libraries[id]?.favourites.contains(channel.id) == true
     }
 
     func toggle(_ channel: Channel) async {
-        guard let source = account(for: channel)?.source else { return }
-        if isFavourite(channel) {
-            shelves[source]?.favourites.remove(channel.id)
-        } else {
-            shelves[source]?.favourites.insert(channel.id)
+        guard let account = account(for: channel) else { return }
+        let id = account.id
+        if isFavourite(channel) { libraries[id]?.favourites.remove(channel.id) }
+        else { libraries[id]?.favourites.insert(channel.id) }
+        guard !temporary.contains(id) else { return }
+        do { try await vault.saveFavourites(libraries[id]?.favourites ?? [], for: account) } catch {
+            if connections[id] != nil { failures[id] = .keychain }
         }
-        guard let account = accounts[source], !temporary.contains(source) else { return }
-        do { try await vault.saveFavourites(shelves[source]?.favourites ?? [], for: account) } catch {
-            if accounts[source]?.id == account.id { issues[source] = .keychain }
+    }
+}
+
+private extension Shelf {
+    mutating func inheritChoices(from old: Shelf, account: Account) {
+        func remap(_ key: String) -> String {
+            guard let slash = key.firstIndex(of: "/") else { return key }
+            return account.mediaID(String(key[key.index(after: slash)...]))
         }
+        favourites = Set(old.favourites.map(remap))
+        languages = old.languages
+        seriesSpeeds = old.seriesSpeeds
+        downloads = old.downloads?.filter { account.owns($0.value.film.id) }
+        groups = old.groups
+        followedShows = old.followedShows
+        reminders = old.reminders
+        viewingDates = old.viewingDates
+        matchCorrections = old.matchCorrections
+        selectedVersions = old.selectedVersions
+        hiddenTitles = old.hiddenTitles
+        dismissedTitles = old.dismissedTitles
+        audioOffsets = old.audioOffsets
+        subtitleOffsets = old.subtitleOffsets
+        savedTitles = old.savedTitles
+        nextIDs = old.nextIDs?.map(remap)
     }
 }

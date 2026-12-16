@@ -48,6 +48,8 @@ def inspect(archive, scheme, team=None, hybrid=False):
     info = plist(contents / "Info.plist")
     check(info["DTPlatformName"] == sdk, f"Expected a {platform} device archive")
     check(info["CFBundleIdentifier"] == "cloud.kater.player", "Unexpected distribution bundle ID")
+    schemes = [scheme for item in info.get("CFBundleURLTypes", []) for scheme in item.get("CFBundleURLSchemes", [])]
+    check(schemes == ["kater"], "Unexpected app link scheme")
     check(info["CFBundlePackageType"] == "APPL" and info["CFBundleExecutable"] == "Kater", "Invalid bundle")
     check(info["NSAppTransportSecurity"] == {"NSAllowsLocalNetworking": True}, "Unexpected ATS exception")
     if hybrid:
@@ -66,7 +68,7 @@ def inspect(archive, scheme, team=None, hybrid=False):
     check(manifest == plist(ROOT / "Config/PrivacyInfo.xcprivacy"), "Stale privacy manifest")
     reasons = {e["NSPrivacyAccessedAPIType"]: e["NSPrivacyAccessedAPITypeReasons"]
                for e in manifest["NSPrivacyAccessedAPITypes"]}
-    for category, reason in (("UserDefaults", "CA92.1"), ("FileTimestamp", "C617.1")):
+    for category, reason in (("UserDefaults", "CA92.1"), ("FileTimestamp", "C617.1"), ("DiskSpace", "E174.1")):
         check(reason in reasons.get("NSPrivacyAccessedAPICategory" + category, []), f"Missing {category} reason")
     if family:
         check(sorted(info["UIDeviceFamily"]) == family, "Unexpected device family")
@@ -87,12 +89,17 @@ def inspect(archive, scheme, team=None, hybrid=False):
         if hybrid and (path == native or (native in path.parents and path.name == "Libmpv")
                        or path.name in {"MPVUI_MPVUI.bundle", "MPVUI_MPVCore.bundle"}):
             continue
+        check(path.name.lower() not in {".env", "test-password", "credentials.json", "secrets.plist"} and
+              path.suffix.lower() not in {".p8", ".p12", ".pem", ".key", ".m3u", ".m3u8", ".strm", ".strmlnk"},
+              "Unexpected account, key or playlist file in application")
         check(not BAD_DEPENDENCY.search(path.name), f"Unexpected dependency {path.name}")
         check(path.suffix not in {".framework", ".xcframework", ".a"}, f"Review bundled library {path.name}")
     links = output("xcrun", "otool", "-arch", "all", "-L", executable)
     check(not BAD_DEPENDENCY.search(links.replace(lgpl.INSTALL_NAME, "") if hybrid else links),
           "Unexpected player, CarPlay or crypto dependency linked")
     binary = executable.read_bytes()
+    for fixture in (b"127.0.0.1:18791", b"127.0.0.1:18792", b"local-fixture-password", b"--local-fixtures"):
+        check(fixture not in binary, "Local test server or credential loader present in distribution binary")
     markers = [b"-Dgpl=true", b"--enable-gpl", b"avcodec_configuration"]
     if not hybrid:
         markers.append(b"mpv_client_api_version")
@@ -113,7 +120,8 @@ def inspect(archive, scheme, team=None, hybrid=False):
         if team:
             check(entitlements.get("com.apple.developer.team-identifier") == team, "Wrong signing team")
         if not family:
-            for name in ("app-sandbox", "network.client", "network.server"):
+            for name in ("app-sandbox", "network.client", "network.server",
+                         "files.user-selected.read-only", "files.bookmarks.app-scope"):
                 check(entitlements.get("com.apple.security." + name) is True, f"Missing Mac entitlement {name}")
     return dict(platform=platform, version=info["CFBundleShortVersionString"], build=info["CFBundleVersion"],
                 revision=info.get("PlayerRevision"), sdk=info["DTSDKName"], signed=signed, arch=architectures,

@@ -1,8 +1,155 @@
 import MediaCore
 import SwiftUI
 
+private struct SkipPicker: View {
+    let title: LocalizedStringKey
+    let field: ConfigurationSnapshot.Preference
+    @AppStorage private var mode: SkipMode
+
+    init(_ title: LocalizedStringKey, field: ConfigurationSnapshot.Preference, kind: String) {
+        self.title = title
+        self.field = field
+        _mode = AppStorage(wrappedValue: SkipMode.mode(for: kind), field.rawValue)
+    }
+
+    var body: some View {
+        Picker(title, selection: $mode) {
+            Text("Off").tag(SkipMode.off)
+            Text("Manual").tag(SkipMode.manual)
+            Text("Automatic").tag(SkipMode.automatic)
+        }.accessibilityIdentifier(field.rawValue)
+    }
+}
+
+struct EpisodeOptions: View {
+    @AppStorage("playback.lookup.introDB") private var introDB = false
+    @AppStorage("playback.lookup.theIntroDB") private var theIntroDB = false
+    @AppStorage(ViewingPreferences.autoplay) private var autoplay = ViewingPreferences.autoplayByDefault
+
+    var body: some View {
+        Toggle("Autoplay Next Episode", isOn: $autoplay)
+            .accessibilityIdentifier("settings.autoplay")
+        SkipPicker("Skip Intro", field: .introMode, kind: "Intro")
+        SkipPicker("Skip Recap", field: .recapMode, kind: "Recap")
+        SkipPicker("Skip Credits", field: .creditsMode, kind: "Outro")
+        #if os(tvOS)
+            Text("Community Skip Buttons").font(.headline)
+            communitySettings
+        #else
+            DisclosureGroup("Community Skip Buttons") { communitySettings }
+        #endif
+    }
+
+    private var communitySettings: some View {
+        Group {
+            Text("For missing markers only. IntroDB.app receives the IMDb series ID and episode numbers. TheIntroDB.org receives the TVDB series ID, episode numbers and runtime. Community timings always require a tap.")
+                .font(.subheadline)
+            Toggle("TheIntroDB.org", isOn: $theIntroDB)
+            Toggle("IntroDB.app", isOn: $introDB)
+        }
+    }
+}
+
+private struct AutoplaySettings: View {
+    @AppStorage("playback.countdown") private var seconds = 10
+    @AppStorage("playback.limit") private var limit = 0
+    @AppStorage("playback.checkIn") private var checkIn = 3
+
+    var body: some View {
+        Section {
+            Picker("Countdown", selection: $seconds) {
+                ForEach([5, 10, 15, 30], id: \.self) { Text("\($0) seconds").tag($0) }
+            }
+            Picker("Stop After", selection: $limit) {
+                Text("No Limit").tag(0)
+                Text("Current Item").tag(1)
+                ForEach(2...10, id: \.self) { Text("\($0) items").tag($0) }
+            }
+            Picker("Still Watching?", selection: $checkIn) {
+                Text("Off").tag(0)
+                ForEach([2, 3, 4, 5], id: \.self) { Text("After \($0) items").tag($0) }
+            }
+        } header: {
+            Text("Autoplay")
+        } footer: {
+            Text("The limit includes the current movie or episode. After unattended playback, confirmation is required to continue.")
+        }
+    }
+}
+
+#if os(macOS)
+enum MacAction: String, CaseIterable, Identifiable {
+    case play = "Play or Pause"
+    case back = "Back 10 Seconds"
+    case forward = "Forward 10 Seconds"
+    case previous = "Previous Channel"
+    case next = "Next Channel"
+    case full = "Full Screen"
+    case last = "Last Channel"
+    var id: String { rawValue }
+
+    var defaultKey: KeyEquivalent {
+        switch self {
+        case .play: .space
+        case .back: .leftArrow
+        case .forward: .rightArrow
+        case .previous: .upArrow
+        case .next: .downArrow
+        case .full: "f"
+        case .last: "r"
+        }
+    }
+
+    func key(_ mapping: String) -> KeyEquivalent {
+        guard let index = Self.allCases.firstIndex(of: self), mapping.count == Self.allCases.count else { return defaultKey }
+        let letter = Array(mapping)[index]
+        return letter == "-" ? defaultKey : KeyEquivalent(letter)
+    }
+
+    func binding(_ mapping: Binding<String>) -> Binding<String> {
+        Binding(get: {
+            let code = key(mapping.wrappedValue)
+            return code == defaultKey ? "-" : String(code.character)
+        }, set: { newValue in
+            var keys = Self.allCases.map { $0.key(mapping.wrappedValue).character }
+            guard let index = Self.allCases.firstIndex(of: self), let code = newValue.first else { return }
+            keys[index] = code == "-" ? defaultKey.character : code
+            guard Set(keys).count == keys.count else { return }
+            mapping.wrappedValue = String(zip(Self.allCases, keys).map { $0.defaultKey.character == $1 ? "-" : $1 })
+        })
+    }
+}
+
+private struct MacControls: View {
+    @AppStorage("mac.shortcuts") private var mapping = ""
+    @AppStorage("mac.scrollSeek") private var scroll = false
+    @AppStorage("mac.sideButtons") private var mouse = true
+    @AppStorage("mac.above") private var above = false
+    var body: some View {
+        Section("Mac Controls") {
+            Toggle("Keep player on top", isOn: $above)
+            Toggle("Seek with scroll wheel", isOn: $scroll)
+            Toggle("Use mouse side buttons", isOn: $mouse)
+            ForEach(MacAction.allCases) { action in
+                Picker(action.rawValue, selection: action.binding($mapping)) {
+                    Text("Default").tag("-")
+                    ForEach(Array("abcdefghijklmnopqrstuvwxyz"), id: \.self) { letter in
+                        if !MacAction.allCases.contains(where: {
+                            $0 != action && ($0.key(mapping).character == letter || $0.defaultKey.character == letter)
+                        }), letter != action.defaultKey.character {
+                            Text(String(letter).uppercased()).tag(String(letter))
+                        }
+                    }
+                }
+            }
+            Button("Restore Default Shortcuts") { mapping = "" }
+        }
+    }
+}
+#endif
+
 struct PlaybackSettings: View {
-    @AppStorage(ViewingPreferences.autoplay) private var autoplay = false
+    @AppStorage(ViewingPreferences.smartResume) private var smartResume = false
     @AppStorage(ViewingPreferences.audio) private var audio = "original"
     @AppStorage(ViewingPreferences.subtitles) private var subtitles = "server"
     #if !KATER_AV_ONLY
@@ -23,13 +170,25 @@ struct PlaybackSettings: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Autoplay Next Episode", isOn: $autoplay)
-                    .accessibilityIdentifier("settings.autoplay")
+                EpisodeOptions()
+            } header: {
+                Text("Episodes")
             } footer: {
                 Text(
-                    "After an episode ends, you have 10 seconds to cancel. Playback waits while the app is in the background."
+                    "Manual credits count down near the end. Automatic starts at the final credits marker. Off waits until playback ends."
                 )
             }
+            AutoplaySettings()
+            #if os(macOS)
+                MacControls()
+            #endif
+            Section {
+                Toggle("Smart Resume", isOn: $smartResume)
+                    .accessibilityIdentifier("settings.smartResume")
+            } footer: {
+                Text("Resume 10 seconds earlier after a break of at least 15 minutes.")
+            }
+            CaptionStyleSettings()
             Section {
                 Picker("Audio", selection: $audio) {
                     Text("Original when available").tag("original")
@@ -37,6 +196,7 @@ struct PlaybackSettings: View {
                 }
                 Picker("Subtitles", selection: $subtitles) {
                     Text("Jellyfin default").tag("server")
+                    Text("Forced only in the audio language").tag("forced")
                     Text("Off").tag("off")
                     languages
                 }
@@ -101,13 +261,7 @@ struct PlaybackSettings: View {
 struct NextEpisodeView: View {
     let film: Film
     @Environment(Playback.self) private var playback
-    @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-    @AppStorage(ViewingPreferences.autoplay) private var autoplay = false
-    @State private var cancelled = false
-    @State private var remaining = 10
-
-    private var running: Bool { autoplay && !cancelled && !voiceOver && scenePhase == .active }
+    @AppStorage(ViewingPreferences.autoplay) private var autoplay = ViewingPreferences.autoplayByDefault
 
     var body: some View {
         ZStack {
@@ -124,18 +278,11 @@ struct NextEpisodeView: View {
                         .font(.headline)
                     Text(film.name).font(.largeTitle.bold())
                     Text(film.subtitle).font(.title3.weight(.medium))
-                    if !film.overview.isEmpty { Text(film.overview).lineLimit(3) }
-                    Button {
-                        playback.advance()
-                    } label: {
-                        Label(running ? "Play Next in \(remaining)" : "Play Next Episode", systemImage: "play.fill")
-                            .font(.headline.monospacedDigit()).frame(maxWidth: .infinity)
-                    }.buttonStyle(.borderedProminent).controlSize(.large).tint(.white).foregroundStyle(.black)
-                        .accessibilityIdentifier("next.play")
-                    if running {
-                        Button("Cancel Autoplay") { cancelled = true }
-                            .buttonStyle(.glass).controlSize(.large).accessibilityIdentifier("next.cancel")
+                    if !film.overview.isEmpty { Text(film.overview).spoiler(for: film).lineLimit(3) }
+                    if autoplay && playback.confirmNext {
+                        Text("Still watching?").font(.title2.bold()).accessibilityIdentifier("next.confirm")
                     }
+                    NextActions(film: film, credits: false)
                     Button("Close") { playback.stop() }
                         .buttonStyle(.glass).controlSize(.large).accessibilityIdentifier("playback.close")
                 }
@@ -143,17 +290,58 @@ struct NextEpisodeView: View {
             }.defaultScrollAnchor(.center, for: .alignment)
         }
         .environment(\.colorScheme, .dark)
-        .task(id: running) {
-            guard running else { return }
-            while remaining > 0 {
-                do { try await Task.sleep(for: .seconds(1)) } catch { return }
-                guard !Task.isCancelled, running, playback.nextEpisode?.id == film.id else { return }
-                remaining -= 1
-            }
-            if running && !Task.isCancelled { playback.advance() }
-        }
         #if os(tvOS) || os(macOS)
             .onExitCommand { playback.stop() }
         #endif
+    }
+}
+
+/// Both presentations share the same clock, including when a short outro ends mid-countdown.
+struct NextActions: View {
+    let film: Film
+    let credits: Bool
+    @Environment(Playback.self) private var playback
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @AppStorage(ViewingPreferences.autoplay) private var autoplay = ViewingPreferences.autoplayByDefault
+
+    private var automatic: Bool {
+        autoplay && !playback.run.cancelled && !playback.confirmNext && !voiceOver && !playback.stopAfterItem
+    }
+
+    var body: some View {
+        let remaining = playback.run.remaining ?? playback.countdownSeconds
+        let running = automatic && scenePhase == .active && (!credits || !playback.paused)
+        if !credits || automatic || (voiceOver && autoplay && !playback.run.cancelled && !playback.confirmNext) {
+            let layout = credits ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 12))
+            layout {
+                Button {
+                    playback.advance()
+                } label: {
+                    let manual: LocalizedStringKey = film.isEpisode ? "Play Next Episode" : "Play Next"
+                    let title: LocalizedStringKey = automatic && remaining > 0 ? "Play Next in \(remaining)" : manual
+                    Label(title, systemImage: "play.fill")
+                        .font(.headline.monospacedDigit()).frame(maxWidth: credits ? nil : .infinity)
+                }.buttonStyle(.borderedProminent).controlSize(.large).tint(.white).foregroundStyle(.black)
+                    .accessibilityIdentifier("next.play")
+                if automatic {
+                    Button { playback.cancelAutoplay() } label: {
+                        if credits {
+                            Image(systemName: "xmark").accessibilityLabel("Cancel Autoplay")
+                        } else { Text("Cancel Autoplay") }
+                    }.buttonStyle(.glass).controlSize(.large).accessibilityIdentifier("next.cancel")
+                }
+            }
+            .task(id: running) {
+                guard running else { return }
+                if remaining == 0 && !credits { playback.tickAutoplay(for: film.id); return }
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                    guard !Task.isCancelled, running else { return }
+                    playback.tickAutoplay(for: film.id)
+                    if playback.run.remaining == 0 { return }
+                }
+            }
+        }
     }
 }

@@ -95,3 +95,193 @@ private func entry(
     #expect(marks[2].contains(2, duration: 20))
     #expect(marks[3].contains(2, duration: 20))
 }
+
+@Test func introSkipWaitsForPlaybackAndOnlyRunsOnce() {
+    let intro = MediaSegment(kind: "Intro", startTicks: 10_000_000, endTicks: 50_000_000)
+    var skip = SegmentSkips()
+    #expect(skip.automaticTarget(for: intro, at: 0, duration: 60, playing: true, seeking: false) == nil)
+    #expect(skip.automaticTarget(for: intro, at: 1, duration: 60, playing: false, seeking: false) == nil)
+    #expect(skip.automaticTarget(for: intro, at: 2, duration: 60, playing: true, seeking: true) == nil)
+    #expect(skip.automaticTarget(for: intro, at: 3, duration: 60, playing: true, seeking: false) == 5)
+    // An imprecise seek or an intentional rewind must not jump again.
+    #expect(skip.automaticTarget(for: intro, at: 4.99, duration: 60, playing: true, seeking: false) == nil)
+    #expect(skip.automaticTarget(for: intro, at: 1, duration: 60, playing: true, seeking: false) == nil)
+    #expect(intro.contains(1, duration: 60))
+    var manual = SegmentSkips()
+    manual.recordSkip(intro)
+    #expect(manual.automaticTarget(for: intro, at: 1, duration: 60, playing: true, seeking: false) == nil)
+}
+
+@Test func autoSkipNeverAppliesToPreviewsOrSkipsTheEpisode() {
+    var skip = SegmentSkips()
+    for kind in ["Preview", "Unknown"] {
+        let marker = MediaSegment(kind: kind, startTicks: 0, endTicks: 50_000_000)
+        #expect(skip.automaticTarget(for: marker, at: 2, duration: 60, playing: true, seeking: false) == nil)
+    }
+    let intro = MediaSegment(kind: "Intro", startTicks: 0, endTicks: 50_000_000)
+    for duration: Double in [0, 4.9, 5, .nan, .infinity] {
+        #expect(skip.automaticTarget(for: intro, at: 2, duration: duration, playing: true, seeking: false) == nil)
+    }
+    #expect(skip.automaticTarget(for: intro, at: 5, duration: 60, playing: true, seeking: false) == nil)
+    #expect(skip.automaticTarget(for: intro, at: 0, duration: 60, playing: true, seeking: false) == 5)
+}
+
+@Test func introChaptersNeedAnUnambiguousEndAndMatchingTimeline() throws {
+    func chapters(_ name: String, matching: Bool = true) throws -> Scenes {
+        let metadata = """
+            {"Chapters":[{"StartPositionTicks":200000000,"Name":"Intro"},
+                         {"StartPositionTicks":100000000,"Name":"Part One"},
+                         {"StartPositionTicks":20000000,"Name":"\(name)"}]}
+            """
+        return try Scenes(data: Data(metadata.utf8), item: "episode", source: "file", duration: 60, useChapters: matching)
+    }
+    let expected = MediaSegment(kind: "Intro", startTicks: 20_000_000, endTicks: 100_000_000)
+    let scenes = try chapters(" Opening Credits ")
+    #expect(MediaSegment.playbackMarkers([], scenes: scenes, duration: 60) == [expected])
+    #expect(try MediaSegment.playbackMarkers([], scenes: chapters("INTRO"), duration: 60) == [expected])
+    #expect(try MediaSegment.playbackMarkers([], scenes: chapters("Introduction"), duration: 60).isEmpty)
+    #expect(try MediaSegment.playbackMarkers([], scenes: chapters("Intro", matching: false), duration: 60).isEmpty)
+    #expect(MediaSegment.playbackMarkers([], scenes: nil, duration: 60).isEmpty)
+    let explicit = MediaSegment(kind: "Intro", startTicks: 0, endTicks: 15_000_000)
+    let recap = MediaSegment(kind: "Recap", startTicks: 0, endTicks: 90_000_000)
+    #expect(MediaSegment.playbackMarkers([explicit], scenes: scenes, duration: 60) == [explicit])
+    #expect(MediaSegment.playbackMarkers([recap], scenes: scenes, duration: 60) == [recap])
+}
+
+@Test func autoplayHonoursCreditsBoundariesAndMode() {
+    let credits = MediaSegment(kind: "Outro", startTicks: 100_000_000, endTicks: 600_000_000)
+    func counts(_ mode: SkipMode, _ position: Double, duration: Double = 60, rate: Double = 1) -> Bool {
+        ViewingRun.countsDuringCredits(credits, mode: mode, duration: duration, position: position, rate: rate, seconds: 5)
+    }
+    #expect(!counts(.automatic, 9.9))
+    #expect(counts(.automatic, 10))
+    #expect(!counts(.manual, 10))
+    #expect(counts(.manual, 55))
+    #expect(counts(.manual, 50, rate: 2))
+    #expect(!counts(.manual, 51, rate: 0.5))
+    #expect(!counts(.off, 59))
+    #expect(!counts(.automatic, 58, duration: 61))
+    #expect(!counts(.automatic, 60))
+    let whole = MediaSegment(kind: "Outro", startTicks: 0, endTicks: 600_000_000)
+    #expect(!ViewingRun.countsDuringCredits(
+        whole, mode: .automatic, duration: 60, position: 0, rate: 1, seconds: 5))
+    var skips = SegmentSkips()
+    #expect(skips.automaticTarget(for: whole, at: 0, duration: 60, playing: true, seeking: false) == nil)
+}
+
+@Test func countdownSurvivesEndCardAndRespectsSleepAndCheckIn() {
+    var run = ViewingRun()
+    #expect(run.shouldStop(limit: 0, endOfItem: true))
+    #expect(run.shouldStop(limit: 1, endOfItem: false))
+    #expect(!run.shouldStop(limit: 0, endOfItem: false))
+    for _ in 0..<4 { #expect(run.tick(seconds: 5) == false) }
+    #expect(run.remaining == 1)
+    #expect(run.tick(seconds: 5) == true)
+    run.advance(automatic: true)
+    #expect(run.remaining == nil)
+    #expect(!run.needsConfirmation(after: 3))
+    #expect(run.shouldStop(limit: 2, endOfItem: false))
+    run.advance(automatic: true)
+    #expect(run.needsConfirmation(after: 3))
+    #expect(!run.needsConfirmation(after: 0))
+    run.interacted()
+    #expect(!run.needsConfirmation(after: 3))
+    #expect(run.shouldStop(limit: 3, endOfItem: false))
+    run.cancel()
+    for _ in 0..<6 { #expect(run.tick(seconds: 5) == false) }
+    run.advance(automatic: false)
+    #expect(!run.cancelled)
+    #expect(run.tick(seconds: 10) == false)
+    #expect(run.remaining == 9)
+    run.resetClock()
+    #expect(run.remaining == nil)
+}
+
+@Test func modesMigrateAndSkipsConsumeOnlyTheirOwnMarker() throws {
+    let name = "test.kater.modes.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    defaults.set(true, forKey: "playback.skipIntros")
+    #expect(SkipMode.mode(for: "Intro", defaults: defaults) == .automatic)
+    defaults.set("off", forKey: "playback.introMode")
+    defaults.set("automatic", forKey: "playback.recapMode")
+    #expect(SkipMode.mode(for: "Intro", defaults: defaults) == .off)
+    #expect(SkipMode.mode(for: "Recap", defaults: defaults) == .automatic)
+    #expect(SkipMode.mode(for: "Outro", defaults: defaults) == .manual)
+    var skips = SegmentSkips()
+    for kind in ["Recap", "Intro", "Outro"] {
+        let marker = MediaSegment(kind: kind, startTicks: 0, endTicks: 30_000_000)
+        #expect(skips.automaticTarget(for: marker, at: 1, duration: 10, playing: true, seeking: false) == 3)
+        #expect(skips.automaticTarget(for: marker, at: 2, duration: 10, playing: true, seeking: false) == nil)
+    }
+}
+
+@Test func queueIsOrderedDistinctAndScopedToTheConnection() {
+    let account = UUID()
+    let a = entry(account.uuidString + "/1")
+    let b = entry(account.uuidString + "/2", episode: "S1 E1")
+    let c = entry(account.uuidString + "/3", episode: "S1 E2")
+    var queue = PlaybackQueue()
+    for film in [a, b, c, a] { queue.add(film) }
+    #expect(queue.items == [a, b, c])
+    queue.add(c, next: true)
+    #expect(queue.items == [c, a, b])
+    queue.move(c.id, by: -1)
+    #expect(queue.first(for: account) == c)
+    #expect(queue.first(for: UUID()) == nil)
+    queue.move(a.id, by: 1)
+    #expect(queue.items == [c, b, a])
+    queue.shuffle()
+    #expect(Set(queue.items) == [a, b, c])
+    queue.remove(b.id)
+    #expect(Set(queue.items) == [a, c])
+    queue.clear()
+    #expect(queue.items.isEmpty)
+}
+
+@Test func resumeRequiresAnOldTimestampAndFinishTimeRespectsSpeed() {
+    let now = Date(timeIntervalSince1970: 3600)
+    #expect(ViewingRun.resume(at: 120, after: 899) == 120)
+    #expect(ViewingRun.resume(at: 120, after: 900) == 110)
+    #expect(ViewingRun.resume(at: 120, lastPlayed: nil, now: now) == 120)
+    #expect(ViewingRun.resume(at: 120, lastPlayed: "unknown", now: now) == 120)
+    #expect(ViewingRun.resume(at: 120, lastPlayed: "1970-01-01T00:45:01Z", now: now) == 120)
+    #expect(ViewingRun.resume(at: 120, lastPlayed: "1970-01-01T00:45:00.0000000Z", now: now) == 110)
+    #expect(ViewingRun.resume(at: 5, lastPlayed: "1970-01-01T00:20:00Z", now: now) == 0)
+    #expect(ViewingRun.secondsLeft(duration: 100, position: 40, rate: 1.5) == 40)
+    #expect(ViewingRun.secondsLeft(duration: 100, position: 40, rate: 0) == nil)
+    #expect(ViewingRun.secondsLeft(duration: .infinity, position: 40, rate: 1) == nil)
+}
+
+@Test func episodeSpoilersAndPrivateViewingChoices() throws {
+    var film = entry("a/1", episode: "S1 E1", position: 100)
+    film.stillID = "spoiler"
+    let fallback = Film(id: "a/2", itemID: "2", title: "Test", series: "Series", seriesID: "tv",
+        episode: "S1 E2", overview: "", position: 0, duration: 300, imageID: "2", year: nil)
+    #expect(fallback.usesEpisodePoster)
+    #expect(!ArtworkKey.images(for: fallback, cinematic: true, hideSpoilers: true).contains { $0.id == "2" })
+    #expect(film.unwatchedEpisode)
+    #expect(!entry("a/movie").unwatchedEpisode)
+    #expect(!ArtworkKey.images(for: film, cinematic: true, hideSpoilers: true).contains { $0.id == "spoiler" })
+    var shelf = Shelf()
+    shelf.films = [film]
+    shelf.dismissedTitles = [film.titleItemID]
+    func ticket(_ source: String, _ index: Int) -> Ticket {
+        Ticket(item: film, url: URL(fileURLWithPath: "/sample"), session: "", mediaSource: source,
+            route: .direct, audio: [], captions: [], audioIndex: nil, captionIndex: index)
+    }
+    shelf.setSubtitleDelay(-800, for: ticket("A", 3))
+    shelf.setSubtitleDelay(500, for: ticket("B", 3))
+    var restored = try JSONDecoder().decode(Shelf.self, from: JSONEncoder().encode(shelf))
+    #expect(restored.dismissedTitles == ["tv"])
+    #expect(restored.films.first?.position == 100)
+    #expect(restored.subtitleDelay(for: ticket("A", 3)) == -800)
+    #expect(restored.subtitleDelay(for: ticket("A", 4)) == 0)
+    #expect(restored.subtitleDelay(for: ticket("B", 3)) == 500)
+    restored.setSubtitleDelay(0, for: ticket("A", 3))
+    #expect(restored.subtitleDelay(for: ticket("A", 3)) == 0)
+    #expect(restored.subtitleDelay(for: ticket("B", 3)) == 500)
+    film.setWatched(true)
+    #expect(!film.unwatchedEpisode)
+    #expect(ArtworkKey.images(for: film, cinematic: true, hideSpoilers: true).contains { $0.id == "spoiler" })
+}

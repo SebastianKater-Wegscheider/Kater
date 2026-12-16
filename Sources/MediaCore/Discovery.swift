@@ -21,6 +21,7 @@ public struct TitleInfo: Decodable, Sendable {
     public let year: Int?
     public let rating: String?
     public let score: Double?
+    public internal(set) var ratings: [LibraryScore]? = nil
     public let people: [Person]?
     public let backdrops: [String]?
     private enum CodingKeys: String, CodingKey {
@@ -38,17 +39,68 @@ public struct MediaSegment: Decodable, Equatable, Sendable {
     public let kind: String
     let startTicks: Int64
     let endTicks: Int64
+    public internal(set) var community = false
     public var end: Double { Double(endTicks) / 10_000_000 }
     private enum CodingKeys: String, CodingKey {
         case kind = "Type"
         case startTicks = "StartTicks"
         case endTicks = "EndTicks"
     }
+    func valid(duration: Double) -> Bool {
+        ["Intro", "Outro", "Recap", "Preview"].contains(kind) && startTicks >= 0 && endTicks > startTicks
+            && duration.isFinite && duration > 0 && (kind == "Intro" ? end < duration : end <= duration + 1)
+    }
+
     public func contains(_ seconds: Double, duration: Double) -> Bool {
-        guard ["Intro", "Outro", "Recap", "Preview"].contains(kind), startTicks >= 0, endTicks > startTicks,
-            duration.isFinite, duration > 0, end <= duration + 1
-        else { return false }
-        return seconds >= Double(startTicks) / 10_000_000 && seconds < end
+        valid(duration: duration) && seconds >= Double(startTicks) / 10_000_000 && seconds < end
+    }
+
+    /// Jellyfin segments take precedence over chapters, including when a recap overlaps an intro.
+    public static func playbackMarkers(_ segments: [Self], scenes: Scenes?, duration: Double) -> [Self] {
+        var valid = segments.filter { $0.valid(duration: duration) }
+        guard let chapters = scenes?.chapters else { return valid }
+        if !valid.contains(where: { $0.kind == "Outro" }), let last = chapters.last,
+           ["credits", "closing credits", "end credits"].contains(last.name?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""),
+           last.seconds >= duration * 0.65, duration - last.seconds <= 900,
+           let start = Int64(exactly: (last.seconds * 1e7).rounded()), let end = Int64(exactly: (duration * 1e7).rounded()),
+           !valid.contains(where: { $0.endTicks > start }) {
+            let outro = Self(kind: "Outro", startTicks: start, endTicks: end)
+            if outro.valid(duration: duration) { valid.append(outro) }
+        }
+        guard !valid.contains(where: { $0.kind == "Intro" }) else { return valid }
+        for (chapter, next) in zip(chapters, chapters.dropFirst()) {
+            guard let name = chapter.name?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+                name == "intro" || name == "opening credits",
+                let start = Int64(exactly: (chapter.seconds * 10_000_000).rounded()),
+                let end = Int64(exactly: (next.seconds * 10_000_000).rounded()),
+                !valid.contains(where: { $0.startTicks < end && $0.endTicks > start })
+            else { continue }
+            let intro = Self(kind: "Intro", startTicks: start, endTicks: end)
+            if intro.valid(duration: duration) { return valid + [intro] }
+        }
+        return valid
+    }
+}
+
+/// Consume the automatic jump before seeking. A failed seek or a rewind must not trigger a loop.
+public struct SegmentSkips: Sendable {
+    private var consumed: [MediaSegment] = []
+
+    public init() {}
+
+    public mutating func recordSkip(_ marker: MediaSegment) {
+        if !consumed.contains(marker) { consumed.append(marker) }
+    }
+
+    public mutating func automaticTarget(
+        for marker: MediaSegment, at position: Double, duration: Double, playing: Bool, seeking: Bool
+    ) -> Double? {
+        guard playing, !seeking, !marker.community, marker.kind != "Preview", !consumed.contains(marker),
+            marker.contains(position, duration: duration),
+            marker.end < duration || (marker.kind == "Outro" && marker.startTicks > 0)
+        else { return nil }
+        recordSkip(marker)
+        return min(marker.end, duration)
     }
 }
 
@@ -87,7 +139,7 @@ extension Jellyfin {
             [
                 "limit": "32", "enableResumable": "false", "enableRewatching": "false", "enableUserData": "false",
             ])
-        return page.items.map { account.id.uuidString + "/" + $0.id }
+        return page.items.map { account.mediaID($0.id) }
     }
 
     public func savedTitles() async throws -> Set<String> {

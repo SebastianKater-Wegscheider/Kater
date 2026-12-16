@@ -30,7 +30,7 @@ enum HTTP {
         return policy.anchors.withLock { $0[host.lowercased()]?[url.port ?? 443] }
     }
 
-    private static let session: URLSession = {
+    static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
         config.httpShouldSetCookies = false
@@ -41,17 +41,18 @@ enum HTTP {
 
     // XMLTV can be hundreds of megabytes. Consume the session's temporary
     // download in place and discard it even if parsing fails or is cancelled.
-    static func guide(_ url: URL, ids: Set<String>) async throws -> Guide.Schedule {
+    static func guide(_ url: URL, ids: Set<String>, history: [String: TimeInterval] = [:]) async throws -> Guide.Schedule {
         let (file, response) = try await session.download(from: url)
         defer { try? FileManager.default.removeItem(at: file) }
         try PlaybackIssue.check(response)
         try Task.checkCancellation()
-        return try Guide.schedule(file: file, ids: ids, source: url)
+        return try Guide.schedule(file: file, ids: ids, source: url, history: history)
     }
 
-    static func image(_ url: URL, authorization: String? = nil, limit: Int = 1_048_576) async throws -> Data {
+    static func image(_ url: URL, authorization: String? = nil, embyToken: String? = nil, limit: Int = 1_048_576) async throws -> Data {
         var request = URLRequest(url: url)
         if let authorization { request.setValue(authorization, forHTTPHeaderField: "Authorization") }
+        if let embyToken { request.setValue(embyToken, forHTTPHeaderField: "X-Emby-Token") }
         let (bytes, response) = try await session.bytes(for: request)
         defer { bytes.task.cancel() }
         try PlaybackIssue.check(response)
@@ -66,11 +67,12 @@ enum HTTP {
     }
 
     static func data(_ url: URL, authorization: String? = nil, post: Data? = nil, delete: Bool = false,
-        language: String? = nil) async throws
+        language: String? = nil, embyToken: String? = nil) async throws
         -> Data
     {
         var request = URLRequest(url: url)
         if let authorization { request.setValue(authorization, forHTTPHeaderField: "Authorization") }
+        if let embyToken { request.setValue(embyToken, forHTTPHeaderField: "X-Emby-Token") }
         if let language { request.setValue(language, forHTTPHeaderField: "Accept-Language") }
         if delete {
             request.httpMethod = "DELETE"
@@ -129,7 +131,12 @@ private final class RedirectPolicy: NSObject, URLSessionDownloadDelegate {
         newRequest request: URLRequest,
         completionHandler: @escaping @Sendable (URLRequest?) -> Void
     ) {
-        guard let a = task.originalRequest?.url, let b = request.url,
+        guard task.originalRequest?.value(forHTTPHeaderField: "Api-Key") == nil,
+            task.originalRequest?.value(forHTTPHeaderField: "trakt-api-key") == nil,
+            task.originalRequest?.url?.host() != "api.themoviedb.org",
+            task.originalRequest?.value(forHTTPHeaderField: "X-Plex-Token") == nil,
+            task.originalRequest?.value(forHTTPHeaderField: "X-Plex-Client-Identifier") == nil,
+            let a = task.originalRequest?.url, let b = request.url,
             a.host() == b.host(), a.port == b.port, a.scheme == b.scheme
         else {
             completionHandler(nil)

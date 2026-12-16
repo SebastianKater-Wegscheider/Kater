@@ -21,15 +21,19 @@ public struct ArtworkKey: Codable, Hashable, Sendable {
 
     var cacheKey: NSString { "\(logo == true)/\(backdrop)/\(width)/\(id)/\(tag ?? "")" as NSString }
 
-    public static func images(for film: Film, still: Bool = false, cinematic: Bool = false) -> [Self] {
+    public static func images(
+        for film: Film, still: Bool = false, cinematic: Bool = false, hideSpoilers: Bool = false
+    ) -> [Self] {
         var images = [Self]()
         if cinematic, let id = film.backdropID ?? film.seriesID {
             images.append(Self(id, tag: film.backdropTag, backdrop: true, width: 1440))
         }
-        if still || cinematic, let id = film.stillID {
+        if still || cinematic, !(hideSpoilers && film.unwatchedEpisode), let id = film.stillID {
             images.append(Self(id, tag: film.stillTag, width: cinematic ? 1280 : 640))
         }
-        if let id = film.imageID, images.last?.id != id || images.last?.backdrop == true {
+        if let id = film.imageID, !(hideSpoilers && film.unwatchedEpisode && film.usesEpisodePoster),
+            images.last?.id != id || images.last?.backdrop == true
+        {
             images.append(Self(id, tag: film.imageTag, width: cinematic ? 1280 : 640))
         }
         return images
@@ -116,7 +120,11 @@ public final class ArtworkStore {
                 Task { (try? await vault.artwork(account.id)) ?? [:] }
             }
         ) { key in
-            try await client.image(key.id, backdrop: key.backdrop, width: key.width, logo: key.logo == true)
+            if account.source == .plex {
+                guard key.logo != true else { throw PlaybackIssue.missing }
+                return try await PlexServer(account).image(key.id, backdrop: key.backdrop, width: key.width)
+            }
+            return try await client.image(key.id, backdrop: key.backdrop, width: key.width, logo: key.logo == true)
         }
     }
 

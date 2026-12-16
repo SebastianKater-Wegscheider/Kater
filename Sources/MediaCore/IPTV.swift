@@ -18,7 +18,7 @@ public struct IPTV: Sendable {
             let result = try await xtream()
             shelf.channels = result
             if guide == nil { guide = try endpoint("xmltv.php") }
-        case .jellyfin: throw PlaybackIssue.invalidData
+        case .jellyfin, .emby, .plex: throw PlaybackIssue.invalidData
         }
         var seen = Set<String>()
         shelf.channels = shelf.channels.filter { seen.insert($0.id).inserted }
@@ -26,7 +26,11 @@ public struct IPTV: Sendable {
         if let guide {
             do {
                 let ids = Set(shelf.channels.map(\.guideID)).subtracting([""])
-                let schedule = try await HTTP.guide(guide, ids: ids)
+                var history = [String: TimeInterval]()
+                for channel in shelf.channels {
+                    if let archive = channel.catchUp { history[channel.guideID] = archive.history }
+                }
+                let schedule = try await HTTP.guide(guide, ids: ids, history: history)
                 shelf.applyGuide(schedule.programmes, now: Date())
                 for i in shelf.channels.indices where shelf.channels[i].logo == nil {
                     shelf.channels[i].logo = schedule.logos[shelf.channels[i].guideID]
@@ -44,7 +48,7 @@ public struct IPTV: Sendable {
     ) -> Channel {
         let hash = SHA256.hash(data: Data(key.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
         return Channel(
-            id: account.id.uuidString + "/" + hash, name: name, group: group, guideID: guideID, url: url,
+            id: account.mediaID(hash), name: name, group: group, guideID: guideID, url: url,
             logo: Self.logo(logo, relativeTo: account.address))
     }
 
@@ -66,6 +70,7 @@ public struct IPTV: Sendable {
         var id = ""
         var group = ""
         var logo = ""
+        var archive: CatchUp?
         func field(_ line: String, _ attribute: String) -> String {
             guard let start = line.range(of: attribute + "=\"", options: .caseInsensitive) else { return "" }
             return String(line[start.upperBound...].prefix(while: { $0 != "\"" }))
@@ -98,6 +103,8 @@ public struct IPTV: Sendable {
                 id = field(line, "tvg-id")
                 logo = field(line, "tvg-logo")
                 group = field(line, "group-title")
+                archive = CatchUp(mode: field(line, "catchup"), days: field(line, "catchup-days"),
+                    template: field(line, "catchup-source"))
             } else if line.hasPrefix("#EXTGRP:") {
                 group = String(line.dropFirst(8))
             } else if !line.hasPrefix("#"), !line.isEmpty {
@@ -105,12 +112,15 @@ public struct IPTV: Sendable {
                     name = ""
                     group = ""
                     logo = ""
+                    archive = nil
                     id = ""
                 }
                 guard let link = URL(string: line, relativeTo: account.address)?.absoluteURL,
                     let url = try? HTTP.address(link.absoluteString), !name.isEmpty
                 else { continue }
-                channels.append(channel(name, group, id, url, "\(id)|\(name)|\(group)|\(url.path)", logo: logo))
+                var station = channel(name, group, id, url, "\(id)|\(name)|\(group)|\(url.path)", logo: logo)
+                station.catchUp = archive
+                channels.append(station)
             }
         }
         return (channels, guide)
@@ -153,6 +163,22 @@ public struct IPTV: Sendable {
         return formats
     }
 
+    /// A second stream needs an explicit provider grant. A missing counter or
+    /// a delayed zero cannot override a single-stream subscription.
+    public func checkMultiview() async throws {
+        guard account.source == .xtream else { throw PlaybackIssue.unsupported }
+        let user = try await info()
+        guard let limit = Int("\(user["max_connections"] ?? "")"),
+            let active = Int("\(user["active_cons"] ?? "")"),
+            (user["allowed_output_formats"] as? [String])?.contains("m3u8") == true
+        else { throw PlaybackIssue.unsupported }
+        guard Self.allowsMultiview(limit: limit, active: active) else { throw PlaybackIssue.busy }
+    }
+
+    static func allowsMultiview(limit: Int, active: Int) -> Bool {
+        limit >= 2 && active >= 0 && max(1, active) < limit
+    }
+
     // Some Xtream servers still count a closed stream for several seconds.
     // Retry only the account lookup, never a request for video.
     static func waitForRelease(
@@ -171,7 +197,7 @@ public struct IPTV: Sendable {
     }
 
     public func hlsAlternative(for channel: Channel, formats: Set<String>) -> Channel? {
-        guard account.source == .xtream, channel.id.hasPrefix(account.id.uuidString + "/"),
+        guard account.source == .xtream, account.owns(channel.id),
             channel.url.pathExtension == "ts", formats.contains("m3u8")
         else { return nil }
         return Channel(
@@ -232,6 +258,7 @@ final class Guide: NSObject, XMLParserDelegate {
     private var root: String?
     private var dates = [String: Date]()
     private let formatter = DateFormatter()
+    private var history = [String: TimeInterval]()
 
     init(ids: Set<String>, now: Date) {
         self.ids = ids
@@ -245,26 +272,27 @@ final class Guide: NSObject, XMLParserDelegate {
         try schedule(data, ids: ids, source: nil, now: now).programmes
     }
 
-    static func schedule(file: URL, ids: Set<String>, source: URL?, now: Date = Date()) throws -> Schedule {
+    static func schedule(file: URL, ids: Set<String>, source: URL?, now: Date = Date(), history: [String: TimeInterval] = [:]) throws -> Schedule {
         let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize
         guard let size, size > 0, size <= downloadLimit else { throw PlaybackIssue.invalidData }
         let handle = try FileHandle(forReadingFrom: file)
         defer { try? handle.close() }
         if try handle.read(upToCount: 2) == Data([0x1f, 0x8b]) {
             // Raw gzip files still use the separate cap on expanded bytes.
-            return try schedule(Data(contentsOf: file, options: .mappedIfSafe), ids: ids, source: source, now: now)
+            return try schedule(Data(contentsOf: file, options: .mappedIfSafe), ids: ids, source: source, now: now, history: history)
         }
         guard let stream = InputStream(url: file) else { throw PlaybackIssue.invalidData }
-        return try parse(XMLParser(stream: stream), ids: ids, source: source, now: now)
+        return try parse(XMLParser(stream: stream), ids: ids, source: source, now: now, history: history)
     }
 
-    static func schedule(_ data: Data, ids: Set<String>, source: URL?, now: Date = Date()) throws -> Schedule {
-        try parse(XMLParser(data: uncompressed(data)), ids: ids, source: source, now: now)
+    static func schedule(_ data: Data, ids: Set<String>, source: URL?, now: Date = Date(), history: [String: TimeInterval] = [:]) throws -> Schedule {
+        try parse(XMLParser(data: uncompressed(data)), ids: ids, source: source, now: now, history: history)
     }
 
-    private static func parse(_ parser: XMLParser, ids: Set<String>, source: URL?, now: Date) throws -> Schedule {
+    private static func parse(_ parser: XMLParser, ids: Set<String>, source: URL?, now: Date, history: [String: TimeInterval]) throws -> Schedule {
         let guide = Guide(ids: ids, now: now)
         guide.source = source
+        guide.history = history
         parser.delegate = guide
         parser.shouldResolveExternalEntities = false
         parser.externalEntityResolvingPolicy = .never
@@ -302,7 +330,7 @@ final class Guide: NSObject, XMLParserDelegate {
             reading = nil
             fields.removeAll(keepingCapacity: true)
             guard let id = a["channel"], ids.contains(id),
-                let end = date(a["stop"] ?? ""), end > now,
+                let end = date(a["stop"] ?? ""), end > now.addingTimeInterval(-(history[id] ?? 0)),
                 let start = date(a["start"] ?? ""), start < end, start < now.addingTimeInterval(48 * 3600)
             else { return }
             slot = (id, start, end)
@@ -341,5 +369,55 @@ final class Guide: NSObject, XMLParserDelegate {
             }
             slot = nil
         }
+    }
+}
+
+/// A provider must advertise both the replay window and an explicit template.
+/// Only the same origin can receive a generated catch-up request.
+public struct CatchUp: Codable, Hashable, Sendable {
+    let days: Int
+    let pattern: String
+    let append: Bool
+
+    init?(mode: String, days: String, template: String) {
+        guard ["default", "append"].contains(mode.lowercased()), let window = Int(days), (1...31).contains(window),
+            template.contains("{utc}") || template.contains("{start}"), template.count < 4096 else { return nil }
+        append = mode.lowercased() == "append"
+        guard !append || template.hasPrefix("?") || template.hasPrefix("&") else { return nil }
+        self.days = window
+        pattern = template
+    }
+
+    var history: TimeInterval { Double(min(days, 7)) * 86400 }
+
+    func link(for show: Programme, on url: URL, now: Date) -> URL? {
+        guard show.start < now, now.timeIntervalSince(show.start) <= history,
+            show.end > show.start, show.end.timeIntervalSince(show.start) <= 86400 else { return nil }
+        var result = pattern
+        let start = Int64(show.start.timeIntervalSince1970)
+        let end = Int64(show.end.timeIntervalSince1970)
+        for (key, value) in [("utc", start), ("start", start), ("utcend", end),
+            ("duration", end - start), ("lutc", Int64(now.timeIntervalSince1970))] {
+            for sign in ["$", ""] {
+                result = result.replacingOccurrences(of: sign + "{" + key + "}", with: String(value))
+            }
+        }
+        guard !result.contains("{"), !result.contains("}") else { return nil }
+        if append {
+            result = url.absoluteString + (url.query == nil ? "?" : "&") + result.dropFirst()
+        }
+        guard let address = try? HTTP.address(result), address.scheme == url.scheme,
+            address.host() == url.host(), address.port == url.port, address.user == nil,
+            address.password == nil, address.fragment == nil, address != url else { return nil }
+        return address
+    }
+}
+
+extension Channel {
+    public func replay(_ programme: Programme, now: Date = .now) -> Channel? {
+        guard let link = catchUp?.link(for: programme, on: url, now: now),
+            programmes.contains(programme) else { return nil }
+        return Channel(id: id, name: name, group: group, guideID: guideID, url: link,
+            programmes: programmes, logo: logo, replayTitle: programme.title)
     }
 }

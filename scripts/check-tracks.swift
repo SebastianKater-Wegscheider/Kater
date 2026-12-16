@@ -150,8 +150,8 @@ struct CheckTracks {
         let destination = Playback()
         source.player.isMuted = true
         destination.player.isMuted = true
-        source.history = { a.history }
-        destination.history = { b.history }
+        source.history = { _ in a.history }
+        destination.history = { _ in b.history }
         do {
             let password = try String(contentsOfFile: ".local/jf/test-password", encoding: .utf8)
             let first = try await session(a, password: password)

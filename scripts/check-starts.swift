@@ -99,7 +99,7 @@ struct CheckStarts {
 
     func run() async throws {
         playback.player.isMuted = true
-        playback.history = { library.history }
+        playback.history = { _ in library.history }
         await library.restore()
         let password = try String(contentsOfFile: ".local/jf/test-password", encoding: .utf8)
         let input = try Account(

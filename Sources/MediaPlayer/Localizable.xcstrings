@@ -23,6 +23,28 @@
         }
       }
     },
+    "%lld items": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Titel"
+          }
+        }
+      }
+    },
+    "%lld minutes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Minuten"
+          }
+        }
+      }
+    },
     "%lld seasons": {
       "extractionState": "manual",
       "localizations": {
@@ -30,6 +52,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld Staffeln"
+          }
+        }
+      }
+    },
+    "%lld seconds": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Sekunden"
           }
         }
       }
@@ -89,6 +122,17 @@
         }
       }
     },
+    "Add to Queue": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zur Warteschlange hinzufügen"
+          }
+        }
+      }
+    },
     "Add to Watchlist": {
       "extractionState": "manual",
       "localizations": {
@@ -111,13 +155,13 @@
         }
       }
     },
-    "After an episode ends, you have 10 seconds to cancel. Playback waits while the app is in the background.": {
+    "After %lld items": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nach Ende einer Folge hast du zehn Sekunden Zeit zum Abbrechen. Im Hintergrund wartet die App."
+            "value": "Nach %lld Titeln"
           }
         }
       }
@@ -144,17 +188,6 @@
         }
       }
     },
-    "All groups": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alle Gruppen"
-          }
-        }
-      }
-    },
     "All channels": {
       "extractionState": "manual",
       "localizations": {
@@ -173,6 +206,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle Genres"
+          }
+        }
+      }
+    },
+    "All groups": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Gruppen"
           }
         }
       }
@@ -250,6 +294,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "App-Sprache"
+          }
+        }
+      }
+    },
+    "Applies to text rendered by Kater. Playback Info saves timing adjustments for each file and track.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gilt für Text, den Kater darstellt. Zeitkorrekturen in den Wiedergabeinfos werden pro Datei und Spur gespeichert."
           }
         }
       }
@@ -342,6 +397,17 @@
         }
       }
     },
+    "Autoplay": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatische Wiedergabe"
+          }
+        }
+      }
+    },
     "Autoplay Next Episode": {
       "extractionState": "manual",
       "localizations": {
@@ -393,6 +459,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zurück zu Live"
+          }
+        }
+      }
+    },
+    "Background": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hintergrund"
+          }
+        }
+      }
+    },
+    "Black": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schwarz"
+          }
+        }
+      }
+    },
+    "Bottom": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unten"
           }
         }
       }
@@ -617,6 +716,17 @@
         }
       }
     },
+    "Clear Queue": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warteschlange leeren"
+          }
+        }
+      }
+    },
     "Clear filters": {
       "extractionState": "manual",
       "localizations": {
@@ -837,6 +947,39 @@
         }
       }
     },
+    "Countdown": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Countdown"
+          }
+        }
+      }
+    },
+    "Current Item": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktueller Titel"
+          }
+        }
+      }
+    },
+    "Cyan": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cyan"
+          }
+        }
+      }
+    },
     "Default Search Focus": {
       "extractionState": "manual",
       "localizations": {
@@ -980,6 +1123,28 @@
         }
       }
     },
+    "End of Episode": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ende der Folge"
+          }
+        }
+      }
+    },
+    "End of Movie": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ende des Films"
+          }
+        }
+      }
+    },
     "Ended": {
       "extractionState": "manual",
       "localizations": {
@@ -1064,6 +1229,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Probiere den Programmführer ohne eigenen Anbieter aus."
+          }
+        }
+      }
+    },
+    "Extra Large": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sehr groß"
           }
         }
       }
@@ -1167,6 +1343,17 @@
         }
       }
     },
+    "Finishes at %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ende um %@"
+          }
+        }
+      }
+    },
     "Fit to Screen": {
       "extractionState": "manual",
       "localizations": {
@@ -1174,6 +1361,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "An Bildschirm anpassen"
+          }
+        }
+      }
+    },
+    "Font": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriftart"
           }
         }
       }
@@ -1284,6 +1482,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "HTTP überträgt Daten unverschlüsselt. Verwende HTTPS oder ein vertrauenswürdiges lokales Netzwerk."
+          }
+        }
+      }
+    },
+    "Hide Spoilers": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spoiler ausblenden"
           }
         }
       }
@@ -1438,6 +1647,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sprache"
+          }
+        }
+      }
+    },
+    "Large": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groß"
           }
         }
       }
@@ -1629,6 +1849,28 @@
         }
       }
     },
+    "Manual": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manuell"
+          }
+        }
+      }
+    },
+    "Manual credits count down near the end. Automatic starts at the final credits marker. Off waits until playback ends.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei „Manuell“ läuft der Countdown kurz vor Schluss. Bei „Automatisch“ beginnt er mit dem letzten Abspann. Bei „Aus“ startet er nach dem Ende."
+          }
+        }
+      }
+    },
     "Mark as Unwatched": {
       "extractionState": "manual",
       "localizations": {
@@ -1684,6 +1926,17 @@
         }
       }
     },
+    "Monospaced": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichtproportional"
+          }
+        }
+      }
+    },
     "More": {
       "extractionState": "manual",
       "localizations": {
@@ -1702,6 +1955,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ähnliche Titel"
+          }
+        }
+      }
+    },
+    "Move Down": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach unten"
+          }
+        }
+      }
+    },
+    "Move Up": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach oben"
           }
         }
       }
@@ -1805,6 +2080,17 @@
         }
       }
     },
+    "No Limit": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Limit"
+          }
+        }
+      }
+    },
     "No TV shows": {
       "extractionState": "manual",
       "localizations": {
@@ -1878,6 +2164,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine Filme"
+          }
+        }
+      }
+    },
+    "None": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keiner"
           }
         }
       }
@@ -2113,6 +2410,72 @@
         }
       }
     },
+    "Play Next": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Nächstes abspielen"
+          }
+        }
+      }
+    },
+    "Play Next Episode": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächste Folge abspielen"
+          }
+        }
+      }
+    },
+    "Play Next in %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächste Folge in %lld"
+          }
+        }
+      }
+    },
+    "Play Now": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt abspielen"
+          }
+        }
+      }
+    },
+    "Play Queue": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warteschlange"
+          }
+        }
+      }
+    },
+    "Play Queue (%lld)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warteschlange (%lld)"
+          }
+        }
+      }
+    },
     "Play from Beginning": {
       "extractionState": "manual",
       "localizations": {
@@ -2164,6 +2527,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wiedergabebericht …"
+          }
+        }
+      }
+    },
+    "Playback Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiedergabeeinstellungen"
           }
         }
       }
@@ -2241,6 +2615,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Playlist-URL"
+          }
+        }
+      }
+    },
+    "Position": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Position"
           }
         }
       }
@@ -2377,6 +2762,17 @@
         }
       }
     },
+    "Raised": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erhöht"
+          }
+        }
+      }
+    },
     "Read More": {
       "extractionState": "manual",
       "localizations": {
@@ -2472,6 +2868,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Entferne eine Quelle, um den gespeicherten Zugang und die lokalen Medienlisten zu löschen. Deine Einstellungen bleiben auf dem Gerät. Konto und Verlauf bleiben auf dem Server."
+          }
+        }
+      }
+    },
+    "Remove from Continue Watching": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus „Weiterschauen“ entfernen"
+          }
+        }
+      }
+    },
+    "Remove from Queue": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus Warteschlange entfernen"
           }
         }
       }
@@ -2597,6 +3015,17 @@
         }
       }
     },
+    "Restore to Continue Watching": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wieder unter „Weiterschauen“ anzeigen"
+          }
+        }
+      }
+    },
     "Resume": {
       "extractionState": "manual",
       "localizations": {
@@ -2604,6 +3033,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fortsetzen"
+          }
+        }
+      }
+    },
+    "Resume 10 seconds earlier after a break of at least 15 minutes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach mindestens 15 Minuten Pause startet die Wiedergabe 10 Sekunden früher."
           }
         }
       }
@@ -2685,6 +3125,17 @@
         }
       }
     },
+    "Rounded": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgerundet"
+          }
+        }
+      }
+    },
     "Same as app": {
       "extractionState": "manual",
       "localizations": {
@@ -2729,17 +3180,6 @@
         }
       }
     },
-    "Search groups": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gruppen suchen"
-          }
-        }
-      }
-    },
     "Search": {
       "extractionState": "manual",
       "localizations": {
@@ -2747,6 +3187,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Suche"
+          }
+        }
+      }
+    },
+    "Search groups": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppen suchen"
           }
         }
       }
@@ -2791,6 +3242,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Staffel %lld"
+          }
+        }
+      }
+    },
+    "Serif": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit Serifen"
           }
         }
       }
@@ -2905,6 +3367,17 @@
         }
       }
     },
+    "Shuffle Queue": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warteschlange mischen"
+          }
+        }
+      }
+    },
     "Sign In": {
       "extractionState": "manual",
       "localizations": {
@@ -2949,6 +3422,17 @@
         }
       }
     },
+    "Size": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Größe"
+          }
+        }
+      }
+    },
     "Skip Credits": {
       "extractionState": "manual",
       "localizations": {
@@ -2989,6 +3473,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rückblick überspringen"
+          }
+        }
+      }
+    },
+    "Sleep Timer": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einschlaftimer"
+          }
+        }
+      }
+    },
+    "Sleep at end": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopp am Ende"
+          }
+        }
+      }
+    },
+    "Small": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klein"
+          }
+        }
+      }
+    },
+    "Smart Resume": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intelligentes Fortsetzen"
           }
         }
       }
@@ -3070,6 +3598,17 @@
         }
       }
     },
+    "Standard": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard"
+          }
+        }
+      }
+    },
     "Star a channel to see it here": {
       "extractionState": "manual",
       "localizations": {
@@ -3077,6 +3616,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Markiere einen Sender mit einem Stern, damit er hier erscheint"
+          }
+        }
+      }
+    },
+    "Still Watching?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch da?"
+          }
+        }
+      }
+    },
+    "Still watching?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch da?"
+          }
+        }
+      }
+    },
+    "Stop After": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stoppen nach"
           }
         }
       }
@@ -3092,6 +3664,17 @@
         }
       }
     },
+    "Stops at %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopp um %@"
+          }
+        }
+      }
+    },
     "Streaming Quality": {
       "extractionState": "manual",
       "localizations": {
@@ -3099,6 +3682,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Streamingqualität"
+          }
+        }
+      }
+    },
+    "Subtitle Appearance": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untertiteldarstellung"
+          }
+        }
+      }
+    },
+    "Subtitle preview": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untertitelvorschau"
           }
         }
       }
@@ -3136,6 +3741,17 @@
         }
       }
     },
+    "System": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System"
+          }
+        }
+      }
+    },
     "TV Guide": {
       "extractionState": "manual",
       "localizations": {
@@ -3165,6 +3781,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Temporäre Untertitel verwenden vorhandene Textspuren. MPEG-TS-Sender werden im Arbeitsspeicher gepuffert. Bei HLS bestimmt der Anbieter den verfügbaren Zeitraum."
+          }
+        }
+      }
+    },
+    "Text Color": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Textfarbe"
+          }
+        }
+      }
+    },
+    "The limit includes the current movie or episode. After unattended playback, confirmation is required to continue.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der laufende Film oder die aktuelle Folge zählt mit. Nach mehreren Titeln ohne Eingabe ist eine Bestätigung erforderlich."
           }
         }
       }
@@ -3345,6 +3983,17 @@
         }
       }
     },
+    "Top": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oben"
+          }
+        }
+      }
+    },
     "Tracks": {
       "extractionState": "manual",
       "localizations": {
@@ -3352,6 +4001,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Spuren"
+          }
+        }
+      }
+    },
+    "Translucent": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durchscheinend"
           }
         }
       }
@@ -3451,6 +4111,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wähle bei einem Film oder einer Serie +, um den Titel in deinen Jellyfin-Favoriten zu speichern."
+          }
+        }
+      }
+    },
+    "Use Play Next or Add to Queue on a movie or episode.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei einem Film oder einer Folge „Als Nächstes abspielen“ oder „Zur Warteschlange hinzufügen“ wählen."
           }
         }
       }
@@ -3620,6 +4291,17 @@
         }
       }
     },
+    "White": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weiß"
+          }
+        }
+      }
+    },
     "Year": {
       "extractionState": "manual",
       "localizations": {
@@ -3627,6 +4309,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jahr"
+          }
+        }
+      }
+    },
+    "Yellow": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelb"
           }
         }
       }

@@ -18,6 +18,8 @@ struct LibraryGrid: View {
     @Environment(Library.self) private var library
     @Environment(\.dynamicTypeSize) private var type
     @State private var shows: Bool?
+    @State private var randomSelection = false
+    @State private var selectedSource: UUID?
     @State private var newest = false
     @State private var filter = LibraryFilter()
     private var collections: [Jellyfin.Collection] { library.folders + library.boxSets }
@@ -30,14 +32,15 @@ struct LibraryGrid: View {
     private var catalogue: Catalogue {
         guard let members else { return library.catalogue }
         return Catalogue(
-            library.films.filter { members.contains($0.itemID) || members.contains($0.titleItemID) },
-            resumeIDs: library.shelves[.jellyfin]?.resumeIDs ?? [])
+            library.films.filter { members.contains($0.id) || members.contains($0.scopedTitleID) },
+            resumeIDs: library.resumeIDs)
     }
 
     var body: some View {
         let index = catalogue
         let isTV = shows ?? index.movies.isEmpty
-        let titles = sorted(isTV ? index.shows : index.movies)
+        let filtered = sorted(isTV ? index.shows : index.movies)
+        let titles = selectedSource == nil && members == nil ? library.unique(filtered) : filtered
         let active = collections.first { $0.id == folder }
         #if os(tvOS)
             let gap: CGFloat = 40
@@ -45,6 +48,28 @@ struct LibraryGrid: View {
             let gap: CGFloat = 18
         #endif
         VStack(alignment: .leading, spacing: gap) {
+            HStack {
+                if library.visibleServers.count > 1 {
+                    Picker("Source", selection: $selectedSource) {
+                        Text("All Sources").tag(nil as UUID?)
+                        ForEach(library.visibleServers) { account in Text(account.label).tag(Optional(account.id)) }
+                    }.pickerStyle(.menu)
+                }
+                Spacer()
+                NavigationLink {
+                    CollectionList(series: isTV, rule: filter, source: selectedSource)
+                } label: { Label("Collections", systemImage: "square.stack") }
+                    .labelStyle(.iconOnly).accessibilityLabel("Collections")
+                Button { randomSelection = true } label: { Label("Surprise Me", systemImage: "dice") }
+                    .accessibilityIdentifier("library.surprise")
+            }
+            .sheet(isPresented: $randomSelection) {
+                SurpriseView(films: titles.map(\.suggested))
+            }
+            .onChange(of: selectedSource) { _, _ in folder = "" }
+            .onChange(of: library.visibleServers.map(\.id)) { _, ids in
+                if let selectedSource, !ids.contains(selectedSource) { self.selectedSource = nil; folder = "" }
+            }
             Picker("Library", selection: Binding(get: { isTV }, set: { shows = $0 })) {
                 Text("Movies").tag(false)
                 Text("TV Shows").tag(true)
@@ -151,7 +176,7 @@ struct LibraryGrid: View {
             loadedFolder = ""
             failed = false
             guard let active else { return }
-            members = library.shelves[.jellyfin]?.membership?[active.id]
+            members = library.cachedMembers(active)
             do {
                 let ids = try await library.members(of: active)
                 guard !Task.isCancelled else { return }
@@ -166,16 +191,209 @@ struct LibraryGrid: View {
 
     private func sorted(_ titles: [Catalogue.Title]) -> [Catalogue.Title] {
         let items =
-            filter == LibraryFilter()
+            filter == LibraryFilter() && selectedSource == nil
             ? titles
             : titles.filter {
-                filter.includes($0, metadata: library.discovery.metadata[$0.itemID])
+                (selectedSource == nil || library.account(for: $0.artwork)?.id == selectedSource)
+                    && filter.includes($0, metadata: library.discovery.metadata[$0.artwork.scopedTitleID])
             }
         return newest
             ? items.sorted {
-                (library.discovery.metadata[$0.itemID]?.year ?? $0.year ?? 0)
-                    > (library.discovery.metadata[$1.itemID]?.year ?? $1.year ?? 0)
+                (library.discovery.metadata[$0.artwork.scopedTitleID]?.year ?? $0.year ?? 0)
+                    > (library.discovery.metadata[$1.artwork.scopedTitleID]?.year ?? $1.year ?? 0)
             } : items
+    }
+}
+
+private struct CollectionList: View {
+    @Environment(Library.self) private var library
+    let series: Bool
+    let rule: LibraryFilter
+    let source: UUID?
+
+    var body: some View {
+        List {
+            ForEach(library.visibleServers.filter { source == nil || source == $0.id }) { account in
+                Section(account.label) {
+                    NavigationLink("Save Current Filters…") {
+                        GroupEditor(account: account, group: LibraryGroup(name: "", series: series, rule: rule))
+                    }
+                    NavigationLink("Create Ordered Collection…") {
+                        GroupEditor(account: account, group: LibraryGroup(name: "", series: series))
+                    }
+                    ForEach((library.libraries[account.id]?.groups ?? []).filter { $0.series == series }) { group in
+                        NavigationLink {
+                            GroupContents(account: account, group: group)
+                        } label: {
+                            Label(group.name, systemImage: group.rule == nil ? "list.number" : "line.3.horizontal.decrease")
+                        }
+                    }
+                    if !series {
+                        FranchiseList(account: account)
+                    }
+                }
+            }
+        }.navigationTitle(series ? "TV Collections" : "Movie Collections")
+    }
+}
+
+private struct FranchiseList: View {
+    @Environment(Library.self) private var library
+    let account: Account
+    @State private var suggestions: [LibraryGroup] = []
+    var body: some View {
+        ForEach(suggestions) { group in
+            NavigationLink {
+                GroupContents(account: account, group: group, suggested: true)
+            } label: { Label(group.name, systemImage: "sparkles") }
+        }
+        .task(id: library.filmGeneration) {
+            let movies = library.catalogue.movies.filter { account.owns($0.artwork.id) }
+            let result = await Task.detached { LibraryGroup.franchises(in: movies) }.value
+            if !Task.isCancelled { suggestions = result }
+        }
+    }
+}
+
+private struct GroupContents: View {
+    @Environment(Library.self) private var library
+    @Environment(\.dismiss) private var dismiss
+    let account: Account
+    let group: LibraryGroup
+    var suggested = false
+
+    var body: some View {
+        let saved = library.libraries[account.id]?.groups?.first { $0.id == group.id }
+        let current = saved ?? group
+        let titles = current.series ? library.catalogue.shows : library.catalogue.movies
+        let items = current.members(in: titles.filter { account.owns($0.artwork.id) }, metadata: library.discovery.metadata)
+        ScrollView {
+            VStack(alignment: .leading) {
+                if suggested && saved == nil {
+                    Text("Suggested from film names. Saving a copy keeps this order.").font(.caption)
+                }
+                NavigationLink(saved == nil ? "Save a Copy…" : "Edit Collection…") {
+                    GroupEditor(account: account, group: current)
+                }
+                if items.isEmpty { Text("No matching titles") }
+                else { PosterGrid(titles: items) }
+            }.padding()
+        }.navigationTitle(current.name)
+            .onChange(of: saved?.id) { _, id in if id == nil { dismiss() } }
+    }
+}
+
+private struct GroupEditor: View {
+    @Environment(Library.self) private var library
+    @Environment(\.dismiss) private var dismiss
+    let account: Account
+    @State var group: LibraryGroup
+    @State private var query = ""
+    @State private var removing = false
+
+    var body: some View {
+        let titles = (group.series ? library.catalogue.shows : library.catalogue.movies).filter { account.owns($0.artwork.id) }
+        let existing = library.libraries[account.id]?.groups?.contains { $0.id == group.id } == true
+        let name = group.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        List {
+            TextField("Collection name", text: $group.name)
+            Button("Save") {
+                group.name = name
+                library.saveGroup(group, on: account.id)
+                dismiss()
+            }.disabled(name.isEmpty || library.connections[account.id] == nil)
+            if let rule = group.rule {
+                Text([rule.genre, rule.year == 0 ? "" : String(rule.year), rule.rating > 0 ? "\(rule.rating)+" : "",
+                    rule.status.rawValue].filter { !$0.isEmpty }.joined(separator: " · "))
+                Text("Matching titles update with the library. Save new filters from the library to create another collection.")
+                    .font(.subheadline)
+            } else {
+                Section("Order") {
+                    ForEach(group.order, id: \.self) { key in
+                        if let index = group.order.firstIndex(of: key) {
+                            Menu(titles.first { $0.itemID == key }?.name ?? "Unavailable") {
+                                Button("Move Up") { group.order.swapAt(index, index - 1) }.disabled(index == 0)
+                                Button("Move Down") { group.order.swapAt(index, index + 1) }.disabled(index + 1 == group.order.count)
+                                Button("Remove", role: .destructive) { group.order.removeAll { $0 == key } }
+                            }
+                        }
+                    }
+                }
+                Section("Add Titles") {
+                    TextField("Find a title", text: $query)
+                    ForEach(titles.filter { !group.order.contains($0.itemID) && (query.isEmpty || $0.name.searchKey.contains(query.searchKey)) }.prefix(100)) { item in
+                        Button(item.name) { group.order.append(item.itemID) }
+                    }
+                }
+            }
+            if existing {
+                Button("Delete Collection", role: .destructive) { removing = true }
+                    .confirmationDialog("Delete this collection?", isPresented: $removing) {
+                        Button("Delete Collection", role: .destructive) {
+                            library.saveGroup(group, on: account.id, remove: true)
+                            dismiss()
+                        }
+                    }
+            }
+        }.navigationTitle("Collection")
+    }
+}
+
+private struct SurpriseView: View {
+    @Environment(Library.self) private var library
+    @Environment(Playback.self) private var playback
+    @Environment(\.dismiss) private var dismiss
+    let films: [Film]
+    @State private var filter = SurpriseFilter()
+    @State private var pick: Film?
+
+    private func choose() {
+        let accessible = films.filter { film in
+            guard let account = library.account(for: film) else { return false }
+            return library.failures[account.id] == nil
+        }
+        pick = filter.pick(from: accessible, metadata: library.discovery.metadata, excluding: pick?.id)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Pick from this library") {
+                    Picker("Maximum runtime", selection: $filter.minutes) {
+                        Text("Any length").tag(0)
+                        ForEach([20, 30, 45, 60, 90, 120, 150, 180], id: \.self) { Text("\($0) min").tag($0) }
+                    }
+                    Picker("Genre", selection: $filter.genre) {
+                        Text("All genres").tag("")
+                        ForEach(library.discovery.genres, id: \.self) { Text($0).tag($0) }
+                    }
+                    Toggle("Unwatched only", isOn: $filter.unwatched)
+                }
+                if let pick, let account = library.account(for: pick) {
+                    Section {
+                        HStack(spacing: 16) {
+                            Artwork(film: pick).frame(width: 84, height: 126).clipShape(RoundedRectangle(cornerRadius: 8))
+                            VStack(alignment: .leading) {
+                                Text(pick.name).font(.headline)
+                                Text([pick.episode, pick.runningTime, account.label].compactMap { $0 }.joined(separator: " · "))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Button("Play") { dismiss(); playback.play(.film(pick, account)) }
+                        Button("Pick Again", action: choose)
+                    }
+                } else {
+                    Text("No available titles match. Try a longer runtime, another genre or include watched titles.")
+                    Button("Reset Filters") { filter = SurpriseFilter(); filter.unwatched = false }
+                }
+                Button("Done") { dismiss() }
+            }
+            .navigationTitle("Surprise Me")
+            .onChange(of: filter, initial: true) { _, _ in choose() }
+        }
+        #if os(macOS)
+            .frame(minWidth: 420, minHeight: 470)
+        #endif
     }
 }
 
@@ -288,7 +506,7 @@ struct PosterGrid: View {
             ForEach(Array(titles.enumerated()), id: \.element.id) { index, title in
                 PosterLink(title: title)
                     .task(id: title.id) {
-                        guard let art = library.artwork, titles.indices.contains(index + 4) else { return }
+                        guard titles.indices.contains(index + 4), let art = library.artwork(for: titles[index + 4].artwork) else { return }
                         try? await Task.sleep(for: .milliseconds(150))
                         guard !Task.isCancelled else { return }
                         _ = await art.image(ArtworkKey.images(for: titles[index + 4].artwork))
@@ -299,6 +517,7 @@ struct PosterGrid: View {
 }
 
 private struct PosterLink: View {
+    @Environment(Library.self) private var library
     @Environment(\.locale) private var locale
     let title: Catalogue.Title
     var onShelf = false
@@ -321,6 +540,9 @@ private struct PosterLink: View {
                         }
                     }
                     .padding(.bottom, 3)
+                if library.servers.count > 1, let account = library.account(for: title.artwork) {
+                    Text(account.label).font(.caption).foregroundStyle(.secondary)
+                }
                 if onShelf {
                     ShelfCaption(title: title.name, detail: locale.detail(title), detailLines: 1)
                 } else {
@@ -350,6 +572,7 @@ struct WatchProgress: View {
 }
 
 struct TitleDetail: View {
+    @AppStorage("browse.hideSpoilers") private var hideSpoilers = false
     @Environment(\.locale) private var locale
     let title: Catalogue.Title
     let play: (Film) -> Void
@@ -374,8 +597,10 @@ struct TitleDetail: View {
         if title.series, let year = info?.year { labels.append(String(year)) }
         if !title.detail.isEmpty { labels.append(locale.detail(title)) }
         if let rating = info?.rating, !rating.isEmpty { labels.append(rating) }
-        if let score = info?.score, score > 0 {
-            labels.append("★ " + score.formatted(.number.precision(.fractionLength(1))) + "/10")
+        if let ratings = info?.ratings, !ratings.isEmpty {
+            labels.append(contentsOf: ratings.map(\.label))
+        } else if let score = LibraryScore.library(info?.score ?? library.discovery.metadata[title.artwork.scopedTitleID]?.rating) {
+            labels.append(score.label)
         }
         return labels.joined(separator: "  ·  ")
     }
@@ -383,7 +608,10 @@ struct TitleDetail: View {
     private var related: [Catalogue.Title] {
         let catalogue = library.catalogue
         let pool = title.series ? catalogue.shows : catalogue.movies
-        return similar.compactMap { id in pool.first { $0.itemID == id && $0.id != title.id } }
+        let owner = library.account(for: title.artwork)
+        return similar.compactMap { id in
+            pool.first { $0.itemID == id && $0.id != title.id && owner?.owns($0.artwork.id) == true }
+        }
     }
 
     private var bannerImages: [ArtworkKey] {
@@ -393,7 +621,9 @@ struct TitleDetail: View {
         if let id {
             keys.append(ArtworkKey(id, tag: info?.backdrops?.first ?? film.backdropTag, backdrop: true, width: 1440))
         }
-        if let id = film.imageID { keys.append(ArtworkKey(id, tag: film.imageTag, width: 1280)) }
+        if let id = film.imageID, !(hideSpoilers && film.unwatchedEpisode && film.usesEpisodePoster) {
+            keys.append(ArtworkKey(id, tag: film.imageTag, width: 1280))
+        }
         return keys
     }
 
@@ -404,12 +634,15 @@ struct TitleDetail: View {
                 Text(genres.prefix(3).joined(separator: "  ·  ")).font(.subheadline.weight(.semibold))
             }
             HeroTitle(text: title.name)
+            if let account = library.account(for: title.artwork) {
+                Label(account.label, systemImage: "server.rack").font(.caption)
+            }
             if !metadata.isEmpty { Text(metadata).font(.subheadline.weight(.medium)) }
         }
         .padding(.horizontal, 22).padding(.bottom, 22)
         .frame(maxWidth: .infinity, minHeight: 340, alignment: .bottomLeading)
         .background {
-            LibraryImage(keys: bannerImages, seed: title.id, fitBackdrop: true)
+            LibraryImage(film: title.artwork, keys: bannerImages, seed: title.id, fitBackdrop: true)
                 .overlay {
                     LinearGradient(
                         stops: [
@@ -427,7 +660,7 @@ struct TitleDetail: View {
     }
 
     private var actions: some View {
-        let saved = library.shelves[.jellyfin]?.savedTitles?.contains(title.itemID) == true
+        let saved = library.isSaved(title)
         return HStack(spacing: 12) {
             Button {
                 play(title.suggested)
@@ -456,6 +689,19 @@ struct TitleDetail: View {
     }
 
     @ViewBuilder private var synopsis: some View {
+        #if !os(tvOS)
+            if let series = title.suggested.seriesID, let account = library.account(for: title.suggested),
+                !library.isTemporary(account.id) {
+                let followed = library.shelf(for: title.suggested)?.followedShows?[series] != nil
+                Button { Task { await library.follow(title.suggested) } } label: {
+                    Label(followed ? "Stop Episode Alerts" : "Notify on New Episodes", systemImage: followed ? "bell.fill" : "bell")
+                }.accessibilityHint("Checks for new episodes during library refresh")
+            }
+        #endif
+        SourceChoices(title: title)
+        if let source = library.account(for: title.artwork) {
+            BonusFeatures(film: title.artwork, account: source)
+        }
         if title.series {
             Text(title.suggested.subtitle).font(.headline)
                 .fixedSize(horizontal: false, vertical: true)
@@ -484,7 +730,7 @@ struct TitleDetail: View {
                     VStack(spacing: 6) {
                         Group {
                             if person.image != nil {
-                                LibraryImage(
+                                LibraryImage(film: title.artwork,
                                     keys: [ArtworkKey(person.id, tag: person.image, width: 240)], seed: person.id,
                                     symbol: "person.fill")
                             } else {
@@ -552,7 +798,7 @@ struct TitleDetail: View {
                             TVRail {
                                 ForEach(Array(people.prefix(18).enumerated()), id: \.offset) { _, person in
                                     VStack(spacing: 10) {
-                                        LibraryImage(
+                                        LibraryImage(film: title.artwork,
                                             keys: person.image.map { [ArtworkKey(person.id, tag: $0, width: 240)] } ?? [],
                                             seed: person.id, symbol: "person.fill"
                                         ).aspectRatio(1, contentMode: .fit).clipShape(Circle()).padding(.horizontal, 32)
@@ -642,8 +888,13 @@ struct TitleDetail: View {
     var body: some View {
         page
         .task(id: title.id) {
-            guard let account = library.accounts[.jellyfin], title.artwork.id.hasPrefix(account.id.uuidString + "/")
+            guard let account = library.account(for: title.artwork), title.artwork.id.hasPrefix(account.id.uuidString + "/")
             else { return }
+            if account.source == .plex {
+                let details = try? await PlexServer(account).titleInfo(title.itemID)
+                if !Task.isCancelled { info = details; similar = [] }
+                return
+            }
             let client = Jellyfin(account, metadataLanguage: library.presentation.language)
             async let matches = try? client.similar(to: title.itemID)
             let details = try? await client.titleInfo(title.itemID)
@@ -659,6 +910,188 @@ struct TitleDetail: View {
         #elseif os(macOS)
             .navigationTitle(title.name)
         #endif
+    }
+}
+
+private struct BonusFeatures: View {
+    @Environment(Library.self) private var library
+    @Environment(Playback.self) private var playback
+    let film: Film
+    let account: Account
+    @State private var extras = [Jellyfin.Extra]()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if library.account(for: film) == account {
+                ForEach(Jellyfin.Extra.Kind.allCases, id: \.self) { kind in
+                    let videos = extras.filter { $0.kind == kind }
+                    if !videos.isEmpty {
+                        Text(LocalizedStringKey(kind.rawValue)).font(.headline)
+                        ForEach(videos) { video in
+                            Button {
+                                guard library.account(for: film) == account else { return }
+                                playback.play(.film(video.film, account))
+                            } label: { Label(video.film.title, systemImage: "play.rectangle") }
+                        }
+                    }
+                }
+            }
+        }
+        .task(id: film.scopedTitleID) {
+            extras = []
+            guard account.source != .plex else { return }
+            do {
+                let items = try await Jellyfin(account).extras(for: film)
+                if !Task.isCancelled { extras = items }
+            } catch PlaybackIssue.rejected {
+                library.requestLogin(for: account)
+            } catch { /* Optional endpoint on older servers. */ }
+        }
+    }
+}
+
+private struct SourceChoices: View {
+    @Environment(Library.self) private var library
+    @State private var changing: Catalogue.Title?
+    @State private var query = ""
+    let title: Catalogue.Title
+
+    private var potentialMatches: [Catalogue.Title] {
+        let term = query.searchKey
+        let all = title.series ? library.catalogue.shows : library.catalogue.movies
+        return all.filter { candidate in
+            candidate.id != changing?.id && (term.isEmpty || candidate.name.searchKey.contains(term))
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Sources & Versions").font(.headline)
+            ForEach(library.matches.versions(of: title.suggested)) { film in
+                if let account = library.account(for: film), let copy = library.catalogue.title(for: film) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Label(account.label, systemImage: "server.rack").font(.headline)
+                            if library.ordered.count > 1 {
+                                Menu("Match") {
+                                    Button("Keep Separate") { library.correct(copy, as: .separate) }
+                                    Button("Match to Another Title…") { query = copy.name; changing = copy }
+                                    Button("Restore Automatic Match") { library.correct(copy, as: nil) }
+                                }
+                            }
+                        }
+                        FileChoices(film: film, original: title.suggested, account: account)
+                    }
+                }
+            }
+        }
+        .sheet(item: $changing) { copy in
+            NavigationStack {
+                List {
+                    Button("Cancel") { changing = nil }
+                    ForEach(potentialMatches) { candidate in
+                        Button {
+                            library.link(copy, to: candidate)
+                            changing = nil
+                        } label: {
+                            VStack(alignment: .leading) {
+                                Text(candidate.name)
+                                Text([candidate.year.map(String.init), library.account(for: candidate.artwork)?.label]
+                                    .compactMap { $0 }.joined(separator: " · ")).font(.caption)
+                            }
+                        }
+                    }
+                }
+                .searchable(text: $query, prompt: "Find the correct title")
+                .navigationTitle("Match Title")
+            }
+            #if os(macOS)
+                .frame(minWidth: 450, minHeight: 450)
+            #endif
+        }
+    }
+}
+
+private struct FileChoices: View {
+    @Environment(Library.self) private var library
+    @Environment(Playback.self) private var playback
+    let film: Film
+    let original: Film
+    let account: Account
+    @State private var versions: [PlaybackVersion]?
+    @State private var problem: String?
+    @State private var retry = 0
+
+    private func start(_ file: PlayableFile, at seconds: Double?) {
+        guard library.account(for: file.film) == account, file.version.route != nil else { return }
+        playback.play(.film(file.film, account), at: seconds, versionID: file.version.id)
+    }
+
+    @ViewBuilder private func options(_ version: PlaybackVersion) -> some View {
+        let file = PlayableFile(film: film, version: version)
+        let position = original.position
+        let confirmed = library.shelf(for: film)?.selectedVersions?[film.itemID]
+        let sameFile = film.id == original.id && (confirmed == version.id || (confirmed == nil && versions?.count == 1))
+        if position > 0 && !sameFile {
+            Menu {
+                Button("Start Over") { start(file, at: 0) }
+                if let duration = version.duration, duration > position {
+                    Button("Carry Position · \(position.timestamp)") { start(file, at: position) }
+                }
+                if film.id != original.id, film.position > 0 {
+                    Button("Resume This Source · \(film.position.timestamp)") { start(file, at: nil) }
+                }
+            } label: { fileLabel(version, selected: confirmed == version.id) }
+        } else {
+            Button { start(file, at: nil) } label: { fileLabel(version, selected: confirmed == version.id) }
+        }
+    }
+
+    private func fileLabel(_ version: PlaybackVersion, selected: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Label(version.label, systemImage: selected ? "checkmark.circle" : "play.circle")
+            if let route = version.route { Text(route.descriptionKey).font(.caption) }
+            if let reason = version.explanation { Text(reason).font(.caption) }
+            else if version.route == nil { Text("Unavailable with current settings").font(.caption) }
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let versions {
+                ForEach(versions) { version in
+                    options(version).disabled(version.route == nil)
+                    #if !os(tvOS)
+                        if version.id == film.itemID, version.route == .direct, !library.isTemporary(account.id) {
+                            if library.account(for: film)?.source == .jellyfin { DownloadControls(film: film) }
+                        }
+                    #endif
+                }
+            } else if let problem {
+                Text(problem).font(.subheadline)
+                Button("Retry") { retry += 1 }
+            } else {
+                ProgressView("Checking versions…")
+            }
+        }
+        .task(id: film.id + "/" + String(retry)) {
+            versions = nil
+            problem = nil
+            do {
+                let ticket = try await Jellyfin(account).prepare(film, policy: ViewingPreferences.policy,
+                    maxBitrate: ViewingPreferences.maxBitrate, preferredSource: library.shelf(for: film)?.selectedVersions?[film.itemID],
+                    enableMPV: ViewingPreferences.enableMPV)
+                guard !Task.isCancelled, library.account(for: film) == account else { return }
+                versions = ticket.versions
+            } catch let choice as VersionChoiceRequired {
+                if !Task.isCancelled { versions = choice.versions }
+            } catch {
+                guard !Task.isCancelled else { return }
+                let issue = error as? PlaybackIssue ?? .offline
+                if issue == .rejected { library.requestLogin(for: account) }
+                problem = issue.localizedDescription
+            }
+        }
     }
 }
 
@@ -686,7 +1119,7 @@ private struct EpisodeRow: View {
                     }.font(.subheadline).foregroundStyle(.primary.opacity(0.75))
                     Text(film.title).font(.headline).fixedSize(horizontal: false, vertical: true)
                     if !film.overview.isEmpty {
-                        Text(film.overview).font(.subheadline).lineLimit(type.isAccessibilitySize ? nil : 3)
+                        Text(film.overview).spoiler(for: film).font(.subheadline).lineLimit(type.isAccessibilitySize ? nil : 3)
                             .foregroundStyle(.primary.opacity(0.75))
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)

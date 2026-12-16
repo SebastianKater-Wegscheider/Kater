@@ -66,7 +66,7 @@ Local replacement proves only part of the process. [LGPLv3 section 4(d)(0)](http
 
 ## Local results on 14 December 2026
 
-All three unsigned release archives for 0.1.0 (29) passed local checks. Each contains a byte-identical copy of its corresponding framework. The shared input identifier is `479827b6bca1887d0ace67fefde23b7b6bc38e61179bceeef75a3d9433b32286`. After a recipe update, review the changes and new results before updating `NATIVE_INPUTS` in [lgpl.py](../scripts/lgpl.py). The upstream tool generates a placeholder URL in `Artifacts.lock.json`. No download of this build has been published.
+The unsigned release archives for builds 29, 30 and 31 of 0.1.0 passed local checks on all three platforms. Each contains a byte-identical copy of its corresponding framework. The shared input identifier is `479827b6bca1887d0ace67fefde23b7b6bc38e61179bceeef75a3d9433b32286`. After a recipe update, review the changes and new results before updating `NATIVE_INPUTS` in [lgpl.py](../scripts/lgpl.py). The upstream tool generates a placeholder URL in `Artifacts.lock.json`. No download of this build has been published.
 
 - Import, linking and symbol checks ran on arm64 for iOS and tvOS and on arm64 and x86_64 for macOS. All 47 Apple patches reapplied to the archived sources. The verifier rejected the previous GPL library, a tampered FFmpeg configuration and a modified copy of the unsigned framework.
 - On an Apple silicon Mac, `avcodec_license()` reported LGPL version 3 or later. The local MPVSession playback test passed first frame, subtitle text, switching from DTS to TrueHD, seeking and continued playback. Core tests passed with seven optional tests skipped. The test did not measure audible quality.

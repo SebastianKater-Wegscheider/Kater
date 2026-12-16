@@ -35,6 +35,97 @@ private func select(
         limit: limit, mediaSource: pinned, preferredSource: preferred, enableMPV: enableMPV)
 }
 
+@Test func forcedOnlyUsesSelectedAudioAndRespectsExplicitCaptions() throws {
+    let client = Jellyfin(try Account(source: .jellyfin, address: "https://example.invalid"))
+    var source = version("cut")
+    var streams = try #require(source["MediaStreams"] as? [[String: Any]])
+    streams += [
+        ["Type": "Audio", "Index": 2, "Language": "fra", "Codec": "aac"],
+        ["Type": "Subtitle", "Index": 3, "Language": "fr", "IsForced": false],
+        ["Type": "Subtitle", "Index": 4, "Language": "en-US", "IsForced": true],
+    ]
+    source["MediaStreams"] = streams
+    source["DefaultSubtitleStreamIndex"] = 3
+    let response = try JSONSerialization.data(withJSONObject: ["MediaSources": [source], "PlaySessionId": "s"])
+    #expect(try client.resolve(movie, response: response, forcedOnly: true).captionIndex == 4)
+    #expect(try client.resolve(movie, response: response, audio: 2, forcedOnly: true).captionIndex == -1)
+    #expect(try client.resolve(movie, response: response, audio: 2, captions: 3, forcedOnly: true).captionIndex == 3)
+    #expect(try client.resolve(movie, response: response, captions: -1, forcedOnly: true).captionIndex == -1)
+    #expect(try client.resolve(movie, response: response, forcedOnly: true) { _, _ in (2, 3, false) }.captionIndex == 3)
+}
+
+@Test func alignDialogueRejectsDriftAndRepetition() {
+    func track(_ offsets: [Int], repeated: Bool = false) -> Captions {
+        let cues = offsets.enumerated().map { index, offset in
+            let start = 10 + index * 6 + offset
+            let text = repeated ? "The same dialogue again" : "The next landmark is number \(index)"
+            return "00:00:\(start).000 --> 00:00:\(start + 1).000\n\(text)"
+        }
+        return Captions(vtt: cues.joined(separator: "\n\n"))
+    }
+    let base = track([0, 0, 0, 0, 0, 0, 0])
+    let shifted = track([2, 2, 2, 2, 2, 3, 2])
+    #expect(base.alignment(to: shifted) == 2000)
+    #expect(shifted.alignment(to: base) == -2000)
+    #expect(base.alignment(to: track([0, 0, 1, 2, 3, 4, 5])) == nil)
+    #expect(base.alignment(to: track([0, 0, 0])) == nil)
+    let duplicate = track([0, 0, 0, 0, 0, 0, 0], repeated: true)
+    #expect(duplicate.alignment(to: duplicate) == nil)
+}
+
+@Test func surpriseMeHonoursRuntimeGenreAndHistory() throws {
+    var filter = SurpriseFilter()
+    filter.minutes = 19
+    #expect(filter.pick(from: [movie], metadata: [:], excluding: nil) == nil)
+    filter.minutes = 20
+    #expect(filter.matches(movie, genres: []))
+    filter.genre = "Mystery"
+    #expect(!filter.matches(movie, genres: ["Documentary"]))
+    #expect(filter.matches(movie, genres: ["Mystery"]))
+    var watched = movie
+    watched.setWatched(true)
+    #expect(!filter.matches(watched, genres: ["Mystery"]))
+    filter.unwatched = false
+    #expect(filter.matches(watched, genres: ["Mystery"]))
+    filter.genre = ""
+    let other = Film(id: "other", itemID: "2", title: "Short", series: nil, seriesID: nil,
+        episode: nil, overview: "", position: 0, duration: 300, imageID: nil, year: nil)
+    #expect(filter.pick(from: [movie, other], metadata: [:], excluding: movie.id)?.id == other.id)
+    var shelf = Shelf()
+    shelf.recordViewing(watched)
+    let restored = try JSONDecoder().decode(Shelf.self, from: JSONEncoder().encode(shelf))
+    #expect(restored.viewingDates?["movie"] != nil && restored.resumeIDs.isEmpty)
+    #expect(Shelf().viewingDates == nil)
+}
+
+@Test func separateTimingAndSeriesSpeedSurviveRestart() throws {
+    func episode(_ series: String, _ id: String) -> Film {
+        Film(id: "scope/" + id, itemID: id, title: "Pilot", series: "Series", seriesID: series,
+            episode: id, overview: "", position: 0, duration: 1200, imageID: nil, year: nil)
+    }
+    var shelf = Shelf()
+    let ticket = try select([version("cut")]).selecting(audio: 1, captions: 2)
+    shelf.setSubtitleDelay(-800, for: ticket)
+    shelf.setAudioDelay(250, for: ticket)
+    shelf.setSpeed(1.5, for: episode("one", "1"))
+    var cold = try JSONDecoder().decode(Shelf.self, from: JSONEncoder().encode(shelf))
+    #expect(cold.audioDelay(for: ticket) == 250)
+    #expect(cold.subtitleDelay(for: ticket) == -800)
+    let otherTrack = ticket.selecting(audio: 3, captions: 4)
+    #expect(cold.audioDelay(for: otherTrack) == 250)
+    #expect(cold.subtitleDelay(for: otherTrack) == 0)
+    #expect(try cold.audioDelay(for: select([version("other")])) == 0)
+    #expect(cold.speed(for: episode("one", "2")) == 1.5)
+    #expect(cold.speed(for: episode("two", "1")) == 1)
+    #expect(cold.speed(for: movie) == 1)
+    cold.setSpeed(1, for: episode("one", "2"))
+    cold.setAudioDelay(0, for: ticket)
+    #expect(cold.seriesSpeeds == nil && cold.audioOffsets == nil)
+    #expect(cold.subtitleDelay(for: ticket) == -800)
+    cold.setSubtitleDelay(0, for: ticket)
+    #expect(cold.subtitleOffsets == nil)
+}
+
 @Test func resumeWithoutLocalVersionDoesNotGuessTheCut() throws {
     let standard = version("Cinema", container: "mkv")
     let extended = version("Director's Cut")
@@ -238,4 +329,39 @@ private func select(
     #expect(throws: PlaybackIssue.audioConversionRequired) { try select([dts], enableMPV: false) }
     let audio = try select([dts], policy: .audioOnly, enableMPV: false)
     #expect(audio.route == .audioOnly && !audio.supportsMPV)
+}
+
+@Test func conversionReasonsOfferOnlyEquivalentTimelines() throws {
+    let source = version("stored", container: "mkv", audio: "dts")
+    let ticket = try select([source, version("direct"), version("long", seconds: 1450)],
+        policy: .audioOnly, preferred: "stored", position: 1122)
+    #expect(ticket.route == .audioOnly)
+    #expect(ticket.version?.explanation?.contains("audio") == true)
+    #expect(ticket.equivalentOriginals.map(\.id) == ["direct"])
+    #expect(ticket.item.position == 1122)
+    let constrained = try select([version("hd")], policy: .whenNeeded, limit: 500000)
+    #expect(constrained.route == .transcode)
+    #expect(constrained.version?.explanation?.contains("bitrate") == true)
+    var multi = source
+    var tracks = try #require(source["MediaStreams"] as? [[String: Any]])
+    tracks.append(["Type": "Audio", "Index": 3, "Codec": "aac", "Language": "fra"])
+    multi["MediaStreams"] = tracks
+    let alternatives = try select([multi], policy: .audioOnly, audio: 1)
+    #expect(alternatives.compatibleAudio.map(\.id) == [3])
+    #expect(try select([multi], policy: .never, audio: 3).route == .remux)
+    #expect(throws: AudioChoiceRequired.self) { try select([multi], policy: .never, audio: 1) }
+}
+
+@Test func remoteWheelWrapsAndResetsBetweenTouches() {
+    var wheel = JogWheel()
+    #expect(wheel.change(x: 0, y: 1) == 0)
+    var seconds = 0.0
+    for (x, y) in [(1.0, 0.0), (0, -1), (-1, 0), (0, 1)] {
+        seconds += wheel.change(x: x, y: y)
+    }
+    #expect(abs(seconds - 60) < 0.001)
+    #expect(wheel.change(x: 0, y: 0) == 0)
+    #expect(wheel.change(x: -1, y: 0) == 0)
+    #expect(abs(wheel.change(x: 0, y: -1) + 15) < 0.001)
+    #expect(wheel.change(x: 0, y: 1) == 0)
 }

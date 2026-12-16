@@ -35,6 +35,14 @@ public struct Scenes: Sendable {
     let source: String
     let duration: Double
 
+    init(chapters: [Chapter], item: String, source: String, duration: Double) {
+        self.item = item
+        self.source = source
+        self.duration = duration
+        self.sheet = nil
+        self.chapters = chapters.filter { $0.seconds >= 0 && $0.seconds < duration }.sorted { $0.seconds < $1.seconds }
+    }
+
     init(data: Data, item: String, source: String, duration: Double, useChapters: Bool) throws {
         self.item = item
         self.source = source
@@ -139,6 +147,7 @@ public actor SceneImages {
 
 extension Jellyfin {
     public func scenes(for ticket: Ticket) async throws -> Scenes {
+        if let scenes = ticket.serverScenes { return scenes }
         let film = ticket.item
         let data = try await request("Items/\(film.itemID)", ["userId": account.userID])
         return try Scenes(

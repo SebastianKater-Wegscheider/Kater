@@ -44,7 +44,7 @@ public struct AudioChoiceRequired: Error, Sendable {
 }
 
 extension Jellyfin {
-    private struct Response: Decodable {
+    struct Response: Decodable {
         struct Stream: Decodable {
             let Id: String
             let Name: String?
@@ -79,13 +79,21 @@ extension Jellyfin {
         """.utf8)
     }
 
-    public typealias TrackSelection = @Sendable ([Track], [Track]) -> (audio: Int?, captions: Int?, missing: Bool)
+    public typealias TrackSelection = MediaCore.TrackSelection
 
     public func prepare(
         _ film: Film, audio: Int? = nil, captions: Int? = nil, requireStream: Bool = false,
         policy: TranscodingPolicy = .never, maxBitrate: Int? = nil, mediaSource: String? = nil,
-        preferredSource: String? = nil, enableMPV: Bool = false, preferences: TrackSelection? = nil
+        preferredSource: String? = nil, enableMPV: Bool = false, forcedOnly: Bool = false,
+        preferences: TrackSelection? = nil
     ) async throws -> Ticket {
+        guard account.owns(film.id) else { throw PlaybackIssue.rejected }
+        if account.source == .plex {
+            guard !requireStream else { throw PlaybackIssue.directRequired }
+            return try await PlexServer(account).prepare(film, audio: audio, captions: captions,
+                mediaSource: mediaSource, preferredSource: preferredSource, enableMPV: enableMPV,
+                forcedOnly: forcedOnly, preferences: preferences, maxBitrate: policy == .whenNeeded ? maxBitrate : nil)
+        }
         var parameters = [
             "userId": account.userID, "enableDirectPlay": String(!requireStream),
             "enableDirectStream": String(policy != .directOnly), "enableTranscoding": String(policy.allowsConversion),
@@ -100,7 +108,8 @@ extension Jellyfin {
         let data = try await request("Items/\(film.itemID)/PlaybackInfo", parameters, post: Self.profile(enableMPV: hybrid))
         return try resolve(
             film, response: data, audio: audio, captions: captions, requireStream: requireStream, policy: policy,
-            limit: limit, mediaSource: mediaSource, preferredSource: preferredSource, enableMPV: hybrid, preferences: preferences)
+            limit: limit, mediaSource: mediaSource, preferredSource: preferredSource, enableMPV: hybrid,
+            forcedOnly: forcedOnly, preferences: preferences)
     }
 
     /// Compare metadata for every version before issuing a single media request.
@@ -108,9 +117,22 @@ extension Jellyfin {
     func resolve(
         _ film: Film, response data: Data, audio: Int? = nil, captions: Int? = nil, requireStream: Bool = false,
         policy: TranscodingPolicy = .never, limit: Int? = nil, mediaSource: String? = nil,
-        preferredSource: String? = nil, enableMPV: Bool = false, preferences: TrackSelection? = nil
+        preferredSource: String? = nil, enableMPV: Bool = false, forcedOnly: Bool = false,
+        preferences: TrackSelection? = nil
     ) throws -> Ticket {
         let info = try JSONDecoder().decode(Response.self, from: data)
+        return try resolve(film, info: info, audio: audio, captions: captions, requireStream: requireStream,
+            policy: policy, limit: limit, mediaSource: mediaSource, preferredSource: preferredSource,
+            enableMPV: enableMPV, forcedOnly: forcedOnly, preferences: preferences)
+    }
+
+    /// Shared version and track selection. A Plex URL here is only a planning
+    /// placeholder. The selected part is leased through FileRelay before use.
+    func resolve(
+        _ film: Film, info: Response, audio: Int?, captions: Int?, requireStream: Bool,
+        policy: TranscodingPolicy, limit: Int?, mediaSource: String?, preferredSource: String?,
+        enableMPV: Bool, forcedOnly: Bool, preferences: TrackSelection?
+    ) throws -> Ticket {
         let sources = info.MediaSources.filter { !$0.Id.isEmpty && (mediaSource == nil || $0.Id == mediaSource) }
         guard let initial = sources.first else { throw PlaybackIssue.missing }
         let pinned = mediaSource != nil || audio != nil || captions != nil
@@ -180,9 +202,8 @@ extension Jellyfin {
             }
             do {
                 guard let video else { throw PlaybackIssue.videoConversionRequired }
-                if captionIndex >= 0, !text.contains(where: { $0.id == captionIndex }) { throw PlaybackIssue.missing }
                 let formats = NativeFormats.device
-                let overLimit = policy == .whenNeeded && (limit.map { (source.Bitrate ?? Int.max) > $0 } ?? false)
+                let overLimit = (policy == .whenNeeded || account.source == .plex) && (limit.map { (source.Bitrate ?? Int.max) > $0 } ?? false)
                 let originalAllowed = source.SupportsDirectPlay == true && !requireStream && !overLimit
                 let appleAudio = originalAllowed ? formats.directAudio(in: container, video: video) : []
                 let mpv = originalAllowed && enableMPV && MPVFormats.containers.contains(container)
@@ -204,6 +225,10 @@ extension Jellyfin {
                     guard !alternatives.isEmpty else { throw PlaybackIssue.audioConversionRequired }
                     throw AudioChoiceRequired(tracks: alternatives, source: source.Id, captions: captionIndex)
                 }
+                if forcedOnly, captions == nil, match?.captions == nil {
+                    captionIndex = Track.forcedSubtitle(for: selected, in: text) ?? -1
+                }
+                if captionIndex >= 0, !text.contains(where: { $0.id == captionIndex }) { throw PlaybackIssue.missing }
                 let route: PlaybackReport.Route
                 var engine = PlaybackEngine.avPlayer
                 if canDirect && (selected.map { directAudio.contains($0.Codec?.lowercased() ?? "") } ?? true) {
@@ -218,11 +243,12 @@ extension Jellyfin {
                         video: copyableVideo ? video.Codec : nil, sound: selected,
                         direct: false, exceedsLimit: overLimit)
                 }
-                let url = try playbackURL(
+                let url = account.source == .plex ? account.address : try playbackURL(
                     film.itemID, path: source.TranscodingUrl, route: route, source: source.Id,
                     session: session, audio: selected?.id, limit: limit, container: container)
                 var choice = version(route)
                 choice.engine = engine
+                choice.exceedsBitrate = overLimit
                 choices.append(choice)
                 var item = film
                 if let duration { item.duration = duration }
@@ -245,7 +271,9 @@ extension Jellyfin {
                 }
                 candidates.append((ticket, rank + (ticket.missingPreference ? 5 : 0)))
             } catch {
-                choices.append(version(nil))
+                var disabled = version(nil)
+                disabled.blockedBy = error is AudioChoiceRequired ? .audioConversionRequired : error as? PlaybackIssue
+                choices.append(disabled)
                 if primary { primaryFailure = error }
             }
         }
@@ -313,5 +341,19 @@ extension Jellyfin {
         if route == .transcode { values["VideoBitrate"] = String(max(1, (limit ?? 20_000_000) - 192_000)) }
         if route != .remux { values["AudioBitrate"] = "192000" }
         return try HTTP.query(account.address.appending(path: "Videos/\(item)/master.m3u8"), values)
+    }
+}
+
+extension Ticket {
+    public var equivalentOriginals: [PlaybackVersion] {
+        guard let current = version, route == .audioOnly || route == .transcode else { return [] }
+        return versions.filter { other in
+            other.id != mediaSource && (other.route == .direct || other.route == .remux) && other.sameTimeline(as: current)
+        }
+    }
+
+    public var compatibleAudio: [Track] {
+        guard route == .audioOnly else { return [] }
+        return audio.filter { $0.id != audioIndex && $0.canCopyAudio }
     }
 }

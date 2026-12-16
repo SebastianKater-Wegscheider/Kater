@@ -18,6 +18,13 @@ extension Track {
             || title.contains("descriptive audio") || title.contains("hörfilm")
     }
 
+    public static func forcedSubtitle(for audio: Track?, in captions: [Track]) -> Int? {
+        guard let language = languageCode(audio?.Language) else { return nil }
+        return captions.first {
+            $0.Type == "Subtitle" && $0.IsForced == true && !$0.commentary && languageCode($0.Language) == language
+        }?.id
+    }
+
     /// Matroska files often use ISO 639-2/B while AVFoundation returns BCP 47.
     public static func languageCode(_ value: String?) -> String? {
         guard let value else { return nil }

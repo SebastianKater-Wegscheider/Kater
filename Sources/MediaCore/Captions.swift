@@ -36,7 +36,34 @@ public struct Captions: Sendable {
             guard let number = Double(part), number >= 0, number.isFinite else { return nil }
             result = 60 * result + number
         }
-        return result
+        return result.isFinite && result < 1e10 ? result : nil
+    }
+
+    /// Estimate a constant timing offset from unique dialogue lines. Require
+    /// agreement across the track so a repeated phrase or a different cut cannot
+    /// silently change sync. A positive offset displays the selected track later.
+    public func alignment(to reference: Captions) -> Int? {
+        func anchors(_ track: Captions) -> [String: Double] {
+            var times = [String: Double]()
+            for cue in track.cues.prefix(25_000) {
+                let key = cue.text.prefix(300).lowercased().filter { $0.isLetter || $0.isNumber }
+                guard key.count >= 12 else { continue }
+                times[key] = times[key] == nil ? cue.start : -1
+            }
+            return times.filter { $0.value >= 0 }
+        }
+        let source = anchors(self)
+        let target = anchors(reference)
+        var points = [(time: Double, shift: Double)]()
+        for (text, start) in source {
+            if let other = target[text] { points.append((start, other - start)) }
+        }
+        guard points.count >= 5, points.count * 3 >= min(source.count, target.count) else { return nil }
+        let median = points.map(\.shift).sorted()[points.count / 2]
+        let accepted = points.filter { abs($0.shift - median) <= 0.18 }.map(\.time)
+        guard abs(median) <= 10, accepted.count * 5 >= points.count * 4,
+            let first = accepted.min(), let last = accepted.max(), last - first >= 30 else { return nil }
+        return Int((median * 1000).rounded())
     }
 
     public func endOfReplay(at seconds: Double) -> Double {
@@ -44,6 +71,7 @@ public struct Captions: Sendable {
         return min(seconds + 5, active?.end ?? seconds)
     }
 
+    public var preview: [Caption] { Array(cues.prefix(4)) }
     public var isEmpty: Bool { cues.isEmpty }
     public func text(at seconds: Double) -> String? {
         var low = 0

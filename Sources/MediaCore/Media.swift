@@ -1,7 +1,11 @@
+import CryptoKit
 import Foundation
 
 public enum Source: String, Codable, Identifiable, CaseIterable, Sendable {
     case jellyfin = "Jellyfin"
+    case emby = "Emby"
+    case plex = "Plex"
+    public var isMediaServer: Bool { self == .jellyfin || self == .emby || self == .plex }
     case playlist = "M3U"
     case xtream = "Xtream Codes"
     public var id: String { rawValue }
@@ -49,22 +53,66 @@ public enum PlaybackIssue: Error, LocalizedError, Sendable {
     }
 }
 
-public struct Account: Codable, Sendable, Identifiable {
+/// A connection may be used by more than one local profile. Keep the original UUID for
+/// the default profile so existing shelves, artwork and stop journals stay addressable.
+public struct LibraryScope: Codable, Sendable, Hashable, Identifiable {
+    public let connectionID: UUID
+    public let profileID: UUID?
+
+    public init(connectionID: UUID, profileID: UUID? = nil) {
+        self.connectionID = connectionID
+        self.profileID = profileID
+    }
+
+    public var id: UUID {
+        guard let profileID else { return connectionID }
+        let name = "kater/scope/\(connectionID.uuidString)/\(profileID.uuidString)"
+        var b = Array(SHA256.hash(data: Data(name.utf8)).prefix(16))
+        b[6] = 0x80 | (b[6] & 15)
+        b[8] = 0x80 | (b[8] & 63)
+        return UUID(uuid: (b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
+            b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]))
+    }
+
+    public func media(_ item: String) -> ScopedMediaID {
+        ScopedMediaID(scope: self, itemID: item)
+    }
+}
+
+public struct ScopedMediaID: Codable, Sendable, Hashable {
+    public let scope: LibraryScope
+    public let itemID: String
+    public var storageKey: String { scope.id.uuidString + "/" + itemID }
+}
+
+public struct Account: Codable, Sendable, Equatable, Identifiable {
     public let id: UUID
     public let source: Source
+    private let originID: UUID?
+    public let profileID: UUID?
+    public var scope: LibraryScope { LibraryScope(connectionID: originID ?? id, profileID: profileID) }
+    public var name: String?
     public let address: URL
     public let guide: URL?
     public let username: String
     let secret: String
     let userID: String
+    var plexLink: PlexPairing.Link?
+    var embyLink: EmbyConnect.Link?
+    public var usesEmbyConnect: Bool { embyLink != nil }
 
     public init(
         source: Source, address: String, guide: String = "", username: String = "",
-        secret: String = "", userID: String = "", id: UUID = UUID()
+        secret: String = "", userID: String = "", id: UUID = UUID(), profileID: UUID? = nil, name: String? = nil
     ) throws {
-        self.id = id
+        self.originID = profileID == nil ? nil : id
+        self.profileID = profileID
+        self.id = LibraryScope(connectionID: id, profileID: profileID).id
+        self.name = name
         self.source = source
-        self.address = try HTTP.address(address)
+        let server = try HTTP.address(address)
+        self.address = source == .emby && server.lastPathComponent.lowercased() != "emby"
+            ? server.appending(path: "emby") : server
         self.guide = guide.isEmpty ? nil : try HTTP.address(guide)
         self.username = username
         self.secret = secret
@@ -73,12 +121,29 @@ public struct Account: Codable, Sendable, Identifiable {
     }
 
     public func sameJellyfinUser(as other: Account) -> Bool {
-        source == .jellyfin && other.source == .jellyfin
+        source.isMediaServer && other.source == source && profileID == other.profileID
             && !userID.isEmpty && userID == other.userID
-            && address.appendingPathComponent("") == other.address.appendingPathComponent("")
+            && (source == .plex
+                ? plexLink != nil && plexLink?.serverID == other.plexLink?.serverID
+                : address.appendingPathComponent("") == other.address.appendingPathComponent(""))
     }
 
-    public var label: String { address.host() ?? source.rawValue }
+    public func isOtherPlexProfile(of other: Account) -> Bool {
+        source == .plex && other.source == .plex && profileID == other.profileID
+            && plexLink != nil && plexLink?.serverID == other.plexLink?.serverID
+            && userID != other.userID
+    }
+
+    public func canRenew(with other: Account) -> Bool {
+        guard source == other.source, profileID == other.profileID else { return false }
+        if source.isMediaServer { return sameJellyfinUser(as: other) }
+        return address == other.address && username == other.username
+    }
+
+    public var label: String { MediaLanguage.first(name, address.host()) ?? source.rawValue }
+
+    public func owns(_ mediaID: String) -> Bool { mediaID.hasPrefix(id.uuidString + "/") }
+    public func mediaID(_ item: String) -> String { id.uuidString + "/" + item }
 }
 
 public struct Programme: Codable, Hashable, Sendable {
@@ -103,6 +168,8 @@ public struct Channel: Codable, Identifiable, Hashable, Sendable {
     public let url: URL
     public var programmes: [Programme] = []
     public internal(set) var logo: URL?
+    public internal(set) var catchUp: CatchUp?
+    public internal(set) var replayTitle: String?
     public func logoData() async throws -> Data {
         guard let logo, logo != url, !["ts", "m3u8", "m2ts"].contains(logo.pathExtension.lowercased())
         else { throw PlaybackIssue.invalidAddress }
@@ -153,9 +220,18 @@ public struct Film: Codable, Hashable, Identifiable, Sendable {
     public internal(set) var stillTag: String?
     public internal(set) var backdropTag: String?
     public internal(set) var originalTitle: String?
+    public var scopedTitleID: String {
+        guard let slash = id.firstIndex(of: "/") else { return titleItemID }
+        return String(id[...slash]) + titleItemID
+    }
     public var titleItemID: String { seriesID ?? itemID }
     public var isEpisode: Bool {
         episode != nil || seriesID != nil || series != nil || episodeNumber != nil
+    }
+    public var unwatchedEpisode: Bool { isEpisode && played != true }
+    public var usesEpisodePoster: Bool {
+        guard isEpisode, let imageID else { return false }
+        return imageID == itemID || imageID == stillID
     }
     public var hasProgress: Bool { position > 0 && played != true }
     public var name: String { series ?? title }
@@ -167,17 +243,29 @@ public struct Film: Codable, Hashable, Identifiable, Sendable {
 }
 
 public struct Shelf: Codable, Sendable {
+    public var accessRevoked: Bool?
     public var films: [Film] = []
     public var channels: [Channel] = []
     public var resumeIDs: [String] = []
     public var metadata: [String: TitleMetadata]?
-    public var folders: [Jellyfin.Collection]?
-    public var boxSets: [Jellyfin.Collection]?
+    public var folders: [MediaCollection]?
+    public var boxSets: [MediaCollection]?
     public var membership: [String: Set<String>]?
     public var savedTitles: Set<String>?
     public var nextIDs: [String]?
     public var favourites = Set<String>()
+    public var downloads: [String: OfflineCopy]?
+    public var hiddenTitles: Set<String>?
+    public var dismissedTitles: Set<String>?
+    public var audioOffsets: [String: [String: Int]]?
+    public var subtitleOffsets: [String: [String: [String: Int]]]?
     public var selectedVersions: [String: String]?
+    public var matchCorrections: [String: MatchCorrection]?
+    public var groups: [LibraryGroup]?
+    public var followedShows: [String: EpisodeFollow]?
+    public var reminders: [ProgrammeReminder]?
+    public var viewingDates: [String: Date]?
+    public var seriesSpeeds: [String: Double]?
     public var languages: [String: TrackPreference]?
     public var guideFailed = false
     public internal(set) var guideRefreshAfter: Date?

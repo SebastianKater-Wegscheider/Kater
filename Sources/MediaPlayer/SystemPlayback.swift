@@ -14,6 +14,9 @@
             case .channel(let channel, _):
                 title = Self.label(channel.name, fallback: "Live TV")
                 detail = Self.label(channel.current(at: date)?.title, fallback: "Live")
+            case .file(let file):
+                title = Self.label(file.item.name, fallback: "Video")
+                detail = Self.label(file.item.subtitle, fallback: "Video")
             case .film(let film, _):
                 title = Self.label(film.name, fallback: film.series == nil ? "Film" : "Series")
                 detail = Self.label(film.subtitle, fallback: film.episode ?? "Film")

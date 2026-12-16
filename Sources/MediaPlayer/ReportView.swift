@@ -27,8 +27,8 @@ extension Playback {
         return PlaybackReport(
             route: route, state: state, issue: issue,
             connected: Set(library.accounts.keys), issues: library.issues,
-            missingGuides: Set(library.shelves.compactMap { $1.guideFailed ? $0 : nil }),
-            pending: reportFailed || library.history?.positions.isEmpty == false)
+            missingGuides: Set(library.ordered.compactMap { library.libraries[$0.id]?.guideFailed == true ? $0.source : nil }),
+            pending: reportFailed || library.journals.values.contains { !$0.positions.isEmpty })
     }
 }
 

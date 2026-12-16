@@ -20,6 +20,7 @@ struct ProgressRecord: Codable, Identifiable, Sendable {
     let session: String
     let method: String
     let ticks: Int64
+    var durationMS: Int64?
     let audio: Int?
     let captions: Int
     let created: Date
@@ -33,6 +34,8 @@ struct ProgressRecord: Codable, Identifiable, Sendable {
         session = ticket.session
         method = ticket.method
         ticks = Int64((seconds * 10_000_000).rounded())
+        let length = ticket.item.duration
+        if length.isFinite, length > 0, length < 1e10 { durationMS = Int64((length * 1000).rounded()) }
         audio = ticket.audioIndex
         captions = ticket.captionIndex
         created = .now
@@ -42,13 +45,9 @@ struct ProgressRecord: Codable, Identifiable, Sendable {
     var seconds: Double { Double(ticks) / 10_000_000 }
 }
 
-protocol ProgressServer: Sendable {
-    func watchState(_ item: String) async throws -> WatchState
-    func send(_ event: Jellyfin.Event, record: ProgressRecord, paused: Bool) async throws
-}
-
 public struct PendingPosition: Identifiable, Sendable {
     public let id: UUID
+    public let accountID: UUID
     public let item: String
     public let local: Double
     public let remote: WatchState?
@@ -77,14 +76,14 @@ public final class ProgressJournal {
     public var positions: [PendingPosition] {
         records.values.filter { $0.item != activeItem && !sending.contains($0.id) }
             .sorted { $0.created > $1.created }
-            .map { PendingPosition(id: $0.id, item: $0.item, local: $0.seconds, remote: conflicts[$0.item]) }
+            .map { PendingPosition(id: $0.id, accountID: accountID, item: $0.item, local: $0.seconds, remote: conflicts[$0.item]) }
     }
 
     public var keepsOnDisk: Bool { vault != nil && !storageFailed }
     public var needsRetry: Bool { positions.contains { $0.remote == nil } }
 
     public convenience init(account: Account, vault: Vault?) {
-        self.init(server: Jellyfin(account), accountID: account.id, vault: vault)
+        self.init(server: account.source == .plex ? PlexServer(account) : Jellyfin(account), accountID: account.id, vault: vault)
     }
 
     init(server: any ProgressServer, accountID: UUID, vault: Vault?) {
@@ -98,21 +97,22 @@ public final class ProgressJournal {
     public static func connect(
         _ account: Account, shelf: Shelf, vault: Vault, remember: Bool, replacing old: ProgressJournal?
     ) async throws -> ProgressJournal {
-        guard account.source == .jellyfin, !account.userID.isEmpty else { throw PlaybackIssue.rejected }
+        guard account.source.isMediaServer, !account.userID.isEmpty else { throw PlaybackIssue.rejected }
         await old?.flush()
         try Task.checkCancellation()
         let journal = ProgressJournal(account: account, vault: remember ? vault : nil)
         if let old, !old.records.isEmpty {
-            guard let prior = (old.server as? Jellyfin)?.account,
+            guard let prior = (old.server as? Jellyfin)?.account ?? (old.server as? PlexServer)?.account,
                 prior.sameJellyfinUser(as: account)
             else { throw PlaybackIssue.unsynced }
             journal.records = old.records
             journal.conflicts = old.conflicts
         }
         if remember {
-            try await vault.save(account, shelf: shelf, transferring: journal.records)
-        } else if old?.vault != nil {
-            try await vault.remove(.jellyfin)
+            try await vault.save(account, shelf: shelf, transferring: journal.records,
+                replacing: old?.vault == nil ? nil : old?.accountID)
+        } else if let old, old.vault != nil {
+            try await vault.remove(connection: old.accountID)
         }
         old?.disconnect()
         return journal
@@ -127,6 +127,8 @@ public final class ProgressJournal {
 
     /// Check the authoritative position immediately before opening a title.
     /// Never start a new session over a pending conflict.
+    public func lastPlayed(_ item: String) -> String? { confirmed[item]?.LastPlayedDate }
+
     public func startingPosition(_ item: String) async throws -> Double {
         await reports?.value
         try Task.checkCancellation()
@@ -140,7 +142,7 @@ public final class ProgressJournal {
     }
 
     public func submit(
-        _ event: Jellyfin.Event, ticket: Ticket, seconds: Double, paused: Bool,
+        _ event: ProgressEvent, ticket: Ticket, seconds: Double, paused: Bool,
         saveSelection: Bool = false
     ) {
         guard !disconnected, ticket.item.id.hasPrefix(accountID.uuidString + "/"),
@@ -222,6 +224,18 @@ public final class ProgressJournal {
                 networkFailed = true
             }
         }
+    }
+
+    /// Local copies never request a server session. On reconnect the normal
+    /// recovery path compares the remote state against the acknowledged baseline.
+    public func recordOffline(_ ticket: Ticket, seconds: Double, baseline: WatchState) {
+        let item = ticket.item.itemID
+        guard !disconnected, ticket.url.isFileURL, ticket.item.id.hasPrefix(accountID.uuidString + "/"),
+            let record = try? ProgressRecord(ticket: ticket, seconds: seconds,
+                baseline: records[item]?.baseline ?? confirmed[item] ?? baseline)
+        else { return }
+        records[item] = record
+        persist()
     }
 
     public func retryPending() async throws {

@@ -1,5 +1,38 @@
 # Playback checks
 
+## Build 35 on a physical iPhone
+
+[Device results](BUILD-35.md#physical-iphone-playback) cover H.264, HEVC Main 10, subtitle cues, paused seeking, local resume and ten switches between HLS and continuous MPEG-TS.
+
+## Build 32
+
+[Current results](BUILD-32.md) cover connection isolation, file playback, downloads, Emby, subtitle alignment and offsets, audio presets, live switching, multiview and outstanding Simulator checks. The [implementation report](ROADMAP-DELIVERY.md) separates these changes from features already in build 31.
+
+## Build 31 viewing controls
+
+The Mac [viewing check](../scripts/check-viewing.py) uses a loopback server and three synthetic 12-second episodes. It mounts the app’s SwiftUI player and end card in an off-screen window. Run with full Xcode, a local FFmpeg installation and VoiceOver off for the automatic transitions.
+
+```sh
+python3 scripts/check-viewing.py
+python3 scripts/check-viewing.py --lgpl
+```
+
+The first command exercises AVPlayer only. The second requires the [local LGPL candidate](LGPL-BUILD.md) and exercises both AVPlayer with MP4 and mpv with MKV. The fixture has no external server, user credentials or saved account. Its preferences apply only to the test process.
+
+On 14 December 2026 both commands passed on Mac with build 31 sources. All 13 checkpoints passed on each run, including the AVPlayer-only build and both engines in the hybrid build. The offline suite passed 96 tests and skipped nine optional integration tests.
+
+The first item skips a recap and starts a five-second countdown during credits. A queued episode takes precedence over the normal successor. Its intro ends at nine seconds. Its short outro leaves time on the clock when the end card appears. The last episode uses chapter timing instead of an intro marker. The check then waits longer than one countdown to verify the unattended prompt, continues manually and confirms that a sleep timer stops playback with the queued title intact.
+
+The [offline tests](../Tests/MediaCoreTests/CatalogueTests.swift) cover manual and automatic timing, post-credit scenes, invalid intervals, queue order, smart resume, playback speed, spoiler artwork, local dismissal and per-track offsets. For device checks, use [the guide](GUIDE.md#episode-playback) to verify subtitle appearance, remote focus, touch targets, VoiceOver, timer expiry and cancellation on each platform.
+
+## Build 30 episode playback
+
+A local Mac test used two 12-second episodes served over loopback with synthetic Jellyfin responses. The first had an intro marker from 1 to 7.5 seconds. The second had an **Opening Credits** chapter followed by a scene at 7.5 seconds. AVPlayer played the MP4 files directly and the LGPL build of mpv played the MKV files directly.
+
+Both players skipped the first intro automatically, allowed a rewind into it and accepted a manual skip. With no saved autoplay preference, the next episode started after 10.28 seconds on AVPlayer and 10.25 seconds on mpv. Both skipped the second intro using the chapter times. A separate AVPlayer run with autoplay disabled still offered manual playback after 11 seconds.
+
+The [marker tests](../Tests/MediaCoreTests/CatalogueTests.swift) cover missing boundaries, conflicting chapters, pauses and repeated seeks. The [configuration tests](../Tests/MediaCoreTests/ConfigurationTests.swift) cover both preferences. Touch controls and Siri Remote focus during a marked intro still need device checks.
+
 ## Automatic player selection
 
 Run `PLAYER_FIXTURES=1 scripts/test.sh --filter mpvLocalMKV` with the local Jellyfin fixture below. A muted Mac playback session opens the original MKV at 18:42 under **Direct Play only**, checks the active subtitle while paused, changes audio track, disables subtitles, seeks and checks that playback advances. The test does not send Jellyfin playback reports. [Routing tests](../Tests/MediaCoreTests/NativePlaybackTests.swift) cover DTS, TrueHD, embedded PGS, explicit stream copy, conversion limits and the AVPlayer-only switch.

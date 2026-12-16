@@ -1,5 +1,6 @@
 #if os(iOS)
     import AVKit
+    import MediaPlayer
     import MediaCore
     import SwiftUI
 
@@ -15,15 +16,20 @@
         @Environment(\.scenePhase) private var scene
         let presented: Bool
         @Binding var browsing: Bool
+        @Binding var panel: ViewingPanel?
+        @AppStorage("caption.position") private var captionPosition = "bottom"
         @State private var picture = MobilePicture()
         @State private var fill = false
         @State private var visible = true
         @State private var interaction = 0
         @State private var preview: Double?
         @State private var info = false
-        @State private var speed: Float = 1
+        @State private var locked = false
+        @State private var initialBrightness: CGFloat?
+        @State private var screen: UIScreen?
+        @GestureState private var holding = false
 
-        private var shown: Bool { visible || voiceOver || browsing || preview != nil || !playback.ready }
+        private var shown: Bool { !locked && (visible || voiceOver || browsing || preview != nil || !playback.ready) }
         private var compact: Bool { height == .compact }
         private var fade: Animation? { reduced ? nil : .easeInOut(duration: 0.18) }
 
@@ -35,14 +41,41 @@
                     MobileVideo(picture: picture, fill: fill)
                         .ignoresSafeArea().accessibilityHidden(true)
                 }
-                Color.clear.contentShape(Rectangle())
-                    .onTapGesture(count: 2) { fill.toggle() }
-                    .onTapGesture {
-                        preview = nil
-                        if visible { visible = false } else { reveal() }
+                GeometryReader { area in
+                    Color.clear.contentShape(Rectangle())
+                        .background(ScreenReader { if screen !== $0 { screen = $0 } })
+                        .onTapGesture(count: 2, coordinateSpace: .local) { point in
+                            if playback.ticket != nil, point.x < area.size.width * 0.3 { playback.seek(-10) }
+                            else if playback.ticket != nil, point.x > area.size.width * 0.7 { playback.seek(10) }
+                            else { fill.toggle() }
+                        }
+                        .onTapGesture {
+                            preview = nil
+                            if visible { visible = false } else { reveal() }
+                        }
+                        .simultaneousGesture(MagnifyGesture().onEnded { value in fill = value.magnification > 1 })
+                        .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).sequenced(before: DragGesture(minimumDistance: 0))
+                            .updating($holding) { value, state, _ in
+                                if case .second(true, _) = value { state = true }
+                            })
+                        .simultaneousGesture(DragGesture(minimumDistance: 18).onChanged { drag in
+                            guard let screen, drag.startLocation.x < area.size.width * 0.2,
+                                abs(drag.translation.height) > abs(drag.translation.width) else { return }
+                            if initialBrightness == nil { initialBrightness = screen.brightness }
+                            let change = drag.translation.height / max(120, area.size.height * 0.7)
+                            screen.brightness = min(1, max(0.03, (initialBrightness ?? screen.brightness) - change))
+                        }.onEnded { _ in initialBrightness = nil })
+                        .accessibilityHidden(true)
+                    if shown {
+                        let length = min(170, max(90, area.size.height - 185))
+                        VolumeSlider().frame(width: length, height: 36)
+                            .rotationEffect(.degrees(-90)).frame(width: 40, height: length)
+                            .position(x: area.size.width - 30, y: area.size.height / 2)
+                            .accessibilityLabel("Volume")
                     }
-                    .gesture(MagnifyGesture().onEnded { value in fill = value.magnification > 1 })
-                    .ignoresSafeArea().accessibilityHidden(true)
+                }
+                .allowsHitTesting(!locked)
+                .ignoresSafeArea()
                 if shown {
                     LinearGradient(
                         colors: [.black.opacity(0.52), .clear, .clear, .black.opacity(0.62)],
@@ -52,21 +85,39 @@
                 }
                 VStack(spacing: compact ? 4 : 12) {
                     if presented && shown { top }
+                    if captionPosition == "top", let text = playback.displayedCaption, playback.ready {
+                        StyledCaption(text: text)
+                    }
                     Spacer(minLength: 0)
-                    if let text = playback.displayedCaption, playback.ready {
-                        Text(text).font(.headline).multilineTextAlignment(.center)
-                            .padding(.horizontal, 10).padding(.vertical, 4)
-                            .background(.black.opacity(0.82), in: RoundedRectangle(cornerRadius: 5))
-                            .allowsHitTesting(false)
+                    if captionPosition != "top", let text = playback.displayedCaption, playback.ready {
+                        StyledCaption(text: text).padding(.bottom, captionPosition == "raised" ? 48 : 0)
                     }
                     if shown {
                         footer
+                    } else if presented, let marker = playback.skipMarker {
+                        Button(marker.skipLabel) { playback.skip(marker) }
+                            .buttonStyle(.glass).controlSize(.large)
+                            .accessibilityIdentifier("playback.skip")
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                 }
                 .padding(.horizontal, compact ? 12 : 18)
                 .padding(.vertical, compact ? 6 : 12)
                 // A cancelled drag must never remove pause, skip or close from the hierarchy.
                 if presented, playback.ready, shown { transport }
+                if locked {
+                    Button {
+                        locked = false
+                        reveal()
+                    } label: {
+                        Label("Unlock Controls", systemImage: "lock.open").padding(14)
+                    }.glassEffect(.regular.interactive(), in: Capsule())
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding()
+                }
+                if holding && playback.ticket != nil && !locked {
+                    Text("2×").font(.headline).padding().glassEffect()
+                        .frame(maxHeight: .infinity, alignment: .top).allowsHitTesting(false)
+                }
             }
             .overlay(alignment: compact ? .leading : .top) {
                 if let preview, playback.scenes?.preview(at: preview) != nil || playback.scenes?.chapter(at: preview)?.name != nil {
@@ -84,10 +135,12 @@
             .onChange(of: info) { _, _ in reveal() }
             .persistentSystemOverlays(shown ? .automatic : .hidden)
             .accessibilityAction(.escape) { playback.stop() }
+            .onChange(of: holding) { _, value in playback.holdForDoubleSpeed(value && !locked) }
+            .onDisappear { playback.holdForDoubleSpeed(false) }
             .onChange(of: presented) { _, shown in if shown { reveal() } }
             .onChange(of: scene) { _, phase in
                 preview = nil
-                if phase == .active { reveal() }
+                if phase == .active { reveal() } else { playback.holdForDoubleSpeed(false) }
             }
             .onChange(of: height) { _, _ in
                 preview = nil
@@ -99,7 +152,6 @@
             }
             .onChange(of: playback.ready, initial: true) { _, ready in
                 if ready {
-                    playback.setSpeed(speed)
                     reveal()
                 }
             }
@@ -108,7 +160,9 @@
                 preview = nil
                 reveal()
             }
-            .onChange(of: playback.skipMarker?.kind) { _, marker in if marker != nil { reveal() } }
+            .onChange(of: playback.skipMarker?.kind) { _, marker in
+                if let marker, marker != "Intro" { reveal() }
+            }
             .onChange(of: playback.canPlayNext) { _, next in if next { reveal() } }
             .task(id: interaction) {
                 guard playback.ready, !playback.paused, !browsing, !voiceOver else { return }
@@ -140,12 +194,12 @@
                 Spacer(minLength: 0)
                 if playback.ready {
                     HStack(spacing: 0) {
-                        if playback.canStep {
+                        if playback.choice?.isLive == true {
                             browse("Channels")
                         } else if case .film(let film, _) = playback.choice, film.isEpisode {
                             browse("Episodes")
                         }
-                        if let ticket = playback.ticket, ticket.audio.count > 1 || !ticket.captions.isEmpty {
+                        if let ticket = playback.ticket, ticket.audio.count > 1 || !ticket.captions.isEmpty || playback.subtitles?.saved != nil {
                             tracks(ticket)
                         }
                         if playback.mpv == nil { VideoRoutes().frame(width: 44, height: 44) }
@@ -174,6 +228,13 @@
                 Button { info = true } label: { Label("Playback Info", systemImage: "info.circle") }
                     .accessibilityIdentifier("playback.info")
                 LiveSeekButtons()
+                ViewingMenu(panel: $panel)
+                if playback.ticket?.item.isEpisode == true { EpisodeOptions() }
+                Button { locked = true } label: { Label("Lock Controls", systemImage: "lock") }
+                if playback.choice?.isLive == true, let previous = playback.previousChannelID,
+                    library.stations[previous] != nil {
+                    Button("Last Channel") { playback.returnToPrevious(in: library) }
+                }
                 Button {
                     fill.toggle()
                     reveal()
@@ -193,9 +254,8 @@
                     Picker(
                         "Playback Speed",
                         selection: Binding(
-                            get: { speed },
+                            get: { Float(playback.speed) },
                             set: { value in
-                                speed = value
                                 playback.setSpeed(value)
                                 reveal()
                             })
@@ -226,13 +286,18 @@
                         }
                     }
                 }
-                if !ticket.captions.isEmpty {
+                if !ticket.captions.isEmpty || playback.subtitles?.saved != nil {
                     Section("Subtitles") {
-                        trackButton("Off", selected: ticket.captionIndex < 0) {
+                        if let session = playback.subtitles, let saved = session.saved {
+                            trackButton("OpenSubtitles · " + saved.option.language.uppercased(), selected: session.active != nil) {
+                                session.enableSaved()
+                            }
+                        }
+                        trackButton("Off", selected: !playback.usingDownloadedSubtitles && ticket.captionIndex < 0) {
                             playback.changeTracks(audio: ticket.audioIndex, captions: -1)
                         }.accessibilityIdentifier("subtitle.off")
                         ForEach(ticket.captions) { track in
-                            trackButton(track.label, selected: track.id == ticket.captionIndex) {
+                            trackButton(track.label, selected: !playback.usingDownloadedSubtitles && track.id == ticket.captionIndex) {
                                 playback.changeTracks(audio: ticket.audioIndex, captions: track.id)
                             }.accessibilityIdentifier("subtitle.\(track.id)")
                         }
@@ -241,7 +306,7 @@
             } label: {
                 Label(
                     "Audio & Subtitles",
-                    systemImage: ticket.captionIndex >= 0 ? "captions.bubble.fill" : "captions.bubble"
+                    systemImage: ticket.captionIndex >= 0 || playback.usingDownloadedSubtitles ? "captions.bubble.fill" : "captions.bubble"
                 )
                 .frame(width: 46, height: 48).contentShape(Rectangle())
             }
@@ -304,17 +369,25 @@
                     case .film(let film, _):
                         VStack(alignment: .leading, spacing: 2) {
                             Text(film.title).font(compact ? .headline : .title3.bold()).lineLimit(1)
+                            FinishTime()
                             if let episode = film.episode {
                                 Text(episode + " · " + film.name).font(.subheadline).lineLimit(1)
                             }
                         }
-                    case .channel(let channel, _): LiveTitle(channel: channel)
+                    case .file(let file):
+                        VStack(alignment: .leading) {
+                            Text(file.item.name).font(.headline).lineLimit(1)
+                            FinishTime()
+                        }
+                    case .channel(let channel, _):
+                        LiveTitle(channel: channel)
+                        FinishTime()
                     case nil: EmptyView()
                     }
                     Spacer(minLength: 0)
                     if let marker = playback.skipMarker {
                         Button(marker.skipLabel) {
-                            playback.seek(to: marker.end)
+                            playback.skip(marker)
                             reveal()
                         }.buttonStyle(.glass).accessibilityIdentifier("playback.skip")
                     }
@@ -347,8 +420,24 @@
         }
     }
 
-    /// Keep a native slider alive while playback ticks. Only the end of a real
-    /// drag commits a seek. System cancellations and VoiceOver are separate paths.
+    private struct VolumeSlider: UIViewRepresentable {
+        func makeUIView(context: Context) -> MPVolumeView {
+            MPVolumeView()
+        }
+        func updateUIView(_ uiView: MPVolumeView, context: Context) {}
+    }
+
+    private struct ScreenReader: UIViewRepresentable {
+        let update: @MainActor (UIScreen?) -> Void
+        func makeUIView(context: Context) -> UIView { UIView() }
+        func updateUIView(_ view: UIView, context: Context) {
+            Task { @MainActor in
+                if let screen = view.window?.windowScene?.screen { update(screen) }
+            }
+        }
+    }
+
+    /// Only a completed drag commits a seek. VoiceOver has a separate path.
     private struct PlaybackSlider: UIViewRepresentable {
         let value: Double
         let duration: Double

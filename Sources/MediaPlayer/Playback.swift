@@ -1,4 +1,5 @@
 import AVKit
+import VideoToolbox
 import MediaCore
 import SwiftUI
 #if !KATER_AV_ONLY && !KATER_LGPL
@@ -13,6 +14,7 @@ import SwiftUI
     var ended: Bool { get }
     var failed: Bool { get }
     var hasFrame: Bool { get }
+    var duration: Double { get }
     var liveWindow: ClosedRange<Double>? { get }
     var liveIssue: PlaybackIssue? { get }
     func waitForClose() async
@@ -24,6 +26,8 @@ import SwiftUI
     func pause()
     func stop()
     func setRate(_ rate: Double)
+    func setAudioDelay(_ ms: Int)
+    func setSound(_ mode: SoundPreset)
     func setSubtitleDelay(_ ms: Int)
     func seek(to seconds: Double) async throws -> Double
     func selectAudio(_ ticket: Ticket) async throws
@@ -74,15 +78,18 @@ import SwiftUI
 final class Playback {
     enum Choice {
         case film(Film, Account)
+        case file(FilePlayback)
         case channel(Channel, Account)
         var title: String {
             switch self {
+            case .file(let file): file.item.name
             case .film(let film, _): film.name
-            case .channel(let channel, _): channel.name
+            case .channel(let channel, _): channel.replayTitle ?? channel.name
             }
         }
         var filmID: String? {
             if case .film(let film, _) = self { return film.id }
+            if case .file(let file) = self { return file.item.id }
             return nil
         }
         var isLive: Bool {
@@ -107,8 +114,11 @@ final class Playback {
     private(set) var liveRoute: PlaybackReport.Route = .opening
     private(set) var liveWindow: ClosedRange<Double>?
     private(set) var audioChoice: AudioChoiceRequired?
+    private var requestedPosition: Double?
     var reportFailed: Bool { currentHistory?.networkFailed == true || currentHistory?.storageFailed == true }
-    var history: (() -> ProgressJournal?)?
+    var history: ((Film) -> ProgressJournal?)?
+    var owner: ((Film) -> Account?)?
+    var markerIDs: ((Film) -> [String: String])?
     private var currentHistory: ProgressJournal?
     private(set) var ready = false
     #if os(iOS)
@@ -122,8 +132,105 @@ final class Playback {
     private(set) var paused = false
     private(set) var fallback: String?
     private(set) var captions: Captions?
-    var subtitleDelayMS = 0 {
-        didSet { mpv?.setSubtitleDelay(subtitleDelayMS) }
+    var savedAudioDelay: ((Ticket) -> Int)?
+    var didChangeAudioDelay: ((Ticket, Int) -> Void)?
+    private(set) var sound: SoundPreset = .original
+    func setSound(_ preset: SoundPreset) {
+        guard let mpv else { return }
+        sound = preset
+        mpv.setSound(preset)
+    }
+
+    private(set) var audioDelayMS = 0
+
+    func setAudioDelay(_ value: Int) {
+        guard let mpv, let ticket else { return }
+        audioDelayMS = min(10_000, max(-10_000, value))
+        mpv.setAudioDelay(audioDelayMS)
+        didChangeAudioDelay?(ticket, audioDelayMS)
+    }
+
+    func openAudioTiming() {
+        guard let ticket, ticket.supportsMPV, let choice, ready else { return }
+        play(choice, audio: ticket.audioIndex, captions: ticket.captionIndex, at: position,
+            startPaused: paused, preferMPV: true)
+    }
+
+    private(set) var aligning = false
+    private(set) var alignmentMessage: String?
+    private var alignmentRequest: Task<Void, Never>?
+
+    func alignCaptions(to reference: Track) {
+        guard let ticket, let client, reference.id != ticket.captionIndex,
+            reference.IsTextSubtitleStream == true, reference.Type == "Subtitle", supportsTiming else { return }
+        alignmentRequest?.cancel()
+        aligning = true
+        alignmentMessage = nil
+        let other = ticket.selecting(audio: ticket.audioIndex, captions: reference.id)
+        let id = generation
+        alignmentRequest = Task { [weak self] in
+            async let selected = try? client.subtitles(ticket)
+            async let target = try? client.subtitles(other)
+            let (source, reference) = await (selected, target)
+            let delay = await Task.detached(priority: .userInitiated) {
+                guard let source, let reference else { return nil as Int? }
+                return source.alignment(to: reference)
+            }.value
+            guard let self, !Task.isCancelled, generation == id, self.ticket?.captionIndex == ticket.captionIndex else { return }
+            aligning = false
+            guard let delay else {
+                alignmentMessage = "The dialogue did not match reliably. Timing is unchanged."
+                return
+            }
+            setSubtitleDelay(delay)
+            alignmentMessage = "Aligned to the reference track."
+        }
+    }
+
+    var savedDelay: ((Ticket) -> Int)?
+    var didChangeDelay: ((Ticket, Int) -> Void)?
+    var subtitleStorage: ((Ticket) -> (Vault, Bool)?)?
+    private(set) var subtitles: SubtitleSession?
+    var usingDownloadedSubtitles: Bool { subtitles?.active != nil }
+    private var originalDelay = 0
+    var subtitleDelayMS: Int { usingDownloadedSubtitles ? subtitles?.delay ?? 0 : originalDelay }
+
+    private func selectDownloadedSubtitles(_ active: Bool) {
+        guard let ticket else { return }
+        alignmentRequest?.cancel()
+        aligning = false
+        alignmentMessage = nil
+        cancelReplay()
+        captionRequest?.cancel()
+        if active {
+            if let mpv {
+                _ = mpv.selectSubtitle(ticket.selecting(audio: ticket.audioIndex, captions: -1))
+            } else if let item = player.currentItem {
+                captionRequest = Task { [weak self] in
+                    guard let group = try? await item.asset.loadMediaSelectionGroup(for: .legible),
+                        !Task.isCancelled, self?.usingDownloadedSubtitles == true else { return }
+                    item.select(nil, in: group)
+                }
+            }
+        } else if case .file(let file) = choice, file.download == nil {
+            captions = file.captions
+        } else {
+            loadCaptions(for: ticket, item: player.currentItem)
+        }
+    }
+
+    func setSubtitleDelay(_ value: Int) {
+        guard let ticket, supportsTiming else { return }
+        alignmentRequest?.cancel()
+        aligning = false
+        alignmentMessage = nil
+        if usingDownloadedSubtitles {
+            subtitles?.setDelay(value)
+            return
+        }
+        originalDelay = min(10_000, max(-10_000, value))
+        mpv?.setSubtitleDelay(subtitleDelayMS)
+        didChangeDelay?(ticket, subtitleDelayMS)
     }
     private(set) var mpv: (any DirectSession)?
     private var mpvSeek: Task<Void, Never>?
@@ -134,12 +241,13 @@ final class Playback {
         return player.rate
     }
     private var enginePaused: Bool { mpv?.paused ?? (player.timeControlStatus == .paused) }
-    var supportsTiming: Bool { captions != nil || (mpv != nil && (ticket?.captionIndex ?? -1) >= 0) }
+    var supportsTiming: Bool { usingDownloadedSubtitles || captions != nil || (mpv != nil && (ticket?.captionIndex ?? -1) >= 0) }
 
     private var replayRequest: Task<Void, Never>?
     private var replayText: Captions?
     private var replayEnd: Double?
     var displayedCaption: String? {
+        if let track = subtitles?.active { return track.text(at: position - Double(subtitleDelayMS) / 1000) }
         if let captions { return captions.text(at: position - Double(subtitleDelayMS) / 1000) }
         if let mpv, (ticket?.captionIndex ?? -1) >= 0 { return mpv.text }
         guard let replayEnd, position < replayEnd else { return nil }
@@ -147,6 +255,103 @@ final class Playback {
         return replayText?.text(at: position)
     }
     let player = AVPlayer()
+    private(set) var secondPlayer: AVPlayer?
+    private(set) var secondChannel: Channel?
+    private(set) var secondAudio = false
+    private(set) var multiviewIssue: String?
+    private var secondTask: Task<Void, Never>?
+    private var priorMute = false
+
+    func canAddTile(_ channel: Channel, account: Account) -> Bool {
+        guard case .channel(let current, let provider) = choice, ready, !paused, mpv == nil,
+            current.replayTitle == nil, channel.replayTitle == nil, provider.source == .xtream,
+            account.id == provider.id, provider.owns(channel.id), current.id != channel.id, secondTask == nil,
+            current.url.pathExtension == "m3u8", channel.url.pathExtension == "m3u8"
+        else { return false }
+        return true
+    }
+
+    private var decoderAvailable: Bool {
+        let size = player.currentItem?.presentationSize ?? .zero
+        let thermal = ProcessInfo.processInfo.thermalState
+        return (thermal == .nominal || thermal == .fair) && size.width > 0 && size.height > 0
+            && size.width <= 1920 && size.height <= 1080 && VTIsHardwareDecodeSupported(kCMVideoCodecType_H264)
+            && !player.isExternalPlaybackActive
+    }
+
+    func addTile(_ channel: Channel, account: Account) {
+        guard canAddTile(channel, account: account) else { return }
+        multiviewIssue = nil
+        secondChannel = channel
+        priorMute = player.isMuted
+        secondTask = Task { [weak self] in
+            do {
+                guard self?.decoderAvailable == true else { throw PlaybackIssue.unsupported }
+                try await IPTV(account).checkMultiview()
+                try Task.checkCancellation()
+                guard self?.decoderAvailable == true, self?.secondChannel?.id == channel.id else {
+                    throw PlaybackIssue.unsupported
+                }
+                let item = AVPlayerItem(url: channel.url)
+                item.preferredMaximumResolution = CGSize(width: 1280, height: 720)
+                item.preferredPeakBitRate = 4_000_000
+                let other = AVPlayer()
+                other.isMuted = true
+                other.allowsExternalPlayback = false
+                other.replaceCurrentItem(with: item)
+                self?.secondPlayer = other
+                other.play()
+                var progress = ContinuousClock.now
+                var position = -1.0
+                while !Task.isCancelled {
+                    try await Task.sleep(for: .milliseconds(500))
+                    guard let self, self.secondPlayer === other else { return }
+                    let size = item.presentationSize
+                    guard decoderAvailable, size.width <= 1920, size.height <= 1080 else {
+                        throw PlaybackIssue.unsupported
+                    }
+                    guard item.status != .failed else { throw PlaybackIssue.offline }
+                    let time = other.currentTime().seconds
+                    if player.rate == 0 && player.timeControlStatus == .paused {
+                        other.pause()
+                        progress = .now
+                    } else {
+                        if other.timeControlStatus == .paused { other.play() }
+                        if time.isFinite && time > position { progress = .now; position = time }
+                        if progress.duration(to: .now) > .seconds(15) { throw PlaybackIssue.offline }
+                    }
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.closeTile()
+                self?.multiviewIssue = error as? PlaybackIssue == .busy
+                    ? "This provider has no additional stream slot."
+                    : "A second stream requires available decoder capacity and a confirmed Xtream HLS slot."
+            }
+        }
+    }
+
+    func selectTileAudio(second: Bool) {
+        guard let other = secondPlayer else { return }
+        // Silence the previous selection before enabling the other player.
+        if second { player.isMuted = true } else { other.isMuted = true }
+        secondAudio = second
+        if second { other.isMuted = priorMute } else { player.isMuted = priorMute }
+    }
+
+    func closeTile() {
+        secondTask?.cancel()
+        secondTask = nil
+        secondPlayer?.isMuted = true
+        secondPlayer?.pause()
+        secondPlayer?.currentItem?.cancelPendingSeeks()
+        secondPlayer?.replaceCurrentItem(with: nil)
+        secondPlayer = nil
+        if secondAudio { player.isMuted = priorMute }
+        secondAudio = false
+        secondChannel = nil
+        multiviewIssue = nil
+    }
     #if os(iOS) || os(tvOS)
         private let movieAudio = MovieAudio()
     #endif
@@ -195,44 +400,177 @@ final class Playback {
     private(set) var nextEpisode: Film?
     private var segments: [MediaSegment] = []
     private var segmentRequest: Task<Void, Never>?
-    var skipMarker: MediaSegment? {
-        guard ready, let ticket else { return nil }
-        return segments.first { $0.contains(position, duration: ticket.item.duration) }
+    @ObservationIgnored private var skipped = SegmentSkips()
+    var queue = PlaybackQueue()
+    private var playingFromQueue = false
+    private var completedCredits = false
+    private(set) var run = ViewingRun()
+    private(set) var sleepDeadline: Date?
+    private(set) var sleepAtEnd = false
+    @ObservationIgnored private var sleepTask: Task<Void, Never>?
+    var savedSpeed: ((Film) -> Double)?
+    var didChangeSpeed: ((Film, Double) -> Void)?
+    private(set) var speed: Double = 1
+    private var normalSpeed: Double?
+    func holdForDoubleSpeed(_ held: Bool) {
+        if held {
+            guard ready, ticket != nil, normalSpeed == nil, !paused else { return }
+            normalSpeed = speed
+            applySpeed(2)
+        } else if let previous = normalSpeed {
+            normalSpeed = nil
+            applySpeed(Float(previous))
+        }
     }
+
+    private var tunedID: String?
+    private(set) var previousChannelID: String?
+
+    func resetProfile() {
+        sound = .original
+        queue.clear()
+        channelOrder = ChannelOrder()
+        tunedID = nil
+        previousChannelID = nil
+        selectedChannelID = nil
+    }
+
+    func returnToPrevious(in library: Library) {
+        guard let previousChannelID, let channel = library.stations[previousChannelID],
+            let account = library.account(for: channel), library.failures[account.id] != .rejected else { return }
+        queueChannel(channel, account: account)
+    }
+
+    var countdownSeconds: Int {
+        let seconds = UserDefaults.standard.integer(forKey: "playback.countdown")
+        return [5, 10, 15, 30].contains(seconds) ? seconds : 10
+    }
+
+    var stopAfterItem: Bool {
+        run.shouldStop(limit: UserDefaults.standard.integer(forKey: "playback.limit"), endOfItem: sleepAtEnd)
+    }
+
+    var confirmNext: Bool {
+        let count = UserDefaults.standard.object(forKey: "playback.checkIn") as? Int ?? 3
+        return run.needsConfirmation(after: count)
+    }
+
+    func setSleepTimer(minutes: Int? = nil, atEnd: Bool = false) {
+        sleepTask?.cancel()
+        sleepTask = nil
+        sleepAtEnd = atEnd
+        sleepDeadline = nil
+        guard let minutes, minutes > 0 else { return }
+        sleepDeadline = Date.now.addingTimeInterval(Double(minutes) * 60)
+        sleepTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(minutes * 60)) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.stop()
+        }
+    }
+
+    private var currentMarker: MediaSegment? {
+        guard ready, pendingSeek == nil, let ticket else { return nil }
+        return segments.first {
+            $0.contains(position, duration: ticket.item.duration) && SkipMode.mode(for: $0.kind) != .off
+        }
+    }
+
+    var skipMarker: MediaSegment? {
+        guard let marker = currentMarker else { return nil }
+        if marker.kind == "Outro", creditsNext != nil, !run.cancelled, !confirmNext,
+            ViewingPreferences.autoplayEnabled { return nil }
+        return marker
+    }
+
+    func skip(_ marker: MediaSegment) {
+        guard marker == skipMarker else { return }
+        skipped.recordSkip(marker)
+        seek(to: marker.end)
+    }
+
+    private var upcoming: Film? {
+        guard case .film(let film, let account) = choice else { return nil }
+        if let queued = queue.items.first, owner?(queued) != nil { return queued }
+        if let queued = queue.first(for: account.id) { return queued }
+        return playingFromQueue ? nil : following?(film)
+    }
+
+    var creditsNext: Film? {
+        guard let marker = currentMarker, !marker.community, marker.kind == "Outro", let film = ticket?.item, !stopAfterItem,
+            ViewingRun.countsDuringCredits(marker, mode: SkipMode.mode(for: "Outro"), duration: film.duration,
+                position: position, rate: speed, seconds: countdownSeconds)
+        else { return nil }
+        return upcoming
+    }
+
+    func cancelAutoplay() { run.cancel() }
+
+    func tickAutoplay(for id: String) {
+        guard ViewingPreferences.autoplayEnabled, !stopAfterItem, !confirmNext, !run.cancelled,
+            (nextEpisode ?? creditsNext)?.id == id,
+            nextEpisode != nil || (!enginePaused && ready && pendingSeek == nil)
+        else { return }
+        if run.tick(seconds: countdownSeconds) {
+            // In Manual mode the last frame still belongs to this episode.
+            if nextEpisode != nil || SkipMode.mode(for: "Outro") == .automatic {
+                advance(automatic: true)
+            }
+        }
+    }
+
     var canPlayNext: Bool {
-        guard ready, let film = ticket?.item, film.isEpisode,
-            skipMarker?.kind == "Outro" || (film.duration > 30 && position >= film.duration - 30)
+        guard ready, let film = ticket?.item, currentMarker?.kind == "Outro"
+            || (film.duration > 30 && position >= film.duration - 30)
         else { return false }
-        return following?(film) != nil
+        return upcoming != nil && (creditsNext == nil || run.cancelled || confirmNext || !ViewingPreferences.autoplayEnabled)
     }
 
     func playNextNow() {
-        guard canPlayNext, let film = ticket?.item, let next = following?(film) else { return }
-        offer(next, after: film)
+        guard canPlayNext else { return }
         advance()
     }
 
-    var didStop: ((String) -> Void)?
+    var traktLookup: ((Film) -> (TraktSession, TraktTitle)?)?
+    private(set) var traktPlayback: (TraktSession, TraktTitle)?
+    private var traktPlayID = UUID()
+    var didStart: ((Film) -> Void)?
+    var didStop: ((Film) -> Void)?
+    var fileProgress: ((FilePlayback, Double) -> Void)?
     var preferences: ((Film) -> TrackPreference?)?
     var didSelectTracks: ((Ticket) -> Void)?
 
     func play(
         _ selection: Choice, audio: Int? = nil, captions: Int? = nil, at seconds: Double? = nil,
         startPaused: Bool = false, explicitSelection: Bool = false, afterInterruption: Bool = false,
-        versionID: String? = nil, copyFallback: Bool = false, useAVTransport: Bool = false,
-        requestedAt: ContinuousClock.Instant = .now
+        versionID: String? = nil, copyFallback: Bool = false, useAVTransport: Bool = false, preferMPV: Bool = false,
+        requestedAt: ContinuousClock.Instant = .now, continuing: Bool = false
     ) {
-        let replaced: String?
+        holdForDoubleSpeed(false)
+        let replaced: Film?
         if began, case .film(let previous, _) = choice {
             if case .film(let current, _) = selection, previous.id == current.id {
                 replaced = nil
             } else {
-                replaced = previous.itemID
+                replaced = previous
             }
         } else {
             replaced = nil
         }
         let sameTitle = selection.filmID != nil && choice?.filmID == selection.filmID
+        if !sameTitle {
+            if case .film(let film, _) = selection { speed = savedSpeed?(film) ?? 1 }
+            else { speed = 1 }
+            skipped = SegmentSkips()
+            if !continuing { run = ViewingRun() }
+            if let id = selection.filmID {
+                playingFromQueue = queue.items.contains { $0.id == id }
+                queue.remove(id)
+            } else {
+                playingFromQueue = false
+                if sleepAtEnd { setSleepTimer() }
+            }
+        }
         let version = versionID ?? (sameTitle ? ticket?.mediaSource ?? audioChoice?.source : nil)
         let versions = sameTitle ? ticket?.versions ?? versionChoice?.versions ?? [] : []
         let carryTracks = sameTitle && versionID != nil ? ticket?.selection : nil
@@ -241,7 +579,8 @@ final class Playback {
         #if os(tvOS)
             showsTimeline = false
         #endif
-        let old = shutdown()
+        let old = shutdown(sameTitle: sameTitle)
+        if !sameTitle { traktPlayID = UUID() }
         if let replaced { didStop?(replaced) }
         generation = UUID()
         let id = generation
@@ -256,6 +595,7 @@ final class Playback {
         }
         issue = nil
         fallback = nil
+        requestedPosition = seconds
         position = seconds ?? 0
         paused = startPaused
         operation = Task {
@@ -277,8 +617,19 @@ final class Playback {
                 #endif
                 let url: URL
                 switch selection {
+                case .file(let file):
+                    var result = try await file.ticket(enableMPV: ViewingPreferences.enableMPV)
+                    if file.download != nil {
+                        guard let journal = history?(file.item) else { throw PlaybackIssue.rejected }
+                        currentHistory = journal
+                        result = result.selecting(audio: audio ?? result.audioIndex, captions: captions ?? result.captionIndex)
+                    }
+                    if preferMPV && result.supportsMPV { result = try result.usingMPV() }
+                    ticket = result
+                    position = seconds ?? file.item.position
+                    url = result.url
                 case .film(var film, let account):
-                    guard let journal = history?(), film.id.hasPrefix(account.id.uuidString + "/")
+                    guard let journal = history?(film), film.id.hasPrefix(account.id.uuidString + "/")
                     else { throw PlaybackIssue.rejected }
                     film.position = try await journal.startingPosition(film.itemID)
                     try Task.checkCancellation()
@@ -291,18 +642,25 @@ final class Playback {
                         policy: copyFallback ? .never : ViewingPreferences.policy,
                         maxBitrate: ViewingPreferences.maxBitrate, mediaSource: version,
                         preferredSource: version == nil ? preferredVersion?(film) : nil,
-                        enableMPV: ViewingPreferences.enableMPV && !copyFallback
+                        enableMPV: ViewingPreferences.enableMPV && !copyFallback,
+                        forcedOnly: !resuming && preference == nil && ViewingPreferences.forcedOnly
                     ) { sound, text in
                         if let preference { return preference.resolve(audio: sound, captions: text) }
                         if resuming { return (nil, nil, false) }
                         return ViewingPreferences.tracks(sound, text)
                     }
                     try Task.checkCancellation()
+                    if result.supportsMPV && (preferMPV || (savedAudioDelay?(result) ?? 0) != 0) {
+                        result = try result.usingMPV()
+                    }
                     if result.missingPreference { fallback = "A saved track is unavailable. Check Audio & Subtitles." }
                     if versions.count > 1 { result = result.withVersions(versions) }
                     client = server
                     ticket = result
-                    position = min(seconds ?? film.position, result.item.duration > 0 ? result.item.duration : .infinity)
+                    let resume = seconds == nil && !sameTitle && UserDefaults.standard.bool(forKey: ViewingPreferences.smartResume)
+                        ? ViewingRun.resume(at: film.position, lastPlayed: journal.lastPlayed(film.itemID) ?? film.lastPlayed)
+                        : film.position
+                    position = min(seconds ?? resume, result.item.duration > 0 ? result.item.duration : .infinity)
                     #if DEBUG && targetEnvironment(simulator)
                         if ProcessInfo.processInfo.arguments.contains("--local-fixtures"),
                             ProcessInfo.processInfo.arguments.contains("--end-episode"),
@@ -355,9 +713,27 @@ final class Playback {
                 }
                 try Task.checkCancellation()
                 let item = player.currentItem
+                if case .file(let file) = selection {
+                    if file.download == nil { self.captions = file.captions }
+                    if let duration = mpv?.duration { ticket = ticket?.withFileDuration(duration) }
+                }
                 ready = true
                 reconnecting = false
+                if case .channel(let channel, _) = selection, channel.id != tunedID {
+                    previousChannelID = tunedID
+                    tunedID = channel.id
+                }
+                applySpeed(Float(speed))
                 if let ticket {
+                    if let (vault, persistent) = subtitleStorage?(ticket) {
+                        subtitles = SubtitleSession(ticket: ticket, vault: vault, persistent: persistent) { [weak owner = self] active in
+                            guard let owner, owner.generation == id else { return }
+                            owner.selectDownloadedSubtitles(active)
+                        }
+                        subtitles?.begin(hasSelectedTrack: self.captions != nil || ticket.captionIndex >= 0 || explicitSelection)
+                    }
+                    traktPlayback = traktLookup?(ticket.item)
+                    didStart?(ticket.item)
                     if explicitSelection { didSelectTracks?(ticket) }
                     if ticket.versions.count > 1 { didSelectVersion?(ticket) }
                 }
@@ -376,16 +752,37 @@ final class Playback {
                         owner?.sceneImages = SceneImages(client: client, scenes: scenes)
                     }
                     if active.hasItemTimeline {
+                        let chapterRequest = sceneRequest
                         segmentRequest = Task { [weak owner = self] in
-                            let markers = try? await client.segments(for: itemID)
-                            if !Task.isCancelled && owner?.generation == id { owner?.segments = markers ?? [] }
+                            let markers: [MediaSegment]
+                            if let supplied = active.serverMarkers { markers = supplied }
+                            else { markers = (try? await client.segments(for: itemID)) ?? [] }
+                            guard !Task.isCancelled, owner?.generation == id else { return }
+                            let duration = active.item.duration
+                            let valid = MediaSegment.playbackMarkers(markers, scenes: nil, duration: duration)
+                            owner?.segments = valid
+                            guard active.item.isEpisode else { return }
+                            await chapterRequest?.value
+                            guard !Task.isCancelled, let owner, owner.generation == id else { return }
+                            let local = MediaSegment.playbackMarkers(valid, scenes: owner.scenes, duration: duration)
+                            owner.segments = local
+                            let intro = UserDefaults.standard.bool(forKey: "playback.lookup.introDB")
+                            let other = UserDefaults.standard.bool(forKey: "playback.lookup.theIntroDB")
+                            let kinds = Set(["Intro", "Outro"].filter { SkipMode.mode(for: $0) != .off })
+                                .subtracting(local.map(\.kind))
+                            guard intro || other, !kinds.isEmpty, let ids = owner.markerIDs?(active.item),
+                                let lookup = CommunityMarkers(ticket: active, ids: ids, kinds: kinds) else { return }
+                            let supplemented = await lookup.supplement(local, introDB: intro, theIntroDB: other)
+                            guard !Task.isCancelled, owner.generation == id else { return }
+                            owner.segments = supplemented
                         }
                     }
                 }
+                var pause: (since: Date, position: Double)?
                 var lastSync = ContinuousClock.now
                 var lastMovement = ContinuousClock.now
                 while !Task.isCancelled {
-                    try await Task.sleep(for: .milliseconds(self.captions == nil ? 250 : 80))
+                    try await Task.sleep(for: .milliseconds(self.captions == nil && !self.usingDownloadedSubtitles ? 250 : 80))
                     if let relay, let issue = await relay.issue { throw issue }
                     try Task.checkCancellation()
                     if let item, item.status == .failed { throw Self.playbackError(item) }
@@ -415,15 +812,42 @@ final class Playback {
                         position = time
                     }
                     let stopped = enginePaused
+                    let rate = Double(playingRate)
+                    if rate > 0 && rate.isFinite && speed != rate {
+                        speed = rate
+                        if normalSpeed == nil, let ticket { didChangeSpeed?(ticket.item, rate) }
+                    }
+                    if stopped && pause == nil {
+                        pause = (.now, time)
+                    } else if !stopped, let previous = pause {
+                        pause = nil
+                        if !selection.isLive, pendingSeek == nil, abs(time - previous.position) < 1,
+                            UserDefaults.standard.bool(forKey: ViewingPreferences.smartResume)
+                        {
+                            let target = ViewingRun.resume(at: previous.position, after: Date.now.timeIntervalSince(previous.since))
+                            if target < previous.position { seek(to: target, automatic: true) }
+                        }
+                    }
+                    if let marker = currentMarker, let film = ticket?.item,
+                        SkipMode.mode(for: marker.kind) == .automatic,
+                        // Terminal credits with a successor use the cancellable countdown.
+                        !(marker.kind == "Outro" && marker.end >= film.duration
+                            && (stopAfterItem || (upcoming != nil && ViewingPreferences.autoplayEnabled))),
+                        let target = skipped.automaticTarget(
+                            for: marker, at: time, duration: film.duration, playing: !stopped, seeking: pendingSeek != nil)
+                    {
+                        seek(to: target, automatic: true)
+                    }
                     let duration = item?.duration.seconds ?? .nan
                     if mpv?.ended == true || (stopped && !selection.isLive && duration.isFinite && time + 0.2 >= duration) {
-                        if case .film(let film, _) = selection, let next = following?(film) {
+                        if case .film(let film, _) = selection, !stopAfterItem, let next = upcoming {
                             offer(next, after: film)
                         } else {
                             stop()
                         }
                         return
                     }
+                    if paused != stopped { run.interacted() }
                     if stopped || (paused && !stopped) { lastMovement = .now }
                     let stallLimit: Duration = selection.isLive && mpv != nil ? .seconds(8) : .seconds(20)
                     if lastMovement.duration(to: .now) > stallLimit { throw PlaybackIssue.offline }
@@ -471,6 +895,7 @@ final class Playback {
                 }
                 captionRequest?.cancel()
                 seekState = PlaybackSeek()
+                self.closeTile()
                 self.issue = failure
                 reconnecting = false
                 ready = false
@@ -508,6 +933,7 @@ final class Playback {
                 loadCaptions(for: ticket, item: nil)
             } else { throw PlaybackIssue.missing }
             try Task.checkCancellation()
+            if sound != .original { session.setSound(sound) }
             position = session.position
             #if os(iOS)
                 firstPicture = startedAt
@@ -534,9 +960,9 @@ final class Playback {
         _ url: URL, selection: Choice, startPaused: Bool, requireLiveVideo: Bool, id: UUID
     ) async throws -> Bool {
         // Do not let device locale or a route change reselect a Jellyfin audio track.
-        player.appliesMediaSelectionCriteriaAutomatically = selection.isLive
+        player.appliesMediaSelectionCriteriaAutomatically = selection.isLive || (url.isFileURL && ticket?.audio.isEmpty != false)
         var item = AVPlayerItem(url: url)
-        if let original = ticket, original.direct, original.audio.count > 1, let client,
+        if let original = ticket, original.direct, original.audio.count > 1,
             let track = original.audio.first(where: { $0.id == original.audioIndex })
         {
             // Independent MP4 tracks can play simultaneously if there is no alternate group.
@@ -550,6 +976,7 @@ final class Playback {
                 ticket = try original.usingMPV()
                 return try await startMPV()
             } else {
+                guard let client else { throw PlaybackIssue.unavailableAudio }
                 let single = try await client.prepare(
                     original.item, audio: track.id,
                     captions: original.captionIndex, requireStream: true, policy: ViewingPreferences.policy,
@@ -576,7 +1003,7 @@ final class Playback {
             seek.completed = true
         }
         player.replaceCurrentItem(with: item)
-        if let ticket { loadCaptions(for: ticket, item: item) }
+        if let ticket, !url.isFileURL || !ticket.captions.isEmpty { loadCaptions(for: ticket, item: item) }
         var beganEarly = false
         if let relay, !startPaused {
             beganEarly = try await LiveStart.beginBuffered(player: player, item: item, relay: relay)
@@ -628,7 +1055,13 @@ final class Playback {
     // the most recent request may publish cues or change native selection.
     private func loadCaptions(for ticket: Ticket, item: AVPlayerItem?) {
         cancelReplay()
-        subtitleDelayMS = 0
+        alignmentRequest?.cancel()
+        aligning = false
+        alignmentMessage = nil
+        audioDelayMS = mpv == nil ? 0 : savedAudioDelay?(ticket) ?? 0
+        mpv?.setAudioDelay(audioDelayMS)
+        originalDelay = savedDelay?(ticket) ?? 0
+        mpv?.setSubtitleDelay(subtitleDelayMS)
         captionRequest?.cancel()
         captions = nil
         let track = ticket.captions.first { $0.id == ticket.captionIndex }
@@ -669,7 +1102,7 @@ final class Playback {
     // persist a track preference or post a different track to Jellyfin.
     private func replay(from origin: Double, to target: Double) {
         cancelReplay()
-        guard UserDefaults.standard.bool(forKey: ViewingPreferences.replayCaptions),
+        guard !usingDownloadedSubtitles, UserDefaults.standard.bool(forKey: ViewingPreferences.replayCaptions),
             let client, let ticket, ticket.captionIndex < 0, target < origin,
             !player.isExternalPlaybackActive else { return }
         let audio = ticket.audio.first { $0.id == ticket.audioIndex }
@@ -716,13 +1149,28 @@ final class Playback {
         }
     }
 
-    private func report(_ event: Jellyfin.Event, saveSelection: Bool = false) {
+    private func report(_ event: ProgressEvent, saveSelection: Bool = false, restarting: Bool = false) {
         guard let ticket else { return }
+        if !restarting, let (session, title) = traktPlayback {
+            session.observe(event, id: traktPlayID, title: title, seconds: position, duration: ticket.item.duration, paused: paused)
+        }
+        if case .file(let file) = choice {
+            if event != .play && position.isFinite {
+                let ended = ticket.item.duration > 0 && position + 0.5 >= ticket.item.duration
+                if let copy = file.download {
+                    currentHistory?.recordOffline(ticket, seconds: max(0, position), baseline: copy.baseline)
+                } else { fileProgress?(file, ended ? 0 : max(0, position)) }
+            }
+            return
+        }
         currentHistory?.submit(
             event, ticket: ticket, seconds: position, paused: paused || event == .stop, saveSelection: saveSelection)
     }
 
-    func toggle() { setPaused(!enginePaused) }
+    func toggle() {
+        run.interacted()
+        setPaused(!enginePaused)
+    }
 
     func setPaused(_ value: Bool) {
         if let mpv {
@@ -731,6 +1179,13 @@ final class Playback {
     }
 
     func setSpeed(_ rate: Float) {
+        guard rate.isFinite, (0.25...4).contains(rate) else { return }
+        applySpeed(rate)
+        if let ticket { didChangeSpeed?(ticket.item, speed) }
+    }
+
+    private func applySpeed(_ rate: Float) {
+        speed = Double(rate)
         if let mpv { mpv.setRate(Double(rate)) }
         else {
             player.defaultRate = rate
@@ -745,8 +1200,10 @@ final class Playback {
         seek(to: base + delta)
     }
 
-    func seek(to seconds: Double) {
+    func seek(to seconds: Double, automatic: Bool = false) {
         guard ready, let ticket, seconds.isFinite else { return }
+        if !automatic { run.interacted() }
+        run.resetClock()
         let end = ticket.item.duration > 0 ? ticket.item.duration : (player.currentItem?.duration.seconds ?? .nan)
         guard end.isFinite, end > 0 else { return }
         cancelReplay()
@@ -790,7 +1247,7 @@ final class Playback {
     func queueChannel(_ target: Channel, account: Account) {
         tuneRequest?.cancel()
         pendingChannel = nil
-        guard case .channel(let current, _) = choice, current.id != target.id else { return }
+        guard case .channel(let current, _) = choice, current.id != target.id || current.url != target.url else { return }
         if !ready { play(.channel(target, account)); return }
         pendingChannel = target
         let requestedAt = ContinuousClock.now
@@ -843,13 +1300,13 @@ final class Playback {
 
     func chooseAudio(_ track: Track) {
         guard let choice, let audioChoice, audioChoice.tracks.contains(track) else { return }
-        play(choice, audio: track.id, captions: audioChoice.captions, startPaused: paused, explicitSelection: true)
+        play(choice, audio: track.id, captions: audioChoice.captions, at: requestedPosition, startPaused: paused, explicitSelection: true)
     }
 
     func retry() {
         if let choice {
             play(
-                choice, audio: ticket?.audioIndex, captions: ticket?.captionIndex, at: ticket == nil ? nil : position,
+                choice, audio: ticket?.audioIndex, captions: ticket?.captionIndex, at: ticket == nil ? requestedPosition : position,
                 startPaused: paused)
         }
     }
@@ -864,6 +1321,7 @@ final class Playback {
             fallback = PlaybackIssue.audioConversionRequired.localizedDescription
             return
         }
+        if captions != ticket.captionIndex || audio == ticket.audioIndex { subtitles?.useBuiltIn() }
         fallback = nil
         if let mpv {
             audioSwitch?.cancel()
@@ -873,6 +1331,7 @@ final class Playback {
                     try await mpv.selectAudio(updated)
                     guard !Task.isCancelled, let self, self.mpv === mpv else { return }
                     self.ticket = updated
+                    mpv.setAudioDelay(self.audioDelayMS)
                     if captions != ticket.captionIndex { self.loadCaptions(for: updated, item: nil) }
                     self.didSelectTracks?(updated)
                     self.report(.progress, saveSelection: true)
@@ -910,8 +1369,10 @@ final class Playback {
         Task { await client.endStream(ticket) }
     }
 
-    @discardableResult private func shutdown() -> Task<Void, Never> {
+    @discardableResult private func shutdown(sameTitle: Bool = false) -> Task<Void, Never> {
+        closeTile()
         let old = operation
+        let lease = if case .file(let file) = choice { file } else { nil as FilePlayback? }
         old?.cancel()
         player.currentItem?.cancelPendingSeeks()
         audioGroup = nil
@@ -944,14 +1405,18 @@ final class Playback {
             releasedStream = (account.id, .now + .seconds(25))
         }
         if began {
-            if let requested {
+            if completedCredits, let ticket {
+                position = ticket.item.duration
+                completedCredits = false
+            } else if let requested {
                 position = requested
             } else if currentTime.isFinite, currentTime >= 0 {
                 position = currentTime
             }
-            report(.stop)
+            report(.stop, restarting: sameTitle)
             began = false
         }
+        traktPlayback = nil
         currentHistory = nil
         #if os(iOS)
             controls.end()
@@ -960,6 +1425,9 @@ final class Playback {
         player.pause()
         player.replaceCurrentItem(with: nil)
         if issue == nil { endStream() }
+        subtitles?.close()
+        subtitles = nil
+        originalDelay = 0
         captions = nil
         ticket = nil
         client = nil
@@ -968,6 +1436,7 @@ final class Playback {
         return Task {
             await old?.value
             await direct?.waitForClose()
+            withExtendedLifetime(lease) {}
             await stream?.stop()
             // M3U has no availability endpoint. Allow the origin to observe
             // the disconnect before opening the next continuous response.
@@ -988,7 +1457,7 @@ final class Playback {
             #if os(iOS) || os(tvOS)
                 await movieAudio.release()
             #endif
-            didStop?(previous.itemID)
+            didStop?(previous)
         }
     }
 
@@ -1002,24 +1471,33 @@ final class Playback {
         play(.film(next, account))
     }
 
-    func advance() {
-        guard let nextEpisode, case .film(_, let account) = choice,
-            nextEpisode.id.hasPrefix(account.id.uuidString + "/")
+    func advance(automatic: Bool = false) {
+        guard let next = nextEpisode ?? (ready ? upcoming : nil), case .film(_, let current) = choice,
+            let account = owner?(next) ?? (current.owns(next.id) ? current : nil)
         else { return }
-        play(.film(nextEpisode, account))
+        if let sleepDeadline, sleepDeadline <= .now { stop(); return }
+        if automatic && nextEpisode == nil && creditsNext != nil {
+            // Terminal credits advanced by the countdown count as completing this item.
+            completedCredits = true
+        }
+        run.advance(automatic: automatic)
+        play(.film(next, account), continuing: true)
     }
 
     func finish() async {
+        let journal = currentHistory
         didStop = nil
         if choice != nil { stop() }
         await operation?.value
-        await history?()?.flush()
+        await journal?.flush()
     }
 
     func stop() {
+        holdForDoubleSpeed(false)
+        setSleepTimer()
         generation = UUID()
         let ended = shutdown()
-        let endedItem = if case .film(let film, _) = choice, nextEpisode == nil { film.itemID } else { nil as String? }
+        let endedItem = if case .film(let film, _) = choice, nextEpisode == nil { film } else { nil as Film? }
         nextEpisode = nil
         choice = nil
         reconnecting = false
@@ -1045,9 +1523,15 @@ enum ViewingPreferences {
     }
     static let replayCaptions = "playback.replayCaptions"
     static let liveHistory = "playback.liveHistory"
-    static let autoplay = "playback.autoplay"
+    static let autoplay = ConfigurationSnapshot.Preference.autoplay.rawValue
+    static let autoplayByDefault = true
+    static let smartResume = ConfigurationSnapshot.Preference.smartResume.rawValue
+    static var autoplayEnabled: Bool {
+        UserDefaults.standard.object(forKey: autoplay) as? Bool ?? autoplayByDefault
+    }
     static let audio = "playback.audio"
     static let subtitles = "playback.subtitles"
+    static var forcedOnly: Bool { UserDefaults.standard.string(forKey: subtitles) == "forced" }
     static let bitrate = "playback.bitrate"
     static let transcoding = "playback.transcoding"
     static var policy: TranscodingPolicy {
@@ -1071,7 +1555,7 @@ enum ViewingPreferences {
             }?.id
         }
         let audioID = sound == "original" ? nil : choose(sound, from: audioTracks)
-        let subtitleID = text == "off" ? -1 : (text == "server" ? nil : choose(text, from: textTracks))
-        return (audioID, subtitleID, (sound != "original" && audioID == nil) || (text != "server" && subtitleID == nil))
+        let subtitleID = text == "off" ? -1 : (["server", "forced"].contains(text) ? nil : choose(text, from: textTracks))
+        return (audioID, subtitleID, (sound != "original" && audioID == nil) || (!["server", "forced"].contains(text) && subtitleID == nil))
     }
 }

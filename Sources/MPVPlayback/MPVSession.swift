@@ -15,6 +15,7 @@ public final class MPVSession {
     private let player: MPVPlayer
     private var subtitles: Task<Void, Never>?
     public private(set) var text: String?
+    public var duration: Double { player.duration.time }
     public var position: Double { player.position.time }
     public var paused: Bool { player.isPaused }
     public var ended: Bool { player.state == .ended }
@@ -210,6 +211,11 @@ public final class MPVSession {
         return track != nil || ticket.captionIndex < 0
     }
 
+    public func setSound(_ mode: SoundPreset) {
+        player.setProperty("af", to: mode.filter)
+    }
+
+    public func setAudioDelay(_ ms: Int) { player.setAudioDelay(.milliseconds(ms)) }
     public func setSubtitleDelay(_ ms: Int) { player.setSubtitleDelay(.milliseconds(ms)) }
     public func play() { player.play() }
     public func pause() { player.pause() }

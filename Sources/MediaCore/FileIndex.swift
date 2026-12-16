@@ -1,0 +1,179 @@
+import CryptoKit
+import Foundation
+
+/// A full scan is published as a single snapshot. Personal choices are kept
+/// separately, so a failed scan or an unplugged drive cannot erase them.
+public struct FileIndex: Codable, Sendable {
+    public struct Video: Codable, Sendable, Identifiable {
+        public let id: String
+        public let path: String
+        public let title: String
+        public let series: String?
+        public let season: Int?
+        public let episode: Int?
+        public let poster: String?
+        public let subtitles: [String]
+        public let overview: String?
+        public let identifiers: [String: String]
+        public internal(set) var link: MediaLink.Kind?
+        public internal(set) var ratings: [LibraryScore]?
+        public internal(set) var hasLocalTitle: Bool?
+        public internal(set) var hasLocalSeries: Bool?
+    }
+
+    public struct Choices: Codable, Sendable, Equatable {
+        public var favourite = false
+        public var seconds = 0.0
+        public var correctedTitle: String?
+        public var match: TMDB.Match?
+        public init() {}
+    }
+
+    public private(set) var videos: [Video] = []
+    public var choices = [String: Choices]()
+    public internal(set) var lookupFolders: Set<String>?
+    public init() {}
+
+    public func rebuilding(
+        from source: any FileSource, excluding excluded: Set<String> = [], singleName: String? = nil
+    ) async throws -> FileIndex {
+        var next = FileIndex()
+        next.choices = choices
+        next.lookupFolders = lookupFolders
+        var folders = [""]
+        var visited = Set<String>()
+        var seen = Set<String>()
+        while let folder = folders.popLast() {
+            try Task.checkCancellation()
+            guard visited.insert(folder).inserted else { throw PlaybackIssue.invalidData }
+            let entries: [FileEntry]
+            if singleName != nil {
+                entries = [try await source.info("")]
+            } else {
+                entries = try await source.list(folder).filter { !excluded.contains($0.path) }
+            }
+            folders += entries.filter(\.directory).map(\.path)
+            let files = entries.filter { !$0.directory }
+            var paths = [String: String]()
+            for file in files { paths[file.name.lowercased()] = file.path }
+            let captions = files.filter { ["srt", "vtt", "ass", "ssa"].contains(($0.name as NSString).pathExtension.lowercased()) }
+            for file in files {
+                try Task.checkCancellation()
+                let name = singleName ?? file.name
+                let ext = (name as NSString).pathExtension.lowercased()
+                guard ["mkv", "mp4", "m4v", "mov", "webm", "avi", "ts", "m2ts", "strm", "strmlnk"].contains(ext) else { continue }
+                let link = MediaLink.Kind(rawValue: ext)
+                if link != nil && source is WebDAV { continue }
+                if link != nil, !(1...8192).contains(file.size ?? 0) { continue }
+                let base = (name as NSString).deletingPathExtension
+                let stem = base.lowercased()
+                let id = try await Self.fingerprint(file, source: source)
+                guard seen.insert(id).inserted else { continue }
+                var info = [String: String]()
+                var ratings = [LibraryScore]()
+                if let path = paths[stem + ".nfo"] ?? paths["movie.nfo"] {
+                    let bytes = try await source.read(path, from: 0, count: 512 * 1024)
+                    (info, ratings) = NFO.metadata(bytes)
+                }
+                let parsed = Self.parse(base)
+                let season = info["season"].flatMap(Int.init) ?? parsed.season
+                let episode = info["episode"].flatMap(Int.init) ?? parsed.episode
+                let poster = [stem + "-poster.jpg", stem + ".jpg", stem + ".png", "poster.jpg", "poster.png", "folder.jpg"]
+                    .compactMap { paths[$0] }.first
+                let sidecars = captions.filter { $0.name.lowercased().hasPrefix(stem + ".") }.map(\.path).sorted()
+                var ids = [String: String]()
+                for name in ["imdb", "tmdb", "tvdb"] { ids[name] = info[name + "id"] }
+                let video = Video(id: id, path: file.path, title: info["title"] ?? parsed.title,
+                    series: info["showtitle"] ?? parsed.series, season: season, episode: episode,
+                    poster: poster, subtitles: sidecars, overview: info["plot"], identifiers: ids, link: link,
+                    ratings: ratings.isEmpty ? nil : ratings, hasLocalTitle: info["title"] != nil,
+                    hasLocalSeries: info["showtitle"] != nil)
+                if !ids.isEmpty, next.choices[id]?.match != nil { next.choices[id]?.match = nil }
+                next.videos.append(video)
+            }
+        }
+        try Task.checkCancellation()
+        next.lookupFolders = lookupFolders?.intersection(next.videos.map(\.folder))
+        next.videos.sort { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        return next
+    }
+
+    // Hash the full content for small files. For large videos use length and
+    // three bounded windows as a local lookup hint. Never use this for server matches.
+    private static func fingerprint(_ file: FileEntry, source: any FileSource) async throws -> String {
+        guard let size = file.size, size > 0 else { throw PlaybackIssue.invalidData }
+        let block = 64 * 1024
+        let offsets: [Int64] = size <= 3 * block ? [0] : [0, (size - Int64(block)) / 2, size - Int64(block)]
+        var hash = SHA256()
+        hash.update(data: Data(String(size).utf8))
+        for offset in offsets {
+            let count = offsets.count == 1 ? Int(size) : block
+            let bytes = try await source.read(file.path, from: offset, count: count)
+            guard bytes.count == count else { throw PlaybackIssue.invalidData }
+            hash.update(data: bytes)
+        }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func parse(_ stem: String) -> (title: String, series: String?, season: Int?, episode: Int?) {
+        func cleaned(_ part: String) -> String {
+            part.replacingOccurrences(of: ".", with: " ").replacingOccurrences(of: "_", with: " ")
+                .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "-")))
+        }
+        guard let code = stem.range(of: #"(?i)\bS[0-9]{1,3}E[0-9]{1,4}\b"#, options: .regularExpression)
+            ?? stem.range(of: #"(?i)S[0-9]{1,3}E[0-9]{1,4}"#, options: .regularExpression)
+        else { return (cleaned(stem), nil, nil, nil) }
+        let numbers = stem[code].uppercased().dropFirst().split(separator: "E")
+        let series = cleaned(String(stem[..<code.lowerBound]))
+        let title = cleaned(String(stem[code.upperBound...]))
+        return (title.isEmpty ? String(stem[code]) : title, series.isEmpty ? nil : series,
+            Int(numbers[0]), Int(numbers[1]))
+    }
+}
+
+private final class NFO: NSObject, XMLParserDelegate {
+    private var fields = [String: String]()
+    private var field = ""
+    private var text = ""
+
+    private var rating: (LibraryScore.Source, Int)?
+    private var scores = [LibraryScore]()
+
+    static func metadata(_ data: Data) -> ([String: String], [LibraryScore]) {
+        guard !data.isEmpty, let xml = String(data: data, encoding: .utf8),
+            !xml.localizedCaseInsensitiveContains("<!DOCTYPE") else { return ([:], []) }
+        let reader = NFO()
+        let parser = XMLParser(data: data)
+        parser.shouldResolveExternalEntities = false
+        parser.delegate = reader
+        return parser.parse() ? (reader.fields, reader.scores) : ([:], [])
+    }
+
+    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
+        qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
+        field = elementName.lowercased()
+        if field == "rating" {
+            rating = nil
+            if let source = LibraryScore.nfo(attributeDict["name"] ?? ""), let scale = Int(attributeDict["max"] ?? "") {
+                rating = (source, scale)
+            }
+        }
+        if field == "uniqueid", let type = attributeDict["type"] { field = type.lowercased() + "id" }
+        text = ""
+    }
+
+    func parser(_ parser: XMLParser, foundCharacters string: String) { text += string }
+    func parser(_ parser: XMLParser, foundCDATA data: Data) { text += String(decoding: data, as: UTF8.self) }
+    func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if elementName.lowercased() == "rating" { rating = nil }
+        if field == "value", let (source, scale) = rating, let score = LibraryScore(source, value: Double(value), scale: scale),
+           !scores.contains(where: { $0.source == source }) {
+            scores.append(score)
+        }
+        if !value.isEmpty && ["title", "plot", "showtitle", "season", "episode", "imdbid", "tmdbid", "tvdbid"].contains(field) {
+            fields[field] = value
+        }
+        field = ""
+    }
+}

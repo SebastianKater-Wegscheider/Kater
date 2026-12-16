@@ -42,3 +42,19 @@ For a local summary, choose **Help → Playback Report** on Mac. On iPhone, iPad
 2. Select a test AirPlay receiver. Listen for interruptions, check the video, subtitle placement and lip sync, then change the route back. Repeat with a relayed channel. Record the route and provider stream count if available.
 3. With the appropriate entitlement and a test display, open Kater before opening it on the phone. Check that it waits for a selection. Check short lists, reconnects and a rejected library account with a working live provider.
 4. Use a stationary test setup and CarPlay Simulator to change video availability. Watch a match, withdraw video permission, listen for continuous commentary, then restore permission and check sync. Repeat with an audio-only configuration. Record the entitlement, simulator and vehicle results separately.
+
+## Build 35 on iPhone
+
+A [physical iPhone 16](BUILD-35.md#physical-iphone-playback) on iOS 26.6.2 passed four muted file checks, a local resume with an SRT cue and ten live switches across HLS and continuous MPEG-TS. The unmodified Release build launched after the checks. An independent session with audible playback, real touch input, a remote provider, a second device and network interruptions is still needed.
+
+## Build 32 engineering observations
+
+These [local results](BUILD-32.md) use synthetic media. Physical-device entries and an independent tester remain open.
+
+| Setup | Observation | Repeat on hardware |
+| --- | --- | --- |
+| Mac, AVPlayer MP4 and HLS | Distinct test tones survived track changes and seeking. HLS kept playing while a Jellyfin login was revoked. | Speakers, headphones, external route changes and recovery from sleep |
+| Mac, hybrid MKV | Selected audio and subtitles reopened at the saved position. Timing offsets survived seek and subtitle changes. | Embedded bitmap subtitles, dialogue intelligibility and external receivers |
+| Mac, MPEG-TS | A full repeat passed after one timeout at the final HD opening. Repeated drops produced a visible error and stopping during a retry cancelled it. | Weak network, physical remote and sustained HD sport |
+| Apple TV to iPhone, Simulator 27.2 | Episode position and selected tracks matched at 18:42. The iPhone live switch later reported offline. | Repeat the complete switch sequence and reverse direction on iPhone, iPad and Apple TV |
+| Mac, two HLS tiles | The selected tile alone had audio. Closing the tile and closing the session released their players. | Thermal behaviour, provider counters and Back on Siri Remote |

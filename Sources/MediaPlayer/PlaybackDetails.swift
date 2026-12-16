@@ -14,7 +14,7 @@ extension MediaSegment {
 }
 
 extension PlaybackReport.Route {
-    fileprivate var descriptionKey: LocalizedStringKey {
+    var descriptionKey: LocalizedStringKey {
         switch self {
         case .direct: "Direct Play"
         case .remux: "Repackaged · original video and audio"
@@ -40,7 +40,7 @@ extension PlaybackVersion {
         return fields.joined(separator: " · ")
     }
 
-    fileprivate var label: String {
+    var label: String {
         var parts = [name, container.uppercased(), videoLabel, duration?.timestamp].compactMap { $0 }
         let languages = audio.compactMap { track in
             [track.Language, track.Codec].compactMap { $0?.uppercased() }.joined(separator: " ")
@@ -77,7 +77,7 @@ struct VersionButtons: View {
                         if let route = version.route {
                             Text(route.descriptionKey).font(.caption)
                         } else {
-                            Text("Unavailable with current settings").font(.caption)
+                            Text(version.explanation ?? "Unavailable with current settings").font(.caption)
                         }
                     }
                 }.disabled(active || version.route == nil)
@@ -102,6 +102,19 @@ struct PlaybackDetails: View {
                     if let ticket = playback.ticket {
                         LabeledContent("Player", value: ticket.engine.rawValue)
                         Text(ticket.route.descriptionKey)
+                        if let reason = ticket.version?.explanation { Text(reason).font(.callout) }
+                        ForEach(ticket.compatibleAudio) { track in
+                            Button("Use Original Audio · \(track.label)") {
+                                playback.changeTracks(audio: track.id, captions: ticket.captionIndex)
+                                dismiss()
+                            }
+                        }
+                        ForEach(ticket.equivalentOriginals) { version in
+                            Button("Switch Without Conversion · \(version.label)") {
+                                playback.chooseVersion(version, at: playback.position)
+                                dismiss()
+                            }
+                        }
                         if let mpv = playback.mpv {
                             if let decoder = mpv.hardwareDecoder { LabeledContent("Video decoder", value: decoder) }
                             LabeledContent("Buffered", value: mpv.buffered.formatted(.number.precision(.fractionLength(1))) + " s")
@@ -128,7 +141,9 @@ struct PlaybackDetails: View {
                                 ? track.label : track.label + " · " + codec
                             LabeledContent("Source audio", value: label)
                         }
-                        if let track = ticket.captions.first(where: { $0.id == ticket.captionIndex }) {
+                        if playback.usingDownloadedSubtitles, let option = playback.subtitles?.saved?.option {
+                            LabeledContent("Subtitles", value: "OpenSubtitles · " + option.language.uppercased())
+                        } else if let track = ticket.captions.first(where: { $0.id == ticket.captionIndex }) {
                             LabeledContent("Subtitles", value: track.label)
                         }
                     } else if playback.choice?.isLive == true {
@@ -165,11 +180,54 @@ struct PlaybackDetails: View {
                         VersionButtons(versions: versions) { dismiss() }
                     }
                 }
+                if let ticket = playback.ticket, !ticket.audio.isEmpty {
+                    if playback.mpv != nil {
+                        Section {
+                        Picker("Sound", selection: Binding(get: { playback.sound }, set: playback.setSound)) {
+                            ForEach(SoundPreset.allCases, id: \.self) { preset in
+                                Text(LocalizedStringKey(preset.rawValue)).tag(preset)
+                            }
+                        }
+                    } footer: {
+                        Text("Dialogue emphasises speech frequencies. Night reduces bass and overall level. Applies to local mpv playback until the profile changes.")
+                    }
+                    Section("Audio timing") {
+                            HStack {
+                                Button("Earlier") { playback.setAudioDelay(playback.audioDelayMS - 50) }
+                                    .disabled(playback.audioDelayMS <= -10000)
+                                Spacer()
+                                Text(verbatim: "\(playback.audioDelayMS) ms").monospacedDigit()
+                                Spacer()
+                                Button("Later") { playback.setAudioDelay(playback.audioDelayMS + 50) }
+                                    .disabled(playback.audioDelayMS >= 10000)
+                            }.buttonStyle(.bordered)
+                            Button("Reset audio timing") { playback.setAudioDelay(0) }
+                        }
+                    } else if ticket.supportsMPV {
+                        Button("Switch to mpv for audio timing") {
+                            dismiss()
+                            playback.openAudioTiming()
+                        }
+                    }
+                }
+                if let (session, title) = playback.traktPlayback, session.linked {
+                    Section("Trakt") {
+                        TraktRating(session: session, title: title, episode: playback.ticket?.item.episode)
+                        if let message = session.message { Text(verbatim: message).font(.footnote) }
+                    }
+                }
+                if let session = playback.subtitles {
+                    Section("Subtitles") {
+                        NavigationLink("OpenSubtitles") { OnlineSubtitleView(session: session) }
+                            .accessibilityIdentifier("playback.opensubtitles")
+                        if session.active != nil { Button("Return to Original Subtitles") { session.useBuiltIn() } }
+                    }
+                }
                 if playback.supportsTiming {
                     Section("Subtitle timing") {
                         HStack {
                             Button {
-                                playback.subtitleDelayMS -= 100
+                                playback.setSubtitleDelay(playback.subtitleDelayMS - 100)
                             } label: {
                                 Label("Earlier", systemImage: "minus.circle")
                             }.disabled(playback.subtitleDelayMS <= -10000)
@@ -177,12 +235,26 @@ struct PlaybackDetails: View {
                             Text(verbatim: "\(playback.subtitleDelayMS) ms").monospacedDigit()
                             Spacer()
                             Button {
-                                playback.subtitleDelayMS += 100
+                                playback.setSubtitleDelay(playback.subtitleDelayMS + 100)
                             } label: {
                                 Label("Later", systemImage: "plus.circle")
                             }.disabled(playback.subtitleDelayMS >= 10000)
                         }.buttonStyle(.bordered)
-                        Button("Reset timing") { playback.subtitleDelayMS = 0 }
+                        if !playback.usingDownloadedSubtitles, let ticket = playback.ticket, ticket.captions.contains(where: {
+                            $0.id == ticket.captionIndex && $0.IsTextSubtitleStream == true
+                        }) {
+                            let others = ticket.captions.filter { $0.id != ticket.captionIndex && $0.IsTextSubtitleStream == true }
+                            if !others.isEmpty {
+                                Menu("Align to reference track") {
+                                    ForEach(others) { track in
+                                        Button(track.label) { playback.alignCaptions(to: track) }
+                                    }
+                                }.disabled(playback.aligning)
+                                if playback.aligning { ProgressView("Comparing dialogue…") }
+                                if let message = playback.alignmentMessage { Text(message).font(.footnote) }
+                            }
+                        }
+                        Button("Reset timing") { playback.setSubtitleDelay(0) }
                     }
                 }
                 if let chapters = playback.scenes?.chapters, !chapters.isEmpty {
@@ -344,3 +416,166 @@ struct LiveSeekButtons: View {
         }
     }
 #endif
+
+/// The preview is the quota-consuming download. Applying a preview never
+/// requests the same link a second time.
+struct OnlineSubtitleView: View {
+    let session: SubtitleSession
+    @State private var language = ""
+    @State private var automatic = false
+    @State private var key = ""
+    @State private var username = ""
+    @State private var password = ""
+    @State private var title = ""
+    @State private var candidate: SubtitleOption?
+    @State private var editing = false
+    @State private var confirmRemoval = false
+
+    var body: some View {
+        Form {
+            if session.working {
+                Section {
+                    ProgressView("Checking subtitles…")
+                    Button("Cancel") { session.cancel() }
+                }
+            }
+            if let message = session.message { Text(verbatim: message).font(.footnote) }
+            if let saved = session.saved {
+                Section("Saved subtitle") {
+                    description(saved.option)
+                    if session.active != nil {
+                        Button("Return to Original Subtitles") { session.useBuiltIn() }
+                        Text("Adjust the timing in Playback Info.").font(.footnote)
+                    } else {
+                        Button("Use Saved Subtitle") { session.enableSaved() }
+                    }
+                    Button("Remove Subtitle", role: .destructive) { confirmRemoval = true }
+                }.disabled(session.working)
+            } else if session.removed && session.automatic {
+                Button("Allow Automatic Downloads Again for This File") { session.permitAgain() }
+            }
+            if let file = session.preview {
+                Section("Subtitle preview") {
+                    description(file.option)
+                    ForEach(Array(file.preview.enumerated()), id: \.offset) { _, cue in
+                        VStack(alignment: .leading) {
+                            Text(verbatim: cue.start.timestamp).font(.caption.monospacedDigit())
+                            Text(verbatim: String(cue.text.prefix(300))).lineLimit(4)
+                        }
+                    }
+                    Button(session.saved == nil ? "Use Subtitle" : "Replace Saved Subtitle") { session.applyPreview() }
+                    Button("Discard Preview") { session.dismissPreview() }
+                }.disabled(session.working)
+            }
+            if session.configured && !editing {
+                Section {
+                    LabeledContent("Language", value: session.language.uppercased())
+                    LabeledContent("Automatic for this source", value: session.automatic ? "On" : "Off")
+                    TextField("Optional movie or episode title", text: $title).autocorrectionDisabled()
+                    Button(title.isEmpty ? "Search by File" : "Search by File and Title") {
+                        session.search(title: title)
+                    }.disabled(title.isEmpty && !session.direct)
+                    Button("Language & Account") { resetForm(); editing = true }
+                } footer: {
+                    Text("Search sends a file fingerprint and language to OpenSubtitles. Only a title entered here is shared. Converted streams need a title. Previewing a result uses one download.")
+                }.disabled(session.working)
+                if let remaining = session.remaining {
+                    LabeledContent("Reported downloads remaining", value: String(remaining))
+                }
+                if !session.results.isEmpty {
+                    Section("Available releases") {
+                        ForEach(session.results) { option in
+                            Button {
+                                if session.saved?.option == option { session.enableSaved() }
+                                else if session.preview?.option != option { candidate = option }
+                            } label: { description(option) }
+                        }
+                    }.disabled(session.working)
+                }
+            } else {
+                configuration
+            }
+        }
+        #if !os(tvOS)
+        .formStyle(.grouped)
+        #endif
+        .navigationTitle("OpenSubtitles")
+        .onAppear { resetForm() }
+        .onDisappear { key = ""; password = ""; username = "" }
+        .onChange(of: session.configured) { resetForm() }
+        .onChange(of: session.settingsRevision) { resetForm(); editing = false }
+        .confirmationDialog("Preview using one download?", isPresented: Binding(
+            get: { candidate != nil }, set: { if !$0 { candidate = nil } }), presenting: candidate) { item in
+            Button("Download Preview") { session.preview(item) }
+            Button("Cancel", role: .cancel) {}
+        } message: { item in
+            Text(verbatim: item.release)
+        }
+        .confirmationDialog("Remove this subtitle and its timing?", isPresented: $confirmRemoval) {
+            Button("Remove Subtitle", role: .destructive) { session.remove() }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private let languages = ["en","es","fr","it","de","pt","pt-br","nl","sv","pl","ja","ko","zh-cn","ar"]
+
+    private var configuration: some View {
+        Group {
+            Section("OpenSubtitles access") {
+                SecureField(session.configured ? "New API key (optional)" : "OpenSubtitles API key", text: $key)
+                    .autocorrectionDisabled()
+                TextField("Username (optional)", text: $username).autocorrectionDisabled()
+                    #if !os(macOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                SecureField("Account password", text: $password)
+                Text("Use an authorised application key. Sign in to use an account allowance. Keychain stores the key and session for this profile. The password is used only for sign-in.").font(.footnote)
+            }
+            Section("Subtitle preferences") {
+                Picker("Language", selection: $language) {
+                    ForEach(languages, id: \.self) { code in
+                        Text(verbatim: Locale.current.localizedString(forIdentifier: code) ?? code).tag(code)
+                    }
+                    if !languages.contains(language) {
+                        Text(verbatim: language.uppercased()).tag(language)
+                    }
+                }
+                TextField("OpenSubtitles language code", text: $language).autocorrectionDisabled()
+                if session.persistent && session.direct {
+                    Toggle("Automatically Download for This Source", isOn: $automatic)
+                    Text("When no subtitle is selected, send a file fingerprint and language at playback start. A single matching release may use one download. No title or path is included.").font(.footnote)
+                } else {
+                    Text("Automatic downloads require a remembered source and a direct file.").font(.footnote)
+                }
+                Button("Save Settings") {
+                    session.configure(key: key, username: username, password: password, language: language, automatic: automatic)
+                    key = ""
+                    username = ""
+                    password = ""
+                }.disabled((!session.configured && key.isEmpty) || language.isEmpty || username.isEmpty != password.isEmpty)
+                if session.configured {
+                    Button("Cancel Changes") { editing = false; resetForm() }
+                    Button("Forget OpenSubtitles Access", role: .destructive) { session.unlink() }
+                }
+            }
+        }.disabled(session.working)
+    }
+
+    private func resetForm() {
+        language = session.language
+        automatic = session.automatic
+        key = ""
+        username = ""
+        password = ""
+    }
+
+    private func description(_ option: SubtitleOption) -> some View {
+        VStack(alignment: .leading) {
+            Text(verbatim: option.release).lineLimit(3)
+            let flags = [option.language.uppercased(), option.exact ? "File match" : "Title only",
+                         option.hearingImpaired ? "SDH" : nil, option.foreignOnly ? "Foreign dialogue" : nil,
+                         option.translated ? "Machine translation" : nil].compactMap { $0 }
+            Text(verbatim: flags.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}

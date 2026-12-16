@@ -84,7 +84,10 @@
             guard library.restored, limit > 0, sectionLimit > 0 else { return [] }
             let favourites = available(library.favourites)
             let live = favourites.isEmpty ? available(library.channels) : favourites
-            let films = library.issues[.jellyfin] == .rejected ? [] : library.resumed
+            let films = library.resumed.filter { film in
+                guard let account = library.account(for: film) else { return false }
+                return library.failures[account.id] != .rejected
+            }
             let slots = !films.isEmpty && sectionLimit > 1 ? max(1, limit / 2) : limit
             let channels = Array(live.prefix(min(6, slots)))
             let ids = channels.map(\.id)
@@ -99,9 +102,10 @@
                         items: rows, header: favourites.isEmpty ? "Live TV" : "Favourites",
                         sectionIndexTitle: nil))
             }
-            if sections.count < sectionLimit, let account = library.accounts[.jellyfin] {
-                let rows = films.prefix(min(4, limit - channels.count)).map { film in
-                    row(.film(film, account), id: film.id, order: [])
+            if sections.count < sectionLimit {
+                let rows = films.prefix(min(4, limit - channels.count)).compactMap { film -> CPListItem? in
+                    guard let account = library.account(for: film) else { return nil }
+                    return row(.film(film, account), id: film.id, order: [])
                 }
                 if !rows.isEmpty {
                     sections.append(CPListSection(items: rows, header: "Continue Watching", sectionIndexTitle: nil))
@@ -113,7 +117,7 @@
         private func available(_ channels: [Channel]) -> [Channel] {
             channels.filter { channel in
                 guard let account = library.account(for: channel) else { return false }
-                return library.issues[account.source] != .rejected
+                return library.failures[account.id] != .rejected
             }
         }
 
@@ -121,7 +125,7 @@
             switch playback.choice {
             case .channel(let channel, _): channel.id == id
             case .film(let film, _): film.id == id
-            case nil: false
+            case .file, nil: false
             }
         }
 
@@ -162,8 +166,8 @@
             }
             guard !pause else { return }
             if order.isEmpty {
-                guard library.issues[.jellyfin] != .rejected, let account = library.accounts[.jellyfin],
-                    let film = library.films.first(where: { $0.id == id })
+                guard let film = library.films.first(where: { $0.id == id }),
+                    let account = library.account(for: film), library.failures[account.id] != .rejected
                 else { return }
                 playback.play(.film(film, account))
             } else {

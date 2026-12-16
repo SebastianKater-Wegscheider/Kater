@@ -11,6 +11,8 @@ struct PlayerApp: App {
         }
         @State private var reportSheet: ReportSheet?
         @State private var navigation = MacNavigation()
+        @AppStorage("mac.shortcuts") private var shortcuts = ""
+        @AppStorage("mac.above") private var above = false
         private var canBrowse: Bool {
             (playback.choice == nil || navigation.detached) && reportSheet == nil && !navigation.managing
                 && !library.accounts.isEmpty
@@ -64,17 +66,21 @@ struct PlayerApp: App {
                     Divider()
                     let inactive = navigation.detached && !navigation.videoKey
                     Button(playback.paused ? "Play" : "Pause") { playback.toggle() }
-                        .keyboardShortcut(.space, modifiers: []).disabled(inactive || !playback.ready)
+                        .keyboardShortcut(MacAction.play.key(shortcuts), modifiers: []).disabled(inactive || !playback.ready)
                     Button("Back 10 Seconds") { playback.seek(-10) }
-                        .keyboardShortcut(.leftArrow, modifiers: []).disabled(inactive || playback.ticket == nil)
+                        .keyboardShortcut(MacAction.back.key(shortcuts), modifiers: []).disabled(inactive || playback.ticket == nil)
                     Button("Forward 10 Seconds") { playback.seek(10) }
-                        .keyboardShortcut(.rightArrow, modifiers: []).disabled(inactive || playback.ticket == nil)
+                        .keyboardShortcut(MacAction.forward.key(shortcuts), modifiers: []).disabled(inactive || playback.ticket == nil)
                     Button("Previous Channel") { playback.step(forward: false, in: library) }
-                        .keyboardShortcut(.upArrow, modifiers: []).disabled(inactive || !playback.canStep)
+                        .keyboardShortcut(MacAction.previous.key(shortcuts), modifiers: []).disabled(inactive || !playback.canStep)
                     Button("Next Channel") { playback.step(forward: true, in: library) }
-                        .keyboardShortcut(.downArrow, modifiers: []).disabled(inactive || !playback.canStep)
+                        .keyboardShortcut(MacAction.next.key(shortcuts), modifiers: []).disabled(inactive || !playback.canStep)
+                    Button("Last Channel") { playback.returnToPrevious(in: library) }
+                        .keyboardShortcut(MacAction.last.key(shortcuts), modifiers: [])
+                        .disabled(inactive || playback.choice?.isLive != true || playback.previousChannelID == nil)
+                    Toggle("Keep Player on Top", isOn: $above)
                     Button("Full Screen") { NSApp.keyWindow?.toggleFullScreen(nil) }
-                        .keyboardShortcut("f", modifiers: []).disabled(inactive || !playback.ready)
+                        .keyboardShortcut(MacAction.full.key(shortcuts), modifiers: []).disabled(inactive || !playback.ready)
                     Button("Close Player") { playback.stop() }
                         .keyboardShortcut(.escape, modifiers: []).disabled(inactive || playback.choice == nil)
                 }
@@ -85,20 +91,48 @@ struct PlayerApp: App {
     }
 
     fileprivate static func connect(_ playback: Playback, to library: Library) {
-        playback.history = { [weak library] in library?.history }
+        #if !os(tvOS)
+            CurrentTitleIntent.player = playback
+            CurrentTitleIntent.library = library
+        #endif
+        playback.traktLookup = { [weak library] film in
+            guard let library, let title = library.traktTitle(film) else { return nil }
+            return (library.trakt, title)
+        }
+        playback.fileProgress = { [weak library] file, seconds in library?.recordFile(file, seconds: seconds) }
+        playback.history = { [weak library] film in library?.history(for: film) }
+        playback.markerIDs = { [weak library] film in
+            library?.discovery.metadata[film.scopedTitleID]?.providerIDs ?? [:]
+        }
+        playback.owner = { [weak library] film in library?.account(for: film) }
         playback.following = { [weak library] film in library?.catalogue.following(film) }
         playback.didStop = { [weak library] item in
-            guard let history = library?.history else { return }
+            guard let history = library?.history(for: item), let account = library?.account(for: item) else { return }
             Task {
                 await history.flush()
-                if library?.history === history {
-                    await library?.refresh(.jellyfin, resumeOnly: true, stopped: item)
-                    if library?.history === history { await library?.updateHome() }
+                if library?.history(for: item) === history {
+                    await library?.refresh(connection: account.id, resumeOnly: true, stopped: item.itemID)
+                    if library?.history(for: item) === history { await library?.updateHome(for: account) }
                 }
             }
         }
+        playback.savedSpeed = { [weak library] film in library?.shelf(for: film)?.speed(for: film) ?? 1 }
+        playback.didChangeSpeed = { [weak library] film, rate in library?.rememberSpeed(film, rate: rate) }
+        playback.savedAudioDelay = { [weak library] ticket in library?.shelf(for: ticket.item)?.audioDelay(for: ticket) ?? 0 }
+        playback.didChangeAudioDelay = { [weak library] ticket, value in library?.rememberAudioDelay(ticket, value: value) }
+        playback.subtitleStorage = { [weak library] ticket in
+            guard let library else { return nil }
+            let persistent = library.account(for: ticket.item).map { !library.isTemporary($0.id) } ?? true
+            return (library.subtitleVault, persistent)
+        }
+        playback.savedDelay = { [weak library] ticket in library?.shelf(for: ticket.item)?.subtitleDelay(for: ticket) ?? 0 }
+        playback.didChangeDelay = { [weak library] ticket, value in library?.rememberDelay(ticket, value: value) }
+        playback.didStart = { [weak library] film in
+            library?.dismiss(film, hidden: false)
+            library?.recordViewing(film)
+        }
         playback.preferences = { [weak library] film in library?.preferences(for: film) }
-        playback.preferredVersion = { [weak library] film in library?.shelves[.jellyfin]?.selectedVersions?[film.itemID] }
+        playback.preferredVersion = { [weak library] film in library?.shelf(for: film)?.selectedVersions?[film.itemID] }
         playback.didSelectVersion = { [weak library] ticket in library?.rememberVersion(ticket) }
         playback.didSelectTracks = { [weak library] ticket in library?.remember(ticket) }
     }
@@ -136,18 +170,19 @@ struct PlayerApp: App {
                 while !Task.isCancelled {
                     do { try await Task.sleep(for: .seconds(30)) } catch { return }
                     if library.restored, playback.choice == nil {
+                        library.trakt.retry()
                         await library.refreshDueGuides()
                     }
-                    if library.restored, playback.choice == nil, library.history?.needsRetry == true,
-                        library.issues[.jellyfin] != .rejected, !library.resolving
-                    {
-                        await library.refresh(.jellyfin, resumeOnly: true)
+                    if library.restored, playback.choice == nil, !library.resolving {
+                        for (id, journal) in library.journals where journal.needsRetry && library.failures[id] != .rejected {
+                            await library.refresh(connection: id, resumeOnly: true)
+                        }
                     }
                 }
             }
             .onChange(of: phase) { _, state in
                 if state == .active, library.restored, playback.choice == nil {
-                    Task { await library.refresh(.jellyfin, resumeOnly: true) }
+                    Task { await library.refreshServers(resumeOnly: true) }
                 }
             }
     }
@@ -202,6 +237,25 @@ struct PlayerApp: App {
                 restoration = Task { await library.restore() }
             }
             await restoration?.value
+        }
+    }
+#endif
+
+#if !os(tvOS)
+    import AppIntents
+
+    struct CurrentTitleIntent: AppIntent {
+        static let title: LocalizedStringResource = "Get Current Kater Title"
+        static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+        @MainActor static weak var player: Playback?
+        @MainActor static weak var library: Library?
+
+        @MainActor func perform() async throws -> some IntentResult & ReturnsValue<String> {
+            guard let library = Self.library, let player = Self.player,
+                library.restored, !library.selectingProfile, !library.switching, !library.profile.protected,
+                UserDefaults.standard.bool(forKey: "playback.shareCurrentTitle"), player.ready,
+                let choice = player.choice else { return .result(value: "") }
+            return .result(value: choice.title)
         }
     }
 #endif

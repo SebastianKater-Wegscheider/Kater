@@ -98,6 +98,20 @@ public struct PlaybackVersion: Sendable, Identifiable {
     public let bitrate: Int?
     public let route: PlaybackReport.Route?
     public internal(set) var engine: PlaybackEngine = .avPlayer
+    public internal(set) var exceedsBitrate = false
+    public internal(set) var blockedBy: PlaybackIssue?
+
+    public var explanation: String? {
+        if let blockedBy { return blockedBy.localizedDescription }
+        switch route {
+        case .audioOnly: return "The selected audio cannot play unchanged. The server converts audio and copies video."
+        case .transcode: return exceedsBitrate
+            ? "The original bitrate is above the selected limit or unknown. The server converts video to enforce that limit."
+            : "This video format or profile cannot play unchanged on the active player. The server converts video."
+        case .remux: return "The server changes the container. Audio and video stay unchanged."
+        default: return nil
+        }
+    }
 
     // Jellyfin has no guaranteed cut identifier. Treat edition markers in
     // source names as a reason to ask, even for equal running times.

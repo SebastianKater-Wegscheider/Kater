@@ -16,14 +16,19 @@ import Testing
     func signIn() async throws -> Jellyfin {
         let input = try Account(
             source: .jellyfin, address: "http://127.0.0.1:18792", username: "Fixture", secret: password)
-        return Jellyfin(try await Jellyfin(input).login())
+        let authentication: any ServerAuthentication = Jellyfin(input)
+        return Jellyfin(try await authentication.login())
     }
     let one = try await signIn()
     let two = try await signIn()
-    let library = try await one.library()
+    let provider: any CatalogueProvider = one
+    let library = try await provider.library()
     #expect(library.films.count == 4)
     let film = try #require(library.films.first { $0.series == nil })
-    let movie = try await one.prepare(film, policy: .directOnly)
+    let playback: any FilmPlayback = one
+    let movie = try await playback.prepare(film, audio: nil, captions: nil, requireStream: false,
+        policy: .directOnly, maxBitrate: nil, mediaSource: nil, preferredSource: nil, enableMPV: false, forcedOnly: false, preferences: nil)
+    await #expect(throws: PlaybackIssue.rejected) { try await two.prepare(film) }
     #expect(movie.direct)
     let scenes = try await one.scenes(for: movie)
     #expect(scenes.source == movie.mediaSource)
@@ -59,10 +64,15 @@ import Testing
         #expect(decoded)
     }
     for (a, b, seconds, selected) in [(one, two, 1137.0, 2), (two, one, 1122.0, 1)] {
-        let ticket = try await a.prepare(item, audio: selected, captions: 3)
+        let own = try await a.library()
+        let episode = try #require(own.films.first(where: { $0.itemID == item.itemID }))
+        let ticket = try await a.prepare(episode, audio: selected, captions: 3)
         try await a.report(.play, ticket: ticket, seconds: seconds - 10, paused: false)
         try await a.report(.progress, ticket: ticket, seconds: seconds, paused: true)
         try await a.report(.stop, ticket: ticket, seconds: seconds, paused: true)
+        let reporter: any ProgressServer = a
+        let actual = try await reporter.watchState(ticket.item.itemID)
+        #expect(abs(actual.seconds - seconds) <= 2)
         let other = try await b.library()
         let resume = try #require(other.films.first { $0.itemID == item.itemID })
         #expect(other.resumeIDs.contains(resume.id))
@@ -211,7 +221,7 @@ func liveCatalogues() async throws {
             #expect(restored?.0.id == account.id)
             #expect(restored?.1.favourites.contains("synthetic-station") == true)
             let other = try Account(source: .playlist, address: "https://example.org/other")
-            try await vault.save(other, shelf: Shelf())
+            try await vault.save(other, shelf: Shelf(), replacing: account.id)
             #expect(!FileManager.default.fileExists(atPath: file.appending(component: account.id.uuidString).path()))
             let updated = try await vault.restore(.playlist)
             #expect(updated?.0.id == other.id)

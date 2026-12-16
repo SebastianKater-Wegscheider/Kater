@@ -15,7 +15,7 @@ struct CheckRecovery {
         let folder = URL.applicationSupportDirectory.appending(component: service)
         let library = Library(vault: vault)
         let playback = Playback()
-        playback.history = { library.history }
+        playback.history = { _ in library.history }
         playback.player.isMuted = true
         do {
             if arguments[1] == "cleanup" {
@@ -58,10 +58,12 @@ struct CheckRecovery {
             guard arguments[1] == "restore" else { throw Check.fixture }
             await library.restore()
             try await wait { library.issues[.jellyfin] == .rejected }
-            guard let local = library.resumed.first, abs(local.position - 1122) <= 1,
+            guard library.resumed.isEmpty, library.catalogue.movies.isEmpty, library.catalogue.shows.isEmpty,
+                let saved = library.history?.positions.first, abs(saved.local - 1122) <= 1,
+                let local = library.libraries[saved.accountID]?.films.first(where: { $0.itemID == saved.item }),
                 library.history?.needsRetry == true
             else { throw Check.unsavedPause }
-            print("A new process restored", local.position, "without a working Jellyfin token")
+            print("A new process restored the pending stop", saved.local, "and hid the revoked library")
             let playlist = try Account(source: .playlist, address: "http://127.0.0.1:18791/channels.m3u")
             try await library.connect(playlist, remember: false)
             guard let channel = library.channels.first(where: { !$0.requiresRelay }) else { throw Check.fixture }
@@ -82,12 +84,12 @@ struct CheckRecovery {
             try await wait { library.history?.positions.isEmpty == true && !library.loading.contains(.jellyfin) }
             guard let account = library.accounts[.jellyfin],
                 let resumed = library.resumed.first(where: { $0.itemID == local.itemID }),
-                abs(resumed.position - local.position) < 2
+                abs(resumed.position - saved.local) < 2
             else { throw Check.wrongPosition }
             playback.play(.film(resumed, account), startPaused: true)
             try await wait { playback.ready && playback.paused }
             let current = playback.player.currentTime().seconds
-            guard abs(current - local.position) <= 2 else { throw Check.wrongPosition }
+            guard abs(current - saved.local) <= 2 else { throw Check.wrongPosition }
             print("Reauthenticated, synced and sought to", current, "in AVPlayer")
             await playback.finish()
             playback.play(.film(resumed, account), at: 0, startPaused: true)

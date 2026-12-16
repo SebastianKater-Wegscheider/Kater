@@ -92,6 +92,7 @@
         @Environment(\.stagePage) private var page
         @FocusState private var playFocused: Bool
         let film: Film
+        @AppStorage("browse.hideSpoilers") private var hideSpoilers = false
         let title: Catalogue.Title?
         var detail = false
         var info: TitleInfo?
@@ -105,7 +106,7 @@
         }
 
         private var metadata: String {
-            let cached = library.discovery.metadata[film.titleItemID]
+            let cached = library.discovery.metadata[film.scopedTitleID]
             let genres = (info?.genres ?? cached?.genres ?? []).prefix(2).joined(separator: ", ")
             let year = info?.year ?? cached?.year ?? film.year
             return [
@@ -157,7 +158,7 @@
                             .accessibilityLabel("Details for \(title.name)")
                             .accessibilityIdentifier("featured.details")
                         }
-                        let saved = library.shelves[.jellyfin]?.savedTitles?.contains(title.itemID) == true
+                        let saved = library.isSaved(title)
                         Button {
                             Task {
                                 do { try await library.toggleSaved(title) } catch {
@@ -188,8 +189,8 @@
                 }
             }
             .background {
-                LibraryImage(
-                    keys: images ?? ArtworkKey.images(for: film, cinematic: true), seed: film.titleItemID,
+                LibraryImage(film: film,
+                    keys: images ?? ArtworkKey.images(for: film, cinematic: true, hideSpoilers: hideSpoilers), seed: film.titleItemID,
                     fitBackdrop: true
                 )
                 .id(film.id).transition(.opacity)

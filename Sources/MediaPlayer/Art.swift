@@ -24,21 +24,39 @@ struct ArtworkPlaceholder: View {
     }
 }
 
+private struct SpoilerProtection: ViewModifier {
+    @AppStorage("browse.hideSpoilers") private var enabled = false
+    let film: Film
+
+    func body(content: Content) -> some View {
+        let hidden = enabled && film.unwatchedEpisode
+        content.blur(radius: hidden ? 16 : 0).clipped().accessibilityHidden(hidden)
+    }
+}
+
+extension View {
+    func spoiler(for film: Film) -> some View {
+        modifier(SpoilerProtection(film: film))
+    }
+}
+
 struct Artwork: View {
     let film: Film
     var still = false
     var cinematic = false
     var body: some View {
-        LibraryImage(
+        let image = LibraryImage(film: film,
             keys: ArtworkKey.images(for: film, still: still, cinematic: cinematic),
             seed: film.titleItemID,
             symbol: cinematic ? nil : film.isEpisode ? "tv" : "film")
+        if still || film.usesEpisodePoster { image.spoiler(for: film) } else { image }
     }
 }
 
 struct LibraryImage: View {
     @Environment(Library.self) private var library
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let film: Film
     let keys: [ArtworkKey]
     let seed: String
     var symbol: String?
@@ -50,8 +68,8 @@ struct LibraryImage: View {
     @State private var displayed: (request: Request, image: ArtworkStore.Bitmap?)?
 
     var body: some View {
-        let store = library.artwork
-        let request = Request(account: library.accounts[.jellyfin]?.id, keys: keys)
+        let store = library.artwork(for: film)
+        let request = Request(account: library.account(for: film)?.id, keys: keys)
         let current = displayed?.request == request
         // Consult memory during layout so recycling a cell never flashes the placeholder.
         let hit = keys.lazy.compactMap { store?.cachedBitmap($0) }.first
@@ -76,7 +94,7 @@ struct LibraryImage: View {
                 return
             }
             let image = await store.bitmap(keys)
-            guard !Task.isCancelled, store === library.artwork else { return }
+            guard !Task.isCancelled, store === library.artwork(for: film) else { return }
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { displayed = (request, image) }
         }.accessibilityHidden(true)
     }

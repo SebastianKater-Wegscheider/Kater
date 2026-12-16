@@ -1,0 +1,151 @@
+import Foundation
+import Network
+import UniformTypeIdentifiers
+
+/// A temporary single-file endpoint for both players. The player never sees
+/// an upstream server name, path or credentials. The caller owns the lease.
+actor FileRelay {
+    private let queue = DispatchQueue(label: "cloud.kater.FileRelay")
+    private var listener: NWListener?
+    private var active = [ObjectIdentifier: (NWConnection, Task<Void, Never>)]()
+
+    func start(source: any FileSource, path: String, size: Int64, filename: String? = nil) async throws -> URL {
+        let ext = ((filename ?? path) as NSString).pathExtension.lowercased()
+        guard listener == nil, size > 0, (1...8).contains(ext.count),
+            ext.utf8.allSatisfy({ (48...57).contains($0) || (97...122).contains($0) })
+        else { throw PlaybackIssue.invalidData }
+        let route = "/" + UUID().uuidString + "/video." + ext
+        let mime = UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream"
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
+        let server = try NWListener(using: parameters)
+        listener = server
+        let (events, sink) = AsyncStream<NWListener.State>.makeStream()
+        server.stateUpdateHandler = { sink.yield($0) }
+        server.newConnectionHandler = { [weak self] connection in
+            Task {
+                guard let self else { connection.cancel(); return }
+                await self.accept(connection, route: route, mime: mime, source: source, path: path, size: size)
+            }
+        }
+        server.start(queue: queue)
+        defer { sink.finish() }
+        for await event in events {
+            switch event {
+            case .ready:
+                if let port = server.port?.rawValue,
+                    let url = URL(string: "http://127.0.0.1:\(port)\(route)") { return url }
+            case .failed, .cancelled: break
+            default: continue
+            }
+            break
+        }
+        stop()
+        try Task.checkCancellation()
+        throw PlaybackIssue.offline
+    }
+
+    func stop() {
+        listener?.cancel()
+        listener = nil
+        for (connection, task) in active.values {
+            task.cancel()
+            connection.cancel()
+        }
+        active.removeAll()
+    }
+
+    private func accept(_ connection: NWConnection, route: String, mime: String, source: any FileSource,
+                        path: String, size: Int64) {
+        guard active.count < 8, let port = listener?.port?.rawValue else { connection.cancel(); return }
+        let key = ObjectIdentifier(connection)
+        connection.start(queue: queue)
+        let task = Task {
+            defer { connection.cancel(); active[key] = nil }
+            do {
+                let header = try await Self.header(connection)
+                let request = header.components(separatedBy: "\r\n")
+                let command = (request.first ?? "").split(separator: " ")
+                let host = "host: 127.0.0.1:\(port)"
+                guard command.count == 3, command[1] == route, ["GET", "HEAD"].contains(String(command[0])),
+                    request.contains(where: { $0.lowercased() == host }) else {
+                    try await Self.send(connection, Data("HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n".utf8))
+                    return
+                }
+                let ranges = request.filter { $0.lowercased().hasPrefix("range:") }
+                guard ranges.count <= 1, let range = Self.span(ranges.first, size: size) else {
+                    let reply = "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */\(size)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    try await Self.send(connection, Data(reply.utf8))
+                    return
+                }
+                let length = range.upperBound - range.lowerBound
+                var answer = ranges.isEmpty ? "HTTP/1.1 200 OK\r\n" : "HTTP/1.1 206 Partial Content\r\n"
+                answer += "Accept-Ranges: bytes\r\nContent-Type: \(mime)\r\nContent-Length: \(length)\r\n"
+                if !ranges.isEmpty { answer += "Content-Range: bytes \(range.lowerBound)-\(range.upperBound - 1)/\(size)\r\n" }
+                answer += "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
+                try await Self.send(connection, Data(answer.utf8))
+                if command[0] == "HEAD" { return }
+                var offset = range.lowerBound
+                while offset < range.upperBound {
+                    try Task.checkCancellation()
+                    let count = Int(min(1024 * 1024, range.upperBound - offset))
+                    let block = try await source.read(path, from: offset, count: count)
+                    guard block.count == count else { return }
+                    try await Self.send(connection, block)
+                    offset += Int64(count)
+                }
+            } catch {
+                // A failed read must terminate the response before the declared length.
+                // The player can then retry the precise range or report a failure.
+            }
+        }
+        active[key] = (connection, task)
+    }
+
+    static func span(_ header: String?, size: Int64) -> Range<Int64>? {
+        guard size > 0 else { return nil }
+        guard let header else { return 0..<size }
+        let field = header.dropFirst(6).trimmingCharacters(in: .whitespaces).lowercased()
+        guard field.hasPrefix("bytes=") else { return nil }
+        let parts = field.dropFirst(6).split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 2, parts.allSatisfy({ $0.allSatisfy(\.isNumber) }) else { return nil }
+        if parts[0].isEmpty {
+            guard let suffix = Int64(parts[1]), suffix > 0 else { return nil }
+            return max(0, size - suffix)..<size
+        }
+        guard let first = Int64(parts[0]), first >= 0, first < size else { return nil }
+        if parts[1].isEmpty { return first..<size }
+        guard let last = Int64(parts[1]), last >= first else { return nil }
+        return first..<(min(last, size - 1) + 1)
+    }
+
+    private static func header(_ connection: NWConnection) async throws -> String {
+        let timer = Task {
+            try await Task.sleep(for: .seconds(8))
+            connection.cancel()
+        }
+        defer { timer.cancel() }
+        var bytes = Data()
+        while bytes.count < 16_384 {
+            let more: Data = try await withCheckedThrowingContinuation { continuation in
+                connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { data, _, _, _ in
+                    if let data, !data.isEmpty { continuation.resume(returning: data) }
+                    else { continuation.resume(throwing: PlaybackIssue.offline) }
+                }
+            }
+            bytes.append(more)
+            if let end = bytes.range(of: Data("\r\n\r\n".utf8)) {
+                return String(decoding: bytes[..<end.lowerBound], as: UTF8.self)
+            }
+        }
+        throw PlaybackIssue.invalidData
+    }
+
+    private static func send(_ connection: NWConnection, _ data: Data) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            connection.send(content: data, completion: .contentProcessed { error in
+                if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+            })
+        }
+    }
+}

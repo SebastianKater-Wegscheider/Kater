@@ -31,10 +31,15 @@ struct StatusRow: View {
 
 struct SourcesView: View {
     let firstSetup: Bool
+    @State private var subtitleAccess = false
     @State private var enteredServer = false
+    @State private var pairing = false
+    @State private var embyCode: String?
+    @State private var embyServers: [EmbyConnect.Server] = []
     @Environment(Playback.self) private var playback
     @Environment(\.dismiss) private var dismiss
     @Environment(Library.self) private var library
+    @AppStorage("playback.shareCurrentTitle") private var shareTitle = false
     @State private var selected: Source?
     @State private var address = ""
     @State private var guide = ""
@@ -49,10 +54,19 @@ struct SourcesView: View {
     @State private var quickStep: QuickStep?
     @State private var confirmRemoval = false
     @State private var replacing = false
+    @State private var adding = false
+    @State private var editing: UUID?
+    @State private var name = ""
+    @State private var login = false
+    @State private var managing = false
+    private var current: Account? {
+        guard let editing else { return nil }
+        return library.connections[editing]
+    }
     @FocusState private var passwordFocused: Bool
     private var needsLogin: Bool {
-        selected == .jellyfin && !replacing && library.accounts[.jellyfin] != nil
-            && library.issues[.jellyfin] == .rejected
+        guard selected?.isMediaServer == true, !replacing, let editing else { return false }
+        return login || (!managing && library.failures[editing] == .rejected)
     }
     init(initial: Source?, firstSetup: Bool = false) {
         self.firstSetup = firstSetup
@@ -67,15 +81,30 @@ struct SourcesView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let quickStep {
+                if pairing {
+                    embySignIn
+                } else if let quickStep {
                     quickSignIn(quickStep)
                 } else if selected != nil, playback.choice != nil {
                     Text("Stop playback before changing sources.")
                 } else if let source = selected {
                     if firstSetup && source == .jellyfin && !enteredServer {
                         serverAddress
-                    } else if needsLogin, let account = library.accounts[source] {
-                        renew(account)
+                    } else if source == .plex && (needsLogin || replacing || adding || library.list(.plex).isEmpty) {
+                        PlexSetup(account: current, changingProfile: replacing, working: $working)
+                        if current != nil {
+                            Button("Manage Connection") {
+                                login = false
+                                replacing = false
+                                managing = true
+                            }.disabled(working != nil)
+                        }
+                    } else if needsLogin, let current {
+                        renew(current)
+                    } else if let current, !replacing {
+                        manage(current)
+                    } else if !adding, !library.list(source).isEmpty {
+                        picker(source)
                     } else {
                         connection(source)
                     }
@@ -86,7 +115,7 @@ struct SourcesView: View {
                                 select(source)
                             } label: {
                                 if library.accounts[source] == nil {
-                                    Label(source.rawValue, systemImage: source == .jellyfin ? "film" : "tv")
+                                    Label(source.rawValue, systemImage: source.isMediaServer ? "film" : "tv")
                                 } else {
                                     StatusRow(source: source)
                                 }
@@ -96,6 +125,11 @@ struct SourcesView: View {
                         Text("Choose a source")
                     }
                     Section {
+                        NavigationLink {
+                            HouseholdView()
+                        } label: {
+                            Label("Profiles", systemImage: "person.2")
+                        }.disabled(playback.choice != nil)
                         NavigationLink {
                             PlaybackSettings()
                         } label: {
@@ -111,9 +145,22 @@ struct SourcesView: View {
                         } label: {
                             Label("Home & Search", systemImage: "slider.horizontal.3")
                         }
+                        #if !os(tvOS)
+                            if !library.profile.protected {
+                                Toggle("Allow Shortcuts to Read the Current Title", isOn: $shareTitle)
+                            }
+                        #endif
+                        NavigationLink {
+                            TraktSettings(session: library.trakt)
+                        } label: {
+                            Label("Trakt", systemImage: "checkmark.circle")
+                        }.disabled(playback.choice != nil)
+                        if subtitleAccess {
+                            SubtitleAccessRemoval(configured: $subtitleAccess).disabled(playback.choice != nil)
+                        }
                         PrivacyButton()
                     }
-                    Text("Connect a Jellyfin library, a live TV provider, or both. Each works on its own.")
+                    Text("Connect a Jellyfin, Plex or Emby library, a live TV provider, or both. Each works on its own.")
                         .foregroundStyle(.secondary)
                     #if !os(macOS)
                         Section { ReportButton() }
@@ -138,7 +185,7 @@ struct SourcesView: View {
                 .formStyle(.grouped)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(selected == nil || needsLogin ? "Done" : "Back") {
+                        Button(selected == nil ? "Done" : "Back") {
                             goBack()
                         }.disabled(working != nil)
                     }
@@ -151,18 +198,27 @@ struct SourcesView: View {
             .navigationTitle(quickStep != nil ? "Quick Connect" : (selected?.rawValue ?? "Sources"))
             .interactiveDismissDisabled(working != nil)
         }
+        .task(id: library.profile.id) {
+            subtitleAccess = false
+            let available = try? await library.subtitleVault.hasSubtitleAccess()
+            if !Task.isCancelled { subtitleAccess = available == true }
+        }
         .onDisappear { working?.cancel() }
         .confirmationDialog("Remove this source and its saved listings?", isPresented: $confirmRemoval) {
             Button("Remove Source", role: .destructive) {
-                guard let selected else { return }
-                Task {
-                    await library.disconnect(selected)
-                    select(nil)
+                guard let current else { return }
+                working = Task {
+                    defer { working = nil }
+                    await library.disconnect(connection: current.id)
+                    if library.connections[current.id] == nil { select(current.source) }
+                    else { message = PlaybackIssue.keychain.localizedDescription }
                 }
             }
         } message: {
-            if selected == .jellyfin {
-                Text("Removing Jellyfin also deletes any positions waiting to sync on this device.")
+            if let current, let journal = library.journals[current.id], !journal.positions.isEmpty {
+                Text("This connection has unsent positions. Removing it permanently discards those positions.")
+            } else {
+                Text("Only this connection and its saved data will be removed.")
             }
         }
     }
@@ -173,7 +229,9 @@ struct SourcesView: View {
             message = nil
             password = ""
             username = ""
-        } else if firstSetup || selected == nil || needsLogin {
+        } else if let selected, adding || editing != nil {
+            select(selected)
+        } else if firstSetup || selected == nil {
             dismiss()
         } else {
             select(nil)
@@ -234,44 +292,107 @@ struct SourcesView: View {
                 .textContentType(.password)
                 .focused($passwordFocused)
                 .onAppear { passwordFocused = true }
-                .onSubmit { if working == nil { connect(.jellyfin, retry: true) } }
+                .onSubmit { if working == nil { connect(account.source, retry: true) } }
             if let message { Text(message).foregroundStyle(.red).accessibilityLabel("Sign-in failed. " + message) }
             if working != nil {
                 ProgressView("Signing in…")
                 Button("Cancel") { working?.cancel() }
             } else {
-                Button("Sign In") { connect(.jellyfin, retry: true) }
-                Button("Use Quick Connect") { startQuickConnect(renewing: account) }
+                Button("Sign In") { connect(account.source, retry: true) }
+                if account.source == .emby { Button("Use Emby Connect") { startPairing() } }
+                if account.source == .jellyfin { Button("Use Quick Connect") { startQuickConnect(renewing: account) } }
             }
         }
-        if let journal = library.history, !journal.positions.isEmpty {
+        if let journal = library.journals[account.id], !journal.positions.isEmpty {
             Text(
                 journal.keepsOnDisk
-                    ? "Your place is saved on this device. Sign in to sync with Jellyfin."
+                    ? "Your place is saved on this device. Sign in to sync with this server."
                     : "Sign in to sync your place before quitting."
             )
             .foregroundStyle(.secondary)
         }
         Button("Manage Connection") {
-            replacing = true
+            login = false
+            managing = true
+            replacing = false
             message = nil
             password = ""
         }.disabled(working != nil)
     }
 
-    @ViewBuilder private func connection(_ source: Source) -> some View {
-        if let existing = library.accounts[source] {
-            Section(existing.label) {
-                if let issue = library.issues[source] { Text(issue.localizedDescription) }
-                if source == .jellyfin, library.issues[source] != .rejected {
-                    NavigationLink("Authorize Another Device") { QuickConnectApproval(account: existing) }
+    @ViewBuilder private func picker(_ source: Source) -> some View {
+        Section("Connections") {
+            ForEach(library.list(source)) { account in
+                Button {
+                    editing = account.id
+                    name = account.name ?? ""
+                    remember = !library.isTemporary(account.id)
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(account.label)
+                            if let failure = library.failures[account.id] {
+                                Text(failure.localizedDescription).font(.caption).foregroundStyle(.secondary)
+                            } else if library.isTemporary(account.id) {
+                                Text("This session only").font(.caption)
+                            }
+                        }
+                        Spacer()
+                        if library.busy.contains(account.id) { ProgressView() }
+                        Image(systemName: "chevron.right")
+                    }
                 }
-                Button("Refresh") { Task { await library.refresh(source) } }
-                Button("Remove Source", role: .destructive) { confirmRemoval = true }
             }
-            .disabled(working != nil)
+            Button { adding = true } label: { Label("Add Connection", systemImage: "plus") }
         }
-        Section(library.accounts[source] == nil ? "Connect" : "Replace connection") {
+        if let message { Text(message).foregroundStyle(.red) }
+    }
+
+    @ViewBuilder private func manage(_ account: Account) -> some View {
+        Section(account.label) {
+            if let issue = library.failures[account.id] { Text(issue.localizedDescription) }
+            TextField("Connection name", text: $name)
+            Button("Rename") {
+                working = Task {
+                    defer { working = nil }
+                    do { try await library.rename(account, to: name); select(account.source) }
+                    catch { message = error.localizedDescription }
+                }
+            }.disabled(name == (account.name ?? ""))
+            Button("Refresh") { Task { await library.refresh(connection: account.id) } }
+                .disabled(library.busy.contains(account.id))
+            if account.source.isMediaServer {
+                Button("Sign In Again") { login = true }
+                if account.source == .jellyfin, library.failures[account.id] != .rejected {
+                    NavigationLink("Authorize Another Device") { QuickConnectApproval(account: account) }
+                }
+            }
+            if account.source == .plex {
+                LabeledContent("Plex Profile", value: account.username)
+                Button("Switch Plex Profile") { replacing = true }
+                Text("Saved titles are local to this connection. Sign in again to change the network route.")
+                    .font(.footnote)
+            } else {
+                Button("Edit Connection") {
+                    address = account.address.absoluteString
+                    guide = account.guide?.absoluteString ?? ""
+                    username = account.username
+                    replacing = true
+                }
+            }
+            Button("Remove Connection", role: .destructive) { confirmRemoval = true }
+            if let message { Text(message).foregroundStyle(.red) }
+        }.disabled(working != nil)
+    }
+
+    @ViewBuilder private func connection(_ source: Source) -> some View {
+        Section(current == nil ? "Connect" : "Edit Connection") {
+            if source == .emby && current == nil {
+                Button("Use Emby Connect") { startPairing() }.disabled(working != nil)
+                Text("Pair through emby.media with a code, or enter the server address and local credentials below.")
+                    .font(.subheadline)
+            }
+            if !firstSetup { TextField("Connection name (optional)", text: $name) }
             Group {
                 if source == .playlist {
                     SecureField("Playlist URL", text: $address)
@@ -287,12 +408,12 @@ struct SourcesView: View {
                     }
                     if source == .jellyfin {
                         storageOptions(source)
-                        Button(library.accounts[source] == nil ? "Use Quick Connect" : "Replace Using Quick Connect") {
-                            startQuickConnect()
+                        if current == nil {
+                            Button("Use Quick Connect") { startQuickConnect() }
+                                .disabled(address.isEmpty || working != nil)
+                                .accessibilityIdentifier("quickConnect.start")
+                            Text("Or sign in with a password").font(.subheadline).foregroundStyle(.secondary)
                         }
-                        .disabled(address.isEmpty || working != nil)
-                        .accessibilityIdentifier("quickConnect.start")
-                        Text("Or sign in with a password").font(.subheadline).foregroundStyle(.secondary)
                     }
                     TextField("Username", text: $username)
                     SecureField("Password", text: $password)
@@ -310,7 +431,7 @@ struct SourcesView: View {
                 ProgressView("Connecting…")
                 Button("Cancel") { working?.cancel() }
             } else {
-                Button(library.accounts[source] == nil ? "Connect" : "Replace Source") { connect(source) }
+                Button(current == nil ? "Connect" : "Save Changes") { connect(source) }
                     .disabled(address.isEmpty || (source != .playlist && username.isEmpty))
             }
         }
@@ -326,7 +447,7 @@ struct SourcesView: View {
 
     @ViewBuilder private func storageOptions(_ source: Source) -> some View {
         Toggle("Remember on this device", isOn: $remember)
-        if source == .jellyfin && !remember {
+        if source.isMediaServer && !remember {
             Text("Positions waiting to sync are kept only until you quit.").foregroundStyle(.secondary)
         }
         if address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("http:")
@@ -364,10 +485,88 @@ struct SourcesView: View {
         }
     }
 
+    @ViewBuilder private var embySignIn: some View {
+        Section("Emby Connect") {
+            if let code = embyCode {
+                Text(code).font(.largeTitle.bold().monospacedDigit()).tracking(6).privacySensitive()
+                    .accessibilityLabel(code.map(String.init).joined(separator: " "))
+                Text("Open https://emby.media/pin on another device. Sign in and enter this code.")
+                ProgressView("Waiting for confirmation…")
+            } else if embyServers.isEmpty && working != nil {
+                ProgressView("Requesting a code…")
+            } else if embyServers.isEmpty {
+                Text("No HTTPS servers are available. Check the server settings or use a manual connection.")
+            } else {
+                Text("Choose a trusted HTTPS server. Access is granted only to the selected address.")
+                ForEach(embyServers) { server in
+                    Button {
+                        guard working == nil, playback.choice == nil else { return }
+                        let previous = current
+                        message = nil
+                        working = Task {
+                            defer { working = nil }
+                            do {
+                                try await library.connect(server, remember: remember, renewing: previous)
+                                embyServers = []
+                                dismiss()
+                            } catch {
+                                if !Task.isCancelled { message = (error as? PlaybackIssue ?? .invalidData).localizedDescription }
+                            }
+                        }
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(verbatim: server.name)
+                            Text(verbatim: server.url.absoluteString).font(.footnote).privacySensitive()
+                        }
+                    }.disabled(working != nil)
+                }
+                if working != nil { ProgressView("Connecting…") }
+            }
+            if let message { Text(message).foregroundStyle(.red) }
+            Button("Cancel", role: .cancel) {
+                working?.cancel()
+                pairing = false
+                embyServers = []
+                embyCode = nil
+                message = nil
+            }
+        }
+    }
+
+    private func startPairing() {
+        guard working == nil else { return }
+        password = ""
+        message = nil
+        pairing = true
+        embyServers = []
+        working = Task {
+            defer { working = nil; embyCode = nil }
+            do {
+                let request = EmbyConnect()
+                let code = try await request.requestCode()
+                try Task.checkCancellation()
+                embyCode = code
+                let deadline = ContinuousClock.now + .seconds(300)
+                while ContinuousClock.now < deadline {
+                    try await Task.sleep(for: .seconds(4))
+                    if let servers = try await request.servers(after: code) {
+                        try Task.checkCancellation()
+                        embyServers = servers
+                        return
+                    }
+                }
+                message = "Code expired. Request a new code."
+            } catch {
+                if !Task.isCancelled { message = (error as? PlaybackIssue ?? .invalidData).localizedDescription }
+            }
+            pairing = false
+        }
+    }
+
     private func startQuickConnect(renewing old: Account? = nil) {
         guard working == nil else { return }
         let target = old?.address.absoluteString ?? address
-        let previous = library.accounts[.jellyfin]?.id
+        let previous = current
         password = ""
         message = nil
         quickStep = .requesting
@@ -377,14 +576,14 @@ struct SourcesView: View {
                 quickStep = nil
             }
             do {
-                let request = try await Jellyfin.QuickConnect(address: target)
+                let request = try await Jellyfin.QuickConnect(address: target, profileID: library.profile.scopeID)
                 try Task.checkCancellation()
                 quickStep = .waiting(request.code)
                 try await request.waitForApproval()
                 try Task.checkCancellation()
-                guard previous == library.accounts[.jellyfin]?.id, playback.choice == nil else { return }
+                guard previous == current, playback.choice == nil else { return }
                 quickStep = .signingIn
-                try await library.connect(request, remember: remember, renewing: old)
+                try await library.connect(request, remember: remember, renewing: old, name: name)
                 dismiss()
             } catch {
                 if !Task.isCancelled { message = quickConnectMessage(error) }
@@ -393,12 +592,20 @@ struct SourcesView: View {
     }
 
     private func select(_ source: Source?) {
+        pairing = false
+        embyServers = []
         address = ""
         guide = ""
         username = ""
         password = ""
         message = nil
         replacing = false
+        editing = nil
+        adding = false
+        managing = false
+        login = false
+        name = ""
+        remember = true
         selected = source
     }
 
@@ -409,11 +616,13 @@ struct SourcesView: View {
             defer { working = nil }
             do {
                 if retry {
-                    try await library.renew(password: password)
+                    guard let current else { throw PlaybackIssue.missing }
+                    try await library.renew(password: password, for: current)
                 } else {
                     let input = try Account(
-                        source: source, address: address, guide: guide, username: username, secret: password)
-                    try await library.connect(input, remember: remember)
+                        source: source, address: address, guide: guide, username: username, secret: password,
+                        profileID: library.profile.scopeID, name: name)
+                    try await library.connect(input, remember: remember, replacing: current)
                 }
                 password = ""
                 dismiss()
@@ -475,7 +684,7 @@ private struct QuickConnectApproval: View {
     }
 
     private func authorize() {
-        guard working == nil, library.accounts[.jellyfin]?.id == account.id else { return }
+        guard working == nil, library.connections[account.id] == account else { return }
         message = nil
         working = Task {
             defer { working = nil }
@@ -507,10 +716,20 @@ struct PrivacyButton: View {
                 Form {
                     Section("Your connections") {
                         Text("Kater connects to the servers you choose. Your provider and the hosts of streams, images and guides can see your IP address and requests. Use trusted sources and HTTPS.")
-                        Text("Your server receives sign-in details. Jellyfin also receives a device identifier, playback progress and changes to your favourites. Its operator controls how long it keeps this data.")
+                        Text("Your server receives sign-in details. Jellyfin and Emby also receive a device identifier, playback progress and changes to your favourites. Its operator controls how long it keeps this data.")
+                        Text("Plex receives the pairing request and selected profile. The chosen media server receives a device identifier, media requests, playback progress and watched status. Plex saved titles stay local.")
+                        #if !os(tvOS)
+                        Text("Optional TMDB searches send the entered title, language and search category to TMDB with a read token. Folder permissions, selected matches and file locations stay on this device.")
+                        #endif
+                        Text("Trakt is optional for each profile. Sharing can send public movie or series identifiers, episode numbers, playback percentages and watch times. Ratings are sent on request. Unlinking clears local access and pending transfers. Manage past activity on Trakt.")
+                        Text("OpenSubtitles can receive a file fingerprint, subtitle language and a title entered for manual search. Automatic lookup is opt-in per source. Keychain holds the saved API key and account session. Downloaded subtitles are encrypted on this device.")
+                        Text("Optional community skip lookups send a series ID and episode numbers to the selected service. TheIntroDB.org also receives the runtime. Opening media links contacts the destination shown.")
                     }
                     Section("Saved on this device") {
                         Text("If you remember a source, Kater stores access details in Keychain and encrypts local listings and pending playback updates. You can also connect for this session only.")
+                        #if !os(tvOS)
+                        Text("A download saves a copy of the original media in the app’s storage. Removing the download leaves the server file intact. If enabled, Shortcuts can read the current title.")
+                        #endif
                         Text("Remove a source to clear its saved access and cached listings. Your settings stay on the device. Removing a source leaves your account and history on the server.")
                     }
                     Section("Feedback and diagnostics") {
@@ -568,3 +787,267 @@ struct PrivacyButton: View {
         }
     }
 #endif
+
+struct HouseholdView: View {
+    @Environment(Library.self) private var library
+    @Environment(Playback.self) private var playback
+    @State private var target: HouseholdProfile?
+    @State private var pin = ""
+    @State private var message = ""
+    @State private var working = false
+
+    private func select(_ profile: HouseholdProfile) {
+        guard !working else { return }
+        working = true
+        message = ""
+        let submitted = pin
+        pin = ""
+        Task {
+            defer { working = false }
+            do { try await library.switchProfile(to: profile, pin: submitted, playback: playback) }
+            catch { message = error.localizedDescription }
+        }
+    }
+
+    var body: some View {
+        Form {
+            if library.switching {
+                ProgressView()
+            } else if library.profiles.isEmpty {
+                Text("Couldn’t open profiles. Check Keychain access and try again.")
+                Button("Retry") { Task { await library.restore() } }
+            } else {
+                Section("Choose a Profile") {
+                    ForEach(library.profiles) { profile in
+                        Button {
+                            message = ""
+                            pin = ""
+                            if profile.protected { target = profile } else { select(profile) }
+                        } label: {
+                            Label(profile.name, systemImage: profile.protected ? "lock" : "person")
+                        }.disabled(!library.selectingProfile && library.profile.id == profile.id)
+                        if target?.id == profile.id {
+                            SecureField("PIN", text: $pin).onSubmit { select(profile) }
+                            Button("Unlock") { select(profile) }.disabled(pin.isEmpty)
+                        }
+                    }
+                    if !message.isEmpty { Text(message).foregroundStyle(.secondary) }
+                }
+                if !library.selectingProfile {
+                    Section {
+                        NavigationLink("Edit Current Profile") { ProfileEditor(current: library.profile) }
+                        NavigationLink("Create Profile") { ProfileEditor() }
+                        Text("Each profile connects its own sources. A shared server login still shares progress on the server. Use separate server users for independent history.")
+                            .font(.subheadline)
+                    }
+                    if !library.hiddenFilms.isEmpty {
+                        Section("Hidden Titles") {
+                            ForEach(library.hiddenFilms) { film in
+                                Button("Show \(film.name)") { library.hide(film, hidden: false) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .disabled(working)
+        .navigationTitle("Profiles")
+    }
+}
+
+private struct ProfileEditor: View {
+    @Environment(Library.self) private var library
+    @Environment(\.dismiss) private var dismiss
+    var current: HouseholdProfile?
+    @State private var name = ""
+    @State private var old = ""
+    @State private var pin = ""
+    @State private var confirm = ""
+    @State private var working = false
+    @State private var message = ""
+
+    var body: some View {
+        Form {
+            TextField("Name", text: $name)
+            if current?.protected == true { SecureField("Current PIN", text: $old) }
+            SecureField("Optional new PIN", text: $pin)
+            if !pin.isEmpty { SecureField("Repeat new PIN", text: $confirm) }
+            Text("Enter four to eight digits or leave both new PIN fields blank for an unlocked profile. A forgotten PIN cannot be recovered in Kater.")
+                .font(.subheadline)
+            if !message.isEmpty { Text(message) }
+            Button("Save Profile") {
+                working = true
+                Task {
+                    defer { working = false }
+                    do {
+                        try await library.editProfile(existing: current != nil, name: name, currentPIN: old, pin: pin)
+                        dismiss()
+                    } catch { message = error.localizedDescription }
+                }
+            }.disabled(working || name.isEmpty || confirm != pin)
+        }
+        .onAppear { name = current?.name ?? "" }
+        .navigationTitle("Profile")
+    }
+}
+
+private struct PlexSetup: View {
+    @Environment(Library.self) private var library
+    @Environment(Playback.self) private var playback
+    @Environment(\.dismiss) private var dismiss
+    let account: Account?
+    let changingProfile: Bool
+    @Binding var working: Task<Void, Never>?
+    @State private var remember = true
+    @State private var request = PlexPairing()
+    @State private var code: String?
+    @State private var profiles: [PlexPairing.Profile] = []
+    @State private var selected: PlexPairing.Profile?
+    @State private var pin = ""
+    @State private var servers: [PlexPairing.Server] = []
+    @State private var message: String?
+
+    var body: some View {
+        Section(account?.label ?? "Connect Plex") {
+            if let account {
+                if changingProfile {
+                    Text("Choose another Plex Home profile on the same server. Switching replaces this connection and clears its local choices. Add a separate connection to keep both.")
+                } else {
+                    Text("Pair again with the same server and profile. For a shared library, ask the owner to confirm access for this profile.")
+                }
+                Text(verbatim: account.username).privacySensitive()
+            } else {
+                Toggle("Remember on this device", isOn: $remember).disabled(working != nil)
+                if !remember { Text("Unsent positions are lost when this session ends.") }
+            }
+            if let code {
+                Text("Open plex.tv/link on another device and enter this code.")
+                Text(verbatim: code).font(.largeTitle.monospaced()).privacySensitive()
+            } else if !servers.isEmpty {
+                Text("Choose an HTTPS connection. Direct files only. Choose a local address on the same network.")
+                ForEach(servers) { server in
+                    Button {
+                        run {
+                            guard playback.choice == nil else { throw PlaybackIssue.busy }
+                            try await library.connect(server, pairing: request, remember: remember, renewing: account,
+                                                      switchProfile: changingProfile)
+                            dismiss()
+                        }
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(verbatim: server.name + " · " + server.profile)
+                            Text(verbatim: (server.shared ? "Shared" : "Owned") + " · " +
+                                (server.relay ? "Relay" : server.local ? "Local" : "Remote"))
+                            Text(verbatim: server.url.absoluteString).font(.footnote).privacySensitive()
+                        }
+                    }.disabled(working != nil)
+                }
+                Button("Choose Another Profile") { servers = []; selected = nil; message = nil }
+                    .disabled(working != nil)
+            } else if let selected {
+                Text(verbatim: selected.name)
+                SecureField("Plex Home PIN", text: $pin)
+                    #if !os(macOS)
+                    .keyboardType(.numberPad)
+                    #endif
+                Button("Continue") { discover(selected) }.disabled(pin.count != 4 || working != nil)
+                Button("Choose Another Profile") { self.selected = nil; pin = ""; message = nil }.disabled(working != nil)
+            } else if !profiles.isEmpty {
+                Text("Choose a Plex profile")
+                ForEach(profiles) { profile in
+                    Button {
+                        if profile.protected { selected = profile } else { discover(profile) }
+                    } label: {
+                        Label(profile.name, systemImage: profile.protected ? "lock" : "person")
+                    }.disabled(working != nil)
+                }
+            } else if working == nil {
+                Text("Pair with Plex to list available servers. Only the selected server access is saved when remembering a connection.")
+                Button("Get Plex Code") { pair() }
+            }
+            if working != nil {
+                ProgressView()
+                Button("Cancel", role: .cancel) { working?.cancel() }
+            } else if !profiles.isEmpty {
+                Button("Start Over") { reset() }
+            }
+            if let message { Text(verbatim: message).foregroundStyle(.red) }
+        }
+    }
+
+    private func reset() {
+        pin = ""
+        code = nil
+        servers = []
+        profiles = []
+        selected = nil
+        message = nil
+        request = PlexPairing()
+    }
+
+    private func pair() {
+        reset()
+        run {
+            let link = try await request.code()
+            code = link.value
+            defer { code = nil }
+            while ContinuousClock.now < link.expires {
+                try await Task.sleep(for: .seconds(3))
+                if let choices = try await request.profiles(after: link) {
+                    try Task.checkCancellation()
+                    profiles = choices
+                    return
+                }
+            }
+            throw PlaybackIssue.missing
+        }
+    }
+
+    private func discover(_ profile: PlexPairing.Profile) {
+        let entered = pin
+        pin = ""
+        run {
+            let options = try await request.servers(for: profile, pin: entered)
+            try Task.checkCancellation()
+            servers = options
+        }
+    }
+
+    private func run(_ operation: @escaping @MainActor () async throws -> Void) {
+        guard working == nil else { return }
+        message = nil
+        working = Task {
+            defer { working = nil }
+            do { try await operation() }
+            catch {
+                if Task.isCancelled { reset(); return }
+                switch error as? PlaybackIssue {
+                case .rejected:
+                    let name = account?.label ?? selected?.name ?? "Plex"
+                    message = "\(name) denied access. Check the profile, PIN, server sharing and secure connections, then pair again."
+                case .missing: message = "The code or server is unavailable. Request another code or choose another address."
+                default: message = (error as? PlaybackIssue ?? .invalidData).localizedDescription
+                }
+            }
+        }
+    }
+}
+
+private struct SubtitleAccessRemoval: View {
+    @Environment(Library.self) private var library
+    @Binding var configured: Bool
+    @State private var failed = false
+    var body: some View {
+        Button("Forget OpenSubtitles Access", role: .destructive) {
+            let vault = library.subtitleVault
+            let profile = library.profile.id
+            Task {
+                do {
+                    try await vault.disconnectSubtitles()
+                    if library.profile.id == profile { configured = false }
+                } catch { failed = true }
+            }
+        }
+        if failed { Text(PlaybackIssue.keychain.localizedDescription) }
+    }
+}

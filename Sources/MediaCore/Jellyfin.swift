@@ -31,7 +31,11 @@ public struct Track: Codable, Hashable, Identifiable, Sendable {
 public struct Ticket: Sendable {
     public var playbackAnchor: Data? { HTTP.playbackAnchor(for: url) }
     public let item: Film
-    public let url: URL
+    public internal(set) var url: URL
+    var lease: FileAccess?
+    public internal(set) var serverScenes: Scenes?
+    public internal(set) var serverMarkers: [MediaSegment]?
+    var matchesTimeline: Bool?
     public let session: String
     public let mediaSource: String
     public let route: PlaybackReport.Route
@@ -48,11 +52,12 @@ public struct Ticket: Sendable {
     public internal(set) var supportsMPV = false
     public var version: PlaybackVersion? { versions.first { $0.id == mediaSource } }
     public var canRepackage: Bool {
-        guard let video = version?.video, NativeFormats.device.supportsProfile(video),
+        guard lease == nil, let video = version?.video, NativeFormats.device.supportsProfile(video),
             ["h264", "hevc"].contains(video.Codec?.lowercased() ?? "") else { return false }
         return audioIndex == nil || audio.contains { $0.id == audioIndex && $0.canCopyAudio }
     }
     public var hasItemTimeline: Bool {
+        if let matchesTimeline { return matchesTimeline }
         if mediaSource == item.itemID { return true }
         guard let primary = versions.first(where: { $0.id == item.itemID }), let version else {
             return versions.count == 1
@@ -100,19 +105,28 @@ public struct Jellyfin: Sendable, ProgressServer {
         self.account = account
         self.metadataLanguage = metadataLanguage.flatMap(MediaLanguage.validTag)
     }
-    private var authorization: String {
+    private var embyToken: String? {
+        account.source == .emby && !account.userID.isEmpty ? account.secret : nil
+    }
+    var authorization: String {
         let base =
             "MediaBrowser Client=\"Kater\", Device=\"Apple\", DeviceId=\"\(account.id.uuidString)\", Version=\"0.1.0\""
+        if account.source == .emby {
+            let user = account.userID.isEmpty ? "" : "UserId=\"\(account.userID)\", "
+            return "Emby " + user + base.dropFirst("MediaBrowser ".count)
+        }
         return account.userID.isEmpty ? base : base + ", Token=\"\(account.secret)\""
     }
 
     func request(_ path: String, _ query: [String: String] = [:], post: Data? = nil, delete: Bool = false) async throws
         -> Data
     {
-        let base = account.address.appending(path: path)
+        guard account.source == .jellyfin || account.source == .emby else { throw PlaybackIssue.unsupported }
+        let resource = account.source == .emby ? try Emby.resource(path, userID: account.userID) : path
+        let base = account.address.appending(path: resource)
         let url = query.isEmpty ? base : try HTTP.query(base, query)
         let language = (post == nil && !delete) ? metadataLanguage : nil
-        return try await HTTP.data(url, authorization: authorization, post: post, delete: delete, language: language)
+        return try await HTTP.data(url, authorization: authorization, post: post, delete: delete, language: language, embyToken: embyToken)
     }
 
     public func login() async throws -> Account {
@@ -132,15 +146,18 @@ public struct Jellyfin: Sendable, ProgressServer {
         }
         guard let result = try? JSONDecoder().decode(Auth.self, from: data) else { throw PlaybackIssue.invalidData }
         let username = result.User.Name ?? account.username
-        guard !result.User.Id.isEmpty, !username.isEmpty, !result.AccessToken.isEmpty,
+        guard account.source == .jellyfin || account.source == .emby, account.source != .emby || Emby.validID(result.User.Id),
+            !result.User.Id.isEmpty, !username.isEmpty, !result.AccessToken.isEmpty,
             result.AccessToken.allSatisfy({ $0.isLetter || $0.isNumber || "-_.".contains($0) })
         else { throw PlaybackIssue.rejected }
         return try Account(
-            source: .jellyfin, address: account.address.absoluteString, username: username,
-            secret: result.AccessToken, userID: result.User.Id, id: account.id)
+            source: account.source, address: account.address.absoluteString, username: username,
+            secret: result.AccessToken, userID: result.User.Id, id: account.scope.connectionID,
+            profileID: account.profileID, name: account.name)
     }
 
     public func logout() async throws {
+        guard account.source != .plex else { return }
         _ = try await request("Sessions/Logout", post: Data("{}".utf8))
     }
 
@@ -149,13 +166,14 @@ public struct Jellyfin: Sendable, ProgressServer {
         let TotalRecordCount: Int?
     }
 
-    private struct Item: Decodable {
+    struct Item: Decodable {
         struct Progress: Decodable {
             let PlaybackPositionTicks: Int64?
             let Played: Bool?
             let LastPlayedDate: String?
         }
         let Id: String
+        let ExtraType: String?
         let Name, OriginalTitle, SeriesName, Overview, SeriesId, SeriesPrimaryImageTag, `Type`: String?
         let ImageTags: [String: String]?
         let DateCreated, ParentBackdropItemId: String?
@@ -170,7 +188,7 @@ public struct Jellyfin: Sendable, ProgressServer {
             let episode = episodic ? IndexNumber.map { "S\(ParentIndexNumber ?? 1) E\($0)" } ?? "Episode" : nil
             let image = SeriesPrimaryImageTag != nil ? SeriesId : (ImageTags?["Primary"] != nil ? Id : nil)
             return Film(
-                id: account.id.uuidString + "/" + Id, itemID: Id, title: title ?? "Untitled",
+                id: account.mediaID(Id), itemID: Id, title: title ?? "Untitled",
                 series: SeriesName, seriesID: SeriesId, episode: episode, overview: Overview ?? "",
                 position: Double(UserData?.PlaybackPositionTicks ?? 0) / 10_000_000,
                 duration: Double(RunTimeTicks ?? 0) / 10_000_000, imageID: image, year: ProductionYear,
@@ -185,6 +203,53 @@ public struct Jellyfin: Sendable, ProgressServer {
         }
     }
 
+    public struct Extra: Identifiable, Sendable {
+        public enum Kind: String, CaseIterable, Sendable {
+            case trailers = "Trailers"
+            case deleted = "Deleted Scenes"
+            case behind = "Behind the Scenes"
+            case other = "Extras"
+        }
+        public var id: String { film.id }
+        public let film: Film
+        public let kind: Kind
+    }
+
+    func extraItems(_ features: [Item], trailers: [Item], parent: Film) -> [Extra] {
+        var seen = Set([parent.itemID, parent.titleItemID])
+        return (trailers + features).enumerated().compactMap { offset, item in
+            guard !item.Id.isEmpty, item.Id.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0)
+                || (97...122).contains($0) || $0 == 45 || $0 == 95 }),
+                seen.insert(item.Id).inserted, !["Audio", "MusicAlbum", "Series", "Season", "Episode"].contains(item.Type ?? "")
+            else { return nil }
+            let kind: Extra.Kind
+            switch offset < trailers.count ? "Trailer" : item.ExtraType ?? item.Type {
+            case "Trailer": kind = .trailers
+            case "DeletedScene": kind = .deleted
+            case "BehindTheScenes": kind = .behind
+            default: kind = .other
+            }
+            // Never reuse a series identity, episode number or resume point
+            // from the feature, even if the server copied its metadata.
+            let video = item.film(account)
+            let film = Film(id: video.id, itemID: video.itemID, title: video.title, series: nil, seriesID: nil,
+                episode: nil, overview: video.overview, position: video.position, duration: video.duration,
+                imageID: video.imageID, year: video.year)
+            return Extra(film: film, kind: kind)
+        }
+    }
+
+    public func extras(for film: Film) async throws -> [Extra] {
+        guard account.owns(film.id) else { throw PlaybackIssue.missing }
+        let base = "Items/\(film.titleItemID)/"
+        let query = ["userId": account.userID]
+        let trailerData = try await request(base + "LocalTrailers", query)
+        try Task.checkCancellation()
+        let featureData = try await request(base + "SpecialFeatures", query)
+        return try extraItems(JSONDecoder().decode([Item].self, from: featureData),
+            trailers: JSONDecoder().decode([Item].self, from: trailerData), parent: film)
+    }
+
     public func library() async throws -> Shelf {
         var shelf = Shelf()
         async let metadata = try? titleMetadata()
@@ -192,6 +257,8 @@ public struct Jellyfin: Sendable, ProgressServer {
         async let sets = try? boxSets()
         let fields = "OriginalTitle,Overview,DateCreated"
         var index = 0
+        var expected: Int?
+        var received = Set<String>()
         repeat {
             try Task.checkCancellation()
             let data = try await request(
@@ -202,9 +269,20 @@ public struct Jellyfin: Sendable, ProgressServer {
                     "startIndex": String(index), "limit": "400",
                 ])
             let page = try JSONDecoder().decode(ResultPage.self, from: data)
-            shelf.films += page.Items.map { $0.film(account) }
+            try Task.checkCancellation()
+            if let count = page.TotalRecordCount {
+                guard count >= 0, expected == nil || expected == count else { throw PlaybackIssue.invalidData }
+                expected = count
+            }
+            for item in page.Items {
+                guard !item.Id.isEmpty, account.source != .emby || Emby.validID(item.Id), received.insert(item.Id).inserted else { throw PlaybackIssue.invalidData }
+                shelf.films.append(item.film(account))
+            }
             index += page.Items.count
-            if page.Items.isEmpty || index >= (page.TotalRecordCount ?? index) { break }
+            if let expected {
+                guard index <= expected, !page.Items.isEmpty || index == expected else { throw PlaybackIssue.invalidData }
+                if index == expected { break }
+            } else if page.Items.count < 400 { break }
         } while true
         try await refreshResume(&shelf)
         shelf.metadata = await metadata
@@ -221,9 +299,12 @@ public struct Jellyfin: Sendable, ProgressServer {
                 "fields": "OriginalTitle,Overview,DateCreated", "limit": "50",
             ])
         let page = try JSONDecoder().decode(ResultPage.self, from: data)
-        let updates = page.Items.map { $0.film(account) }
+        if account.source == .emby && page.Items.contains(where: { !Emby.validID($0.Id) }) {
+            throw PlaybackIssue.invalidData
+        }
+        let updates = page.Items.filter { $0.ExtraType == nil && $0.Type != "Trailer" }.map { $0.film(account) }
         let ids = Set(updates.map(\.id))
-        if updates.count < 50 {
+        if page.Items.count < 50 {
             let removed = Set(shelf.resumeIDs).subtracting(ids)
             for index in shelf.films.indices where removed.contains(shelf.films[index].id) {
                 shelf.films[index].position = 0
@@ -241,25 +322,15 @@ public struct Jellyfin: Sendable, ProgressServer {
         shelf.films = updates + shelf.films.filter { !ids.contains($0.id) }
     }
 
-    public struct Collection: Identifiable, Sendable, Codable {
-        public let id: String
-        public let name: String
-        private let kind: String?
-        enum CodingKeys: String, CodingKey {
-            case id = "Id"
-            case name = "Name"
-            case kind = "CollectionType"
-        }
-        fileprivate var videos: Bool {
-            ["", "mixed", "movies", "tvshows", "homevideos"].contains(kind?.lowercased() ?? "")
-        }
-    }
+    public typealias Collection = MediaCollection
 
     /// Fetch folder membership only when a viewer chooses a particular server library.
     public func collections() async throws -> [Collection] {
         struct Views: Decodable { let Items: [Collection] }
         let data = try await request("UserViews", ["userId": account.userID])
-        return try JSONDecoder().decode(Views.self, from: data).Items.filter(\.videos)
+        return try JSONDecoder().decode(Views.self, from: data).Items.filter {
+            ["", "mixed", "movies", "tvshows", "homevideos"].contains($0.kind?.lowercased() ?? "")
+        }
     }
 
     public func members(of collection: Collection) async throws -> Set<String> {
@@ -275,7 +346,7 @@ public struct Jellyfin: Sendable, ProgressServer {
             let data = try await request(
                 "Items",
                 [
-                    "userId": account.userID, "parentId": collection.id, "recursive": "true",
+                    "userId": account.userID, "parentId": collection.serverID, "recursive": "true",
                     "includeItemTypes": "Movie,Episode,Series", "enableImages": "false", "enableUserData": "false",
                     "startIndex": String(offset), "limit": "400",
                 ])
@@ -296,13 +367,14 @@ public struct Jellyfin: Sendable, ProgressServer {
     }
 
     func previewImage(_ path: String, query: [String: String]) async throws -> Data {
+        guard account.source != .plex else { throw PlaybackIssue.unsupported }
         let url = try HTTP.query(account.address.appending(path: path), query)
-        return try await HTTP.image(url, authorization: authorization, limit: 8 * 1024 * 1024)
+        return try await HTTP.image(url, authorization: authorization, embyToken: embyToken, limit: 8 * 1024 * 1024)
     }
 
     public func setFavourite(_ id: String, saved: Bool) async throws {
-        let url = try HTTP.query(account.address.appending(path: "UserFavoriteItems/\(id)"), ["userId": account.userID])
-        _ = try await HTTP.data(url, authorization: authorization, post: saved ? Data("{}".utf8) : nil, delete: !saved)
+        _ = try await request("UserFavoriteItems/\(id)", ["userId": account.userID],
+            post: saved ? Data("{}".utf8) : nil, delete: !saved)
     }
 
     public func subtitles(_ ticket: Ticket) async throws -> Captions {
@@ -313,17 +385,20 @@ public struct Jellyfin: Sendable, ProgressServer {
         return captions
     }
 
-    public enum Event: String, Sendable {
-        case play = ""
-        case progress = "/Progress"
-        case stop = "/Stopped"
-    }
+    public typealias Event = ProgressEvent
     public func report(_ event: Event, ticket: Ticket, seconds: Double, paused: Bool) async throws {
         let record = try ProgressRecord(ticket: ticket, seconds: seconds, baseline: nil)
         try await send(event, record: record, paused: paused)
     }
 
     func watchState(_ item: String) async throws -> WatchState {
+        if account.source == .emby {
+            guard Emby.validID(item) else { throw PlaybackIssue.invalidData }
+            let data = try await request("Users/\(account.userID)/Items/\(item)")
+            let detail = try JSONDecoder().decode(Emby.UserItem.self, from: data)
+            guard detail.Id == item else { throw PlaybackIssue.invalidData }
+            return detail.UserData
+        }
         let data = try await request("UserItems/\(item)/UserData", ["userId": account.userID])
         return try JSONDecoder().decode(WatchState.self, from: data)
     }
@@ -337,6 +412,7 @@ public struct Jellyfin: Sendable, ProgressServer {
         ]
         if let audio = record.audio { values["AudioStreamIndex"] = audio }
         let body = try JSONSerialization.data(withJSONObject: values)
-        _ = try await request("Sessions/Playing" + event.rawValue, post: body)
+        let path = switch event { case .play: ""; case .progress: "/Progress"; case .stop: "/Stopped" }
+        _ = try await request("Sessions/Playing" + path, post: body)
     }
 }

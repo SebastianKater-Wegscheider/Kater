@@ -263,7 +263,14 @@ private func sample(_ id: UUID) throws -> Ticket {
             sessions = [second]
             next.submit(.stop, ticket: freshTicket, seconds: 1200, paused: true)
             await next.flush()
-            let peer = try await second.prepare(same)
+            // Even two sessions on the same server must use their own scoped IDs.
+            do {
+                _ = try await second.prepare(same)
+                Issue.record("A peer session accepted another connection’s film")
+            } catch PlaybackIssue.rejected {}
+            let peerShelf = try await second.library()
+            let peerFilm = try #require(peerShelf.films.first { $0.itemID == movie.itemID })
+            let peer = try await second.prepare(peerFilm)
             try await second.report(.play, ticket: peer, seconds: 420, paused: false)
             try await second.report(.stop, ticket: peer, seconds: 420, paused: true)
             let final = try await ProgressJournal.connect(

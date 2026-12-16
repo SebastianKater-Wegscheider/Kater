@@ -62,6 +62,7 @@
     }
 
     struct TVPoster: View {
+        @Environment(Library.self) private var library
         @Environment(\.locale) private var locale
         let title: Catalogue.Title
 
@@ -77,6 +78,9 @@
                 .accessibilityLabel(title.name)
                 .accessibilityValue(locale.detail(title) + (title.finished ? ", watched" : ""))
                 TVCaption(title: title.name, detail: locale.detail(title))
+                if library.servers.count > 1, let account = library.account(for: title.artwork) {
+                    Text(account.label).font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
     }
@@ -115,10 +119,13 @@
                             TVCaption(
                                 title: film.title,
                                 detail: [film.episode, film.runningTime].compactMap { $0 }.joined(separator: " · "))
-                            Text(film.overview).font(.caption).foregroundStyle(.secondary).lineLimit(
+                            Text(film.overview).spoiler(for: film).font(.caption).foregroundStyle(.secondary).lineLimit(
                                 3, reservesSpace: true)
                         } else {
                             TVCaption(title: film.name, detail: film.subtitle)
+                            if library.servers.count > 1, let account = library.account(for: film) {
+                                Text(account.label).font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                     }.shelfTile(preferred: TVLayout.tile, spacing: TVLayout.gap)
                 }
@@ -138,7 +145,8 @@
             ForEach(ShelfRow.ordered(order)) { row in
                 switch row {
                 case .resume: landscape(row, library.continueWatching)
-                case .next: landscape(row, library.catalogue.nextUp)
+                case .next: landscape(row, library.nextUp)
+                case .history: landscape(row, library.recentlyWatched)
                 case .episodes: landscape(row, library.discovery.episodes)
                 case .saved: posters(row, library.watchlist)
                 case .picks: posters(row, library.discovery.recommendations)
@@ -173,7 +181,7 @@
 
         @ViewBuilder private func posters(_ row: ShelfRow, _ titles: [Catalogue.Title]) -> some View {
             if !titles.isEmpty {
-                TVShelf(title: row.rawValue) { PosterRail(titles: titles) }
+                TVShelf(title: row.rawValue) { PosterRail(titles: library.matches.unique(titles)) }
             }
         }
 

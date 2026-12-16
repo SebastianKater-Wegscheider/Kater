@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import Security
 
-/// One key per source. Only encrypted listings (including signed channel URLs) go to disk.
+/// One key per connection and profile. Only encrypted listings (including signed channel URLs) go to disk.
 public actor Vault {
     private struct Entry: Codable {
         let account: Account
@@ -20,28 +20,124 @@ public actor Vault {
         #endif
     }
 
-    private func query(_ source: Source) -> [String: Any] {
-        [
-            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-            kSecAttrAccount as String: source.rawValue,
-        ]
+    private var migrated = false
+    private var base: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
     }
 
-    private func entry(_ source: Source) throws -> Entry? {
-        var request = query(source)
+    private func slot(_ id: UUID) -> String { "connection/" + id.uuidString }
+    private func query(_ name: String) -> [String: Any] {
+        var request = base
+        request[kSecAttrAccount as String] = name
+        return request
+    }
+
+    private func data(_ name: String) throws -> Data? {
+        var request = query(name)
         request[kSecReturnData as String] = true
         var item: CFTypeRef?
         let status = SecItemCopyMatching(request as CFDictionary, &item)
         if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let data = item as? Data else { throw PlaybackIssue.keychain }
-        return try JSONDecoder().decode(Entry.self, from: data)
+        guard status == errSecSuccess, let bytes = item as? Data else { throw PlaybackIssue.keychain }
+        return bytes
+    }
+
+    private func decode(_ bytes: Data) throws -> Entry {
+        guard let entry = try? JSONDecoder().decode(Entry.self, from: bytes),
+            entry.key.count == 32, entry.account.scope.id == entry.account.id
+        else { throw PlaybackIssue.keychain }
+        return entry
+    }
+
+    private func put(_ bytes: Data, in name: String, updating: Bool) throws {
+        var request = query(name)
+        let attrs: [String: Any] = [
+            kSecValueData as String: bytes,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        let status: OSStatus
+        if updating {
+            status = SecItemUpdate(request as CFDictionary, attrs as CFDictionary)
+        } else {
+            request.merge(attrs) { _, rhs in rhs }
+            status = SecItemAdd(request as CFDictionary, nil)
+        }
+        guard status == errSecSuccess else { throw PlaybackIssue.keychain }
+    }
+
+    private func delete(_ name: String) throws {
+        let status = SecItemDelete(query(name) as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw PlaybackIssue.keychain }
+    }
+
+    enum MigrationStep: CaseIterable { case read, copied, verified, retired }
+
+    // The old record is the recovery copy until its exact bytes have been read back.
+    // The UUID and encryption key stay unchanged. No cache or journal needs rewriting.
+    func migrate(checkpoint: @Sendable (MigrationStep) throws -> Void = { _ in }) throws {
+        guard !migrated else { return }
+        for source in Source.allCases {
+            guard let legacy = try data(source.rawValue) else { continue }
+            let old = try decode(legacy)
+            guard old.account.source == source else { throw PlaybackIssue.keychain }
+            try checkpoint(.read)
+            let destination = slot(old.account.id)
+            let existing = try data(destination)
+            if existing != legacy {
+                // A readable, different record must never be overwritten.
+                if let existing, (try? decode(existing)) != nil { throw PlaybackIssue.keychain }
+                try put(legacy, in: destination, updating: existing != nil)
+            }
+            try checkpoint(.copied)
+            guard let copy = try data(destination), copy == legacy,
+                try decode(copy).account == old.account else { throw PlaybackIssue.keychain }
+            try checkpoint(.verified)
+            try delete(source.rawValue)
+            try checkpoint(.retired)
+        }
+        migrated = true
+    }
+
+    public func connectionIDs() throws -> [UUID] {
+        try migrate()
+        var request = base
+        request[kSecReturnAttributes as String] = true
+        request[kSecMatchLimit as String] = kSecMatchLimitAll
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(request as CFDictionary, &result)
+        if status == errSecItemNotFound { return [] }
+        guard status == errSecSuccess, let items = result as? [[String: Any]] else { throw PlaybackIssue.keychain }
+        return items.compactMap { item in
+            guard let name = item[kSecAttrAccount as String] as? String, name.hasPrefix("connection/") else { return nil }
+            return UUID(uuidString: String(name.dropFirst("connection/".count)))
+        }.sorted { $0.uuidString < $1.uuidString }
+    }
+
+    private func entry(_ id: UUID) throws -> Entry? {
+        try migrate()
+        guard let bytes = try data(slot(id)) else { return nil }
+        let entry = try decode(bytes)
+        guard entry.account.id == id else { throw PlaybackIssue.keychain }
+        return entry
+    }
+
+    private func unique(_ source: Source) throws -> UUID? {
+        let ids = try connectionIDs().filter { try entry($0)?.account.source == source }
+        guard ids.count <= 1 else { throw PlaybackIssue.invalidData }
+        return ids.first
     }
 
     public func restore(_ source: Source) throws -> (Account, Shelf)? {
-        guard let entry = try entry(source) else { return nil }
+        guard let id = try unique(source) else { return nil }
+        return try restore(connection: id)
+    }
+
+    public func restore(connection id: UUID) throws -> (Account, Shelf)? {
+        guard let entry = try entry(id) else { return nil }
+        let source = entry.account.source
         let url = directory.appending(component: entry.account.id.uuidString)
         var shelf = (try? Self.open(Data(contentsOf: url), key: entry.key)) ?? Shelf()
-        if source != .jellyfin, let data = try? Data(contentsOf: url.appendingPathExtension("stars")),
+        if !source.isMediaServer, let data = try? Data(contentsOf: url.appendingPathExtension("stars")),
             let box = try? AES.GCM.SealedBox(combined: data),
             let clear = try? AES.GCM.open(
                 box, using: SymmetricKey(data: entry.key), authenticating: Data("stars".utf8)),
@@ -54,7 +150,7 @@ public actor Vault {
 
     /// Changing one star must not re-encode or re-encrypt an entire guide.
     public func saveFavourites(_ ids: Set<String>, for account: Account) throws {
-        guard account.source != .jellyfin else { throw PlaybackIssue.invalidData }
+        guard !account.source.isMediaServer else { throw PlaybackIssue.invalidData }
         let secret = try key(account.source, account.id)
         let box = try AES.GCM.seal(
             JSONEncoder().encode(ids), using: SymmetricKey(data: secret),
@@ -67,7 +163,14 @@ public actor Vault {
         directory.appending(component: accountID.uuidString)
     }
 
+    public func downloadDirectory(_ id: UUID) throws -> URL {
+        guard try entry(id) != nil else { throw PlaybackIssue.rejected }
+        return cache(id).appendingPathExtension("downloads")
+    }
+
     private func discard(_ account: Account) {
+        removeSubtitles(owner: account.id)
+        try? FileManager.default.removeItem(at: cache(account.id).appendingPathExtension("downloads"))
         try? FileManager.default.removeItem(at: cache(account.id))
         try? FileManager.default.removeItem(at: cache(account.id).appendingPathExtension("stars"))
         try? FileManager.default.removeItem(at: artworkURL(account.id))
@@ -81,7 +184,7 @@ public actor Vault {
     func artwork(_ id: UUID) throws -> [ArtworkKey: Data] {
         let url = artworkURL(id)
         guard FileManager.default.fileExists(atPath: url.path) else { return [:] }
-        let secret = try key(.jellyfin, id)
+        let secret = try serverKey(id)
         let box = try AES.GCM.SealedBox(combined: Data(contentsOf: url))
         let clear = try AES.GCM.open(
             box, using: SymmetricKey(data: secret),
@@ -93,7 +196,7 @@ public actor Vault {
     }
 
     func saveArtwork(_ artwork: [ArtworkKey: Data], accountID id: UUID) throws {
-        let secret = try key(.jellyfin, id)
+        let secret = try serverKey(id)
         let url = artworkURL(id)
         let box = try AES.GCM.seal(
             PropertyListEncoder().encode(artwork), using: SymmetricKey(data: secret),
@@ -112,13 +215,18 @@ public actor Vault {
         try? excluded.setResourceValues(policy)
     }
 
+    private func serverKey(_ id: UUID) throws -> Data {
+        guard let entry = try entry(id), entry.account.source.isMediaServer else { throw PlaybackIssue.keychain }
+        return entry.key
+    }
+
     private func key(_ source: Source, _ id: UUID) throws -> Data {
-        guard let entry = try entry(source), entry.account.id == id else { throw PlaybackIssue.keychain }
+        guard let entry = try entry(id), entry.account.source == source else { throw PlaybackIssue.keychain }
         return entry.key
     }
 
     func progress(_ id: UUID) throws -> [String: ProgressRecord] {
-        let secret = try key(.jellyfin, id)
+        let secret = try serverKey(id)
         let url = cache(id).appendingPathExtension("progress")
         guard FileManager.default.fileExists(atPath: url.path) else { return [:] }
         let box = try AES.GCM.SealedBox(combined: Data(contentsOf: url))
@@ -127,7 +235,7 @@ public actor Vault {
     }
 
     func saveProgress(_ records: [String: ProgressRecord], accountID id: UUID) throws {
-        try write(records, id: id, key: key(.jellyfin, id))
+        try write(records, id: id, key: serverKey(id))
     }
 
     private func write(_ records: [String: ProgressRecord], id: UUID, key: Data) throws {
@@ -149,53 +257,107 @@ public actor Vault {
         try store(Self.seal(shelf, key: secret), at: cache(account.id))
     }
 
-    public func save(_ account: Account, shelf: Shelf) throws {
-        try save(account, shelf: shelf, transferring: [:])
+    public func save(_ account: Account, shelf: Shelf, replacing id: UUID? = nil) throws {
+        try save(account, shelf: shelf, transferring: [:], replacing: id)
     }
 
-    func save(_ account: Account, shelf: Shelf, transferring records: [String: ProgressRecord]) throws {
-        let previous = try entry(account.source)
-        if previous?.account.id == account.id {
+    func save(
+        _ account: Account, shelf: Shelf, transferring records: [String: ProgressRecord], replacing id: UUID?
+    ) throws {
+        if let current = try entry(account.id) {
+            guard id == nil || id == account.id,
+                current.account.canRenew(with: account) else { throw PlaybackIssue.rejected }
+            let bytes = try JSONEncoder().encode(Entry(account: account, key: current.key))
+            try put(bytes, in: slot(account.id), updating: true)
             try update(account, shelf: shelf)
             return
         }
+        let previous = try id.flatMap { try entry($0)?.account }
+        guard id == nil || previous?.source == account.source else { throw PlaybackIssue.rejected }
         let key = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
+        let value = try JSONEncoder().encode(Entry(account: account, key: key))
         try store(Self.seal(shelf, key: key), at: cache(account.id))
         do {
             if !records.isEmpty { try write(records, id: account.id, key: key) }
+            try put(value, in: slot(account.id), updating: false)
         } catch {
             discard(account)
             throw error
         }
-        let value = try JSONEncoder().encode(Entry(account: account, key: key))
-        var request = query(account.source)
-        let attrs: [String: Any] = [
-            kSecValueData as String: value,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-        ]
-        let result: OSStatus
         if let previous {
-            result = SecItemUpdate(request as CFDictionary, attrs as CFDictionary)
-            if result == errSecSuccess {
-                discard(previous.account)
+            do {
+                try remove(connection: previous.id)
+            } catch {
+                try remove(connection: account.id)
+                throw error
             }
-        } else {
-            request.merge(attrs) { _, rhs in rhs }
-            result = SecItemAdd(request as CFDictionary, nil)
-        }
-        guard result == errSecSuccess else {
-            discard(account)
-            throw PlaybackIssue.keychain
         }
     }
 
+    public func rename(connection id: UUID, to name: String?) throws {
+        guard let current = try entry(id) else { throw PlaybackIssue.keychain }
+        var account = current.account
+        account.name = name
+        let value = try JSONEncoder().encode(Entry(account: account, key: current.key))
+        try put(value, in: slot(id), updating: true)
+    }
+
     public func remove(_ source: Source) throws {
-        let account = try entry(source)?.account
-        let status = SecItemDelete(query(source) as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else { throw PlaybackIssue.keychain }
-        if let account {
-            discard(account)
+        if let id = try unique(source) { try remove(connection: id) }
+    }
+
+    public func remove(connection id: UUID) throws {
+        guard let account = try entry(id)?.account else { return }
+        try delete(slot(id))
+        discard(account)
+    }
+
+    public func tmdbToken() throws -> String? {
+        try data("tmdb/v1").flatMap { String(data: $0, encoding: .utf8) }
+    }
+
+    public func saveTMDBToken(_ token: String?) throws {
+        let name = "tmdb/v1"
+        guard let token else { try delete(name); return }
+        _ = try TMDB(token: token)
+        try put(Data(token.utf8), in: name, updating: data(name) != nil)
+    }
+
+    // Bookmarks and paths can reveal private filenames. Keep the whole file
+    // catalogue in an authenticated box with a dedicated device-only key.
+    private func documentKey(create: Bool) throws -> SymmetricKey? {
+        let name = "files/v1"
+        if let key = try data(name) {
+            guard key.count == 32 else { throw PlaybackIssue.keychain }
+            return SymmetricKey(data: key)
         }
+        guard create else { return nil }
+        let key = SymmetricKey(size: .bits256)
+        try put(key.withUnsafeBytes { Data($0) }, in: name, updating: false)
+        return key
+    }
+
+    public func fileLibraries() throws -> [FileLibrary] {
+        let url = directory.appending(component: "files.v1")
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        guard let key = try documentKey(create: false) else { throw PlaybackIssue.keychain }
+        let box = try AES.GCM.SealedBox(combined: Data(contentsOf: url))
+        let clear = try AES.GCM.open(box, using: key, authenticating: Data("files/v1".utf8))
+        return try PropertyListDecoder().decode([FileLibrary].self, from: clear)
+    }
+
+    public func saveFileLibraries(_ libraries: [FileLibrary]) throws {
+        let url = directory.appending(component: "files.v1")
+        if libraries.isEmpty {
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            try delete("files/v1")
+            return
+        }
+        guard let key = try documentKey(create: true) else { throw PlaybackIssue.keychain }
+        let box = try AES.GCM.seal(PropertyListEncoder().encode(libraries), using: key,
+            authenticating: Data("files/v1".utf8))
+        guard let bytes = box.combined else { throw PlaybackIssue.keychain }
+        try store(bytes, at: url)
     }
 
     // Keep the encoder's working set small on accounts with hundreds of
@@ -254,5 +416,211 @@ public actor Vault {
             return try PropertyListDecoder().decode(PackedGuide.self, from: clear).unpack()
         }
         return try JSONDecoder().decode(Shelf.self, from: clear)
+    }
+}
+
+public struct HouseholdProfile: Identifiable, Codable, Equatable, Sendable {
+    public static let primary = HouseholdProfile(id: UUID(uuid: (0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0)), name: "Main", protected: false)
+    public let id: UUID
+    public let name: String
+    public let protected: Bool
+    public var scopeID: UUID? { id == Self.primary.id ? nil : id }
+}
+
+public enum ProfileError: LocalizedError {
+    case invalid, incorrect, locked
+    public var errorDescription: String? {
+        switch self {
+        case .invalid: "Use a unique name and an optional PIN of four to eight digits."
+        case .incorrect: "Incorrect PIN."
+        case .locked: "Too many attempts. Try again in a minute."
+        }
+    }
+}
+
+extension Vault {
+    /// The profile selector only returns names and lock state. Verifiers and
+    /// failed attempt counters stay in a device-only Keychain record.
+    private struct HouseholdEntry: Codable {
+        var profile: HouseholdProfile
+        var secret: Data?
+        var failures = 0
+        var retry: Date?
+    }
+    private var profileSlot: String { "household/v1" }
+
+    private func household() throws -> [HouseholdEntry] {
+        guard let raw = try data(profileSlot) else { return [HouseholdEntry(profile: .primary)] }
+        guard let entries = try? JSONDecoder().decode([HouseholdEntry].self, from: raw),
+            entries.first?.profile.id == HouseholdProfile.primary.id,
+            Set(entries.map(\.profile.id)).count == entries.count,
+            entries.allSatisfy({ $0.profile.protected == ($0.secret != nil) })
+        else { throw PlaybackIssue.keychain }
+        return entries
+    }
+
+    private func storeHousehold(_ entries: [HouseholdEntry]) throws {
+        try put(JSONEncoder().encode(entries), in: profileSlot, updating: data(profileSlot) != nil)
+    }
+
+    public func profiles() throws -> [HouseholdProfile] { try household().map(\.profile) }
+
+    private func verifier(_ pin: String, _ id: UUID) -> Data {
+        Data(SHA256.hash(data: Data((id.uuidString + "/" + pin).utf8)))
+    }
+
+    private func authenticate(_ id: UUID, pin: String) throws -> HouseholdProfile {
+        var entries = try household()
+        guard let index = entries.firstIndex(where: { $0.profile.id == id }) else { throw ProfileError.invalid }
+        let profile = entries[index].profile
+        guard let expected = entries[index].secret else { return profile }
+        if let retry = entries[index].retry, retry > .now { throw ProfileError.locked }
+        guard expected == verifier(pin, id) else {
+            entries[index].failures += 1
+            if entries[index].failures >= 5 {
+                entries[index].retry = Date().addingTimeInterval(60)
+                entries[index].failures = 0
+            }
+            try storeHousehold(entries)
+            throw ProfileError.incorrect
+        }
+        if entries[index].failures != 0 || entries[index].retry != nil {
+            entries[index].failures = 0
+            entries[index].retry = nil
+            try storeHousehold(entries)
+        }
+        return profile
+    }
+
+    public func editProfile(id: UUID? = nil, name: String, currentPIN: String = "", pin: String = "") throws -> HouseholdProfile {
+        if let id { _ = try authenticate(id, pin: currentPIN) }
+        let label = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        var entries = try household()
+        guard !label.isEmpty, label.count <= 48,
+            !entries.contains(where: { $0.profile.id != id && $0.profile.name.searchKey == label.searchKey }),
+            pin.isEmpty || ((4...8).contains(pin.count) && pin.allSatisfy { $0.isASCII && $0.isNumber })
+        else { throw ProfileError.invalid }
+        let profile = HouseholdProfile(id: id ?? UUID(), name: label, protected: !pin.isEmpty)
+        let entry = HouseholdEntry(profile: profile, secret: pin.isEmpty ? nil : verifier(pin, profile.id))
+        if let index = entries.firstIndex(where: { $0.profile.id == profile.id }) { entries[index] = entry }
+        else { entries.append(entry) }
+        try storeHousehold(entries)
+        return profile
+    }
+
+    public func openProfile(_ id: UUID, pin: String) throws -> Vault {
+        let selected = try authenticate(id, pin: pin)
+        guard let scope = selected.scopeID else { return self }
+        return Vault(service: service + ".profile." + scope.uuidString)
+    }
+}
+
+extension Vault {
+    private var subtitleSlot: String { "opensubtitles/access/v1" }
+
+    func subtitleAccess() throws -> SubtitleAccess? {
+        try data(subtitleSlot).map { try JSONDecoder().decode(SubtitleAccess.self, from: $0) }
+    }
+
+    func saveSubtitleAccess(_ access: SubtitleAccess?) throws {
+        guard let access else { try delete(subtitleSlot); return }
+        try put(JSONEncoder().encode(access), in: subtitleSlot, updating: data(subtitleSlot) != nil)
+    }
+
+    public func hasSubtitleAccess() throws -> Bool { try subtitleAccess() != nil }
+
+    public func disconnectSubtitles() async throws {
+        let old = try subtitleAccess()
+        try saveSubtitleAccess(nil)
+        if let old { try? await OpenSubtitles().logout(old) }
+    }
+
+    private func subtitleFolder(_ owner: UUID) -> URL {
+        directory.appending(component: "captions-v1").appending(component: owner.uuidString)
+    }
+
+    private func subtitleKey(_ owner: UUID, create: Bool) throws -> SymmetricKey {
+        let slot = "captions/v1/" + owner.uuidString
+        if let bytes = try data(slot) {
+            guard bytes.count == 32 else { throw PlaybackIssue.keychain }
+            return SymmetricKey(data: bytes)
+        }
+        guard create else { throw PlaybackIssue.keychain }
+        let key = SymmetricKey(size: .bits256)
+        try put(key.withUnsafeBytes { Data($0) }, in: slot, updating: false)
+        return key
+    }
+
+    /// A removal marker keeps automatic lookup from immediately spending
+    /// another download on the next play. It contains no subtitle data.
+    struct SavedSubtitle: Codable, Sendable {
+        let track: SubtitleDownload?
+        let removed: Bool
+    }
+
+    func subtitle(_ edition: SubtitleEdition) throws -> SavedSubtitle? {
+        let file = subtitleFolder(edition.owner).appending(component: edition.key)
+        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+        let box = try AES.GCM.SealedBox(combined: Data(contentsOf: file))
+        let value = try AES.GCM.open(box, using: subtitleKey(edition.owner, create: false),
+                                     authenticating: Data(edition.key.utf8))
+        return try PropertyListDecoder().decode(SavedSubtitle.self, from: value)
+    }
+
+    func saveSubtitle(_ value: SavedSubtitle, for edition: SubtitleEdition) throws {
+        try Task.checkCancellation()
+        let folder = subtitleFolder(edition.owner)
+        let url = folder.appending(component: edition.key)
+        if value.track == nil && !value.removed {
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            return
+        }
+        let bytes = try PropertyListEncoder().encode(value)
+        let box = try AES.GCM.seal(bytes, using: subtitleKey(edition.owner, create: true),
+                                   authenticating: Data(edition.key.utf8))
+        guard let data = box.combined else { throw PlaybackIssue.keychain }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try store(data, at: url)
+    }
+
+    public func removeSubtitles(owner: UUID) {
+        try? FileManager.default.removeItem(at: subtitleFolder(owner))
+        try? delete("captions/v1/" + owner.uuidString)
+        if var access = try? subtitleAccess(), access.automatic.removeValue(forKey: owner) != nil { try? saveSubtitleAccess(access) }
+    }
+}
+
+extension Vault {
+    private var traktSlot: String { "trakt/key/v1" }
+    private var traktURL: URL { directory.appending(component: "trakt.v1") }
+
+    // Store the rotating token pair and the delivery journal atomically.
+    // Only this profile's device-only Keychain key can reopen the snapshot.
+    func traktRecord() throws -> TraktRecord? {
+        guard FileManager.default.fileExists(atPath: traktURL.path) else { return nil }
+        guard let key = try data(traktSlot), key.count == 32 else { throw PlaybackIssue.keychain }
+        let box = try AES.GCM.SealedBox(combined: Data(contentsOf: traktURL))
+        let bytes = try AES.GCM.open(box, using: SymmetricKey(data: key))
+        return try PropertyListDecoder().decode(TraktRecord.self, from: bytes)
+    }
+
+    func saveTrakt(_ record: TraktRecord?) throws {
+        guard let record else {
+            if FileManager.default.fileExists(atPath: traktURL.path) { try FileManager.default.removeItem(at: traktURL) }
+            try delete(traktSlot)
+            return
+        }
+        let key: SymmetricKey
+        if let bytes = try data(traktSlot) {
+            guard bytes.count == 32 else { throw PlaybackIssue.keychain }
+            key = SymmetricKey(data: bytes)
+        } else {
+            key = SymmetricKey(size: .bits256)
+            try put(key.withUnsafeBytes { Data($0) }, in: traktSlot, updating: false)
+        }
+        let bytes = try PropertyListEncoder().encode(record)
+        let box = try AES.GCM.seal(bytes, using: key)
+        guard let combined = box.combined else { throw PlaybackIssue.keychain }
+        try store(combined, at: traktURL)
     }
 }

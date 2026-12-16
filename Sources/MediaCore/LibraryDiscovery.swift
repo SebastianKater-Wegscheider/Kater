@@ -9,6 +9,7 @@ public struct TitleMetadata: Codable, Sendable {
     public let added: String?
     public let alias: String?
     public internal(set) var originalTitle: String?
+    public internal(set) var providerIDs: [String: String]?
 }
 
 public enum SearchScope: String, CaseIterable, Identifiable, Sendable {
@@ -23,7 +24,7 @@ public enum SearchScope: String, CaseIterable, Identifiable, Sendable {
     public func includes(_ scope: Self) -> Bool { self == .all || self == scope }
 }
 
-public enum WatchedFilter: String, CaseIterable, Identifiable, Sendable {
+public enum WatchedFilter: String, Codable, CaseIterable, Identifiable, Sendable {
     case any = "Any status"
     case unwatched = "Unwatched"
     case started = "In progress"
@@ -31,7 +32,7 @@ public enum WatchedFilter: String, CaseIterable, Identifiable, Sendable {
     public var id: String { rawValue }
 }
 
-public struct LibraryFilter: Sendable, Equatable {
+public struct LibraryFilter: Codable, Sendable, Equatable {
     public var genre = ""
     public var year = 0
     public var rating = 0
@@ -75,17 +76,18 @@ public struct LibraryDiscovery: Sendable {
 
     public init(
         catalogue: Catalogue = Catalogue(), films: [Film] = [], metadata: [String: TitleMetadata] = [:],
-        saved: Set<String> = []
+        saved: Set<String> = [], scoped: Bool = false
     ) {
+        func key(_ title: Catalogue.Title) -> String { scoped ? title.artwork.scopedTitleID : title.itemID }
         self.metadata = metadata
         let titles = catalogue.movies + catalogue.shows
         genres = Set(metadata.values.flatMap(\.genres)).sorted()
-        years = Set(titles.compactMap { metadata[$0.itemID]?.year ?? $0.year }).sorted(by: >)
+        years = Set(titles.compactMap { metadata[key($0)]?.year ?? $0.year }).sorted(by: >)
         func newest(_ input: [Catalogue.Title]) -> [Catalogue.Title] {
             Array(
                 input.sorted {
-                    (metadata[$0.itemID]?.added ?? $0.artwork.added ?? "")
-                        > (metadata[$1.itemID]?.added ?? $1.artwork.added ?? "")
+                    (metadata[key($0)]?.added ?? $0.artwork.added ?? "")
+                        > (metadata[key($1)]?.added ?? $1.artwork.added ?? "")
                 }.prefix(18))
         }
         movies = newest(catalogue.movies)
@@ -93,35 +95,35 @@ public struct LibraryDiscovery: Sendable {
         let allEpisodes = films.filter(\.isEpisode)
         episodes = Array(allEpisodes.sorted { ($0.added ?? "") > ($1.added ?? "") }.prefix(18))
         titleKeys = titles.map { title in
-            let names = metadata[title.itemID]
+            let names = metadata[key(title)]
             let aliases = [title.name, names?.alias, names?.originalTitle, title.series ? nil : title.artwork.originalTitle]
             return (title, aliases.compactMap { $0 }.joined(separator: " ").searchKey)
         }
         episodeKeys = allEpisodes.map { film in
-            let series = metadata[film.titleItemID]
+            let series = metadata[scoped ? film.scopedTitleID : film.titleItemID]
             let aliases = [film.name, film.subtitle, film.originalTitle, series?.originalTitle, series?.alias]
             return (film, aliases.compactMap { $0 }.joined(separator: " ").searchKey)
         }
         var cast = [String: [Catalogue.Title]]()
         var weights = [String: Int]()
         for title in titles {
-            let item = metadata[title.itemID]
+            let item = metadata[key(title)]
             for person in Set(item?.people ?? []) { cast[person, default: []].append(title) }
-            let weight = (saved.contains(title.itemID) ? 3 : 0) + (title.finished || title.inProgress ? 1 : 0)
+            let weight = (saved.contains(key(title)) ? 3 : 0) + (title.finished || title.inProgress ? 1 : 0)
             if weight > 0 {
                 for genre in item?.genres ?? [] { weights[genre, default: 0] += weight }
             }
         }
         people = cast.map { ($0.key, $0.key.searchKey, $0.value) }.sorted { $0.0 < $1.0 }
         var scored = [(Catalogue.Title, Int)]()
-        for title in titles where !title.finished && !title.inProgress && !saved.contains(title.itemID) {
-            let genres = metadata[title.itemID]?.genres ?? []
+        for title in titles where !title.finished && !title.inProgress && !saved.contains(key(title)) {
+            let genres = metadata[key(title)]?.genres ?? []
             let score = genres.reduce(0) { $0 + (weights[$1] ?? 0) }
             if score > 0 { scored.append((title, score)) }
         }
         recommendations = scored.sorted {
             if $0.1 != $1.1 { return $0.1 > $1.1 }
-            return (metadata[$0.0.itemID]?.rating ?? 0) > (metadata[$1.0.itemID]?.rating ?? 0)
+            return (metadata[key($0.0)]?.rating ?? 0) > (metadata[key($1.0)]?.rating ?? 0)
         }.prefix(16).map(\.0)
     }
 
@@ -137,23 +139,27 @@ public struct LibraryDiscovery: Sendable {
         public init() {}
     }
 
-    public func search(_ query: String, scope: SearchScope) async throws -> Results {
+    public func search(_ query: String, scope: SearchScope, connection: UUID? = nil) async throws -> Results {
+        let prefix = connection.map { $0.uuidString + "/" }
+        func included(_ film: Film) -> Bool { prefix.map { film.id.hasPrefix($0) } ?? true }
         let term = query.searchKey
         var results = Results()
         if scope.includes(.movies) || scope.includes(.series) {
             results.titles = titleKeys.compactMap { title, text in
-                scope.includes(title.series ? .series : .movies) && text.contains(term) ? title : nil
+                scope.includes(title.series ? .series : .movies) && text.contains(term) && included(title.artwork) ? title : nil
             }
         }
         try Task.checkCancellation()
         if scope.includes(.people) {
             results.people = people.compactMap { name, key, titles in
-                key.contains(term) ? Person(name: name, titles: titles) : nil
+                guard key.contains(term) else { return nil }
+                let matches = titles.filter { included($0.artwork) }
+                return matches.isEmpty ? nil : Person(name: name, titles: matches)
             }
         }
         try Task.checkCancellation()
         if scope.includes(.episodes) {
-            results.episodes = episodeKeys.compactMap { film, text in text.contains(term) ? film : nil }
+            results.episodes = episodeKeys.compactMap { film, text in text.contains(term) && included(film) ? film : nil }
         }
         return results
     }
@@ -169,6 +175,7 @@ extension Jellyfin {
             let DateCreated: String?
             let ProductionYear: Int?
             let CommunityRating: Double?
+            let ProviderIds: [String: String]?
             let Genres: [String]?
             let People: [Person]?
             let ImageTags: [String: String]?
@@ -186,7 +193,7 @@ extension Jellyfin {
                 "Items",
                 [
                     "userId": account.userID, "recursive": "true", "includeItemTypes": "Movie,Series",
-                    "fields": "People,Genres,DateCreated,OriginalTitle", "startIndex": String(offset), "limit": "250",
+                    "fields": "People,Genres,DateCreated,OriginalTitle,ProviderIds", "startIndex": String(offset), "limit": "250",
                     "enableUserData": "false", "enableImages": "false",
                 ])
             let page = try JSONDecoder().decode(MetadataPage.self, from: data)
@@ -195,7 +202,7 @@ extension Jellyfin {
                 result[row.Id] = TitleMetadata(
                     genres: row.Genres ?? [], people: row.People?.compactMap(\.Name) ?? [],
                     rating: row.CommunityRating, year: row.ProductionYear, logo: row.ImageTags?["Logo"],
-                    added: row.DateCreated, alias: row.Name, originalTitle: row.OriginalTitle)
+                    added: row.DateCreated, alias: row.Name, originalTitle: row.OriginalTitle, providerIDs: row.ProviderIds)
             }
             offset += page.Items.count
             if page.Items.isEmpty || offset >= (page.TotalRecordCount ?? offset) { break }

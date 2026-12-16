@@ -78,7 +78,7 @@ enum Destination: String, CaseIterable, Identifiable {
                     window.setFrame(regularFrame, display: true)
                 }
                 mini = compact
-                window.level = compact ? .floating : .normal
+                window.level = compact || UserDefaults.standard.bool(forKey: "mac.above") ? .floating : .normal
                 window.collectionBehavior = compact ? [.canJoinAllSpaces, .fullScreenAuxiliary] : [.fullScreenPrimary]
             }
             if activate {
@@ -141,6 +141,11 @@ struct Root: View {
         let firstSetup: Bool
     }
     @State private var sheet: SourceSheet?
+    @State private var incoming: CatalogueLink?
+    @State private var pendingLink: CatalogueLink?
+    #if !os(tvOS)
+        @State private var dropped: URL?
+    #endif
     @AppStorage("setup.hasConnectedSource") private var hasConnectedSource = false
     private var firstSetup: Bool {
         library.restored && !hasConnectedSource && library.accounts.isEmpty && library.issues.isEmpty
@@ -160,7 +165,15 @@ struct Root: View {
         playback.choice != nil && playback.issue == nil && !entered
     }
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if library.selectingProfile {
+            NavigationStack { HouseholdView() }
+        } else {
+            content.id(library.profile.id)
+        }
+    }
+
+    private var content: some View {
         ZStack {
             Group {
                 if firstSetup {
@@ -192,6 +205,9 @@ struct Root: View {
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: entered)
+        .onChange(of: Set(library.visibleServers.map(\.id))) { _, _ in
+            for film in playback.queue.items where library.account(for: film) == nil { playback.queue.remove(film.id) }
+        }
         .onChange(of: library.accounts.isEmpty, initial: true) { _, empty in
             if !empty { hasConnectedSource = true }
         }
@@ -215,7 +231,7 @@ struct Root: View {
             }
         #endif
         .alert(
-            "Couldn’t update Jellyfin",
+            "Kater",
             isPresented: Binding(
                 get: { library.actionError != nil },
                 set: {
@@ -225,6 +241,36 @@ struct Root: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(library.actionError ?? "")
+        }
+        #if !os(tvOS)
+            .sheet(isPresented: Binding(get: { library.showFiles }, set: { library.showFiles = $0 }),
+                onDismiss: { dropped = nil }) { FilesBrowser(dropped: dropped) }
+            #if os(macOS)
+                .dropDestination(for: URL.self) { urls, _ in
+                    guard playback.choice == nil, let file = urls.first, file.isFileURL else { return false }
+                    dropped = file
+                    library.showFiles = true
+                    return true
+                }
+            #endif
+        #endif
+        .onOpenURL { url in
+            guard let link = CatalogueLink(url), !library.selectingProfile, !library.switching, playback.choice == nil,
+                sheet == nil, !library.showFiles, incoming == nil else { return }
+            if library.restored { incoming = link } else { pendingLink = link }
+        }
+        .onChange(of: library.restored) { _, restored in
+            if restored && !library.selectingProfile { incoming = pendingLink }
+            pendingLink = nil
+        }
+        .onChange(of: library.selectingProfile) { _, locked in
+            if locked { pendingLink = nil; incoming = nil; sheet = nil }
+        }
+        .sheet(item: $incoming) { link in
+            LinkedTitle(link: link)
+            #if os(macOS)
+                .frame(minWidth: 630, minHeight: 520)
+            #endif
         }
         .sheet(item: $sheet) { selected in
             SourcesView(initial: selected.source, firstSetup: selected.firstSetup)
@@ -346,6 +392,7 @@ struct Root: View {
 
 /// Appears only after restoration has ruled out a saved account or a Keychain issue.
 private struct FirstSetup: View {
+    @Environment(Library.self) private var library
     let manage: (Source?) -> Void
     #if os(tvOS)
         private let width: CGFloat = 760
@@ -385,6 +432,9 @@ private struct FirstSetup: View {
                         #if !os(tvOS)
                             .buttonStyle(.plain)
                         #endif
+                        Button("Connect Emby") { manage(.emby) }
+                        Button("Connect Plex") { manage(.plex) }
+                            .accessibilityIdentifier("welcome.Emby")
                         Menu {
                             Button("M3U playlist") { manage(.playlist) }
                             Button("Xtream Codes") { manage(.xtream) }
@@ -396,6 +446,14 @@ private struct FirstSetup: View {
                             .buttonStyle(.plain)
                             .foregroundStyle(.white.opacity(0.82))
                         #endif
+                        #if !os(tvOS)
+                            Button { library.showFiles = true } label: {
+                                Label("Files & Folders", systemImage: "folder").frame(maxWidth: .infinity, minHeight: 44)
+                            }.buttonStyle(.plain)
+                        #endif
+                        if library.profiles.count > 1 {
+                            Button("Profiles & Settings") { manage(nil) }
+                        }
                         PrivacyButton()
                             #if !os(tvOS)
                                 .font(.footnote)
@@ -474,5 +532,70 @@ private struct OpeningIndicator: View {
         #elseif os(macOS)
             .onExitCommand { playback.stop() }
         #endif
+    }
+}
+
+private struct LinkedTitle: View {
+    @Environment(Library.self) private var library
+    @Environment(Playback.self) private var playback
+    @Environment(\.dismiss) private var dismiss
+    @State private var problem: String?
+    let link: CatalogueLink
+
+    private func start(_ film: Film) {
+        guard let account = library.account(for: film), playback.choice == nil,
+            library.films.contains(where: { $0.id == film.id }) else { return }
+        dismiss()
+        playback.play(.film(film, account))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let film = library.films.first(where: { $0.id == link.mediaID }),
+                    let account = library.account(for: film), account.id == link.connection,
+                    let title = library.catalogue.title(for: film) {
+                    if link.action == .open {
+                        TitleDetail(title: title, play: start)
+                    } else {
+                        VStack(spacing: 18) {
+                            Text(film.name).font(.title2)
+                            Text(film.subtitle)
+                            Text(account.label).foregroundStyle(.secondary)
+                            switch link.action {
+                            case .play:
+                                Button("Play") { start(film) }
+                            case .save:
+                                if library.isSaved(title) { Label("Already Saved", systemImage: "checkmark") }
+                                else {
+                                    Button("Save to Watchlist") {
+                                        Task {
+                                            guard !library.isSaved(title) else { return }
+                                            do { try await library.toggleSaved(title); dismiss() }
+                                            catch { problem = error.localizedDescription }
+                                        }
+                                    }.disabled(library.saving.contains(title.id))
+                                }
+                            case .download:
+                                #if os(tvOS)
+                                    Text("Downloads are available on Mac, iPhone and iPad.")
+                                #else
+                                    if library.isTemporary(account.id) { Text("Downloads require a saved connection.") }
+                                    else if library.account(for: film)?.source == .jellyfin {
+                                        DownloadControls(film: film) { dismiss() }
+                                    } else { Text("Downloads require a Jellyfin connection.") }
+                                #endif
+                            case .open: EmptyView()
+                            }
+                            if let problem { Text(problem) }
+                        }.padding()
+                    }
+                } else {
+                    ContentUnavailableView("Title unavailable in this profile", systemImage: "film")
+                }
+            }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+        }
+        .onChange(of: playback.choice != nil) { _, started in if started { dismiss() } }
     }
 }

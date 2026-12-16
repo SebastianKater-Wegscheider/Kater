@@ -11,10 +11,12 @@ let package = Package(
         .executable(name: "PlaybackProbe", targets: ["PlaybackProbe"])
     ],
     dependencies: [
-        .package(url: "https://github.com/LePips/MPVUI", exact: "0.11.0")
+        .package(url: "https://github.com/LePips/MPVUI", exact: "0.11.0"),
+        .package(url: "https://github.com/RuiNelson/SwiftSMB.git", exact: "5.3.0")
     ],
     targets: [
-        .target(name: "MediaCore"),
+        .target(name: "MediaCore", dependencies: [.product(name: "libsmb2", package: "SwiftSMB")],
+            swiftSettings: [.define("KATER_SMB")]),
         .target(name: "MPVPlayback", dependencies: ["MediaCore", .product(name: "MPVUI", package: "MPVUI")]),
         .executableTarget(name: "MediaPlayer", dependencies: ["MediaCore", "MPVPlayback"], exclude: ["Localizable.xcstrings"]),
         .executableTarget(name: "PlaybackProbe", dependencies: ["MediaCore"]),

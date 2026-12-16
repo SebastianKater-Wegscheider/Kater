@@ -23,12 +23,55 @@ public final class FileAccess: Sendable {
     }
 }
 
+public enum NetworkShare: Codable, Sendable {
+    case smb(SMBShare)
+    case nfs(NFSShare)
+
+    public var source: any FileSource {
+        switch self {
+        case .smb(let server): server
+        case .nfs(let server): server
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .smb(let s): "SMB · \(s.host)/\(s.share)" + (s.folder.isEmpty ? "" : "/" + s.folder)
+        case .nfs(let s): "NFS · \(s.host)\(s.exportPath)"
+        }
+    }
+
+    func sameLocation(as other: Self) -> Bool {
+        switch (self, other) {
+        case (.smb(let a), .smb(let b)): a.sameLocation(as: b)
+        case (.nfs(let a), .nfs(let b)):
+            a.host == b.host && a.port == b.port && a.exportPath == b.exportPath && a.mountPort == b.mountPort
+        default: false
+        }
+    }
+}
+
 public struct FileLibrary: Codable, Identifiable, Sendable {
     public let id: UUID
     public private(set) var name: String
     private var bookmark: Data
     public private(set) var webDAV: WebDAV?
+    public private(set) var share: NetworkShare?
     public var index: FileIndex
+
+    private var remote: (any FileSource)? {
+        if let share { return share.source }
+        return webDAV
+    }
+
+    public init(share: NetworkShare, reconnecting old: Self? = nil) async throws {
+        if let old, old.share?.sameLocation(as: share) != true { throw PlaybackIssue.rejected }
+        id = old?.id ?? UUID()
+        name = share.label
+        bookmark = Data()
+        self.share = share
+        index = try await (old?.index ?? FileIndex()).rebuilding(from: share.source)
+    }
 
     #if !os(tvOS)
     public init(opening root: URL) async throws {
@@ -39,6 +82,8 @@ public struct FileLibrary: Codable, Identifiable, Sendable {
         bookmark = try Self.bookmark(root)
         index = try await Self.scan(root, previous: FileIndex())
     }
+
+    #endif
 
     public init(webDAV: WebDAV, reconnecting old: Self? = nil) async throws {
         if let old {
@@ -53,6 +98,7 @@ public struct FileLibrary: Codable, Identifiable, Sendable {
         index = try await (old?.index ?? FileIndex()).rebuilding(from: webDAV)
     }
 
+    #if !os(tvOS)
     private static func bookmark(_ root: URL) throws -> Data {
         #if os(macOS)
             return try root.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
@@ -82,11 +128,20 @@ public struct FileLibrary: Codable, Identifiable, Sendable {
         return result
     }
 
+    #endif
+
     public func rescanning(reconnecting url: URL? = nil) async throws -> Self {
+        if let share {
+            guard url == nil else { throw PlaybackIssue.invalidAddress }
+            return try await Self(share: share, reconnecting: self)
+        }
         if let webDAV {
             guard url == nil else { throw PlaybackIssue.invalidAddress }
             return try await Self(webDAV: webDAV, reconnecting: self)
         }
+        #if os(tvOS)
+        throw PlaybackIssue.unsupported
+        #else
         let (access, stale) = try url.map { (FileAccess($0), true) } ?? resolve()
         defer { withExtendedLifetime(access) {} }
         var result = self
@@ -95,29 +150,38 @@ public struct FileLibrary: Codable, Identifiable, Sendable {
         result.name = access.root.lastPathComponent
         if stale { result.bookmark = try Self.bookmark(access.root) }
         return result
+        #endif
     }
 
     public func image(for video: FileIndex.Video) async throws -> Data? {
         guard let poster = video.poster else { return nil }
-        if let webDAV {
-            guard let size = try await webDAV.info(poster).size, size > 0, size <= 4_194_304 else { return nil }
-            return try await webDAV.read(poster, from: 0, count: Int(size))
+        if let remote {
+            guard let size = try await remote.info(poster).size, size > 0, size <= 4_194_304 else { return nil }
+            return try await remote.read(poster, from: 0, count: Int(size))
         }
+        #if os(tvOS)
+        return nil
+        #else
         let (access, _) = try resolve()
         defer { withExtendedLifetime(access) {} }
         let source = try LocalFileSource(root: access.root)
         guard let size = try await source.info(poster).size, size > 0, size <= 4_194_304 else { return nil }
         return try await source.read(poster, from: 0, count: Int(size))
+        #endif
     }
 
     public func destination(for video: FileIndex.Video) async throws -> MediaLink {
-        guard webDAV == nil, let kind = video.link,
+        #if os(tvOS)
+        throw PlaybackIssue.unsupported
+        #else
+        guard remote == nil, let kind = video.link,
             index.videos.contains(where: { $0.id == video.id && $0.path == video.path && $0.link == kind })
         else { throw PlaybackIssue.missing }
         let (access, _) = try resolve()
         defer { withExtendedLifetime(access) {} }
         let source = try LocalFileSource(root: access.root)
         return try await MediaLink(data: source.read(video.path, from: 0, count: 8193), kind: kind)
+        #endif
     }
 
     public func open(_ video: FileIndex.Video, subtitles: String? = nil, confirmed: MediaLink? = nil) async throws -> FilePlayback {
@@ -129,20 +193,24 @@ public struct FileLibrary: Codable, Identifiable, Sendable {
         let access: FileAccess
         let file: URL
         let source: any FileSource
-        if let webDAV {
-            let info = try await webDAV.info(video.path)
+        if let remote {
+            let info = try await remote.info(video.path)
             guard !info.directory, let size = info.size, size > 0 else { throw PlaybackIssue.missing }
             let relay = FileRelay()
-            file = try await relay.start(source: webDAV, path: video.path, size: size)
+            file = try await relay.start(source: remote, path: video.path, size: size)
             access = FileAccess(streaming: file, relay: relay)
-            source = webDAV
+            source = remote
         } else {
+            #if os(tvOS)
+            throw PlaybackIssue.unsupported
+            #else
             let (local, _) = try resolve()
             let folder = try LocalFileSource(root: local.root)
             access = local
             file = try folder.url(video.path)
             guard try await !folder.info(video.path).directory else { throw PlaybackIssue.missing }
             source = folder
+            #endif
         }
         var captions: Captions?
         if let subtitles, video.subtitles.contains(subtitles) {
@@ -159,7 +227,6 @@ public struct FileLibrary: Codable, Identifiable, Sendable {
             seasonNumber: video.season, episodeNumber: video.episode)
         return FilePlayback(access: access, library: id, url: confirmed?.url ?? file, item: item, captions: captions)
     }
-    #endif
 }
 
 public struct FilePlayback: Sendable {

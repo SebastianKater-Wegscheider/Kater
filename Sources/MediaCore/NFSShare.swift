@@ -13,12 +13,7 @@ public struct NFSShare: FileSource, Codable {
 
     public init(host: String, exportPath: String, port: UInt16 = 2049, mountPort: UInt16? = nil) throws {
         let host = host.trimmingCharacters(in: .whitespacesAndNewlines)
-        let dnsName = host.split(separator: ".", omittingEmptySubsequences: false).allSatisfy { label in
-            (1...63).contains(label.utf8.count) && label.first != "-" && label.last != "-"
-                && label.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0)
-                    || (97...122).contains($0) || $0 == 45 }
-        }
-        guard !host.isEmpty, host.utf8.count <= 253, dnsName || IPv6Address(host) != nil,
+        guard validShareHost(host),
             port > 0, mountPort != 0, exportPath.hasPrefix("/"), exportPath.utf8.count <= 1024,
             exportPath == "/" || Self.validPath(String(exportPath.dropFirst())) else { throw PlaybackIssue.invalidAddress }
         self.host = host.lowercased()

@@ -13,6 +13,7 @@ import subprocess
 import sys
 
 import lgpl
+import smb
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / ".local" / "testflight"
@@ -85,7 +86,11 @@ def inspect(archive, scheme, team=None, hybrid=False):
     # Check the package contents AND the linked binary. The app has its own MPV
     # preference strings and Swift types, so a plain text search is insufficient.
     native = contents / "Frameworks/Libmpv.framework"
+    has_smb = hybrid and (archive.parent / "Inputs/SwiftSMB").is_dir()
+    network = contents / "Frameworks/libsmb2.framework"
     for path in app.rglob("*"):
+        if has_smb and path == network:
+            continue
         if hybrid and (path == native or (native in path.parents and path.name == "Libmpv")
                        or path.name in {"MPVUI_MPVUI.bundle", "MPVUI_MPVCore.bundle"}):
             continue
@@ -107,6 +112,13 @@ def inspect(archive, scheme, team=None, hybrid=False):
         check(marker not in binary, f"Possible static player dependency {marker!r}")
     architectures = output("xcrun", "lipo", "-archs", executable).split()
     check("arm64" in architectures, "Missing arm64")
+    if has_smb:
+        check(set(info.get("NSBonjourServices", [])) == {"_smb._tcp", "_nfs._tcp"}, "Missing share discovery services")
+        check(network.is_dir(), "Missing dynamic SMB framework")
+        client = network / "libsmb2"
+        check(set(output("xcrun", "lipo", "-archs", client).split()) == set(architectures), "SMB architecture mismatch")
+        check(links.count("libsmb2.framework/") == len(architectures), "Missing dynamic SMB link")
+        check(smb.CLIENT in (resources / "PlayerNotices.txt").read_text(), "Missing SMB notices")
     player = {}
     if hybrid:
         check(links.count(lgpl.INSTALL_NAME) == len(architectures), "Missing dynamic Libmpv link")
@@ -141,6 +153,7 @@ def archive_all(folder, args):
     if args.lgpl:
         lgpl.stage(inputs)
         lgpl.save_sources(inputs)
+        smb.stage(inputs)
         shutil.copy2(ROOT / "testflight-lgpl.yml", inputs)
         shutil.copytree(ROOT / "Sources/MPVPlayback", inputs / "Sources/MPVPlayback")
         for name in ("Distribution.plist", "DistributionMobile.plist"):

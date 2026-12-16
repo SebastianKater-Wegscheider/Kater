@@ -9,7 +9,7 @@ case "$mode" in
     *) exit 2 ;;
 esac
 mkdir -p .local
-swift build -c "$mode" --target MediaCore
+swift build -c "$mode" --product PlaybackProbe
 bin="$(swift build -c "$mode" --show-bin-path)"
 # Swift Build emits a single relocatable object. Older SwiftPM versions
 # place the module and its individual objects in separate directories.
@@ -19,4 +19,4 @@ else
     inputs=(-I "$bin/Modules" "$bin"/MediaCore.build/*.swift.o)
 fi
 exec swiftc -parse-as-library -D KATER_AV_ONLY "$opt" -swift-version 6 -target "$(uname -m)-apple-macos26.0" \
-    "${inputs[@]}" "$@"
+    "${inputs[@]}" -I .build/checkouts/SwiftSMB/Sources/libsmb2/include -L "$bin" -llibsmb2 -Xlinker -rpath -Xlinker "$bin" "$@"

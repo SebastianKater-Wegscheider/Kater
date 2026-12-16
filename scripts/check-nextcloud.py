@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+import network_media
 import secrets
 import shutil
 import socket
@@ -149,10 +150,7 @@ def install(folder, php, archive):
     many.mkdir(parents=True)
     for n in range(5000):
         (many / f"record-{n:04}.txt").write_text("fixture\n")
-    videos = media / "Café & 夜 #1 + 50%"
-    videos.mkdir()
-    shutil.copyfile(".local/media/movie.mp4", videos / "Test & 演奏 + 100%.mp4")
-    shutil.copyfile(".local/media/episode.mkv", videos / "Episode.mkv")
+    network_media.seed(media)
     occ("files:scan", "--path=/davcheck/files/Media")
     return cli, root, access, fresh, lambda: occ("user:auth-tokens:delete", "davcheck", identifier)
 

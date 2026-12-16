@@ -84,47 +84,6 @@ struct CheckNextcloud {
         let renewed = try await FileLibrary(webDAV: fresh, reconnecting: original)
         try check(renewed.id == original.id && Set(renewed.index.videos.map(\.id)) == Set(original.index.videos.map(\.id)),
                   "reconnection with a new password and stable video IDs")
-        for video in renewed.index.videos {
-            let opened = try await renewed.open(video)
-            let mpv = video.path.hasSuffix(".mkv")
-            print("Opening", mpv ? "MKV with mpv" : "MP4 with AVPlayer")
-            fflush(stdout)
-            let playback = Playback()
-            let library = Library(vault: Vault(service: "cloud.kater.davtest." + UUID().uuidString))
-            let window = NSWindow(contentRect: NSRect(x: -5000, y: -5000, width: 900, height: 600),
-                                  styleMask: .borderless, backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: NowPlaying {}
-                .environment(playback).environment(library).environment(MacNavigation())
-                .environment(\.scenePhase, .active).frame(width: 900, height: 600))
-            window.orderBack(nil)
-            defer { window.close() }
-            playback.player.isMuted = true
-            playback.play(.file(opened), preferMPV: mpv)
-            do {
-                try await wait(playback) { playback.ready && playback.position > 0.3 }
-                try check((playback.mpv != nil) == mpv, mpv ? "mpv MKV playback" : "AVPlayer MP4 playback")
-                playback.setPaused(true)
-                try await wait(playback) { playback.paused }
-                for target in [61.0, 7.0] {
-                    playback.seek(to: target)
-                    try await wait(playback) { playback.paused && abs(playback.currentTime - target) < 1.5 }
-                }
-                try check(playback.ready && playback.issue == nil, "forward and backward seek while paused")
-            } catch {
-                await playback.finish()
-                throw error
-            }
-            await playback.finish()
-        }
-    }
-
-    private static func wait(_ playback: Playback, until test: () -> Bool) async throws {
-        let limit = ContinuousClock.now + .seconds(40)
-        while !test() {
-            if let issue = playback.issue { throw Failure(message: issue.localizedDescription) }
-            if ContinuousClock.now >= limit { throw Failure(message: "Playback timed out at \(playback.position)") }
-            try await Task.sleep(for: .milliseconds(80))
-        }
+        try await NetworkPlayback.verify(renewed)
     }
 }

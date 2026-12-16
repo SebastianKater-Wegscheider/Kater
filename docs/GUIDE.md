@@ -60,9 +60,20 @@ A pending transfer survives a restart in encrypted device storage. **Retry Trans
 
 On Mac, iPhone and iPad, open **Files** and choose a file or folder. Mac also accepts drops. Select a location to rescan or reconnect it after moving a drive or changing permissions. File-provider content must be readable on the device. Removing the location clears its local history and leaves the originals in place. [Link files](LINKS.md#files-that-contain-links) require destination confirmation.
 
+### Network folders
+
+In **Files**, select **Connect SMB** or **Connect NFS**. Enter the server name or IP address, or use **Find Nearby Servers** to look for Bonjour advertisements on the local network. Discovery can require local network access. Verify the selected host before providing credentials.
+
+- For SMB 2/3, provide an account, password and optional domain, or explicitly enable **Guest**. Enter a share name directly. A subfolder limits the scan. Use **Manage Location → Reconnect** to replace the password for the same account. SMB is available in the development and hybrid builds.
+- For NFSv3, enter the absolute export path such as `/Media`. Leave the mount port blank for automatic discovery or supply the server’s fixed mount port. The export must allow read access for the anonymous user. Only use NFS on trusted networks because the traffic is unencrypted.
+
+A first scan reads parts of each video and looks for matching metadata, artwork and subtitles. **Manage Location → Browse Folders** shows the directory hierarchy of indexed videos. Search and favourites span the whole index. **Rescan** refreshes a location. An interrupted scan retains the previous listing. Removing a location clears the saved access details and local history. Media files on the server remain untouched. Local playback needs an active connection to the share.
+
+### WebDAV
+
 **Connect WebDAV** accepts the full HTTPS folder address, a username and an app password. On [Nextcloud](https://docs.nextcloud.com/server/latest/developer_manual/client_apis/WebDAV/basic.html), use the WebDAV address for the intended files folder. Pick a narrow folder first. Indexing visits its subfolders and reads parts of each video, sidecar and metadata file. Credentials and listings are saved in the encrypted file index. **Manage Location → Reconnect** replaces an expired password. A different username or folder needs a new location.
 
-Playback requires an online provider. The player reads the selected video through a temporary address on this device. That address expires when playback closes. WebDAV link files are excluded from indexing. [Mac checks with Nextcloud 35.0.4](BUILD-35.md#nextcloud) covered folder indexing, password renewal, transfer recovery and seeking on both players.
+Playback requires an online provider. The player reads the selected video through a temporary address on this device. That address expires when playback closes. Network link files are excluded from indexing. [Mac checks with Nextcloud 35.0.4](BUILD-35.md#nextcloud) covered folder indexing, password renewal, transfer recovery and seeking on both players.
 
 Choose **Download Original** on an eligible Jellyfin title. Keep Kater open during transfer. **Pause** preserves the partial file. **Resume Download** checks whether the server still offers the same version. **Files → Downloads** lists the local copies. The original file determines which audio and subtitle tracks travel with it. Separate online tracks may be unavailable. A cached listing alone cannot play offline.
 

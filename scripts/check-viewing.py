@@ -64,7 +64,7 @@ class Library(BaseHTTPRequestHandler):
     do_HEAD = do_POST = do_GET
 
 
-def build(folder, native, *, probe=Path("scripts/check-viewing.swift"), prepare=None):
+def build(folder, native, *, probe=Path("scripts/check-viewing.swift"), prepare=None, network_shares=False):
     player = [p for p in Path("Sources/MediaPlayer").glob("*.swift") if p.name != "PlayerApp.swift"]
     if not native:
         binary = folder / "CheckViewing"
@@ -82,6 +82,8 @@ def build(folder, native, *, probe=Path("scripts/check-viewing.swift"), prepare=
         shutil.copy2("scripts/fixture-trakt.swift", folder / "Sources/MediaCore/FixtureTrakt.swift")
     sources = folder / "Sources/CheckViewing"
     sources.mkdir()
+    if probe.name in ("check-nas.swift", "check-nextcloud.swift"):
+        shutil.copy2("scripts/network-playback.swift", sources)
     for path in [*player, probe]:
         shutil.copy2(path, sources)
     (folder / "Package.swift").write_text("""// swift-tools-version: 6.3
@@ -94,6 +96,13 @@ let package = Package(name: "CheckViewing", platforms: [.macOS("26.0")],
         .executableTarget(name: "CheckViewing", dependencies: ["MediaCore", "MPVPlayback"])
     ])
 """)
+    if network_shares:
+        import smb
+        smb.stage(folder)
+        spec = folder / "Package.swift"
+        spec.write_text(spec.read_text().replace('dependencies: [.package(path: "MPVUI")]',
+            'dependencies: [.package(path: "MPVUI"), .package(path: "SwiftSMB")]').replace(
+            '.target(name: "MediaCore")', '.target(name: "MediaCore", dependencies: [.product(name: "libsmb2", package: "SwiftSMB")])'))
     subprocess.run(["swift", "build", "--jobs", "2"], cwd=folder, check=True)
     return folder / ".build/debug/CheckViewing"
 

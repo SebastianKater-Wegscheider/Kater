@@ -143,9 +143,7 @@ struct Root: View {
     @State private var sheet: SourceSheet?
     @State private var incoming: CatalogueLink?
     @State private var pendingLink: CatalogueLink?
-    #if !os(tvOS)
-        @State private var dropped: URL?
-    #endif
+    @State private var dropped: URL?
     @AppStorage("setup.hasConnectedSource") private var hasConnectedSource = false
     private var firstSetup: Bool {
         library.restored && !hasConnectedSource && library.accounts.isEmpty && library.issues.isEmpty
@@ -242,8 +240,7 @@ struct Root: View {
         } message: {
             Text(library.actionError ?? "")
         }
-        #if !os(tvOS)
-            .sheet(isPresented: Binding(get: { library.showFiles }, set: { library.showFiles = $0 }),
+        .sheet(isPresented: Binding(get: { library.showFiles }, set: { library.showFiles = $0 }),
                 onDismiss: { dropped = nil }) { FilesBrowser(dropped: dropped) }
             #if os(macOS)
                 .dropDestination(for: URL.self) { urls, _ in
@@ -253,7 +250,6 @@ struct Root: View {
                     return true
                 }
             #endif
-        #endif
         .onOpenURL { url in
             guard let link = CatalogueLink(url), !library.selectingProfile, !library.switching, playback.choice == nil,
                 sheet == nil, !library.showFiles, incoming == nil else { return }

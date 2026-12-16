@@ -22,6 +22,7 @@ mv "$bundle/Contents/MacOS/Kater.new" "$bundle/Contents/MacOS/Kater"
 # SwiftPM leaves the dynamic media framework next to its executable.
 # The packaged app must also run away from this checkout.
 mkdir -p "$bundle/Contents/Frameworks"
+ditto "$bin/liblibsmb2.dylib" "$bundle/Contents/Frameworks/liblibsmb2.dylib"
 ditto "$bin/Libmpv.framework" "$bundle/Contents/Frameworks/Libmpv.framework"
 install_name_tool -add_rpath '@executable_path/../Frameworks' "$bundle/Contents/MacOS/Kater"
 for resource in MPVUI_MPVCore.bundle MPVUI_MPVUI.bundle; do
@@ -64,6 +65,7 @@ if [[ -z "$identity" ]]; then
     echo "Using ad hoc signing. Keychain access may need approval after updates." >&2
     identity=-
 fi
+codesign --force --sign "$identity" "$bundle/Contents/Frameworks/liblibsmb2.dylib"
 codesign --force --sign "$identity" "$bundle/Contents/Frameworks/Libmpv.framework"
 codesign --force --sign "$identity" "$bundle"
 codesign --verify --strict "$bundle"

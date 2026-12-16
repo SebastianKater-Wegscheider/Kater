@@ -1,6 +1,6 @@
 # First release candidate
 
-Planning scope for build 35, 15 December 2026. A check in the [roadmap](../ROADMAP.md) records the specified engineering evidence. Nothing on this page constitutes release approval. Signing, redistribution review, device acceptance and the second-person field test remain open.
+Planning scope for build 36, 16 December 2026. A check in the [roadmap](../ROADMAP.md) records the specified engineering evidence. Nothing on this page constitutes release approval. Signing, redistribution review, device acceptance and the second-person field test remain open.
 
 ## Acceptance by source
 
@@ -12,6 +12,7 @@ Planning scope for build 35, 15 December 2026. A check in the [roadmap](../ROADM
 | M3U with optional XMLTV | Add a playlist and guide. Search stations, current shows and scheduled programmes. Identical channels retain their source labels. | Tune one live stream at a time. Return to the last successfully opened channel. No server film progress is sent. | Listings and favourites can survive an outage. Live streams and eligible catch-up programmes require the provider. A guide outage can leave old listings visible. |
 | Xtream | Enter the server and account. Use the same channel and programme search. | Live TV only. Use the in-player guide or favourites to change channels. | Same network and guide limits as M3U. Provider catch-up and concurrent playback require separate acceptance. |
 | Files & Folders | Select a readable file or directory through the system picker. Browse the local index separately and correct a title if needed. | Open an indexed file with supported sidecars. Keep its position with the local library. Removing a location leaves the originals in place. | Requires a readable, locally available file. Reconnect a moved folder or drive and rescan. A file-provider placeholder can require a network connection. |
+| [SMB and NFS](BUILD-36.md) | Enter a share or export, browse folders and search indexed files. SMB supports a named account or guest. NFSv3 uses anonymous access. | Direct playback through a local byte-range endpoint with saved favourites, corrections, subtitles and resume. | Online access is required. Verify discovery, sleep, network permission prompts, a real NAS and device playback before release. |
 | WebDAV | Connect an HTTPS folder with a username and app password. Index and browse files alongside other file locations. | Play one selected file through a temporary local address. Reconnecting the same account preserves its file identifiers. | Requires network access. Local Nextcloud playback passed on Mac. Remote deployments and mobile playback still require acceptance. |
 
 ## Platform scope
@@ -36,9 +37,9 @@ The following service checks are independent. Each needs a documented sign-in me
 - [ ] Authorised Emby server, real TV code and profile tests (C4)
 - [x] Plex pairing, Home profile and local or remote server selection in isolated fixtures (C3)
 - [ ] Authorised Plex account, TV link, shared libraries and network routes (C4)
-- [ ] SMB 2/3 discovery and authentication (E5)
+- [ ] SMB 2/3 discovery, domain login and wake on a real NAS (E5)
 - [x] [Nextcloud 35.0.4 over HTTPS](BUILD-35.md#nextcloud) on loopback with a disposable account (E6)
-- [ ] NFS read-only mount and reconnect (E7)
+- [ ] NFS export and reconnect on a real NAS (E7)
 - [ ] SFTP browsing and playback (H1)
 - [ ] UPnP/DLNA discovery and playback (H1)
 - [ ] Implicit FTPS server and certificate checks (H1)

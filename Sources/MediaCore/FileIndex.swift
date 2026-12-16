@@ -34,6 +34,43 @@ public struct FileIndex: Codable, Sendable {
     public internal(set) var lookupFolders: Set<String>?
     public init() {}
 
+    /// Keep a full-library search available when folder browsing is disabled.
+    public func results(search: String = "", favourites: Bool = false, folder: String? = nil) -> [Video] {
+        let term = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        if term.isEmpty && !favourites && folder == nil { return videos }
+        return videos.filter { video in
+            if let folder, video.folder != folder { return false }
+            let state = choices[video.id] ?? .init()
+            if favourites && !state.favourite { return false }
+            if term.isEmpty { return true }
+            let fields = [video.displaySeries(state) ?? "", video.displayTitle(state), video.title, video.path]
+            return fields.joined(separator: " ").localizedStandardContains(term)
+        }
+    }
+
+    public func subfolders(of parent: String) -> [String] {
+        let prefix = parent.isEmpty ? "" : parent + "/"
+        var names = Set<String>()
+        for video in videos where video.path.hasPrefix(prefix) {
+            let suffix = video.path.dropFirst(prefix.count)
+            if let slash = suffix.firstIndex(of: "/") { names.insert(String(suffix[..<slash])) }
+        }
+        return names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    /// The scan may have taken minutes. Retain edits made while it ran,
+    /// except for online matches superseded by authoritative sidecar IDs.
+    public mutating func mergeEdits(since previous: Self, current: Self) {
+        for (id, value) in current.choices where previous.choices[id] != value { choices[id] = value }
+        for id in previous.choices.keys where current.choices[id] == nil { choices[id] = nil }
+        if current.lookupFolders != previous.lookupFolders {
+            lookupFolders = current.lookupFolders?.intersection(videos.map(\.folder))
+        }
+        for video in videos where !video.identifiers.isEmpty && choices[video.id]?.match != nil {
+            choices[video.id]?.match = nil
+        }
+    }
+
     public func rebuilding(
         from source: any FileSource, excluding excluded: Set<String> = [], singleName: String? = nil
     ) async throws -> FileIndex {
@@ -63,10 +100,11 @@ public struct FileIndex: Codable, Sendable {
                 let ext = (name as NSString).pathExtension.lowercased()
                 guard ["mkv", "mp4", "m4v", "mov", "webm", "avi", "ts", "m2ts", "strm", "strmlnk"].contains(ext) else { continue }
                 let link = MediaLink.Kind(rawValue: ext)
-                if link != nil && source is WebDAV { continue }
+                if link != nil && !(source is LocalFileSource) { continue }
                 if link != nil, !(1...8192).contains(file.size ?? 0) { continue }
                 let base = (name as NSString).deletingPathExtension
                 let stem = base.lowercased()
+                if file.size == 0 { continue }
                 let id = try await Self.fingerprint(file, source: source)
                 guard seen.insert(id).inserted else { continue }
                 var info = [String: String]()

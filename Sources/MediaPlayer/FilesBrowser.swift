@@ -1,4 +1,3 @@
-#if !os(tvOS)
 import ImageIO
 import MediaCore
 import SwiftUI
@@ -13,6 +12,7 @@ struct FilesBrowser: View {
     @State private var removing: FileLibrary?
     @State private var message: String?
     @State private var work: Task<Void, Never>?
+    @State private var folders = [UUID: String]()
     @State private var onlyFavourites = false
     @State private var search = ""
     @State private var editing: FileIndex.Video?
@@ -35,6 +35,7 @@ struct FilesBrowser: View {
     @State private var pending: Handoff?
     let dropped: URL?
 
+    @State private var newShare: ShareKind?
     @State private var showDAV = false
     @State private var davAddress = ""
     @State private var davUsername = ""
@@ -48,11 +49,21 @@ struct FilesBrowser: View {
         NavigationStack {
             List {
                 Section {
+                    if SMBShare.available {
+                        Button { reconnecting = nil; newShare = .smb } label: {
+                            Label("Connect SMB", systemImage: "server.rack")
+                        }.disabled(work != nil).accessibilityIdentifier("files.smb")
+                    }
+                    Button { reconnecting = nil; newShare = .nfs } label: {
+                        Label("Connect NFS", systemImage: "externaldrive.connected.to.line.below")
+                    }.disabled(work != nil).accessibilityIdentifier("files.nfs")
+                    #if !os(tvOS)
                     Button {
                         reconnecting = nil
                         importing = true
                     } label: { Label("Open File or Folder", systemImage: "folder.badge.plus") }
                     .disabled(work != nil).accessibilityIdentifier("files.open")
+                    #endif
                     Button {
                         reconnecting = nil
                         davAddress = ""
@@ -78,6 +89,7 @@ struct FilesBrowser: View {
                 } footer: {
                     Text("Selected locations and viewing positions are saved on this device. Removing a location leaves the original files untouched.")
                 }
+                #if !os(tvOS)
                 if !library.offlineCopies.isEmpty {
                     Section("Downloads") {
                         ForEach(library.offlineCopies) { copy in
@@ -90,17 +102,26 @@ struct FilesBrowser: View {
                         }
                     }
                 }
+                #endif
                 ForEach(library.fileLibraries) { location in
                     Section(location.name) {
                         controls(location)
-                        let items = location.index.videos.filter { video in
-                            let choices = location.index.choices[video.id]
-                            let state = choices ?? .init()
-                            let name = (video.displaySeries(state) ?? "") + " " + video.displayTitle(state) + " " + video.title
-                            return (!onlyFavourites || choices?.favourite == true)
-                                && (search.isEmpty || name.localizedStandardContains(search))
+                        let folder = search.isEmpty && !onlyFavourites ? folders[location.id] : nil
+                        let children = folder.map { location.index.subfolders(of: $0) } ?? []
+                        if let folder {
+                            Button {
+                                folders[location.id] = folder.isEmpty ? nil : (folder as NSString).deletingLastPathComponent
+                            } label: {
+                                Label(folder.isEmpty ? "All Videos" : "Up from " + folder, systemImage: "arrow.up")
+                            }
+                            ForEach(children, id: \.self) { child in
+                                Button {
+                                    folders[location.id] = folder.isEmpty ? child : folder + "/" + child
+                                } label: { Label(child, systemImage: "folder") }
+                            }
                         }
-                        if items.isEmpty { Text("No matching videos").foregroundStyle(.secondary) }
+                        let items = location.index.results(search: search, favourites: onlyFavourites, folder: folder)
+                        if items.isEmpty && children.isEmpty { Text("No matching videos").foregroundStyle(.secondary) }
                         ForEach(items) { video in row(location, video) }
                     }.disabled(work != nil)
                 }
@@ -112,6 +133,11 @@ struct FilesBrowser: View {
                 Task { hasToken = (try? await library.tmdbToken()) != nil }
             }) { input in
                 IdentifyFile(locationID: input.id, video: input.video)
+            }
+            .sheet(item: $newShare) { kind in
+                NetworkFolderForm(kind: kind, previous: reconnecting) { share in
+                    connectShare(share, previous: reconnecting)
+                }
             }
             .sheet(isPresented: $showDAV, onDismiss: { davPassword = "" }) {
                 NavigationStack {
@@ -130,7 +156,9 @@ struct FilesBrowser: View {
                             .textInputAutocapitalization(.never)
                         #endif
                     }
+                    #if !os(tvOS)
                     .formStyle(.grouped)
+                    #endif
                     .navigationTitle("WebDAV")
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showDAV = false } }
@@ -149,11 +177,13 @@ struct FilesBrowser: View {
         #if os(macOS)
             .frame(minWidth: 520, minHeight: 510)
         #endif
+        #if !os(tvOS)
         .fileImporter(isPresented: $importing, allowedContentTypes: allowed) { result in
             if case .success(let url) = result { scan(url, replacing: reconnecting) }
             else { message = "Access was not granted. Select the location again." }
         }
         .onAppear { if let dropped { scan(dropped, replacing: nil) } }
+        #endif
         .confirmationDialog("Open this destination?", isPresented: Binding(get: { pending != nil },
             set: { if !$0 { pending = nil } }), titleVisibility: .visible, presenting: pending) { item in
                 if item.link.kind == .strmlnk {
@@ -192,6 +222,11 @@ struct FilesBrowser: View {
 
     private func controls(_ location: FileLibrary) -> some View {
         Menu("Manage Location") {
+            Button(folders[location.id] == nil ? "Browse Folders" : "All Videos") {
+                search = ""
+                onlyFavourites = false
+                folders[location.id] = folders[location.id] == nil ? "" : nil
+            }
             Button("Rescan") { scan(nil, replacing: location) }
             if location.index.lookupFolders?.isEmpty == false {
                 Button("Disable TMDB for All Folders") {
@@ -202,7 +237,12 @@ struct FilesBrowser: View {
             }
             Button("Reconnect…") {
                 reconnecting = location
-                if let source = location.webDAV {
+                if let share = location.share {
+                    switch share {
+                    case .smb: newShare = .smb
+                    case .nfs: newShare = .nfs
+                    }
+                } else if let source = location.webDAV {
                     davAddress = source.root.absoluteString
                     davUsername = source.username
                     davPassword = ""
@@ -281,6 +321,38 @@ struct FilesBrowser: View {
         }
     }
 
+    private func publish(_ scanned: FileLibrary, replacing old: FileLibrary?) {
+        var updated = scanned
+        if let old {
+            guard let current = library.fileLibraries.first(where: { $0.id == old.id }) else { return }
+            updated.index.mergeEdits(since: old.index, current: current.index)
+        }
+        folders[updated.id] = nil
+        library.store(updated)
+    }
+
+    private func connectShare(_ share: NetworkShare, previous: FileLibrary?) {
+        guard work == nil else { return }
+        message = nil
+        work = Task {
+            defer { work = nil }
+            do {
+                let updated = try await FileLibrary(share: share, reconnecting: previous)
+                try Task.checkCancellation()
+                publish(updated, replacing: previous)
+            } catch {
+                if !Task.isCancelled {
+                    switch error as? PlaybackIssue {
+                    case .rejected: message = "Access denied. Check the account and read permissions."
+                    case .missing: message = "The share or folder is missing. Check its name and path."
+                    case .unsupported: message = "This server or protocol is unavailable in this build."
+                    default: message = "Couldn’t read this share. Check the server and local network access. The previous index is unchanged."
+                    }
+                }
+            }
+        }
+    }
+
     private func connectDAV() {
         let address = davAddress
         let user = davUsername
@@ -294,7 +366,7 @@ struct FilesBrowser: View {
                 let folder = try WebDAV(address: address, username: user, password: password)
                 let updated = try await FileLibrary(webDAV: folder, reconnecting: old)
                 try Task.checkCancellation()
-                library.store(updated)
+                publish(updated, replacing: old)
             } catch {
                 if !Task.isCancelled {
                     message = "Couldn’t open the WebDAV folder. Check the HTTPS folder URL, app password and read permission."
@@ -311,10 +383,16 @@ struct FilesBrowser: View {
             do {
                 let next: FileLibrary
                 if let old { next = try await old.rescanning(reconnecting: url) }
-                else if let url { next = try await FileLibrary(opening: url) }
-                else { return }
+                else {
+                    #if os(tvOS)
+                    return
+                    #else
+                    guard let url else { return }
+                    next = try await FileLibrary(opening: url)
+                    #endif
+                }
                 try Task.checkCancellation()
-                library.store(next)
+                publish(next, replacing: old)
                 if old == nil, let video = next.index.videos.first, video.path.isEmpty {
                     if video.link != nil {
                         pending = try await Handoff(location: next, video: video, link: next.destination(for: video), captions: nil, reset: false)
@@ -334,6 +412,7 @@ struct FilesBrowser: View {
     }
 }
 
+#if !os(tvOS)
 struct DownloadControls: View {
     @Environment(Library.self) private var library
     @Environment(Playback.self) private var playback
@@ -389,6 +468,8 @@ struct DownloadControls: View {
         }
     }
 }
+
+#endif
 
 private struct IdentifyFile: View {
     @Environment(Library.self) private var library
@@ -548,4 +629,3 @@ private struct FilePoster: View {
         }
     }
 }
-#endif

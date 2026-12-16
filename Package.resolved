@@ -1,5 +1,5 @@
 {
-  "originHash" : "2a12e281944a6fba23739dfb88a6c2b451a839bb0d7ac96824a77fac49224940",
+  "originHash" : "6f15159b111ad8af1c565fe264ac999c6307c872d6b567a7931f956294849531",
   "pins" : [
     {
       "identity" : "mpvui",
@@ -8,6 +8,24 @@
       "state" : {
         "revision" : "07a68c789fc33c33f1a1d8e8d090467594b7e859",
         "version" : "0.11.0"
+      }
+    },
+    {
+      "identity" : "pathworks",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/RuiNelson/PathWorks.git",
+      "state" : {
+        "revision" : "e52356bcbf7d7103fd14938924e87bfc46bcac6a",
+        "version" : "2.1.0"
+      }
+    },
+    {
+      "identity" : "swiftsmb",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/RuiNelson/SwiftSMB.git",
+      "state" : {
+        "revision" : "cd53c88bafca769a9eb13f33d1a5015bfdf58c0d",
+        "version" : "5.3.0"
       }
     }
   ],

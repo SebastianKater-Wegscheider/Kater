@@ -11,8 +11,10 @@
     </array>
 	<key>CFBundleDisplayName</key>
 	<string>Kater</string>
+	<key>NSBonjourServices</key>
+	<array><string>_smb._tcp</string><string>_nfs._tcp</string></array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Kater connects to the media server and TV provider you choose on your local network.</string>
+	<string>Kater finds nearby file shares and connects to the media servers and TV providers you choose.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

@@ -6,9 +6,23 @@ name: KaterTestFlightLGPL
 packages:REPLACE:
   MPVUI:
     path: MPVUI
+  SwiftSMB:
+    path: SwiftSMB
+targets:
+  MediaCore:
+    settings:
+      base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KATER_SMB"
+        SWIFT_INCLUDE_PATHS: "$(inherited) \"$(SRCROOT)/SwiftSMB/Sources/libsmb2/include\""
+    dependencies:
+      - package: SwiftSMB
+        product: libsmb2
 targetTemplates:
   App:
     dependencies:REPLACE:
+      - package: SwiftSMB
+        product: libsmb2
+        embed: true
       - package: MPVUI
         product: MPVUI
     sources:

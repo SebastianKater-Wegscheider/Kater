@@ -5,6 +5,7 @@
     /// Leave space above and between buttons for the native focus animation.
     struct TVWelcome: View {
         let manage: (Source?) -> Void
+        @Environment(Library.self) private var library
         @Environment(\.dynamicTypeSize) private var typeSize
 
         var body: some View {
@@ -43,6 +44,9 @@
                                 .buttonStyle(.plain)
                                 .accessibilityIdentifier("welcome." + source.rawValue)
                             }
+                            Button { library.showFiles = true } label: {
+                                Label("Network Folders", systemImage: "server.rack")
+                            }.accessibilityIdentifier("welcome.network")
                             PrivacyButton()
                         }
                     }

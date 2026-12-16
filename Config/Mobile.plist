@@ -16,7 +16,9 @@
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
     <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
-    <key>NSLocalNetworkUsageDescription</key><string>Connect to the media server and TV provider you choose on your network.</string>
+    <key>NSBonjourServices</key>
+    <array><string>_smb._tcp</string><string>_nfs._tcp</string></array>
+    <key>NSLocalNetworkUsageDescription</key><string>Find nearby file shares and connect to the media servers and TV providers you choose.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsLocalNetworking</key><true/>

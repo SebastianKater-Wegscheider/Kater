@@ -199,6 +199,9 @@
         var body: some View {
             HStack(alignment: .top, spacing: 100) {
                 TVShelf(title: "Sources") {
+                    Button { library.showFiles = true } label: {
+                        Label("Network Folders", systemImage: "server.rack").frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     ForEach(Source.allCases) { source in
                         Button {
                             manage(source)

@@ -15,6 +15,7 @@ This notice covers Kater’s original source code in [Sources](Sources/), [Tests
 Each dependency keeps its own terms. The components depend on the selected build.
 
 - **Development** uses the [MPVUI Swift wrapper](https://github.com/LePips/MPVUI/tree/0.11.0) under MIT. Its [package manifest](https://github.com/LePips/MPVUI/blob/0.11.0/Package.swift) selects a separate `Libmpv-GPL` binary.
+- **SMB support** in the development and hybrid builds uses the dynamic libsmb2 product from [SwiftSMB 5.3.0](https://github.com/RuiNelson/SwiftSMB/tree/v5.3.0). [Build 36](docs/BUILD-36.md#packaging-and-acceptance) describes pinned sources, build instructions and the included third-party texts. The loopback server used for testing is a separate process and is excluded from app builds.
 - **AVPlayer only** uses [Apple’s media frameworks](testflight.yml) without bundling mpv or FFmpeg.
 - **Local hybrid** uses the [custom mpv and FFmpeg build](docs/LGPL-BUILD.md). The [MPVUI build modifications](scripts/lgpl/README.md), including the patch and upstream licence texts, are governed by the terms documented there. The libraries, their dependencies and their respective notices remain separate from the Kater code.
 

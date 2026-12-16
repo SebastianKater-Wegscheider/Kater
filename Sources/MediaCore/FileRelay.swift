@@ -7,9 +7,13 @@ import UniformTypeIdentifiers
 actor FileRelay {
     private let queue = DispatchQueue(label: "cloud.kater.FileRelay")
     private var listener: NWListener?
+    private var modified: Date?
+    private(set) var failure: PlaybackIssue?
     private var active = [ObjectIdentifier: (NWConnection, Task<Void, Never>)]()
 
-    func start(source: any FileSource, path: String, size: Int64, filename: String? = nil) async throws -> URL {
+    func start(source: any FileSource, path: String, size: Int64, filename: String? = nil, modified: Date? = nil) async throws -> URL {
+        self.modified = modified
+        failure = nil
         let ext = ((filename ?? path) as NSString).pathExtension.lowercased()
         guard listener == nil, size > 0, (1...8).contains(ext.count),
             ext.utf8.allSatisfy({ (48...57).contains($0) || (97...122).contains($0) })
@@ -89,8 +93,15 @@ actor FileRelay {
                 while offset < range.upperBound {
                     try Task.checkCancellation()
                     let count = Int(min(1024 * 1024, range.upperBound - offset))
-                    let block = try await source.read(path, from: offset, count: count)
-                    guard block.count == count else { return }
+                    let block: Data
+                    do {
+                        block = try await Self.readBlock(source, path: path, size: size, modified: modified, offset: offset, count: count)
+                        try Task.checkCancellation()
+                        failure = nil
+                    } catch let error as PlaybackIssue {
+                        if !Task.isCancelled { failure = error }
+                        throw error
+                    }
                     try await Self.send(connection, block)
                     offset += Int64(count)
                 }
@@ -100,6 +111,27 @@ actor FileRelay {
             }
         }
         active[key] = (connection, task)
+    }
+
+    /// Retry the unacknowledged block only. Never concatenate a replacement
+    /// file with bytes already delivered to a decoder.
+    static func readBlock(_ source: any FileSource, path: String, size: Int64, modified: Date?,
+                          offset: Int64, count: Int) async throws -> Data {
+        for attempt in 0...2 {
+            try Task.checkCancellation()
+            do {
+                if attempt > 0 {
+                    try await Task.sleep(for: .milliseconds(attempt == 1 ? 300 : 900))
+                    let fresh = try await source.info(path)
+                    guard !fresh.directory, fresh.size == size, modified == nil || fresh.modified == modified
+                    else { throw PlaybackIssue.invalidData }
+                }
+                let data = try await source.read(path, from: offset, count: count)
+                guard data.count == count else { throw PlaybackIssue.invalidData }
+                return data
+            } catch PlaybackIssue.offline where attempt < 2 { continue }
+        }
+        throw PlaybackIssue.offline
     }
 
     static func span(_ header: String?, size: Int64) -> Range<Int64>? {

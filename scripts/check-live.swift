@@ -169,9 +169,15 @@ struct CheckLive {
                 playback.play(try choice("stable"))
                 try await picture(playback)
                 guard playback.choice?.title == "stable" else { throw Check.staleTune }
+                playback.play(try choice("switch"))
+                try await wait(playback) { playback.reconnecting }
+                try await picture(playback)
+                guard playback.choice?.title == "switch", playback.recovery == .reconnect,
+                      !playback.reconnecting else { throw Check.lostChannel }
+                print("A transient 503 while switching recovered with a new picture")
                 await playback.finish()
                 let final = try await stats()
-                guard final.opens == errors.opens + 2 else { throw Check.staleTune }
+                guard final.opens == errors.opens + 3 else { throw Check.staleTune }
                 guard final.peak == 1, final.active == 0, final.busy == errors.busy else {
                     throw Check.overlap
                 }

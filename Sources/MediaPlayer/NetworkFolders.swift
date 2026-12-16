@@ -78,6 +78,12 @@ struct NetworkFolderForm: View {
     @State private var password = ""
     @State private var guest = false
     @State private var message: String?
+    @State private var volumes = [String]()
+    @State private var listing: Task<Void, Never>?
+
+    private var canSignIn: Bool {
+        !host.isEmpty && UInt16(port) != nil && (guest || (!username.isEmpty && !password.isEmpty))
+    }
 
     var body: some View {
         NavigationStack {
@@ -120,6 +126,17 @@ struct NetworkFolderForm: View {
                             SecureField("Password", text: $password)
                         }
                     }
+                    if previous == nil {
+                        Section {
+                            Button(listing == nil ? "List Shares" : "Loading Shares…") { loadVolumes() }
+                                .disabled(!canSignIn || listing != nil)
+                            ForEach(volumes, id: \.self) { name in
+                                Button(name) { volume = name; folder = "" }
+                            }
+                        } footer: {
+                            Text("Some servers hide their share list. A share name can always be entered manually.")
+                        }
+                    }
                 }
                 Section {
                     if let message { Text(message).foregroundStyle(.secondary) }
@@ -154,7 +171,31 @@ struct NetworkFolderForm: View {
             case nil: port = String(kind.defaultPort)
             }
         }
-        .onDisappear { discovery.stop(); password = "" }
+        .onChange(of: [host, port, username, domain, password, String(guest)]) {
+            listing?.cancel()
+            listing = nil
+            volumes.removeAll()
+            message = nil
+        }
+        .onDisappear { listing?.cancel(); discovery.stop(); password = "" }
+    }
+
+    private func loadVolumes() {
+        guard let port = UInt16(port), listing == nil else { return }
+        volumes.removeAll()
+        message = nil
+        listing = Task {
+            defer { if !Task.isCancelled { listing = nil } }
+            do {
+                let names = try await SMBShare.volumes(host: host, port: port, username: guest ? nil : username,
+                    password: guest ? nil : password, domain: guest ? "" : domain)
+                try Task.checkCancellation()
+                volumes = names
+                if names.isEmpty { message = "No visible shares. Enter a share name manually." }
+            } catch {
+                if !Task.isCancelled { message = "Couldn’t list shares. Check the account or enter a share name." }
+            }
+        }
     }
 
     private func submit() {

@@ -5,6 +5,7 @@ import Foundation
 @main struct CheckScale {
     static func main() async throws {
         let count = 10_000
+        try await checkFiles(count)
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let account = try Account(source: .playlist, address: "https://example.invalid/list.m3u")
         var playlist = "#EXTM3U\n"
@@ -53,4 +54,37 @@ import Foundation
         let all = try await index.search("News 21", now: now)
         precondition(all.count == count && all.allSatisfy { $0.shows.count == 1 })
     }
+}
+
+private struct FolderFixture: FileSource {
+    let count: Int
+
+    func list(_ path: String) async throws -> [FileEntry] {
+        guard path.isEmpty else { throw PlaybackIssue.invalidData }
+        return (0..<count).flatMap { number in
+            ["mkv", "en.srt", "fr.forced.vtt"].map { ext in
+                FileEntry(path: "Film.\(number).\(ext)", directory: false, size: 8)
+            }
+        }
+    }
+
+    func info(_ path: String) async throws -> FileEntry { throw PlaybackIssue.invalidData }
+
+    func read(_ path: String, from offset: Int64, count: Int) async throws -> Data {
+        guard count == 8, offset == 0, path.hasSuffix(".mkv"),
+              var number = UInt64(path.split(separator: ".")[1]) else { throw PlaybackIssue.invalidData }
+        return withUnsafeBytes(of: &number) { Data($0) }
+    }
+}
+
+private func checkFiles(_ count: Int) async throws {
+    let start = ContinuousClock.now
+    let index = try await FileIndex().rebuilding(from: FolderFixture(count: count))
+    let indexed = ContinuousClock.now
+    precondition(index.videos.count == count && index.videos.allSatisfy { $0.subtitles.count == 2 })
+    let matches = index.results(search: "Film.\(count - 1).mkv")
+    let searched = ContinuousClock.now
+    precondition(matches.count == 1 && matches[0].subtitles.contains("Film.\(count - 1).fr.forced.vtt"))
+    print("File index", count, "videos and", 2 * count, "sidecars", start.duration(to: indexed))
+    print("File search", indexed.duration(to: searched))
 }

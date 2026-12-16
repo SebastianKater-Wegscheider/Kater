@@ -93,7 +93,19 @@ public struct FileIndex: Codable, Sendable {
             let files = entries.filter { !$0.directory }
             var paths = [String: String]()
             for file in files { paths[file.name.lowercased()] = file.path }
-            let captions = files.filter { ["srt", "vtt", "ass", "ssa"].contains(($0.name as NSString).pathExtension.lowercased()) }
+            // Index every matching stem once. Both "Title.srt" and
+            // "Title.en.forced.srt" match "Title", even when it contains dots.
+            let stems = Set(files.map { ($0.name as NSString).deletingPathExtension.lowercased() })
+            var captions = [String: [String]]()
+            for file in files {
+                let name = file.name.lowercased()
+                guard ["srt", "vtt", "ass", "ssa"].contains((name as NSString).pathExtension) else { continue }
+                for dot in name.indices where name[dot] == "." {
+                    let prefix = String(name[..<dot])
+                    if stems.contains(prefix) { captions[prefix, default: []].append(file.path) }
+                }
+            }
+            var metadata = [String: ([String: String], [LibraryScore])]()
             for file in files {
                 try Task.checkCancellation()
                 let name = singleName ?? file.name
@@ -110,15 +122,20 @@ public struct FileIndex: Codable, Sendable {
                 var info = [String: String]()
                 var ratings = [LibraryScore]()
                 if let path = paths[stem + ".nfo"] ?? paths["movie.nfo"] {
-                    let bytes = try await source.read(path, from: 0, count: 512 * 1024)
-                    (info, ratings) = NFO.metadata(bytes)
+                    if let cached = metadata[path] {
+                        (info, ratings) = cached
+                    } else {
+                        let bytes = try await source.read(path, from: 0, count: 512 * 1024)
+                        (info, ratings) = NFO.metadata(bytes)
+                        if path == paths["movie.nfo"] { metadata[path] = (info, ratings) }
+                    }
                 }
                 let parsed = Self.parse(base)
                 let season = info["season"].flatMap(Int.init) ?? parsed.season
                 let episode = info["episode"].flatMap(Int.init) ?? parsed.episode
                 let poster = [stem + "-poster.jpg", stem + ".jpg", stem + ".png", "poster.jpg", "poster.png", "folder.jpg"]
                     .compactMap { paths[$0] }.first
-                let sidecars = captions.filter { $0.name.lowercased().hasPrefix(stem + ".") }.map(\.path).sorted()
+                let sidecars = captions[stem]?.sorted() ?? []
                 var ids = [String: String]()
                 for name in ["imdb", "tmdb", "tvdb"] { ids[name] = info[name + "id"] }
                 let video = Video(id: id, path: file.path, title: info["title"] ?? parsed.title,

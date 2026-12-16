@@ -102,6 +102,8 @@ struct PlaybackDetails: View {
                     if let ticket = playback.ticket {
                         LabeledContent("Player", value: ticket.engine.rawValue)
                         Text(ticket.route.descriptionKey)
+                        if let detail = ticket.route.explanation { Text(detail).font(.callout) }
+                        if let recovery = playback.recovery { Text(recovery.rawValue).font(.callout) }
                         if let reason = ticket.version?.explanation { Text(reason).font(.callout) }
                         ForEach(ticket.compatibleAudio) { track in
                             Button("Use Original Audio · \(track.label)") {
@@ -149,6 +151,8 @@ struct PlaybackDetails: View {
                     } else if playback.choice?.isLive == true {
                         LabeledContent("Player", value: playback.mpv == nil ? "AVPlayer" : "MPV")
                         Text(playback.liveRoute.descriptionKey)
+                        if let detail = playback.liveRoute.explanation { Text(detail).font(.callout) }
+                        if let recovery = playback.recovery { Text(recovery.rawValue).font(.callout) }
                         if let mpv = playback.mpv {
                             if let decoder = mpv.hardwareDecoder { LabeledContent("Video decoder", value: decoder) }
                             LabeledContent("Buffered", value: mpv.buffered.formatted(.number.precision(.fractionLength(1))) + " s")

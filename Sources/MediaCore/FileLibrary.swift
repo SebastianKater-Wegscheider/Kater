@@ -6,7 +6,7 @@ import Foundation
 public final class FileAccess: Sendable {
     public let root: URL
     private let scoped: Bool
-    private let relay: FileRelay?
+    fileprivate let relay: FileRelay?
     public init(_ root: URL) {
         self.root = root
         scoped = root.startAccessingSecurityScopedResource()
@@ -197,7 +197,7 @@ public struct FileLibrary: Codable, Identifiable, Sendable {
             let info = try await remote.info(video.path)
             guard !info.directory, let size = info.size, size > 0 else { throw PlaybackIssue.missing }
             let relay = FileRelay()
-            file = try await relay.start(source: remote, path: video.path, size: size)
+            file = try await relay.start(source: remote, path: video.path, size: size, modified: info.modified)
             access = FileAccess(streaming: file, relay: relay)
             source = remote
         } else {
@@ -231,6 +231,8 @@ public struct FileLibrary: Codable, Identifiable, Sendable {
 
 public struct FilePlayback: Sendable {
     private let access: FileAccess
+    public var usesRelay: Bool { access.relay != nil }
+    public var relayFailure: PlaybackIssue? { get async { await access.relay?.failure } }
     public let library: UUID
     public let url: URL
     public let item: Film

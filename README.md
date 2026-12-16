@@ -22,11 +22,12 @@ Mac Home and the movie library on iPad. Captured in a local preview build and Si
 
 ## Features and project status
 
-**0.1.0 (36) · Private development build.** No public TestFlight or App Store release yet.
+**0.1.0 (37) · Private development build.** No public TestFlight or App Store release yet.
 
 - **Jellyfin** stores playback progress. Kater uses language and track roles to preserve audio and subtitle preferences across episodes.
 - **[Files and downloads](docs/GUIDE.md#files-and-downloads)** keep selected local videos and permitted Jellyfin originals available on Mac, iPhone and iPad.
 - **[Network folders](docs/BUILD-36.md)** support read-only SMB 2/3 and NFSv3. Browse folders, search episodes and resume files from a NAS on iPhone, iPad, Mac or Apple TV.
+- **[Playback details](docs/BUILD-37.md)** explain the selected player, direct playback, stream copying, audio conversion and video conversion. Interrupted network reads can retry from the same byte offset.
 - **[WebDAV](docs/BUILD-35.md#nextcloud)** supports read-only browsing and playback from HTTPS folders. Local Nextcloud checks covered seeking, password renewal and interrupted transfers.
 - **Household profiles** separate saved connections, lists and playback choices. A local PIN is optional.
 - **[Plex](docs/GUIDE.md#plex)** supports experimental code pairing, Plex Home profiles and direct files on shared or owned servers. Live account validation is pending.
@@ -38,7 +39,7 @@ Mac Home and the movie library on iPad. Captured in a local preview build and Si
 - **Live TV** works independently of Jellyfin. An M3U playlist or Xtream account provides channels, with support for XMLTV schedules, favourites and catch-up on compatible playlists.
 - **Playback** uses AVPlayer or mpv to play compatible files locally, reducing the load on small home servers. By default, Jellyfin may repackage streams without re-encoding audio or video. [Direct Play only](docs/GUIDE.md#jellyfin-playback-on-a-low-power-server) also prevents repackaging.
 
-Kater began as a Swift player for a single Jellyfin library. Several Jellyfin libraries, M3U playlists and Xtream accounts can now share one Home screen. Search spans the connected sources, while each login keeps its own artwork, favourites and playback positions. [Changes in builds 32–35](docs/ROADMAP-DELIVERY.md) list the new features and their limits. [Build checks](docs/BUILD-36.md) cover the latest service integrations and outstanding limitations. The [vision](MANIFESTO.md) and [roadmap](ROADMAP.md) cover the next steps toward a single library across servers and files.
+Kater began as a Swift player for a single Jellyfin library. Several Jellyfin libraries, M3U playlists and Xtream accounts can now share one Home screen. Search spans the connected sources, while each login keeps its own artwork, favourites and playback positions. [Changes in builds 32–37](docs/ROADMAP-DELIVERY.md) list the new features and their limits. [Build checks](docs/BUILD-37.md) cover the latest service integrations and outstanding limitations. The [vision](MANIFESTO.md) and [roadmap](ROADMAP.md) cover the next steps toward a single library across servers and files.
 
 ## Building and testing
 

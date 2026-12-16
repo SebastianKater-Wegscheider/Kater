@@ -1,6 +1,6 @@
 # First release candidate
 
-Planning scope for build 36, 16 December 2026. A check in the [roadmap](../ROADMAP.md) records the specified engineering evidence. Nothing on this page constitutes release approval. Signing, redistribution review, device acceptance and the second-person field test remain open.
+Planning scope for build 37, 16 December 2026. A check in the [roadmap](../ROADMAP.md) records the specified engineering evidence. Nothing on this page constitutes release approval. Signing, redistribution review, device acceptance and the second-person field test remain open.
 
 ## Acceptance by source
 

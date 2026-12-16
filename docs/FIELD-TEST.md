@@ -58,3 +58,9 @@ These [local results](BUILD-32.md) use synthetic media. Physical-device entries 
 | Mac, MPEG-TS | A full repeat passed after one timeout at the final HD opening. Repeated drops produced a visible error and stopping during a retry cancelled it. | Weak network, physical remote and sustained HD sport |
 | Apple TV to iPhone, Simulator 27.2 | Episode position and selected tracks matched at 18:42. The iPhone live switch later reported offline. | Repeat the complete switch sequence and reverse direction on iPhone, iPad and Apple TV |
 | Mac, two HLS tiles | The selected tile alone had audio. Closing the tile and closing the session released their players. | Thermal behaviour, provider counters and Back on Siri Remote |
+
+## Build 37 engineering observations
+
+The [build 37 report](BUILD-37.md) records the local upgrade, direct-play, timing, recovery and memory measurements. The iPhone to Apple TV and Apple TV to iPad Simulator handoffs preserved position and track selection. iPhone and TV each passed ten channel changes with a peak of one provider connection. The iPad run reached Home after 106.217 s and a stream with missing guide data became ready after 29.666 s. Separate login, main-thread work and time to the first video frame when repeating those cases.
+
+Hardware acceptance remains open. Include sleep and wake on a NAS, denied LAN access, interruptions during seeks, a 30-minute continuous live session, route changes, remote controls and memory pressure on each supported device family. The 30-minute media timing fixture and shorter Mac playback runs cover separate engineering checks.

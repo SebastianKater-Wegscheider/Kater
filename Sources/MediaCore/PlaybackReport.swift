@@ -13,6 +13,26 @@ public struct PlaybackReport: Sendable {
         case transport = "MPEG-TS · MPV"
         case relay = "MPEG-TS relay"
         case opening = "Opening"
+
+        public var explanation: String? {
+            switch self {
+            case .none, .opening: nil
+            case .direct: "The player reads the original media. No server conversion was requested."
+            case .remux: "The server repackages the original video and audio into a compatible stream."
+            case .audioOnly: "The server converts the selected audio track and copies the original video."
+            case .transcode: "The requested stream allows the server to convert video for playback compatibility or bandwidth."
+            case .live: "The player opens the live stream supplied by the provider."
+            case .transport: "mpv reads the provider’s transport stream directly."
+            case .relay: "Kater repackages the live transport stream locally for AVPlayer."
+            }
+        }
+    }
+
+    public enum Recovery: String, Sendable {
+        case localDecoder = "AVPlayer could not open the original stream. Retried with mpv."
+        case streamCopy = "mpv could not start. Requested a stream copy with the original tracks."
+        case liveAlternative = "Direct live playback could not start. Retried with AVPlayer."
+        case reconnect = "The connection dropped. Retried the same source."
     }
     public enum State: String, Sendable {
         case idle = "Idle"
@@ -28,6 +48,7 @@ public struct PlaybackReport: Sendable {
     public init(
         route: Route, state: State, issue: PlaybackIssue?, connected: Set<Source>,
         issues: [Source: PlaybackIssue], missingGuides: Set<Source>, pending: Bool,
+        engine: PlaybackEngine? = nil, recovery: Recovery? = nil,
         build: [String: String] = [:]
     ) {
         func field(_ key: String, _ pattern: String) -> String? {
@@ -53,6 +74,9 @@ public struct PlaybackReport: Sendable {
             "Playback · \(state.rawValue)",
             "Method · \(route.rawValue)",
         ]
+        if let engine { rows.append("Player · " + engine.rawValue) }
+        if let explanation = route.explanation { rows.append(explanation) }
+        if let recovery { rows.append("Recovery · " + recovery.rawValue) }
         if let issue { rows.append("Playback issue · \(issue.localizedDescription)") }
         for source in Source.allCases {
             if let error = issues[source] {

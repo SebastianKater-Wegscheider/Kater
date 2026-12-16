@@ -125,6 +125,7 @@ final class Playback {
         var firstPicture: ContinuousClock.Instant?
     #endif
     private(set) var reconnecting = false
+    private(set) var recovery: PlaybackReport.Recovery?
     private(set) var position = 0.0
     private var seekState = PlaybackSeek()
     var seekPreview: Double? { seekState.preview }
@@ -586,6 +587,7 @@ final class Playback {
         let id = generation
         choice = selection
         reconnecting = afterInterruption
+        recovery = afterInterruption ? .reconnect : copyFallback ? .streamCopy : useAVTransport ? .liveAlternative : nil
         liveRoute = .opening
         if case .channel(let channel, _) = selection {
             selectedChannelID = channel.id
@@ -708,6 +710,7 @@ final class Playback {
                         player.replaceCurrentItem(with: nil)
                         audioGroup = nil
                         ticket = try original.usingMPV()
+                        recovery = .localDecoder
                         beganEarly = try await startMPV()
                     }
                 }
@@ -784,6 +787,13 @@ final class Playback {
                 while !Task.isCancelled {
                     try await Task.sleep(for: .milliseconds(self.captions == nil && !self.usingDownloadedSubtitles ? 250 : 80))
                     if let relay, let issue = await relay.issue { throw issue }
+                    try Task.checkCancellation()
+                    // EOF on a truncated relay response is not a completed film.
+                    if case .file(let file) = selection, file.usesRelay,
+                       item?.status == .failed || mpv?.failed == true || mpv?.ended == true,
+                       let failure = await file.relayFailure {
+                        throw failure
+                    }
                     try Task.checkCancellation()
                     if let item, item.status == .failed { throw Self.playbackError(item) }
                     if selection.isLive, let mpv {
@@ -877,10 +887,21 @@ final class Playback {
                         afterInterruption: afterInterruption, useAVTransport: true, requestedAt: requestedAt)
                     return
                 }
-                // One reconnect only after an established, playing channel drops.
-                // Busy, missing and rejected sources always need an explicit action.
-                if selection.isLive, began, !paused, !afterInterruption, failure == .offline, pendingChannel == nil {
-                    play(selection, afterInterruption: true, useAVTransport: useAVTransport)
+                // A provider can close the new input just as the previous
+                // station releases its slot. Allow one retry for that switch
+                // or an established stream, never for a denial or a busy slot.
+                if case .channel(let station, _) = selection, !paused, !afterInterruption,
+                   failure == .offline, pendingChannel == nil,
+                   began || (tunedID != nil && tunedID != station.id && liveRoute != .opening) {
+                    play(selection, afterInterruption: true, useAVTransport: useAVTransport,
+                         requestedAt: began ? .now : requestedAt)
+                    return
+                }
+                if case .file(let file) = selection, file.usesRelay, began, !afterInterruption, failure == .offline {
+                    // Reuse the lease and the current timeline. A second failure
+                    // remains visible until an explicit retry.
+                    play(selection, at: pendingSeek ?? position, startPaused: paused, afterInterruption: true,
+                         preferMPV: ticket?.engine == .mpv)
                     return
                 }
                 // Only an unchanged stream-copy retry is allowed. Never turn
@@ -1307,7 +1328,7 @@ final class Playback {
         if let choice {
             play(
                 choice, audio: ticket?.audioIndex, captions: ticket?.captionIndex, at: ticket == nil ? requestedPosition : position,
-                startPaused: paused)
+                startPaused: paused, preferMPV: ticket?.engine == .mpv)
         }
     }
 
@@ -1501,6 +1522,7 @@ final class Playback {
         nextEpisode = nil
         choice = nil
         reconnecting = false
+        recovery = nil
         channelOrder = ChannelOrder()
         operation = Task {
             await ended.value

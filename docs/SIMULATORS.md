@@ -48,6 +48,14 @@ python3 scripts/check-simulator.py tv --playback resume
 python3 scripts/check-simulator.py pad --playback resume --settle 145
 ```
 
+For the build 37 upgrade check, use a checkout with the build 35 commit and run the following command while other builds are idle.
+
+```sh
+python3 scripts/check-simulator.py phone --playback origin --upgrade-35 --measure --boot-timeout 1200 --settle 55
+```
+
+The runner extracts build 35 from commit `d24e4fcb16ac` into a temporary source directory. A fresh simulator opens its AVPlayer-only debug build against the loopback fixtures, reaches Home and terminates. The current development build installs over it. The runner checks an Application Support receipt and launches playback. The launch measurement starts just before the Simulator launch command and includes the fixture login, Home signal delay and polling. It excludes device boot and the requested settling period. The [encrypted storage test](../Tests/MediaCoreTests/StorageTests.swift) independently checks saved file choices because the simulated provider sessions are temporary.
+
 The runner chooses the newest installed compatible runtime. It builds for testing, creates a temporary simulator, installs the debug build and copies the synthetic Jellyfin password to a private cache file inside that app’s container. It deletes the temporary simulator on exit. Keep the generated files under `.local` private. The simulator code accepts only the generated fixture setup. These options are absent from device and release builds.
 
 - **Origin** starts the generated episode at 18:34 with the original German audio and English subtitles selected. The caption appears at 18:40. Playback advances to 18:42 before pausing. The check waits for the server to acknowledge the position.

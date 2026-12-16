@@ -32,6 +32,26 @@ struct LegacyLibrary {
         try #require(box.combined).write(to: directory.appending(component: file), options: .atomic)
     }
 
+    /// Build 35 persisted no network-share field. Keep that schema independent
+    /// of the current Codable implementation, including its AES-GCM context.
+    func seedFileIndex35() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var add = query
+        add[kSecAttrAccount as String] = "files/v1"
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        add[kSecValueData as String] = key.withUnsafeBytes { Data($0) }
+        guard SecItemAdd(add as CFDictionary, nil) == errSecSuccess else { throw PlaybackIssue.keychain }
+        let video: [String: Any] = ["id": "movie", "path": "Film.mp4", "title": "Film",
+                                    "identifiers": [String: String](), "subtitles": ["Film.en.srt"]]
+        let changes: [String: Any] = ["seconds": 51.5, "correctedTitle": "Saved title", "favourite": true]
+        let index: [String: Any] = ["videos": [video], "choices": ["movie": changes]]
+        let location: [String: Any] = ["name": "Folder", "bookmark": Data([1, 2, 3]),
+                                        "id": playlist.uuidString, "index": index]
+        let bytes = try PropertyListSerialization.data(fromPropertyList: [location], format: .binary, options: 0)
+        let box = try AES.GCM.seal(bytes, using: key, authenticating: Data("files/v1".utf8))
+        try #require(box.combined).write(to: directory.appending(component: "files.v1"), options: .atomic)
+    }
+
     func seed() throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for (type, uuid) in [("Jellyfin", jellyfin), ("M3U", playlist), ("Xtream Codes", xtream)] {
@@ -103,6 +123,27 @@ struct LegacyLibrary {
 
 private let storageFixtures = ProcessInfo.processInfo.environment["PLAYER_STORAGE_FIXTURES"] == "1"
     || ProcessInfo.processInfo.environment["PLAYER_FIXTURES"] == "1"
+
+@Test(.enabled(if: storageFixtures)) @MainActor
+func freshInstallAndBuild35FileUpgrade() async throws {
+    let fixture = LegacyLibrary()
+    defer { fixture.cleanup() }
+    let vault = Vault(service: fixture.service)
+    #expect(try await vault.fileLibraries().isEmpty)
+    try fixture.seedFileIndex35()
+    let locations = try await vault.fileLibraries()
+    let file = try #require(locations.first)
+    #expect(file.id == fixture.playlist)
+    #expect(file.share == nil && file.webDAV == nil)
+    #expect(file.index.choices["movie"]?.seconds == 51.5)
+    #expect(file.index.choices["movie"]?.favourite == true)
+    #expect(file.index.results(search: "Saved title").first?.subtitles == ["Film.en.srt"])
+    try await vault.saveFileLibraries(locations)
+    let restored = try await Vault(service: fixture.service).fileLibraries()
+    #expect(restored.first?.index.choices == file.index.choices)
+    try await vault.saveFileLibraries([])
+    #expect(try await Vault(service: fixture.service).fileLibraries().isEmpty)
+}
 
 @Test(.enabled(if: storageFixtures)) @MainActor
 func restoreBuild31Storage() async throws {

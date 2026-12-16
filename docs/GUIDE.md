@@ -64,7 +64,7 @@ On Mac, iPhone and iPad, open **Files** and choose a file or folder. Mac also ac
 
 In **Files**, select **Connect SMB** or **Connect NFS**. Enter the server name or IP address, or use **Find Nearby Servers** to look for Bonjour advertisements on the local network. Discovery can require local network access. Verify the selected host before providing credentials.
 
-- For SMB 2/3, provide an account, password and optional domain, or explicitly enable **Guest**. Enter a share name directly. A subfolder limits the scan. Use **Manage Location → Reconnect** to replace the password for the same account. SMB is available in the development and hybrid builds.
+- For SMB 2/3, provide an account, password and optional domain, or explicitly enable **Guest**. Use **List Shares** to request visible disk shares or enter a share name directly. A subfolder limits the scan. Use **Manage Location → Reconnect** to replace the password for the same account. SMB is available in the development and hybrid builds.
 - For NFSv3, enter the absolute export path such as `/Media`. Leave the mount port blank for automatic discovery or supply the server’s fixed mount port. The export must allow read access for the anonymous user. Only use NFS on trusted networks because the traffic is unencrypted.
 
 A first scan reads parts of each video and looks for matching metadata, artwork and subtitles. **Manage Location → Browse Folders** shows the directory hierarchy of indexed videos. Search and favourites span the whole index. **Rescan** refreshes a location. An interrupted scan retains the previous listing. Removing a location clears the saved access details and local history. Media files on the server remain untouched. Local playback needs an active connection to the share.

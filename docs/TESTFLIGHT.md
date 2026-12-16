@@ -33,6 +33,13 @@ xcodegen generate --spec testflight.yml
 open KaterTestFlight.xcodeproj
 ```
 
+### Additional checks for builds 36 and 37
+
+- Check that the [hybrid archives](BUILD-36.md#packaging-and-acceptance) contain matching SMB and player frameworks, notices and corresponding source bundles. The AVPlayer-only project omits SMB.
+- Try both a clean install and an upgrade over build 35. Verify that saved libraries, positions, custom titles and favourites survive. Check removal and denied local network access.
+- Discover a nearby server, connect manually and try signed SMB, guest SMB and anonymous NFSv3. Interrupt a scan, wake a sleeping NAS and change networks while streaming. Check subtitle timing and seeking on a large MKV.
+- Compare the requested route in Playback Details with the provider’s actual activity. Inspect the exported report for private data. Repeat long playback, memory checks and channel switching on each device family. See [build 37](BUILD-37.md).
+
 ### Additional checks for build 35
 
 Check [Trakt](BUILD-35.md#trakt) with an authorised application and test account on each platform. Verify code approval, token refresh, withdrawal, profile switching, rating removal and the sharing defaults. Confirm which public identifiers and events leave the device. Compare the remote activity with an independent Trakt session. An interrupted completion must produce at most one new watch. Confirm the media server’s own resume state survives a conflicting Trakt entry. Review the service policy and privacy disclosures against the release settings.

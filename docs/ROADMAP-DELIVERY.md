@@ -1,8 +1,8 @@
 # What changed since the roadmap request
 
-**Kater 0.1.0 · Builds 32–35 · 15 December 2026**
+**Kater 0.1.0 · Builds 32–37 · 16 December 2026**
 
-The comparison starts with the saved build 31 working tree, including changes that already existed outside Git. Since then, **49 more [roadmap](../ROADMAP.md) entries have been checked**. A1 was checked in build 31. That brings the total to **50 of 76**. The [26 remaining entries](#implemented-in-part-and-still-open) include 14 with partial implementations or local checks. Several entries contribute to a single feature. Counts also include testing, preparation and research.
+The comparison starts with the saved build 31 working tree, including changes that already existed outside Git. Since then, **50 more [roadmap](../ROADMAP.md) entries have been checked**. A1 was checked in build 31. That brings the total to **51 of 76**. The [25 remaining entries](#implemented-in-part-and-still-open) include 15 with partial implementations or local checks. Several entries contribute to a single feature. Counts also include testing, preparation and research.
 
 | Build | Newly checked | Total | What changed |
 | --- | ---: | ---: | --- |
@@ -10,15 +10,18 @@ The comparison starts with the saved build 31 working tree, including changes th
 | [33](BUILD-33.md) | 4 | 46 | Plex, optional TMDB identification and named ratings. |
 | [34](BUILD-34.md) | 2 | 48 | OpenSubtitles search, preview and optional automatic downloads. |
 | [35](BUILD-35.md) | 2 | 50 | Trakt history, sharing and ratings. Nextcloud WebDAV integration checks. |
+| [36](BUILD-36.md) | 0 | 50 | SMB and NFS file libraries, folder browsing and playback over a local relay. |
+| [37](BUILD-37.md) | 1 | 51 | NFS acceptance against the shared network fixture, playback recovery, large files and diagnostics. |
 
-The [setup guide](GUIDE.md) covers the new controls. The [candidate checklist](CANDIDATE.md) separates local evidence from live-service, hardware and distribution checks. The build 35 test runs covered **159 distinct passing tests**. A live channel switch in iPhone Simulator remains unresolved.
+The [setup guide](GUIDE.md) covers the new controls. The [candidate checklist](CANDIDATE.md) separates local evidence from live-service, hardware and distribution checks. Build 37 covered **170 distinct passing tests** across the main and dedicated server runs. See the [latest checks](BUILD-37.md) for channel switching and outstanding device tests.
 
 Build 31 already had Jellyfin playback and progress, M3U, Xtream, XMLTV, AVPlayer, the hybrid mpv/FFmpeg build, autoplay, intro/recap/credit skipping, a queue, countdown, sleep timer, spoiler controls and language preferences. Earlier branding, screenshots, English documentation and licensing work also predate this report.
 
-## Builds 33–35 in detail
+## Builds 33–37 in detail
 
 | Item | Change |
 | --- | --- |
+| E7 | Implemented read-only NFSv3. The same [test library](../scripts/network_media.py) passed title and episode search, subtitle loading, AVPlayer and mpv playback on NFS, signed SMB and Nextcloud. |
 | C3 | Added experimental [Plex](BUILD-33.md#plex) pairing, Home profiles and PINs, owned and shared libraries, and local or remote HTTPS selection. Single-part direct files support embedded tracks, versions, resume, watched status, chapters and skip markers. Saved titles stay local. Real-account acceptance remains open. |
 | E4 | Added [Identify with TMDB](GUIDE.md#optional-file-identification) with permission per folder. Search uses an explicit title, type, language and supplied token. Confirmed matches persist offline. Local edits and NFO metadata take precedence. |
 | F6, P13 | Show [named ratings](BUILD-33.md#file-identification-and-ratings) and scales when provided by NFO files, Plex or an approved TMDB result. Generic scores retain their original labels. No direct requests go to IMDb or Rotten Tomatoes. |
@@ -116,10 +119,11 @@ Updated the README, setup guide, version number, Mac bookmark entitlement, URL r
 
 | Item | Available now | Evidence still required |
 | --- | --- | --- |
-| A3, I2 | Mac playback, recovery, migration, source isolation and partial Simulator handoff checks | Current-build acceptance in both directions, fresh install, update, iPad and the full eight-source scenario |
+| A3, I2 | Mac playback, recovery and migration. [Build 37](BUILD-37.md#simulator-upgrade-and-playback) passed the iPhone upgrade, handoffs from iPhone to Apple TV and Apple TV to iPad, and ten changes on both phone and TV simulators. | Hardware latency, controls, sustained playback and the full source matrix on a signed candidate |
 | A4, I3, I4 | Local hybrid archive tooling, native library checks and updated privacy/packaging checks | Distribution rights, complete notices, privacy and service review, signed clean-checkout builds and device acceptance |
 | C4 | Local Jellyfin integration and isolated Emby, Connect and Plex tests | Authorised Emby and Plex server runs, versions, profiles and full service matrix |
 | E1 | System picker and stored access on Mac, iPhone and iPad. Mac bookmark reopening passed. | Removable drives, revoked access, iCloud file providers and Apple TV availability |
+| E5 | Guest and signed SMB, disk share enumeration, Bonjour discovery UI, range reads and reconnection after a server restart | LAN discovery and a sleeping NAS |
 | F1, F2 | Versioned source mapping, conflict handling, local profile state and stable file matching | iCloud transport, account changes, deletion propagation and multi-device remapping |
 | G4 | A downloaded episode resumed at 18:42 with its provider disabled and sent one stop to its owner on reconnect. Renewing a login preserved downloads. Removing it cleared its folder and preserved the other account’s complete and partial copies. | Airplane Mode, physical storage pressure and interruption on a device |
 | H6 | Connection-aware CarPlay data paths and simulator test hooks | Entitlement, full source matrix, audio interruptions and in-vehicle checks |
@@ -127,11 +131,11 @@ Updated the README, setup guide, version number, Mac bookmark entitlement, URL r
 | P17 | iPhone and iPad edge double-tap seeking, brightness and volume controls, hold for 2× and a control lock | Gesture, accessibility, travel and device tests |
 | P18 | Apple TV jog-wheel processing, quick subtitle toggle, chapter access, Last Channel and profile selection | Physical Siri Remote behaviour, focus and Back navigation |
 
-Other open entries cover second-person testing and release (A5, I5–I6), SMB and NFS (E5, E7), cloud-drive authentication and connectors (G1–G2), additional network protocols (H1), AirPlay/Picture in Picture certification, Cast and Top Shelf (H3, P10), AirDrop and Wi-Fi transfers (H4), and hardware frame-rate and dynamic-range matching (P8).
+Other open entries cover second-person testing and release (A5, I5–I6), cloud-drive authentication and connectors (G1–G2), additional network protocols (H1), AirPlay/Picture in Picture certification, Cast and Top Shelf (H3, P10), AirDrop and Wi-Fi transfers (H4), and hardware frame-rate and dynamic-range matching (P8).
 
 ## Verification snapshot
 
-The following measurements are from build 32. For later results, see [build 33](BUILD-33.md), [build 34](BUILD-34.md) and [build 35](BUILD-35.md).
+The following measurements are from build 32. For later results, see [build 33](BUILD-33.md), [build 34](BUILD-34.md), [build 35](BUILD-35.md), [build 36](BUILD-36.md) and [build 37](BUILD-37.md).
 
 - **Unsigned hybrid archives passed** for iOS and tvOS on arm64 and macOS on Intel and Apple silicon. The 15 December archive set `20261215T120933Z` passed a separate verification run. All 12 entries in the staged player source checksum manifest matched. Distribution approval is pending.
 - The 15 December fixture run discovered 136 core tests. **135 ran and passed**. One HTTP range test was skipped because it needs its own server. It passed in the separate six-test file run. Both mpv tests passed, giving **138 distinct passing tests across the runs**.

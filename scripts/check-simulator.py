@@ -40,6 +40,7 @@ def playback(device, cache, folder, role, measure, continuity):
         args.append("--measure-starts")
     if continuity:
         args.append("--continuity")
+    launched = time.monotonic()
     sim("launch", device, "cloud.kater.player", *args)
     step = cache / "local-fixture-step"
     stages = {"home", "episode", "first", "second", "hls", "expired", "withoutGuide", "restored"}
@@ -81,6 +82,8 @@ def playback(device, cache, folder, role, measure, continuity):
             sim("io", device, "screenshot", pictures / "failure.png")
             raise SystemExit("Failed after " + ", ".join(sorted(seen)) + ": " + name)
         seen.add(name)
+        if name == "home":
+            print("Launch to fixture Home signal", round(time.monotonic() - launched, 3), "seconds", flush=True)
         if name.endswith("Leave"):
             sim("launch", device, "com.apple.Preferences")
             continue
@@ -120,9 +123,54 @@ def collect_frames(frames, folder):
     (folder / "frames.txt").write_text("\n".join(rows) + "\n")
 
 
+def build_previous(folder, scheme, platform, sdk):
+    """Build the last checked-in candidate in isolation, using no real account."""
+    source = folder / "previous"
+    source.mkdir()
+    archive = source / "previous.tar"
+    subprocess.run(["git", "archive", "-o", archive, "d24e4fcb16ac",
+                    "Config", "Sources", "Tests", "project.yml", "testflight.yml"], check=True)
+    subprocess.run(["tar", "-xf", archive, "-C", source], check=True)
+    archive.unlink()
+    logrun(folder / "previous-generate.log", "xcodegen", "generate", "--spec", source / "testflight.yml")
+    derived = folder / "previous-derived"
+    logrun(folder / "previous-build.log", "xcodebuild", "-project", source / "KaterTestFlight.xcodeproj",
+           "-scheme", scheme, "-configuration", "Debug", "-destination", f"generic/platform={platform} Simulator",
+           "-derivedDataPath", derived, "-jobs", "2", "ARCHS=arm64", "build")
+    return derived / f"Build/Products/Debug-{sdk}/Kater.app"
+
+
+def first_launch(device, bundle, password):
+    sim("install", device, bundle)
+    container = Path(sim("get_app_container", device, "cloud.kater.player", "data"))
+    cache = container / "Library/Caches"
+    cache.mkdir(exist_ok=True, parents=True)
+    marker = cache / "local-fixture-password"
+    with marker.open("xb") as dest, password.open("rb") as source:
+        os.fchmod(dest.fileno(), 0o600)
+        shutil.copyfileobj(source, dest)
+    begin = time.monotonic()
+    sim("launch", device, "cloud.kater.player", "--local-fixtures", "--playback-check", "--muted")
+    step = cache / "local-fixture-step"
+    while not step.exists() and time.monotonic() - begin < 90:
+        time.sleep(0.25)
+    if not step.exists() or not step.read_text().startswith("home "):
+        raise SystemExit("Previous build did not reach fixture Home")
+    print("Fresh build 35 launch to fixture Home signal", round(time.monotonic() - begin, 3), "seconds", flush=True)
+    sim("terminate", device, "cloud.kater.player")
+    marker.unlink(missing_ok=True)
+    step.unlink()
+    receipt = uuid.uuid4().hex
+    support = container / "Library/Application Support"
+    support.mkdir(exist_ok=True, parents=True)
+    (support / "upgrade-receipt").write_text(receipt)
+    return receipt
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("device", choices=["phone", "pad", "tv"])
+    parser.add_argument("--upgrade-35", action="store_true", help="Launch build 35 before installing the current build in place.")
     parser.add_argument("--skip-build", action="store_true", help="Reuse a matching build-for-testing.")
     mobile_only = ("testAccessibleBrowsing", "testLibrary", "testOpening", "testNextEpisode", "testWatchlist",
                    "testBrowsePlayer", "testSchedule", "testSampleGuide", "testDiscovery", "testGlassPlayer", "testHeroNavigation")
@@ -145,6 +193,8 @@ def main():
         parser.error("Remote checks require tvOS.")
     if args.continuity and (args.device == "tv" or not args.playback):
         parser.error("--continuity needs --playback on phone or pad.")
+    if args.upgrade_35 and not args.playback:
+        parser.error("--upgrade-35 needs --playback.")
     if args.measure and not args.playback:
         parser.error("--measure needs --playback.")
     if args.boot_timeout <= 0:
@@ -181,6 +231,7 @@ def main():
                           + "-arm64.xctestrun")
     if not bundle.exists() or not runfile.exists():
         raise SystemExit("Build the simulator tests first.")
+    previous = build_previous(folder, scheme, platform, sdk) if args.upgrade_35 else None
     device = sim("create", "Kater Test " + uuid.uuid4().hex[:8], model["identifier"], runtime["identifier"])
     result = folder / "Run.xcresult"
     frames = None
@@ -195,8 +246,15 @@ def main():
                 sim("ui", device, option, setting)
                 if sim("ui", device, option) != setting:
                     raise SystemExit(f"Could not set {option} on the test simulator.")
+        receipt = first_launch(device, previous, password) if previous else None
         sim("install", device, bundle)
         container = Path(sim("get_app_container", device, "cloud.kater.player", "data"))
+        if receipt:
+            check = container / "Library/Application Support/upgrade-receipt"
+            if not check.is_file() or check.read_text() != receipt:
+                raise SystemExit("Upgrade did not retain the app's data container")
+            check.unlink()
+            print("In-place build 35 upgrade retained Application Support", flush=True)
         frames = container / "Library/Caches/local-fixture-frames"
         if password.is_file():
             marker = container / "Library/Caches/local-fixture-password"

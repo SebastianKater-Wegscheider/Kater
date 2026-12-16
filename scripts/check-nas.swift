@@ -34,6 +34,9 @@ struct CheckNAS {
             share = .nfs(try NFSShare(host: host, exportPath: "/Media", port: port, mountPort: port))
         } else {
             let guest = mode == "guest"
+            let names = try await SMBShare.volumes(host: host, port: port,
+                username: guest ? nil : "a", password: guest ? nil : "a")
+            try expect(names == ["Media"], "visible disk share enumeration")
             share = .smb(try SMBShare(host: host, port: port, share: "Media",
                 username: guest ? nil : "a", password: guest ? nil : "a"))
         }
@@ -89,7 +92,15 @@ struct CheckNAS {
             _ = try await original.rescanning()
             throw Failure(check: "disconnected share accepted")
         } catch is PlaybackIssue { print("Passed disconnected scan") }
-        try await request("restart")
+        // Ask for the same range while the server is still down. Both players
+        // use this loopback path and must receive exactly the original bytes.
+        let restart = Task {
+            try await Task.sleep(for: .milliseconds(450))
+            try await request("restart")
+        }
+        let recovered = try await range()
+        try await restart.value
+        try expect(recovered == reference, "interrupted range recovered across server restart")
         try expect(try await range() == reference, "active relay after server restart")
         let next = try await restored.rescanning()
         try expect(next.id == original.id && next.index.choices[video.id] == original.index.choices[video.id],

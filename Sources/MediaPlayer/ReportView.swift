@@ -28,7 +28,9 @@ extension Playback {
             route: route, state: state, issue: issue,
             connected: Set(library.accounts.keys), issues: library.issues,
             missingGuides: Set(library.ordered.compactMap { library.libraries[$0.id]?.guideFailed == true ? $0.source : nil }),
-            pending: reportFailed || library.journals.values.contains { !$0.positions.isEmpty })
+            pending: reportFailed || library.journals.values.contains { !$0.positions.isEmpty },
+            engine: ticket?.engine ?? (route == .transport ? .mpv : route == .live || route == .relay ? .avPlayer : nil),
+            recovery: recovery)
     }
 }
 

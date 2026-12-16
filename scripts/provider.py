@@ -120,9 +120,18 @@ class Provider(BaseHTTPRequestHandler):
                     return self.send("Invalid run", "text/plain", 400)
                 controlled = "&controlled=1" if query.get("controlled") == ["1"] else ""
                 lines = ["#EXTM3U"]
-                for action in ["once", "always", "stable", "busy", "missing", "reject", "unmarked"]:
+                for action in ["once", "always", "stable", "busy", "missing", "reject", "unmarked", "switch"]:
                     lines += [f"#EXTINF:-1,{action}", f"{base}/cases/{action}.ts?run={run}{controlled}"]
                 self.send("\n".join(lines), "audio/x-mpegurl")
+            elif path == "/cases/switch.ts":
+                key = "switch/" + query.get("run", ["fixture"])[0]
+                with lock:
+                    first = key not in interrupted
+                    interrupted.add(key)
+                if first:
+                    self.send("Temporarily offline", "text/plain", 503)
+                else:
+                    self.stream("movie.mp4")
             elif path == "/cases/busy.ts":
                 with lock:
                     stats["busy"] += 1

@@ -2,6 +2,7 @@ import Foundation
 import Network
 #if canImport(SMB2)
 internal import SMB2
+internal import SMB2.Raw
 #elseif KATER_SMB
 #error("The SMB-enabled build must link the SMB2 module")
 #endif
@@ -66,6 +67,32 @@ public struct SMBShare: Codable, FileSource {
     private func resolved(_ path: String) throws -> String {
         guard path.isEmpty || Self.validPath(path) else { throw PlaybackIssue.invalidAddress }
         return [folder, path].filter { !$0.isEmpty }.joined(separator: "/")
+    }
+
+    /// Share enumeration is a separate, user-initiated IPC connection. Do not
+    /// retain a privileged handle or silently retry with guest credentials.
+    public static func volumes(host: String, port: UInt16 = 445, username: String? = nil,
+                               password: String? = nil, domain: String = "") async throws -> [String] {
+        let session = try SMBShare(host: host, port: port, share: "IPC$", username: username, password: password, domain: domain)
+        #if canImport(SMB2)
+        return try await session.perform { context in
+            guard let reply = smb2_share_enum_sync(context, SMB2_SHARE_INFO_1) else { throw Self.failure(context) }
+            defer { smb2_free_data(context, reply) }
+            let listing = reply.pointee
+            guard listing.level == SMB2_SHARE_INFO_1.rawValue, listing.entries_read <= 4096,
+                listing.entries_read == 0 || listing.share_info.info_1 != nil else { throw PlaybackIssue.invalidData }
+            let entries = UnsafeBufferPointer(start: listing.share_info.info_1, count: Int(listing.entries_read))
+            let names = entries.compactMap { row -> String? in
+                guard row.type & 0x8000_0003 == 0, let raw = row.netname, let name = String(validatingCString: raw),
+                      valid(name), !name.hasSuffix("$") else { return nil }
+                return name
+            }
+            return Set(names).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        }
+        #else
+        _ = session
+        throw PlaybackIssue.unsupported
+        #endif
     }
 
     public func info(_ path: String) async throws -> FileEntry {

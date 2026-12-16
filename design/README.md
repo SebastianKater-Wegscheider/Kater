@@ -1,6 +1,6 @@
 # The first design review
 
-These early prototypes set the tasks for [Kater’s private alpha](../ALPHA.md). Compare them with the [running app](../README.md#screenshots) and the [story behind the artwork](../docs/BRANDING.md).
+These early prototypes set the tasks for [Kater’s private alpha](../ALPHA.md). Compare them with the [running app](../README.md#screenshots) and [Kater’s visual identity](../docs/BRANDING.md).
 
 **Find out whether the next thing to watch is where people expect it.** Start on the phone, pause an episode, then pick up the remote. Finally, try watching a match when the library goes offline.
 
@@ -41,7 +41,7 @@ Record the device, frame, first wrong turn, expected outcome and proposed revisi
 The linked local libraries come from Apple’s official [iOS and iPadOS 27 UI kit](https://www.figma.com/community/file/1651309003795292092/ios-and-ipados-27) and [macOS 27 UI kit](https://www.figma.com/community/file/1651309434229735362/macos-27), both updated 28 October 2026. The original Figma copies are in Downloads. The converted libraries are in `design/.local/`.
 
 - iPhone uses the kit’s status bar, four-slot search-role tab bar, Home indicator and regular Liquid Glass material. The imported tab background was resized to the original bounds. Custom tab icons replace missing symbol glyphs. iPad uses the large glass material for the sidebar.
-- Mac uses the kit’s standard window controls and large and medium Liquid Glass materials. The illustration, guide rows and programme content are original. FigCraft renders the imported glass layers. The designs use Helvetica Neue as a local fallback. Recheck type, materials and accessibility with native system controls.
+- Mac uses the kit’s standard window controls and large and medium Liquid Glass materials. The monochrome title cards, guide rows and programme content are original. FigCraft renders the imported glass layers. The designs use Helvetica Neue as a local fallback. Recheck type, materials and accessibility with native system controls.
 - TV focus frames and the CarPlay storyboard are original studies. Apple’s [design resources](https://developer.apple.com/design/resources/) list the tvOS UI kit in Sketch. Check the TV design on a real television and use Apple’s [CarPlay guidance](https://developer.apple.com/videos/play/wwdc2026/212/) for display states.
 
 The private working file retains editable Apple library instances. Keep the kits and working file local. Only the mock-up previews belong in Git. Apple Design Resources remain subject to the licence in each kit. Use these previews for reviewing the Apple app and leave the template content in the mock-ups.
@@ -70,7 +70,7 @@ Open the separate local file `design/First Run.figcraft` in FigCraft 0.20.0. Sel
 ### Handoff to the app
 
 - The Mac sign-in sheet keeps the verified server and username fixed, focuses the secure password field and preserves the previous storage choice. **Manage Connection** handles replacement or removal. Show the HTTP warning when relevant. Keyboard dismissal must leave saved progress intact.
-- Prefer a native form, secure text fields, toggles, buttons, sidebar and AVKit transport. Reserve the custom illustration for missing artwork. Use system title, headline, body and caption roles. Keep controls on a contrasting surface over bright video. Prefer a solid backdrop when Reduce Transparency is on. Focus and selection must be identifiable without colour.
+- Prefer a native form, secure text fields, toggles, buttons, sidebar and AVKit transport. Use a neutral background for missing artwork. Use system title, headline, body and caption roles. Keep controls on a contrasting surface over bright video. Prefer a solid backdrop when Reduce Transparency is on. Focus and selection must be identifiable without colour.
 - On TV, try Server → Username → Password → Remember → Connect. Verify the software keyboard, the remote, error focus and cancelling on hardware. The screens show the intended sequence and omit keyboard entry. For a live channel, verify that Back restores the launching row, including when a favourites filter is active.
 - For a busy stream, the first action returns to the guide. Only an explicit retry can request the stream again. In the walkthrough the second attempt succeeds. In the app the provider decides when a connection is free.
 - The prototype check found 37 reachable frames, 123 interaction destinations on the correct page and a route back from each frame. This checks links only. A participant walkthrough, contrast checks over representative video, VoiceOver and physical remote testing remain open.

@@ -128,7 +128,9 @@ def build_previous(folder, scheme, platform, sdk):
     source = folder / "previous"
     source.mkdir()
     archive = source / "previous.tar"
-    subprocess.run(["git", "archive", "-o", archive, "d24e4fcb16ac",
+    # Build 35 source tree. Tree IDs survive changes to commit author information.
+    previous_tree = "ca5de525b1badc6deb05a4781fc26eddfafcc343"
+    subprocess.run(["git", "archive", "-o", archive, previous_tree,
                     "Config", "Sources", "Tests", "project.yml", "testflight.yml"], check=True)
     subprocess.run(["tar", "-xf", archive, "-C", source], check=True)
     archive.unlink()

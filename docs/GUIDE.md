@@ -2,11 +2,11 @@
 
 [About Kater](../README.md) · [Mac setup](#try-it-on-mac) · [Jellyfin](#jellyfin-quick-connect) · [Playback settings](#jellyfin-playback-on-a-low-power-server) · [Live TV](#live-tv-and-the-programme-guide) · [Builds](#building-and-testing)
 
-These instructions cover the private development build. The [AVPlayer-only project](TESTFLIGHT.md) omits mpv. The [hybrid project](LGPL-BUILD.md) builds its own copy of mpv and FFmpeg. Run all commands from the repository root.
+These instructions cover Kater **0.1.0 (39)** from source. The [AVPlayer-only project](TESTFLIGHT.md) omits mpv. The [hybrid project](LGPL-BUILD.md) builds its own copy of mpv and FFmpeg. Run all commands from the repository root.
 
 ## Try it on Mac
 
-Use a Mac with macOS 26 or later and Xcode 26 or later for the layered icon. The local builds use Swift 6.3 or 6.4 and a macOS 26 or 27 SDK. From the repository root, run
+The app targets macOS 26 or later. For this build we used Xcode 27.2 and Swift 6.4.2. The [source build](../README.md#building-and-testing) runs directly from the checkout. To install a local copy, use the installer below. From the repository root, run
 
 ```sh
 scripts/install-mac.py

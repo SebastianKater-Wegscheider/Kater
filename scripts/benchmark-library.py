@@ -38,7 +38,9 @@ def main():
     if args.count < 1000 or args.runs < 1:
         parser.error("Use at least 1000 items and one run")
     with tempfile.TemporaryDirectory() as work:
-        binaries = [build(Path(work), "dc17aca"), build(Path(work))]
+        # Use the A1 tree so the same files are available after author metadata changes.
+        baseline = "2d59b32c75fcba7b81ae0c5c0f03c64a0735e5b0"
+        binaries = [build(Path(work), baseline), build(Path(work))]
         results = {path.name: [] for path in binaries}
         for _ in range(args.runs):
             for binary in binaries:

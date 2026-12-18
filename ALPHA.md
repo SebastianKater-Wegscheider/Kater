@@ -12,20 +12,20 @@
 
 ## Where the alpha stands
 
-The local development version is **0.1.0 (35)**. See [build 35 iPhone playback](docs/BUILD-35.md#physical-iphone-playback) and [service checks](docs/BUILD-35.md), [build 34 subtitle checks](docs/BUILD-34.md), [build 33 evidence](docs/BUILD-33.md) and the [build 32 baseline](docs/BUILD-32.md) for local checks. The build 31 [hybrid build](docs/LGPL-BUILD.md) passed local archive checks for iOS, macOS and tvOS without distribution signing. [TestFlight preparation](docs/TESTFLIGHT.md), third-party notices and hardware checks are still in progress.
+The current development version is **0.1.0 (39)**. [Build 39](docs/BUILD-39.md) covers channel lists, groups and search. The [follow-up on iPhone](design/FEATURE-JOURNEYS.md#iphone-hardware-follow-up) covers the film and episode menus, version choices and two live channels. The [release review](docs/LICENSE-REVIEW-39.md) distinguishes the local iPhone build from the unsigned AVPlayer and hybrid archives. The first public beta is pending.
 
-The [build 31 playback check](docs/PLAYBACK.md#build-31-viewing-controls) covers cross-episode behaviour on Mac. Future work is listed under [player and library improvements](ROADMAP.md#player-and-library-improvements) and [live TV and discovery](ROADMAP.md#live-tv-and-discovery).
+See [builds 32–39](docs/ROADMAP-DELIVERY.md) for earlier source, subtitle, profile and playback checks. The [build 31 playback check](docs/PLAYBACK.md#build-31-viewing-controls) covers cross-episode behaviour on Mac. Future work is listed under [player and library improvements](ROADMAP.md#player-and-library-improvements) and [live TV and discovery](ROADMAP.md#live-tv-and-discovery).
 
-### What earlier builds proved
+### Evidence so far
 
 The [iPhone checks](docs/PLAYBACK.md#build-14-on-a-physical-iphone) cover changing languages during playback, pausing, seeking, resuming and selecting the following episode. Listen on speakers and headphones, change routes and try Picture in Picture. Check Apple TV focus and the guide on hardware with a real provider before expanding access. Earlier device results below describe earlier revisions.
 
 | Area | Evidence to date | Still needed |
 | --- | --- | --- |
-| Design | Two FigCraft files cover 63 frames. Home combines unfinished titles, upcoming episodes, saved titles and live channels. Movie and series pages use Jellyfin artwork and metadata. On iPhone, the close button, track menu, episode and channel lists share the playback overlay. The controls fade together. | Observe a first-time viewer and revise the flows they struggle with. |
+| Design | The [latest walkthrough](design/FEATURE-JOURNEYS.md) covers 484 linked frames on four platforms. Title actions sit beside Play or Resume. Portrait playback on iPhone keeps controls clear of the picture. | Observe a first-time viewer and revise the flows they struggle with. |
 | App | Xcode 27.2 builds all three targets. A development-signed build launched on an iPhone 16. The [compact iPhone checks](docs/SIMULATORS.md#larger-text-and-contrast) cover the largest text setting with increased contrast in Simulator. | Sign and test on Apple TV. Check VoiceOver and navigation on hardware. |
 | Jellyfin | The [physical iPhone](docs/PLAYBACK.md#build-14-on-a-physical-iphone) played MP4 directly and switched audio on H.264 and HEVC streams without re-encoding either track. The Mac played MP4 and negotiated MKV locally. iPhone and TV simulators resumed at 18:42 in both directions. | Recheck cold starts when Jellyfin is busy. Repeat the handoff on hardware. Listen to the result and check caption timing. |
-| IPTV | The local M3U and Xtream provider supplies XMLTV, HLS and continuous TS. The iPhone guide includes a timeline, a programme search and a sample mode. Each simulator completed ten channel changes with no overlap. The iPad guide and playback ran in portrait and landscape. | Measure a real provider with an available slot. Check video and audio together for 30 minutes. |
+| IPTV | The local M3U and Xtream provider supplies XMLTV, HLS and continuous TS. The iPhone guide includes a timeline, a programme search and a sample mode. Each simulator completed ten channel changes with no overlap. The iPad guide and playback ran in portrait and landscape. | Two live HLS stations played in a short hardware check. Verify continuous viewing and sound together for 30 minutes with an authorised provider. |
 | Background audio and CarPlay | iOS shares one player between the app and the CarPlay menu. iPhone and iPad simulators exercised background playback, Now Playing data and audio and video menu selections. | Verify actual controls, routes, vehicle permissions and display transitions. |
 | Delivery | Local snapshots include a revision. All three targets offer an opt-in report. | Verify signing and installation by a second person. No distribution build is ready. |
 

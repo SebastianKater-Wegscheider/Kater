@@ -16,7 +16,7 @@ The banner centres the cat and wordmark in off-white (`#FAFAFA`) on graphite (`#
 
 ## Screenshots
 
-[![Kater on Apple TV with the cat and wordmark above the three source choices](images/apple-tv-welcome.jpg)](images/apple-tv-welcome.jpg)
+[![Kater on Apple TV with the Kater sidebar and a fictional channel list](images/apple-tv-live.jpg)](images/apple-tv-live.jpg)
 
 The [README](../README.md) and [guide](GUIDE.md) show an isolated preview build on Mac and in Apple’s simulators. The library uses fictional titles and the guide uses the app’s sample schedule. [Playback checks](PLAYBACK.md) document the test results.
 

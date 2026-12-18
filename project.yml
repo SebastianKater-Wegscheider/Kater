@@ -12,7 +12,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    CURRENT_PROJECT_VERSION: 39
+    CURRENT_PROJECT_VERSION: 40
     MARKETING_VERSION: "0.1.0"
     CODE_SIGN_STYLE: Automatic
     GENERATE_INFOPLIST_FILE: YES
@@ -21,6 +21,10 @@ targetTemplates:
     type: application
     sources:
       - Sources/MediaPlayer
+      - path: LICENSE
+        buildPhase: resources
+      - path: Config/DevelopmentNotices.txt
+        buildPhase: resources
       - path: Config/Brand.xcassets
         buildPhase: resources
     dependencies:

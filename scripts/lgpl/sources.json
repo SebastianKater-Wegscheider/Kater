@@ -1,0 +1,546 @@
+{
+  "nativeInput": "479827b6bca1887d0ace67fefde23b7b6bc38e61179bceeef75a3d9433b32286",
+  "archives": [
+    {
+      "id": "openssl",
+      "group": "apple",
+      "name": "OpenSSL 3.3.5",
+      "url": "https://codeload.github.com/openssl/openssl/tar.gz/openssl-3.3.5",
+      "sha256": "5af6007f8ce1b6fb2c807e4dbf87dc7390682c77e02dc2d97115177f43fb4d79",
+      "notices": [
+        "openssl-openssl-3.3.5/LICENSE.txt"
+      ]
+    },
+    {
+      "id": "gmp",
+      "group": "apple",
+      "name": "GMP 6.2.1",
+      "url": "https://codeload.github.com/alisw/GMP/tar.gz/v6.2.1",
+      "sha256": "fb776e19e0267053c3d6ffef0dcc001fb441da0e2b5224cfd9656aa2f1b8614d",
+      "notices": [
+        "GMP-6.2.1/AUTHORS",
+        "GMP-6.2.1/COPYING.LESSERv3"
+      ]
+    },
+    {
+      "id": "nettle",
+      "group": "apple",
+      "name": "Nettle and Hogweed 3.10",
+      "url": "https://codeload.github.com/gnutls/nettle/tar.gz/nettle_3.10_release_20240616",
+      "sha256": "d34b632e709fb673120422bf7ef790edf8ffcc6f554b2158233b5c4f6968d1f5",
+      "notices": [
+        "nettle-nettle_3.10_release_20240616/AUTHORS",
+        "nettle-nettle_3.10_release_20240616/COPYING.LESSERv3"
+      ]
+    },
+    {
+      "id": "gnutls",
+      "group": "apple",
+      "name": "GnuTLS 3.8.11",
+      "url": "https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.11.tar.xz",
+      "sha256": "91bd23c4a86ebc6152e81303d20cf6ceaeb97bc8f84266d0faec6e29f17baa20",
+      "notices": [
+        "gnutls-3.8.11/AUTHORS",
+        "gnutls-3.8.11/COPYING.LESSERv2"
+      ]
+    },
+    {
+      "id": "libunibreak",
+      "group": "apple",
+      "name": "libunibreak 6.1",
+      "url": "https://codeload.github.com/adah1972/libunibreak/tar.gz/libunibreak_6_1",
+      "sha256": "890674996168ef5ba143d80d49ab8b61594a4eb70198dcac76caf6e1bd264a41",
+      "notices": [
+        "libunibreak-libunibreak_6_1/LICENCE"
+      ]
+    },
+    {
+      "id": "libfreetype",
+      "group": "apple",
+      "name": "FreeType 2.14.3",
+      "url": "https://codeload.github.com/freetype/freetype/tar.gz/VER-2-14-3",
+      "sha256": "dc49de6b01a266eef4876a4dd34d9842c475d3e28ff2eff63bd2fb760ab56261",
+      "notices": [
+        "freetype-VER-2-14-3/LICENSE.TXT",
+        "freetype-VER-2-14-3/docs/FTL.TXT"
+      ]
+    },
+    {
+      "id": "libfribidi",
+      "group": "apple",
+      "name": "FriBidi 1.0.16",
+      "url": "https://codeload.github.com/fribidi/fribidi/tar.gz/v1.0.16",
+      "sha256": "5a1d187a33daa58fcee2ad77f0eb9d136dd6fa4096239199ba31e850d397e8a8",
+      "notices": [
+        "fribidi-1.0.16/AUTHORS",
+        "fribidi-1.0.16/COPYING"
+      ]
+    },
+    {
+      "id": "libharfbuzz",
+      "group": "apple",
+      "name": "HarfBuzz 14.2.0",
+      "url": "https://codeload.github.com/harfbuzz/harfbuzz/tar.gz/14.2.0",
+      "sha256": "c652d5d94971031654ab3989891a490a895d3e3f2b71171c62692b28e94b1b93",
+      "notices": [
+        "harfbuzz-14.2.0/COPYING",
+        "harfbuzz-14.2.0/src/ms-use/COPYING"
+      ]
+    },
+    {
+      "id": "libass",
+      "group": "apple",
+      "name": "libass 0.17.5",
+      "url": "https://codeload.github.com/libass/libass/tar.gz/0.17.5",
+      "sha256": "fa286fc9ee1ba3b932703a3df7b8474d01dc8abe29ec69b6fa68781dc4bf7acc",
+      "notices": [
+        "libass-0.17.5/COPYING"
+      ]
+    },
+    {
+      "id": "libbluray",
+      "group": "apple",
+      "name": "libbluray 1.4.0",
+      "url": "https://download.videolan.org/pub/videolan/libbluray/1.4.0/libbluray-1.4.0.tar.xz",
+      "sha256": "77937baf07eadda4b2b311cf3af4c50269d2ea3165041f5843d96476c4c92777",
+      "notices": [
+        "libbluray-1.4.0/COPYING"
+      ]
+    },
+    {
+      "id": "libuavs3d",
+      "group": "apple",
+      "name": "uavs3d 1.2.1 (candidate source)",
+      "url": "https://codeload.github.com/uavs3/uavs3d/tar.gz/0e20d2c291853f196c68922a264bcd8471d75b68",
+      "sha256": "1c1eb778b6080bc01493180ea7ae671c6444ce3aa760b5d021ba882eb0f9e3a0",
+      "notices": [
+        "uavs3d-0e20d2c291853f196c68922a264bcd8471d75b68/COPYING"
+      ]
+    },
+    {
+      "id": "libdovi",
+      "group": "apple",
+      "name": "libdovi 3.3.2",
+      "url": "https://codeload.github.com/quietvoid/dovi_tool/tar.gz/libdovi-3.3.2",
+      "sha256": "8ccb1922d7dbb57bc4f2c15c10b90c462f7a5f292efe317c116db923728dd3f1",
+      "notices": [
+        "dovi_tool-libdovi-3.3.2/dolby_vision/LICENSE"
+      ]
+    },
+    {
+      "id": "vulkan",
+      "group": "apple",
+      "name": "MoltenVK 1.4.2",
+      "url": "https://codeload.github.com/KhronosGroup/MoltenVK/tar.gz/v1.4.2",
+      "sha256": "6864db532f1dbbdb621a8d0ec13f24edae318fd9269dd3dd0cdff791334bb1cb",
+      "notices": [
+        "MoltenVK-1.4.2/LICENSE"
+      ]
+    },
+    {
+      "id": "libshaderc",
+      "group": "apple",
+      "name": "shaderc 2026.1",
+      "url": "https://codeload.github.com/google/shaderc/tar.gz/v2026.1",
+      "sha256": "245002feccbe7f8361b223545a5654cea69780745886872d7efff50a38d96c66",
+      "notices": [
+        "shaderc-2026.1/LICENSE",
+        "shaderc-2026.1/third_party/LICENSE.glslang",
+        "shaderc-2026.1/third_party/LICENSE.spirv-tools"
+      ]
+    },
+    {
+      "id": "lcms2",
+      "group": "apple",
+      "name": "Little CMS 2.18",
+      "url": "https://codeload.github.com/mm2/Little-CMS/tar.gz/refs/tags/lcms2.18",
+      "sha256": "4f52a4459a93ac02b88e49b04dc0679e52fc92d36d3b722e5a1a44dbe8118236",
+      "notices": [
+        "Little-CMS-lcms2.18/LICENSE"
+      ]
+    },
+    {
+      "id": "libplacebo",
+      "group": "apple",
+      "name": "libplacebo 7.360.1",
+      "url": "https://codeload.github.com/haasn/libplacebo/tar.gz/v7.360.1",
+      "sha256": "d05fdf90bea2f629eaa2d115e909fd356388ac639e54f77b87a018a6d76224bd",
+      "notices": [
+        "libplacebo-7.360.1/LICENSE"
+      ]
+    },
+    {
+      "id": "libdav1d",
+      "group": "apple",
+      "name": "dav1d 1.5.3",
+      "url": "https://codeload.github.com/videolan/dav1d/tar.gz/1.5.3",
+      "sha256": "cbe212b02faf8c6eed5b6d55ef8a6e363aaab83f15112e960701a9c3df813686",
+      "notices": [
+        "dav1d-1.5.3/COPYING"
+      ]
+    },
+    {
+      "id": "libuchardet",
+      "group": "apple",
+      "name": "uchardet 0.0.8",
+      "url": "https://www.freedesktop.org/software/uchardet/releases/uchardet-0.0.8.tar.xz",
+      "sha256": "e97a60cfc00a1c147a674b097bb1422abd9fa78a2d9ce3f3fdcc2e78a34ac5f0",
+      "notices": [
+        "uchardet-0.0.8/AUTHORS",
+        "uchardet-0.0.8/COPYING"
+      ]
+    },
+    {
+      "id": "libluajit",
+      "group": "apple",
+      "name": "LuaJIT 2.1.1784580905 (macOS)",
+      "url": "https://codeload.github.com/LuaJIT/LuaJIT/tar.gz/2460b3ff93a1c955de3d62cfc825de7d68dc272e",
+      "sha256": "5c52d06876d86aa199f9b8cdc65f6f9ac086fdfa8a4489ebf8dc4516e194550b",
+      "notices": [
+        "LuaJIT-2460b3ff93a1c955de3d62cfc825de7d68dc272e/COPYRIGHT"
+      ]
+    },
+    {
+      "id": "glslang",
+      "group": "libshaderc",
+      "name": "glslang",
+      "url": "https://codeload.github.com/KhronosGroup/glslang/tar.gz/f0bd0257c308b9a26562c1a30c4748a0219cc951",
+      "sha256": "bd58dca4dac67dcf7640292d7d63e0416274d40ee2200f7301878cec11ac6647",
+      "notices": [
+        "glslang-f0bd0257c308b9a26562c1a30c4748a0219cc951/LICENSE.txt"
+      ]
+    },
+    {
+      "id": "spirv-headers",
+      "group": "libshaderc",
+      "name": "SPIRV-Headers",
+      "url": "https://codeload.github.com/KhronosGroup/SPIRV-Headers/tar.gz/04f10f650d514df88b76d25e83db360142c7b174",
+      "sha256": "1b220e3eec1714f0451b0e3652979bd280edf10893f617837b88e6359a804ded",
+      "notices": [
+        "SPIRV-Headers-04f10f650d514df88b76d25e83db360142c7b174/LICENSE",
+        "SPIRV-Headers-04f10f650d514df88b76d25e83db360142c7b174/LICENSES/CC-BY-4.0.txt",
+        "SPIRV-Headers-04f10f650d514df88b76d25e83db360142c7b174/LICENSES/MIT.txt"
+      ]
+    },
+    {
+      "id": "spirv-tools",
+      "group": "libshaderc",
+      "name": "SPIRV-Tools",
+      "url": "https://codeload.github.com/KhronosGroup/SPIRV-Tools/tar.gz/fbe4f3ad913c44fe8700545f8ffe35d1382b7093",
+      "sha256": "cabb35f4eef0da3ef72ad9edd596af4191d7507a8f35c05df526d2d5ff889f59",
+      "notices": [
+        "SPIRV-Tools-fbe4f3ad913c44fe8700545f8ffe35d1382b7093/LICENSE"
+      ]
+    },
+    {
+      "id": "mvk-spirv-cross",
+      "group": "vulkan",
+      "name": "SPIRV-Cross",
+      "url": "https://codeload.github.com/KhronosGroup/SPIRV-Cross/tar.gz/6c09849fe88c48eaed08413aa022aaa136a3a057",
+      "sha256": "b81b9956289950570953738e666a031ca32ff64e4fc925eba89f227c42109518",
+      "notices": [
+        "SPIRV-Cross-6c09849fe88c48eaed08413aa022aaa136a3a057/LICENSE",
+        "SPIRV-Cross-6c09849fe88c48eaed08413aa022aaa136a3a057/LICENSES/Apache-2.0.txt",
+        "SPIRV-Cross-6c09849fe88c48eaed08413aa022aaa136a3a057/LICENSES/CC-BY-4.0.txt",
+        "SPIRV-Cross-6c09849fe88c48eaed08413aa022aaa136a3a057/LICENSES/LicenseRef-KhronosFreeUse.txt",
+        "SPIRV-Cross-6c09849fe88c48eaed08413aa022aaa136a3a057/LICENSES/MIT.txt"
+      ]
+    },
+    {
+      "id": "mvk-spirv-headers",
+      "group": "vulkan",
+      "name": "SPIRV-Headers",
+      "url": "https://codeload.github.com/KhronosGroup/SPIRV-Headers/tar.gz/29981f65241605e08b0ede4cfeb999fe3b723c6a",
+      "sha256": "232899f1ad4104fb5bc377b94596c7621575eee62ad9a9e8f929b63a7dd8a7ad",
+      "notices": [
+        "SPIRV-Headers-29981f65241605e08b0ede4cfeb999fe3b723c6a/LICENSE",
+        "SPIRV-Headers-29981f65241605e08b0ede4cfeb999fe3b723c6a/LICENSES/CC-BY-4.0.txt",
+        "SPIRV-Headers-29981f65241605e08b0ede4cfeb999fe3b723c6a/LICENSES/MIT.txt"
+      ]
+    },
+    {
+      "id": "mvk-spirv-tools",
+      "group": "vulkan",
+      "name": "SPIRV-Tools",
+      "url": "https://codeload.github.com/KhronosGroup/SPIRV-Tools/tar.gz/0d6fd73ca73830ccab5fa1f00ed5ed40124e2c55",
+      "sha256": "20219c0962dffb0d7644bb3116a5923cfcf0526a569baa0b2a17343dd2fa6e5d",
+      "notices": [
+        "SPIRV-Tools-0d6fd73ca73830ccab5fa1f00ed5ed40124e2c55/LICENSE"
+      ]
+    },
+    {
+      "id": "mvk-volk",
+      "group": "vulkan",
+      "name": "volk",
+      "url": "https://codeload.github.com/zeux/volk/tar.gz/776893306c5d3b22b6185b5d4a258b81d94572bf",
+      "sha256": "ff5b63e1b7104b34955eb4a993b94882a55f8561e971b92119069e496e3496b5",
+      "notices": [
+        "volk-776893306c5d3b22b6185b5d4a258b81d94572bf/LICENSE.md"
+      ]
+    },
+    {
+      "id": "mvk-vulkan-headers",
+      "group": "vulkan",
+      "name": "Vulkan-Headers",
+      "url": "https://codeload.github.com/KhronosGroup/Vulkan-Headers/tar.gz/e3b1eec08173d6b825cd3ac88c885a63b621504a",
+      "sha256": "f492279345cbc10708b64fcd432b3ff6c8246a5837c4db2b649abba00cf82208",
+      "notices": [
+        "Vulkan-Headers-e3b1eec08173d6b825cd3ac88c885a63b621504a/LICENSE.md",
+        "Vulkan-Headers-e3b1eec08173d6b825cd3ac88c885a63b621504a/LICENSES/Apache-2.0.txt",
+        "Vulkan-Headers-e3b1eec08173d6b825cd3ac88c885a63b621504a/LICENSES/MIT.txt"
+      ]
+    },
+    {
+      "id": "mvk-cereal",
+      "group": "vulkan",
+      "name": "cereal",
+      "url": "https://codeload.github.com/USCiLab/cereal/tar.gz/a56bad8bbb770ee266e930c95d37fff2a5be7fea",
+      "sha256": "12e10fb541270632f6683286ce8c7e8c321fe4addb53fa91ed498b95c1758f93",
+      "notices": [
+        "cereal-a56bad8bbb770ee266e930c95d37fff2a5be7fea/LICENSE"
+      ]
+    },
+    {
+      "id": "mvk-vulkan-tools",
+      "group": "vulkan",
+      "name": "Vulkan-Tools",
+      "url": "https://codeload.github.com/KhronosGroup/Vulkan-Tools/tar.gz/8c66b352925cb771f793a4d3220b1321ae0febf1",
+      "sha256": "170eaa9086812c0a8d5275e0fa320b96af4a00fa4e84eee0437650bdd54ed2a8",
+      "notices": [
+        "Vulkan-Tools-8c66b352925cb771f793a4d3220b1321ae0febf1/LICENSE.txt",
+        "Vulkan-Tools-8c66b352925cb771f793a4d3220b1321ae0febf1/LICENSES/Apache-2.0.txt"
+      ]
+    },
+    {
+      "id": "rust-anyhow",
+      "group": "libdovi",
+      "name": "anyhow-1.0.98",
+      "url": "https://static.crates.io/crates/anyhow/anyhow-1.0.98.crate",
+      "sha256": "e16d2d3311acee920a9eb8d33b8cbc1787ce4a264e85f964c2404b969bdcd487",
+      "notices": [
+        "anyhow-1.0.98/LICENSE-APACHE",
+        "anyhow-1.0.98/LICENSE-MIT"
+      ]
+    },
+    {
+      "id": "rust-bitvec",
+      "group": "libdovi",
+      "name": "bitvec-1.0.1",
+      "url": "https://static.crates.io/crates/bitvec/bitvec-1.0.1.crate",
+      "sha256": "1bc2832c24239b0141d5674bb9174f9d68a8b5b3f2753311927c172ca46f7e9c",
+      "notices": [
+        "bitvec-1.0.1/LICENSE.txt"
+      ]
+    },
+    {
+      "id": "rust-bitvec_helpers",
+      "group": "libdovi",
+      "name": "bitvec_helpers-3.1.6",
+      "url": "https://static.crates.io/crates/bitvec_helpers/bitvec_helpers-3.1.6.crate",
+      "sha256": "d9a6aff977a34114f146bd3379c9d170a8eafcffcdeecbb7cc3bd2470a39709a",
+      "notices": [
+        "bitvec_helpers-3.1.6/LICENSE"
+      ]
+    },
+    {
+      "id": "rust-bitstream-io",
+      "group": "libdovi",
+      "name": "bitstream-io-2.6.0",
+      "url": "https://static.crates.io/crates/bitstream-io/bitstream-io-2.6.0.crate",
+      "sha256": "6099cdc01846bc367c4e7dd630dc5966dccf36b652fae7a74e17b640411a91b2",
+      "notices": [
+        "bitstream-io-2.6.0/LICENSE-APACHE",
+        "bitstream-io-2.6.0/LICENSE-MIT"
+      ]
+    },
+    {
+      "id": "rust-tinyvec",
+      "group": "libdovi",
+      "name": "tinyvec-1.9.0",
+      "url": "https://static.crates.io/crates/tinyvec/tinyvec-1.9.0.crate",
+      "sha256": "09b3661f17e86524eccd4371ab0429194e0d7c008abb45f7a7495b1719463c71",
+      "notices": [
+        "tinyvec-1.9.0/LICENSE-APACHE.md",
+        "tinyvec-1.9.0/LICENSE-MIT.md",
+        "tinyvec-1.9.0/LICENSE-ZLIB.md"
+      ]
+    },
+    {
+      "id": "rust-funty",
+      "group": "libdovi",
+      "name": "funty-2.0.0",
+      "url": "https://static.crates.io/crates/funty/funty-2.0.0.crate",
+      "sha256": "e6d5a32815ae3f33302d95fdcb2ce17862f8c65363dcfd29360480ba1001fc9c",
+      "notices": [
+        "funty-2.0.0/LICENSE.txt"
+      ]
+    },
+    {
+      "id": "rust-wyz",
+      "group": "libdovi",
+      "name": "wyz-0.5.1",
+      "url": "https://static.crates.io/crates/wyz/wyz-0.5.1.crate",
+      "sha256": "05f360fc0b24296329c78fda852a1e9ae82de9cf7b27dae4b7f62f118f77b9ed",
+      "notices": [
+        "wyz-0.5.1/LICENSE.txt"
+      ]
+    },
+    {
+      "id": "rust-crc",
+      "group": "libdovi",
+      "name": "crc-3.3.0",
+      "url": "https://static.crates.io/crates/crc/crc-3.3.0.crate",
+      "sha256": "9710d3b3739c2e349eb44fe848ad0b7c8cb1e42bd87ee49371df2f7acaf3e675",
+      "notices": [
+        "crc-3.3.0/LICENSE-APACHE",
+        "crc-3.3.0/LICENSE-MIT"
+      ]
+    },
+    {
+      "id": "rust-tap",
+      "group": "libdovi",
+      "name": "tap-1.0.1",
+      "url": "https://static.crates.io/crates/tap/tap-1.0.1.crate",
+      "sha256": "55937e1799185b12863d447f42597ed69d9928686b8d88a1df17376a097d8369",
+      "notices": [
+        "tap-1.0.1/LICENSE.txt"
+      ]
+    },
+    {
+      "id": "rust-libc",
+      "group": "libdovi",
+      "name": "libc-0.2.172",
+      "url": "https://static.crates.io/crates/libc/libc-0.2.172.crate",
+      "sha256": "d750af042f7ef4f724306de029d18836c26c1765a54a6a3f094cbd23a7267ffa",
+      "notices": [
+        "libc-0.2.172/LICENSE-APACHE",
+        "libc-0.2.172/LICENSE-MIT"
+      ]
+    },
+    {
+      "id": "rust-radium",
+      "group": "libdovi",
+      "name": "radium-0.7.0",
+      "url": "https://static.crates.io/crates/radium/radium-0.7.0.crate",
+      "sha256": "dc33ff2d4973d518d823d61aa239014831e521c75da58e3df4840d3f47749d09",
+      "notices": [
+        "radium-0.7.0/LICENSE.txt"
+      ]
+    },
+    {
+      "id": "rust-crc-catalog",
+      "group": "libdovi",
+      "name": "crc-catalog-2.4.0",
+      "url": "https://static.crates.io/crates/crc-catalog/crc-catalog-2.4.0.crate",
+      "sha256": "19d374276b40fb8bbdee95aef7c7fa6b5316ec764510eb64b8dd0e2ed0d7e7f5",
+      "notices": [
+        "crc-catalog-2.4.0/LICENSES/Apache-2.0.txt",
+        "crc-catalog-2.4.0/LICENSES/MIT.txt"
+      ]
+    },
+    {
+      "id": "rust-addr2line",
+      "group": "libdovi",
+      "name": "addr2line-0.25.1",
+      "url": "https://static.crates.io/crates/addr2line/addr2line-0.25.1.crate",
+      "sha256": "1b5d307320b3181d6d7954e663bd7c774a838b8220fe0593c86d9fb09f498b4b",
+      "notices": [
+        "addr2line-0.25.1/LICENSE-APACHE",
+        "addr2line-0.25.1/LICENSE-MIT"
+      ]
+    },
+    {
+      "id": "rust-gimli",
+      "group": "libdovi",
+      "name": "gimli-0.32.3",
+      "url": "https://static.crates.io/crates/gimli/gimli-0.32.3.crate",
+      "sha256": "e629b9b98ef3dd8afe6ca2bd0f89306cec16d43d907889945bc5d6687f2f13c7",
+      "notices": [
+        "gimli-0.32.3/LICENSE-APACHE",
+        "gimli-0.32.3/LICENSE-MIT"
+      ]
+    },
+    {
+      "id": "rust-hashbrown",
+      "group": "libdovi",
+      "name": "hashbrown-0.16.1",
+      "url": "https://static.crates.io/crates/hashbrown/hashbrown-0.16.1.crate",
+      "sha256": "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100",
+      "notices": [
+        "hashbrown-0.16.1/LICENSE-APACHE",
+        "hashbrown-0.16.1/LICENSE-MIT"
+      ]
+    },
+    {
+      "id": "rust-memchr",
+      "group": "libdovi",
+      "name": "memchr-2.7.6",
+      "url": "https://static.crates.io/crates/memchr/memchr-2.7.6.crate",
+      "sha256": "f52b00d39961fc5b2736ea853c9cc86238e165017a493d1d5c8eac6bdc4cc273",
+      "notices": [
+        "memchr-2.7.6/COPYING",
+        "memchr-2.7.6/LICENSE-MIT",
+        "memchr-2.7.6/UNLICENSE"
+      ]
+    },
+    {
+      "id": "rust-miniz_oxide",
+      "group": "libdovi",
+      "name": "miniz_oxide-0.8.9",
+      "url": "https://static.crates.io/crates/miniz_oxide/miniz_oxide-0.8.9.crate",
+      "sha256": "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316",
+      "notices": [
+        "miniz_oxide-0.8.9/LICENSE",
+        "miniz_oxide-0.8.9/LICENSE-APACHE.md",
+        "miniz_oxide-0.8.9/LICENSE-MIT.md",
+        "miniz_oxide-0.8.9/LICENSE-ZLIB.md"
+      ]
+    },
+    {
+      "id": "rust-object",
+      "group": "libdovi",
+      "name": "object-0.37.3",
+      "url": "https://static.crates.io/crates/object/object-0.37.3.crate",
+      "sha256": "ff76201f031d8863c38aa7f905eca4f53abbfa15f609db4277d44cd8938f33fe",
+      "notices": [
+        "object-0.37.3/LICENSE-APACHE",
+        "object-0.37.3/LICENSE-MIT"
+      ]
+    },
+    {
+      "id": "rust-rustc-demangle",
+      "group": "libdovi",
+      "name": "rustc-demangle-0.1.26",
+      "url": "https://static.crates.io/crates/rustc-demangle/rustc-demangle-0.1.26.crate",
+      "sha256": "56f7d92ca342cea22a06f2121d944b4fd82af56988c270852495420f961d4ace",
+      "notices": [
+        "rustc-demangle-0.1.26/LICENSE-APACHE",
+        "rustc-demangle-0.1.26/LICENSE-MIT"
+      ]
+    },
+    {
+      "id": "rust-tinyvec_macros",
+      "group": "libdovi",
+      "name": "tinyvec_macros-0.1.1",
+      "url": "https://static.crates.io/crates/tinyvec_macros/tinyvec_macros-0.1.1.crate",
+      "sha256": "1f3ccbac311fea05f86f61904b462b55fb3df8837a366dfc601a0161d0532f20",
+      "notices": [
+        "tinyvec_macros-0.1.1/LICENSE-APACHE.md",
+        "tinyvec_macros-0.1.1/LICENSE-MIT.md",
+        "tinyvec_macros-0.1.1/LICENSE-ZLIB.md"
+      ]
+    },
+    {
+      "id": "rust-adler2",
+      "group": "libdovi",
+      "name": "adler2-2.0.1",
+      "url": "https://static.crates.io/crates/adler2/adler2-2.0.1.crate",
+      "sha256": "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa",
+      "notices": [
+        "adler2-2.0.1/LICENSE-0BSD",
+        "adler2-2.0.1/LICENSE-APACHE",
+        "adler2-2.0.1/LICENSE-MIT"
+      ]
+    }
+  ]
+}

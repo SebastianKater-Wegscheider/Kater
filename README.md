@@ -2,7 +2,7 @@
 
 **A native Jellyfin and live TV player for iPhone, iPad, Mac and Apple TV.** Start an episode on your phone, resume it on the TV, or switch to a live channel while your media server is offline. Kater connects directly to your sources. No Kater account, ads or analytics.
 
-**0.1.0 (39) · Source preview.** Build it on a Mac with Xcode. TestFlight and App Store downloads are still pending. Bring your own server, files or authorised playlist. Kater includes no media catalogue or subscription.
+**0.1.0 (40) · Source preview.** Build it on a Mac with Xcode. TestFlight and App Store downloads are still pending. Bring your own server, files or authorised playlist. Kater includes no media catalogue or subscription.
 
 [Build Kater](#building-and-testing) · [User guide](docs/GUIDE.md) · [Privacy](docs/PRIVACY.md) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md)
 

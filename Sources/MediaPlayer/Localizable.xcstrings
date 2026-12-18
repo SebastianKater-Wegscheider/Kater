@@ -2256,6 +2256,17 @@
         }
       }
     },
+    "Credits": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Danksagung"
+          }
+        }
+      }
+    },
     "Current Item": {
       "extractionState": "manual",
       "localizations": {
@@ -3968,6 +3979,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kater fragt Titel und Beschreibungen in dieser Sprache an. Fehlt eine Übersetzung, bleibt der Text der Mediathek erhalten. Ton und Untertitel wählst du unabhängig davon."
+          }
+        }
+      }
+    },
+    "Kater · MPL 2.0": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kater · MPL 2.0"
           }
         }
       }
@@ -6135,6 +6157,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Wiedergabestand in Jellyfin hat sich geändert. Welche Position möchtest du behalten?"
+          }
+        }
+      }
+    },
+    "Playback components": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiedergabekomponenten"
           }
         }
       }
@@ -9259,6 +9292,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieser Titel ist nicht verfügbar. Aktualisiere die Quelle oder versuche es später erneut."
+          }
+        }
+      }
+    },
+    "This license could not be opened.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Lizenz konnte nicht geöffnet werden."
           }
         }
       }

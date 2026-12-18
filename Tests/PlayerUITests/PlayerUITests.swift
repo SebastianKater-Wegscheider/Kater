@@ -37,6 +37,29 @@ final class PlayerUITests: XCTestCase {
     }
 
     #if os(iOS)
+        func testOfflineCredits() throws {
+            let app = try launch(fixtures: false)
+            let privacy = app.buttons["privacy.open"].firstMatch
+            XCTAssertTrue(privacy.waitForExistence(timeout: 35))
+            if !privacy.isHittable { app.swipeUp() }
+            privacy.tap()
+            let license = app.buttons["credits.kater"].firstMatch
+            for _ in 0..<8 {
+                if license.exists && license.isHittable { break }
+                app.swipeUp()
+            }
+            XCTAssertTrue(license.isHittable)
+            XCTAssertTrue(app.staticTexts["credits.trakt"].firstMatch.exists)
+            XCTAssertTrue(app.descendants(matching: .any)["credits.tmdb"].firstMatch.exists)
+            record("Offline credits")
+            license.tap()
+            let title = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Mozilla Public License Version 2.0")).firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 8))
+            record("Source licence")
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssertTrue(license.waitForExistence(timeout: 6))
+        }
+
         func testScrubControls() throws {
             let app = try launch(jellyfinOnly: true)
             let resume = app.buttons["featured.play"].firstMatch

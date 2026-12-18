@@ -39,7 +39,7 @@ def main():
     parser.add_argument("--simulators", action="store_true", help="Also build arm64 iPhone, iPad and Apple TV Simulator apps.")
     args = parser.parse_args()
     os.chdir(Path(__file__).resolve().parents[1])
-    if output("git", "status", "--porcelain", "--", "Sources", "Config", "Package.swift", "Package.resolved",
+    if output("git", "status", "--porcelain", "--", "LICENSE", "Sources", "Config", "Package.swift", "Package.resolved",
               "project.yml", "scripts/build-mac.sh", "scripts/snapshot-mac.py"):
         raise SystemExit("Commit changes to the build inputs before taking a snapshot.")
     commit = output("git", "rev-parse", "--verify", "HEAD")
@@ -53,7 +53,7 @@ def main():
         source = folder / "Kater"
         source.mkdir()
         archive = folder / "source.tar"
-        run("git", "archive", "-o", archive, commit, "Sources", "Tests", "Config",
+        run("git", "archive", "-o", archive, commit, "LICENSE", "Sources", "Tests", "Config",
             "Package.swift", "Package.resolved", "project.yml", "scripts/build-mac.sh")
         run("tar", "-xf", archive, "-C", source)
         env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(folder))

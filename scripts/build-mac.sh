@@ -17,6 +17,7 @@ swift build -c "$mode" --product Kater
 bin="$(swift build -c "$mode" --show-bin-path)"
 bundle="$PWD/.local/Kater.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
+cp LICENSE Config/DevelopmentNotices.txt "$bundle/Contents/Resources/"
 cp "$bin/Kater" "$bundle/Contents/MacOS/Kater.new"
 mv "$bundle/Contents/MacOS/Kater.new" "$bundle/Contents/MacOS/Kater"
 # SwiftPM leaves the dynamic media framework next to its executable.
@@ -47,7 +48,7 @@ if [[ -n "${KATER_MAC_REVISION:-}" ]]; then
     [[ "$KATER_MAC_REVISION" =~ ^[0-9a-f]{12}(-modified)?$ ]] || { echo "Invalid Mac revision" >&2; exit 2; }
     plutil -insert PlayerRevision -string "$KATER_MAC_REVISION" "$bundle/Contents/Info.plist"
 elif revision="$(git rev-parse --short=12 HEAD 2>/dev/null)" && [[ "$revision" =~ ^[0-9a-f]{12}$ ]]; then
-    if [[ -n "$(git status --porcelain -- Sources Package.swift Config project.yml scripts/build-mac.sh)" ]]; then
+    if [[ -n "$(git status --porcelain -- Sources Package.swift LICENSE Config project.yml scripts/build-mac.sh)" ]]; then
         revision="$revision-modified"
     fi
     plutil -insert PlayerRevision -string "$revision" "$bundle/Contents/Info.plist"

@@ -12,6 +12,8 @@ import subprocess
 import sys
 import tempfile
 
+import native_credits
+
 ROOT = Path(__file__).resolve().parents[1]
 PATCH = ROOT / "scripts/lgpl/mpvui.patch"
 LOCAL = ROOT / ".local/lgpl"
@@ -230,9 +232,10 @@ def save_sources(inputs):
             "-o", (dest / f"{name}.tar.gz").resolve(), source["commit"])
     run("git", "-C", REPO, "archive", "--format=tar.gz", "--prefix=MPVUI/",
         "-o", (dest / "MPVUI.tar.gz").resolve(), PIN, "Build", "Sources", "Tests", "LICENSE", "Package.swift")
-    for script in ("lgpl.py", "testflight.py"):
+    for script in ("lgpl.py", "testflight.py", "native_credits.py"):
         shutil.copy2(ROOT / "scripts" / script, dest / script)
     shutil.copytree(PATCH.parent, dest / "lgpl")
+    native_credits.stage(inputs, NATIVE_INPUTS, lock["apple"]["dependencies"])
     (dest / "SHA256SUMS").write_text("".join(
         f"{sha(p)}  {p.relative_to(dest)}\n" for p in sorted(dest.rglob("*")) if p.is_file()))
 

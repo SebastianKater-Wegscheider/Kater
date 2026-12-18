@@ -2,7 +2,7 @@
 
 [About Kater](../README.md) · [Mac setup](#try-it-on-mac) · [Jellyfin](#jellyfin-quick-connect) · [Playback settings](#jellyfin-playback-on-a-low-power-server) · [Live TV](#live-tv-and-the-programme-guide) · [Builds](#building-and-testing)
 
-These instructions cover Kater **0.1.0 (39)** from source. The [AVPlayer-only project](TESTFLIGHT.md) omits mpv. The [hybrid project](LGPL-BUILD.md) builds its own copy of mpv and FFmpeg. Run all commands from the repository root.
+These instructions cover Kater **0.1.0 (40)** from source. The [AVPlayer-only project](TESTFLIGHT.md) omits mpv. The [hybrid project](LGPL-BUILD.md) builds its own copy of mpv and FFmpeg. Run all commands from the repository root.
 
 ## Try it on Mac
 

@@ -740,11 +740,36 @@ struct PrivacyButton: View {
                     Section("Feedback and diagnostics") {
                         Text("Kater has no tracking or analytics. The playback report stays on this device until you share it. Apple handles TestFlight feedback and crash reports and can share them with the developer.")
                     }
-                    #if KATER_LGPL
-                        NavigationLink("Open-source licenses") {
-                            PlayerLicenses()
+                    Section("Credits") {
+                        Text(verbatim: "Kater uses Trakt but is not endorsed or certified by Trakt.")
+                            .accessibilityIdentifier("credits.trakt")
+                        #if !os(tvOS)
+                            VStack(alignment: .leading, spacing: 10) {
+                                Image("TMDB").resizable().scaledToFit().frame(width: 100).accessibilityLabel("TMDB")
+                                Text(verbatim: "This product uses the TMDB API but is not endorsed or certified by TMDB.")
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("credits.tmdb")
+                        #endif
+                    }
+                    Section("Open-source licenses") {
+                        NavigationLink {
+                            LicenseDocument(resource: "LICENSE", title: "Kater · MPL 2.0")
+                        } label: {
+                            Text(verbatim: "Kater · MPL 2.0")
                         }
-                    #endif
+                        .accessibilityIdentifier("credits.kater")
+                        #if !KATER_AV_ONLY
+                            NavigationLink("Playback components") {
+                                #if KATER_LGPL
+                                    LicenseDocument(resource: "PlayerNotices.txt", title: "Playback components")
+                                #else
+                                    LicenseDocument(resource: "DevelopmentNotices.txt", title: "Playback components")
+                                #endif
+                            }
+                            .accessibilityIdentifier("credits.player")
+                        #endif
+                    }
                     #if os(tvOS)
                         Button("Done") { showingPrivacy = false }
                     #endif
@@ -766,32 +791,51 @@ struct PrivacyButton: View {
     }
 }
 
-#if KATER_LGPL
-    private struct PlayerLicenses: View {
-        private let paragraphs: [String] = {
-            guard let url = Bundle.main.url(forResource: "PlayerNotices", withExtension: "txt"),
-                let notices = try? String(contentsOf: url, encoding: .utf8) else { return [] }
-            return notices.components(separatedBy: "\n\n").filter { !$0.isEmpty }
-        }()
+private struct LicenseDocument: View {
+    let resource: String
+    let title: LocalizedStringKey
+    @State private var paragraphs: [String]?
 
-        var body: some View {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 16) {
-                    ForEach(paragraphs.indices, id: \.self) { index in
-                        Text(verbatim: paragraphs[index])
-                            .font(.callout)
-                            .fixedSize(horizontal: false, vertical: true)
+    var body: some View {
+        ScrollView {
+            if let paragraphs {
+                if paragraphs.isEmpty {
+                    Text("This license could not be opened.")
+                        .padding()
+                } else {
+                    LazyVStack(alignment: .leading, spacing: 16) {
+                        ForEach(paragraphs.indices, id: \.self) { index in
+                            Text(verbatim: paragraphs[index])
+                                .font(.callout)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
+                    .padding()
+                    #if os(macOS)
+                        .textSelection(.enabled)
+                    #endif
                 }
-                .padding()
+            } else {
+                ProgressView()
             }
-            #if os(tvOS)
-                .focusable()
-            #endif
-            .navigationTitle("Open-source licenses")
+        }
+        #if os(tvOS)
+            .focusable()
+        #endif
+        .accessibilityIdentifier("credits.document")
+        .navigationTitle(title)
+        .task(id: resource) {
+            guard let url = Bundle.main.url(forResource: resource, withExtension: nil),
+                  let text = try? String(contentsOf: url, encoding: .utf8) else {
+                paragraphs = []
+                return
+            }
+            paragraphs = text.replacingOccurrences(of: "\r\n", with: "\n")
+                .components(separatedBy: "\n\n")
+                .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         }
     }
-#endif
+}
 
 struct ServicesSettings: View {
     @Environment(Library.self) private var library

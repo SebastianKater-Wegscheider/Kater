@@ -1,5 +1,7 @@
 # The first design review
 
+See [offline credits and licensing](CREDITS.md) for the disclosure and source-licence flow.
+
 See the [full feature walkthroughs](FEATURE-JOURNEYS.md) for the platform review, linked FigCraft flows and native checks.
 
 For downloads, versions, language, filters and IPTV, see the [design review for builds 20–39](REVIEW-20-39.md). Its separate FigCraft file continues with frames 64–87.

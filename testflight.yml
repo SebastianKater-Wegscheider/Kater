@@ -7,7 +7,12 @@ packages:REPLACE: {}
 targetTemplates:
   App:
     dependencies:REPLACE: []
-    sources:
+    sources:REPLACE:
+      - Sources/MediaPlayer
+      - path: LICENSE
+        buildPhase: resources
+      - path: Config/Brand.xcassets
+        buildPhase: resources
       - path: Config/InfoPlist.xcstrings
         buildPhase: resources
       - path: Config/PrivacyInfo.xcprivacy

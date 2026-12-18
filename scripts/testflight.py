@@ -13,7 +13,9 @@ import subprocess
 import sys
 
 import lgpl
+import native_credits
 import smb
+import source_pack
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / ".local" / "testflight"
@@ -65,6 +67,10 @@ def inspect(archive, scheme, team=None, hybrid=False):
     # macOS may ship UTF-16 strings tables, device SDKs typically use binary plists.
     strings = json.loads(output("plutil", "-convert", "json", "-o", "-", resources / "de.lproj/Localizable.strings"))
     check("Privacy in Kater" in strings, "Missing privacy notice")
+    check((resources / "LICENSE").read_bytes() == (ROOT / "LICENSE").read_bytes(), "Missing or stale MPL")
+    check(not (resources / "DevelopmentNotices.txt").exists(), "Unexpected development credits")
+    check((resources / "PlayerNotices.txt").exists() == hybrid, "Unexpected player notice configuration")
+    check("Credits" in strings and "Open-source licenses" in strings, "Missing localised credit labels")
     manifest = plist(resources / "PrivacyInfo.xcprivacy")
     check(manifest == plist(ROOT / "Config/PrivacyInfo.xcprivacy"), "Stale privacy manifest")
     reasons = {e["NSPrivacyAccessedAPIType"]: e["NSPrivacyAccessedAPITypeReasons"]
@@ -146,7 +152,7 @@ def archive_all(folder, args):
     # produce different versions. Never copy the development Package.swift.
     inputs = folder / "Inputs"
     inputs.mkdir()
-    for path in ("project.yml", "testflight.yml"):
+    for path in ("LICENSE", "project.yml", "testflight.yml"):
         shutil.copy2(ROOT / path, inputs / path)
     for path in ("Config", "Sources/MediaCore", "Sources/MediaPlayer", "Tests/PlayerUITests", "Tests/MediaCoreTests"):
         shutil.copytree(ROOT / path, inputs / path, ignore=shutil.ignore_patterns(".DS_Store"))
@@ -172,9 +178,8 @@ def archive_all(folder, args):
     else:
         check("XCLocalSwiftPackageReference" not in spec and "KATER_AV_ONLY" in spec
               and "MPVPlayback" not in spec, "Unexpected distribution graph")
-    revision = output("git", "rev-parse", "--short=12", "HEAD")
-    if output("git", "status", "--porcelain", "--", "Sources", "Config", "project.yml", "testflight.yml", project_spec):
-        revision += "-modified"
+    revision = source_pack.revision()
+    source_pack.prepare(folder, revision)
     flags = [f"DEVELOPMENT_TEAM={args.team}"] if args.team else ["CODE_SIGNING_ALLOWED=NO"]
     if args.build_number:
         flags.append(f"CURRENT_PROJECT_VERSION={args.build_number}")
@@ -207,6 +212,8 @@ def main():
     folder = args.verify or OUT / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     if not args.verify:
         archive_all(folder, args)
+    if args.lgpl:
+        native_credits.verify(folder / "Inputs", lgpl.NATIVE_INPUTS)
     report = []
     for scheme in PLATFORMS:
         item = inspect(folder / f"{scheme}.xcarchive", scheme, args.team, args.lgpl)
@@ -215,6 +222,8 @@ def main():
     check(len({(r["version"], r["build"], r["revision"], r["signed"]) for r in report}) == 1, "Mixed archives")
     if args.lgpl:
         check(len({r["nativeBuild"] for r in report}) == 1, "Mixed native builds")
+    if not (report[0]["revision"] or "").endswith("-modified"):
+        source_pack.verify(folder, report[0]["revision"])
     if args.build_number:
         check(report[0]["build"] == str(args.build_number), "Unexpected build number")
     if not args.verify:

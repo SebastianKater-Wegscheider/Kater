@@ -10,7 +10,7 @@ body:
     id: version
     attributes:
       label: Kater version and build or commit
-      placeholder: "0.1.0 (39)"
+      description: Copy the version and build from Playback Report or include the source commit.
     validations:
       required: true
   - type: input

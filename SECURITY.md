@@ -8,7 +8,7 @@ On the project’s GitHub page, open **Security → Report a vulnerability** and
 
 Include the app version or commit, operating system, affected component, expected behaviour, impact and the shortest reproduction you can provide with a test account or synthetic file. Mention whether the issue occurs with AVPlayer, mpv or both. A minimal, redacted sample is usually enough.
 
-Never send passwords, account tokens, personal libraries, real playlists, signed URLs, private keys or complete device logs. If a credential was exposed, revoke or rotate it at the provider before sharing a report. Deleting a public message alone cannot invalidate a copied credential.
+Never send passwords, account tokens, personal libraries, real playlists, signed URLs, private keys or complete device logs. If a credential was exposed, [revoke or rotate it at the provider](https://docs.github.com/en/code-security/secret-scanning/working-with-secret-scanning-and-push-protection/remediating-a-leaked-secret) before sharing a report. Deleting a public message alone cannot invalidate a copied credential.
 
 ## What to report
 

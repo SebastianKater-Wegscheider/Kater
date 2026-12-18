@@ -20,8 +20,6 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-	<key>ITSAppUsesNonExemptEncryption</key>
-	<false/>
 	<key>PlayerRevision</key>
 	<string>$(KATER_REVISION)</string>
 </dict>

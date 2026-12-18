@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Make synthetic Jellyfin and IPTV review media locally. No accounts or network."""
 from datetime import datetime, timedelta, timezone
+import argparse
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -35,7 +37,62 @@ def prepare(number, source, frequency):
                     "-hls_playlist_type", "vod", "-f", "hls", "sample.m3u8"], cwd=channel, check=True)
 
 
+def verify():
+    expected = {TV / "channels.m3u", TV / "guide.xml"}
+    lines = (TV / "channels.m3u").read_text().splitlines()
+    guide = ET.parse(TV / "guide.xml")
+    if len(lines) != 5 or lines[0] != '#EXTM3U x-tvg-url="guide.xml"':
+        raise ValueError("Invalid demo guide reference")
+    if [c.get("id") for c in guide.findall("channel")] != ["lab1", "lab2"] or len(guide.findall("programme")) != 672:
+        raise ValueError("Unexpected XMLTV channels or programme count")
+    for number in (1, 2):
+        film = SHOW / f"Kater Lab S01E0{number}.mp4"
+        stream = TV / f"channel{number}/sample.m3u8"
+        expected.update((film, stream))
+        if (lines[2 * number] != stream.relative_to(TV).as_posix()
+                or f'tvg-id="lab{number}"' not in lines[2 * number - 1]):
+            raise ValueError("Invalid M3U channel link")
+        for language, word in (("en", "Episode"), ("de", "Folge")):
+            subtitle = film.with_suffix(f".{language}.srt")
+            expected.add(subtitle)
+            if f"{word} {number} · 01:00" not in subtitle.read_text(encoding="utf-8"):
+                raise ValueError("Missing resume subtitle")
+        rows = stream.read_text().splitlines()
+        segments = [s for s in rows if s and not s.startswith("#")]
+        if (rows[-1] != "#EXT-X-ENDLIST" or segments != [f"sample{i}.ts" for i in range(38)]
+                or any("URI=" in row for row in rows)):
+            raise ValueError("Incomplete or external HLS sample")
+        expected.update(stream.parent / segment for segment in segments)
+        for path in (film, stream):
+            probe = json.loads(subprocess.check_output([
+                "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-show_entries",
+                "stream=codec_name:format=duration", "-of", "json", path]))
+            if ({s["codec_name"] for s in probe["streams"]} != {"h264", "aac"}
+                    or abs(float(probe["format"]["duration"]) - 150) > 0.1):
+                raise ValueError("Unexpected demo codecs or duration")
+        entries = guide.findall(f"programme[@channel='lab{number}']")
+        now = datetime.now(timezone.utc)
+        end = None
+        if len(entries) != 336:
+            raise ValueError("Incomplete programme schedule")
+        for item in entries:
+            begin, stop = (datetime.strptime(item.attrib[key], "%Y%m%d%H%M%S %z") for key in ("start", "stop"))
+            if (end is not None and end != begin) or stop - begin != timedelta(hours=1) or (not end and begin > now):
+                raise ValueError("Discontinuous programme schedule")
+            end = stop
+        if end < now + timedelta(days=13):
+            raise ValueError("Refresh the demo guide before review")
+    files = {path for path in ROOT.rglob("*") if path.is_file() or path.is_symlink()}
+    if files != expected or any(path.is_symlink() or path.stat().st_size == 0 for path in files):
+        raise ValueError("Unexpected, missing or empty files in the private demo directory")
+    print("Verified 2 MP4s, 4 subtitles, 76 HLS segments and 672 programme entries.")
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verify", action="store_true", help="Only check the existing local demo")
+    if parser.parse_args().verify:
+        return verify()
     SHOW.mkdir(parents=True, exist_ok=True)
     TV.mkdir(exist_ok=True)
     playlist = ['#EXTM3U x-tvg-url="guide.xml"']
@@ -54,6 +111,7 @@ def main():
             ET.SubElement(program, "title").text = f"Demo {number} · {begin:%H:%M} UTC"
     ET.ElementTree(guide).write(TV / "guide.xml", encoding="utf-8", xml_declaration=True)
     (TV / "channels.m3u").write_text("\n".join(playlist) + "\n", encoding="utf-8")
+    verify()
     print(f"Prepared {ROOT}. Refresh the guide before each review. Nothing published.")
 
 

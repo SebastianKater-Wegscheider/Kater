@@ -30,9 +30,10 @@ jobs:
           tar -xzf gitleaks.tar.gz gitleaks
           ./gitleaks git --redact --log-opts="--all --full-history" "$GITHUB_WORKSPACE"
           ./gitleaks dir --redact "$GITHUB_WORKSPACE"
-      - name: Check documentation and translations
+      - name: Check documentation, translations and licence records
         run: |
           python3 scripts/check-docs.py
+          python3 scripts/check-licenses.py
           python3 scripts/check-localizations.py
 
   swift:
@@ -73,3 +74,5 @@ jobs:
           xcodegen --version
       - name: Build unsigned AVPlayer archives for iOS, tvOS and macOS
         run: python3 scripts/testflight.py
+      - name: Compare archives with source snapshot and debug symbols
+        run: python3 scripts/internal_beta.py .local/testflight/20*T*Z

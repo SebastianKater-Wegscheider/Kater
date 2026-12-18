@@ -19,6 +19,9 @@ design/.local/
 *.xcresult/
 *.xcarchive/
 *.ipa
+*.pkg
+*.dSYM/
+InternalOnly/
 
 .build/
 .swiftpm/

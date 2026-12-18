@@ -24,7 +24,7 @@ PLATFORMS = {
     "KaterTV": ("tvOS", "appletvos", [3]),
     "KaterMac": ("macOS", "macosx", None),
 }
-BAD_DEPENDENCY = re.compile(r"mpv(playback|ui|core|kit)|libmpv|ffmpeg|libav(codec|format|filter|util|device)|"
+BAD_DEPENDENCY = re.compile(r"libsmb2|mpv(playback|ui|core|kit)|libmpv|ffmpeg|libav(codec|format|filter|util|device)|"
                             r"libsw(scale|resample)|gnutls|libcrypto|libssl|carplay\.framework", re.I)
 
 
@@ -55,10 +55,7 @@ def inspect(archive, scheme, team=None, hybrid=False):
     check(schemes == ["kater"], "Unexpected app link scheme")
     check(info["CFBundlePackageType"] == "APPL" and info["CFBundleExecutable"] == "Kater", "Invalid bundle")
     check(info["NSAppTransportSecurity"] == {"NSAllowsLocalNetworking": True}, "Unexpected ATS exception")
-    if hybrid:
-        check("ITSAppUsesNonExemptEncryption" not in info, "Resolve native TLS export compliance separately")
-    else:
-        check(info["ITSAppUsesNonExemptEncryption"] is False, "Reassess encryption before distribution")
+    check("ITSAppUsesNonExemptEncryption" not in info, "Review the export declaration for this build")
     check(info.get("NSLocalNetworkUsageDescription"), "Missing local network description")
     check("CPTemplateApplicationScene" not in str(info), "Unexpected CarPlay scene")
     check((resources / "Assets.car").is_file(), "Missing compiled assets")
@@ -103,10 +100,15 @@ def inspect(archive, scheme, team=None, hybrid=False):
         check(path.name.lower() not in {".env", "test-password", "credentials.json", "secrets.plist"} and
               path.suffix.lower() not in {".p8", ".p12", ".pem", ".key", ".m3u", ".m3u8", ".strm", ".strmlnk"},
               "Unexpected account, key or playlist file in application")
+        if has_smb and network in path.parents and path.name == "libsmb2":
+            continue
         check(not BAD_DEPENDENCY.search(path.name), f"Unexpected dependency {path.name}")
         check(path.suffix not in {".framework", ".xcframework", ".a"}, f"Review bundled library {path.name}")
     links = output("xcrun", "otool", "-arch", "all", "-L", executable)
-    check(not BAD_DEPENDENCY.search(links.replace(lgpl.INSTALL_NAME, "") if hybrid else links),
+    reviewed = links.replace(lgpl.INSTALL_NAME, "") if hybrid else links
+    if has_smb:
+        reviewed = re.sub(r"@rpath/libsmb2\.framework/(?:Versions/A/)?libsmb2(?= )", "", reviewed)
+    check(not BAD_DEPENDENCY.search(reviewed),
           "Unexpected player, CarPlay or crypto dependency linked")
     binary = executable.read_bytes()
     for fixture in (b"127.0.0.1:18791", b"127.0.0.1:18792", b"local-fixture-password", b"--local-fixtures"):
@@ -162,11 +164,6 @@ def archive_all(folder, args):
         smb.stage(inputs)
         shutil.copy2(ROOT / "testflight-lgpl.yml", inputs)
         shutil.copytree(ROOT / "Sources/MPVPlayback", inputs / "Sources/MPVPlayback")
-        for name in ("Distribution.plist", "DistributionMobile.plist"):
-            path = inputs / "Config" / name
-            info = plist(path)
-            del info["ITSAppUsesNonExemptEncryption"]
-            path.write_bytes(plistlib.dumps(info))
     project_spec = "testflight-lgpl.yml" if args.lgpl else "testflight.yml"
     subprocess.run(["xcodegen", "generate", "--spec", project_spec], cwd=inputs, check=True)
     project = inputs / ("KaterTestFlightLGPL.xcodeproj" if args.lgpl else "KaterTestFlight.xcodeproj")
@@ -203,6 +200,7 @@ def main():
     parser.add_argument("--team", help="Sign with an existing Apple team and profiles. Default is unsigned")
     parser.add_argument("--build-number", type=int, help="Override CURRENT_PROJECT_VERSION for all three builds")
     args = parser.parse_args()
+    os.umask(0o077)
     if args.team and not re.fullmatch(r"[A-Z0-9]{10}", args.team):
         parser.error("Expected a ten-character Apple team ID")
     if args.build_number is not None and (args.build_number < 1 or args.verify):

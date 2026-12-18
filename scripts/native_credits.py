@@ -130,5 +130,6 @@ def verify(inputs, fingerprint):
         raise ValueError("Missing native credits")
     for item in rows:
         matches = list((folder / "Reference").glob(item["id"] + ".tar.*"))
-        if len(matches) != 1 or digest(matches[0]) != item["sha256"] or item["url"] not in notices:
+        if (len(matches) != 1 or digest(matches[0]) != item["sha256"] or item["url"] not in notices
+                or any(name not in notices for name in item["notices"])):
             raise ValueError("Incomplete source pack for " + item["id"])

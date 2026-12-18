@@ -56,13 +56,6 @@ def verify(folder, build_revision):
                     continue
                 relative = path.relative_to(inputs).as_posix()
                 expected = source.extractfile("Kater/" + relative).read()
-                # The hybrid recipe removes the encryption answer from both distribution plists.
-                if (inputs / "NativeEvidence").is_dir() and relative in (
-                        "Config/Distribution.plist", "Config/DistributionMobile.plist"):
-                    import plistlib
-                    info = plistlib.loads(expected)
-                    info.pop("ITSAppUsesNonExemptEncryption", None)
-                    expected = plistlib.dumps(info)
                 if expected != path.read_bytes():
                     raise ValueError("Source differs from frozen input " + relative)
         for name in ("project.yml", "testflight.yml", "testflight-lgpl.yml", "LICENSE"):

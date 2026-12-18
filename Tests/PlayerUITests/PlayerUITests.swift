@@ -36,6 +36,36 @@ final class PlayerUITests: XCTestCase {
         add(shot)
     }
 
+    #if os(tvOS)
+        func testOfflineCredits() throws {
+            let app = try launch(fixtures: false)
+            let remote = XCUIRemote.shared
+            let privacy = app.buttons["privacy.open"].firstMatch
+            XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: 45))
+            for _ in 0..<12 {
+                if privacy.exists && privacy.hasFocus { break }
+                remote.press(.down)
+            }
+            XCTAssertTrue(privacy.hasFocus)
+            remote.press(.select)
+            let license = app.buttons["credits.kater"].firstMatch
+            XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 15))
+            for _ in 0..<16 {
+                if license.exists && license.hasFocus { break }
+                remote.press(.down)
+            }
+            XCTAssertTrue(license.hasFocus)
+            XCTAssertTrue(app.staticTexts["credits.trakt"].firstMatch.exists)
+            record("TV credits")
+            remote.press(.select)
+            let title = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Mozilla Public License Version 2.0")).firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 8))
+            record("TV source licence")
+            remote.press(.menu)
+            XCTAssertTrue(license.wait(for: \.hasFocus, toEqual: true, timeout: 8))
+        }
+    #endif
+
     #if os(iOS)
         func testOfflineCredits() throws {
             let app = try launch(fixtures: false)

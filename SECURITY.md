@@ -4,7 +4,7 @@ Kater is in development. Security fixes target the current source on the default
 
 ## Private reports
 
-On the project’s GitHub page, open **Security → Report a vulnerability** and send a [private report](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability). If the button is unavailable, ask the maintainer to enable private reporting in a public issue containing only that request. Keep the affected feature, reproduction steps and evidence private until a confidential channel is available.
+On the project’s GitHub page, open **Security → Report a vulnerability** and send a [private report](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability). If the button is unavailable, open a regular issue asking the maintainer for a private contact channel. Include only that request. Keep the affected feature, reproduction steps and evidence private until a confidential channel is available.
 
 Include the app version or commit, operating system, affected component, expected behaviour, impact and the shortest reproduction you can provide with a test account or synthetic file. Mention whether the issue occurs with AVPlayer, mpv or both. A minimal, redacted sample is usually enough.
 

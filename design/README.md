@@ -2,7 +2,7 @@
 
 > Apple template elements in these previews may only be used within UI mock-ups for eligible Apple platforms. Do not extract, reuse or redistribute individual elements. Keep this restriction with the previews and inform every recipient. See the [Apple Design Resources licence, section 2](https://developer.apple.com/support/downloads/terms/apple-design-resources/Apple-Design-Resources-License-20230621-English.pdf#page=2).
 
-See [live TV audio timing](LIVE-TIMING.md) for the build 41 controls and diagnostics.
+See [large live offsets](LIVE-STEPS.md) for the build 42 controls and [live TV audio timing](LIVE-TIMING.md) for the original design and diagnostics.
 
 See [previously saved subtitles](SAVED-SUBTITLES.md) for the build 40 upgrade path.
 

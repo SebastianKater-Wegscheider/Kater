@@ -966,7 +966,13 @@ final class PlayerUITests: XCTestCase {
             let options = app.buttons["playback.options"].firstMatch
             let earlier = app.buttons["timing.earlier"].firstMatch
             let later = app.buttons["timing.later"].firstMatch
+            let secondLater = app.buttons["timing.secondLater"].firstMatch
+            let secondEarlier = app.buttons["timing.secondEarlier"].firstMatch
             let reset = app.buttons["timing.reset"].firstMatch
+            func checkOffset(_ ms: Int) {
+                let spoken = secondLater.value as? String ?? ""
+                XCTAssertEqual(spoken.filter(\.isNumber), String(ms), spoken)
+            }
             XCTAssertTrue(field.waitForExistence(timeout: 45))
             #if os(tvOS)
                 let remote = XCUIRemote.shared
@@ -997,6 +1003,25 @@ final class PlayerUITests: XCTestCase {
                 XCTAssertTrue(earlier.hasFocus)
                 remote.press(.select)
                 XCTAssertTrue(reset.wait(for: \.isEnabled, toEqual: false, timeout: 5))
+                remote.press(.right)
+                remote.press(.down)
+                XCTAssertTrue(secondLater.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                for _ in 0..<10 { remote.press(.select) }
+                checkOffset(10_000)
+                record("TV ten seconds")
+                remote.press(.up)
+                XCTAssertTrue(later.hasFocus)
+                remote.press(.select)
+                checkOffset(10_050)
+                remote.press(.left)
+                remote.press(.down)
+                XCTAssertTrue(secondEarlier.hasFocus)
+                remote.press(.select)
+                checkOffset(9_050)
+                remote.press(.right)
+                XCTAssertTrue(reset.hasFocus)
+                remote.press(.select)
+                XCTAssertTrue(reset.wait(for: \.isEnabled, toEqual: false, timeout: 5))
                 remote.press(.menu)
                 XCTAssertTrue(options.waitForExistence(timeout: 5))
                 remote.press(.menu)
@@ -1022,6 +1047,13 @@ final class PlayerUITests: XCTestCase {
                 }
                 earlier.tap()
                 XCTAssertFalse(reset.isEnabled)
+                XCTAssertEqual(secondLater.label, "Eine Sekunde später")
+                for _ in 0..<10 { secondLater.tap() }
+                checkOffset(10_000)
+                record("Live ten seconds")
+                secondEarlier.tap()
+                checkOffset(9_000)
+                reset.tap()
                 later.tap()
                 app.buttons["timing.done"].firstMatch.tap()
                 app.buttons["playback.close"].firstMatch.tap()

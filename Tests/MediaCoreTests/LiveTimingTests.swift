@@ -19,10 +19,59 @@ import Testing
     #expect(restored.restricted(to: []) == LivePreferences())
     restored.setAudioDelay(0, for: a)
     #expect(restored == LivePreferences())
-    #expect(LiveTiming.manualDelay(.min) == -2000)
-    #expect(LiveTiming.manualDelay(.max) == 2000)
+    #expect(LiveTiming.manualDelay(.min) == -15_000)
+    #expect(LiveTiming.manualDelay(.max) == 15_000)
     #expect(LiveTiming.manualDelay(-74) == -50)
     #expect(LiveTiming.manualDelay(75) == 100)
+}
+
+@Test func largeLiveOffsetsKeepFineStepsAndStayWithTheChannel() throws {
+    let source = UUID()
+    let uhd = source.uuidString + "/arena-4k"
+    let hd = source.uuidString + "/arena-hd"
+    var settings = LivePreferences()
+    settings.setAudioDelay(2_000, for: uhd)
+    for _ in 0..<8 {
+        settings.setAudioDelay(settings.audioDelay(for: uhd) + LiveTiming.largeStep, for: uhd)
+    }
+    #expect(settings.audioDelay(for: uhd) == 10_000)
+    settings.setAudioDelay(settings.audioDelay(for: uhd) + LiveTiming.step, for: uhd)
+    let data = try JSONEncoder().encode(settings.restricted(to: [source]))
+    var restored = try JSONDecoder().decode(LivePreferences.self, from: data)
+    #expect(restored.audioDelay(for: uhd) == 10_050)
+    #expect(restored.audioDelay(for: hd) == 0)
+    restored.setAudioDelay(-10_050, for: hd)
+    restored.setAudioDelay(0, for: uhd)
+    #expect(restored.audioDelay(for: uhd) == 0)
+    #expect(restored.audioDelay(for: hd) == -10_050)
+    #expect(LiveTiming.manualDelay(14_950 + LiveTiming.largeStep) == 15_000)
+    #expect(LiveTiming.manualDelay(-14_950 - LiveTiming.largeStep) == -15_000)
+}
+
+@Test func resettingTenSecondsAllowsCatchUpButStillDetectsAStall() {
+    let start = ContinuousClock.now
+    var monitor = LiveTiming.StallMonitor()
+    #expect(monitor.stalled(since: start, delayMS: 10_000, now: start) == false)
+    let reset = start + .seconds(30)
+    #expect(monitor.stalled(since: reset, delayMS: 0, now: reset) == false)
+    #expect(monitor.stalled(since: reset, delayMS: 0, now: reset + .seconds(10)) == false)
+    #expect(monitor.stalled(since: reset, delayMS: 0, now: reset + .seconds(13)) == true)
+    let resumed = reset + .seconds(20)
+    #expect(monitor.stalled(since: resumed, delayMS: 0, now: resumed + .seconds(9)) == true)
+}
+
+@Test func repeatedStepsAreBoundedAndSmallStepsKeepNormalTimeout() {
+    let start = ContinuousClock.now
+    var monitor = LiveTiming.StallMonitor()
+    #expect(monitor.stalled(since: start, delayMS: 50, now: start) == false)
+    #expect(monitor.stalled(since: start, delayMS: 50, now: start + .seconds(9)) == true)
+    var repeated = LiveTiming.StallMonitor()
+    for index in 1...15 {
+        let time = start + .milliseconds(index * 200)
+        #expect(repeated.stalled(since: start, delayMS: -index * 1_000, now: time) == false)
+    }
+    #expect(repeated.stalled(since: start, delayMS: -15_000, now: start + .seconds(15)) == false)
+    #expect(repeated.stalled(since: start, delayMS: 15_000, now: start + .seconds(33)) == true)
 }
 
 private struct RenderFixture {

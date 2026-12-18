@@ -802,6 +802,7 @@ final class Playback {
                 var pause: (since: Date, position: Double)?
                 var lastSync = ContinuousClock.now
                 var lastMovement = ContinuousClock.now
+                var liveStall = LiveTiming.StallMonitor()
                 while !Task.isCancelled {
                     try await Task.sleep(for: .milliseconds(self.captions == nil && !self.usingDownloadedSubtitles ? 250 : 80))
                     if let relay, let issue = await relay.issue { throw issue }
@@ -877,8 +878,13 @@ final class Playback {
                     }
                     if paused != stopped { run.interacted() }
                     if stopped || (paused && !stopped) { lastMovement = .now }
-                    let stallLimit: Duration = selection.isLive && mpv != nil ? .seconds(8) : .seconds(20)
-                    if lastMovement.duration(to: .now) > stallLimit { throw PlaybackIssue.offline }
+                    if selection.isLive && mpv != nil {
+                        if !stopped && liveStall.stalled(since: lastMovement, delayMS: audioDelayMS) {
+                            throw PlaybackIssue.offline
+                        }
+                    } else if lastMovement.duration(to: .now) > .seconds(20) {
+                        throw PlaybackIssue.offline
+                    }
                     if paused != stopped || lastSync.duration(to: .now) >= .seconds(10) {
                         paused = stopped
                         #if os(iOS)

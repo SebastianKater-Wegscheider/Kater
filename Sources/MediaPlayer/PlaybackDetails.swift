@@ -93,10 +93,11 @@ struct VersionButtons: View {
 
 /// On-screen diagnostics only. The separately shareable report retains its strict allowlist.
 private struct TimingControl: View {
+    @Environment(\.locale) private var locale
     let value: Int
     let step: Int
     var limit = 10_000
-    var focusOnOpen = false
+    var live = false
     let update: (Int) -> Void
     #if os(tvOS)
         @FocusState private var firstStep: Bool
@@ -120,7 +121,8 @@ private struct TimingControl: View {
     }
 
     private var offset: some View {
-        Text(verbatim: "\(value) ms").monospacedDigit()
+        let seconds = (Double(value) / 1000).formatted(.number.locale(locale).precision(.fractionLength(2)))
+        return Text(verbatim: live && abs(value) >= 1000 ? "\(seconds) s" : "\(value) ms").monospacedDigit()
             .accessibilityLabel("\(value) milliseconds")
             .accessibilityIdentifier("timing.offset")
     }
@@ -131,7 +133,7 @@ private struct TimingControl: View {
             .accessibilityValue("\(value) milliseconds")
             #if os(tvOS)
                 .focused($firstStep)
-                .onAppear { if focusOnOpen && value > -limit { firstStep = true } }
+                .onAppear { if live && value > -limit { firstStep = true } }
             #endif
     }
 
@@ -191,15 +193,51 @@ struct LiveTimingPanel: View {
                 Button("Done") { presented = false }
                     .accessibilityIdentifier("timing.done")
             }
-            TimingControl(value: playback.audioDelayMS, step: LiveTiming.step, limit: LiveTiming.limit, focusOnOpen: true,
+            TimingControl(value: playback.audioDelayMS, step: LiveTiming.step, limit: LiveTiming.limit, live: true,
                 update: playback.setAudioDelay)
             Text("Sound too early? Choose Later.").font(.footnote).foregroundStyle(.white.opacity(0.8))
-            Button("Reset") { playback.setAudioDelay(0) }
-                .disabled(playback.audioDelayMS == 0)
-                .accessibilityIdentifier("timing.reset")
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    secondEarlier.fixedSize()
+                    Spacer()
+                    reset.fixedSize()
+                    Spacer()
+                    secondLater.fixedSize()
+                }
+                VStack(spacing: 10) {
+                    HStack { secondEarlier; secondLater }
+                    reset
+                }
+            }
         }
         .buttonStyle(.bordered)
         .padding()
+    }
+
+    private var secondEarlier: some View {
+        Button { playback.setAudioDelay(playback.audioDelayMS - LiveTiming.largeStep) } label: {
+            Text(verbatim: "−1 s")
+        }
+        .disabled(playback.audioDelayMS <= -LiveTiming.limit)
+        .accessibilityLabel("One second earlier")
+        .accessibilityValue("\(playback.audioDelayMS) milliseconds")
+        .accessibilityIdentifier("timing.secondEarlier")
+    }
+
+    private var secondLater: some View {
+        Button { playback.setAudioDelay(playback.audioDelayMS + LiveTiming.largeStep) } label: {
+            Text(verbatim: "+1 s")
+        }
+        .disabled(playback.audioDelayMS >= LiveTiming.limit)
+        .accessibilityLabel("One second later")
+        .accessibilityValue("\(playback.audioDelayMS) milliseconds")
+        .accessibilityIdentifier("timing.secondLater")
+    }
+
+    private var reset: some View {
+        Button("Reset") { playback.setAudioDelay(0) }
+            .disabled(playback.audioDelayMS == 0)
+            .accessibilityIdentifier("timing.reset")
     }
 }
 

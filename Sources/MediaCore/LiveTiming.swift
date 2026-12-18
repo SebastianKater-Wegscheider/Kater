@@ -22,11 +22,37 @@ public struct LiveVideoFrames: Equatable, Sendable {
 /// scheduled and actual presentation by the sample-buffer renderer.
 public struct LiveTiming: Sendable {
     public static let step = 50
-    public static let limit = 2_000
+    public static let largeStep = 1_000
+    public static let limit = 15_000
 
     public static func manualDelay(_ value: Int) -> Int {
         let bounded = min(limit, max(-limit, value))
         return Int((Double(bounded) / Double(step)).rounded()) * step
+    }
+
+    /// mpv may hold the picture while audio catches up after a large change.
+    /// Only relax the position watchdog. Network and decoder errors still win.
+    public struct StallMonitor: Sendable {
+        private var previousMS = 0
+        private var settlingUntil: ContinuousClock.Instant?
+
+        public init() {}
+
+        public mutating func stalled(since movement: ContinuousClock.Instant, delayMS: Int,
+            now: ContinuousClock.Instant = .now) -> Bool
+        {
+            let delay = LiveTiming.manualDelay(delayMS)
+            if delay != previousMS {
+                // Rapid steps can be queued before the picture moves again.
+                let change = Duration.milliseconds(abs(delay - previousMS))
+                let latest = movement + .milliseconds(2 * LiveTiming.limit)
+                settlingUntil = min(latest, max(now, settlingUntil ?? now) + change)
+                previousMS = delay
+            }
+            guard now > movement + .seconds(8) else { return false }
+            guard let settlingUntil else { return true }
+            return now > settlingUntil + .seconds(2)
+        }
     }
 
     public private(set) var frames: LiveVideoFrames?

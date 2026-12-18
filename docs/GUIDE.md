@@ -244,7 +244,9 @@ In the player, use **Last Channel** to return to the previously opened station. 
 
 ### Adjust live audio
 
-On a direct MPEG-TS channel playing through mpv, open **More (…) → Audio timing**. If the whistle sounds before you see it, press **Later**. If the sound follows the picture, press **Earlier**. Each press changes the sound by 50 ms, up to two seconds either way. The picture keeps playing. Choose **Done** or press Back on Apple TV or Escape on Mac to return. **Reset** clears this channel’s adjustment.
+On a direct MPEG-TS channel playing through mpv, open **More (…) → Audio timing**. If the whistle sounds before you see it, press **Later**. If the sound follows the picture, press **Earlier**. These buttons move the sound by 50 ms. For a larger mismatch, use **+1 s** to delay sound or **−1 s** to advance it. The range is 15 seconds either way. On Apple TV, move down from **Later** to reach **+1 s**.
+
+After a large change, allow time for the picture and sound to settle. The picture can briefly hold or skip ahead. Choose **Done** or press Back on Apple TV or Escape on Mac to return. **Reset** clears this channel’s adjustment. A delay relative to another broadcast only needs correction if the sound and picture on this channel disagree.
 
 The offset stays in the current profile on this device for saved sources. A temporary connection keeps it in memory. Different stream entries, including quality variants with distinct channel IDs, have separate adjustments. AVPlayer manages timing automatically for HLS and relay playback. Its controls omit manual timing.
 

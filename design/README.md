@@ -48,7 +48,7 @@ The linked local libraries come from Apple’s official [iOS and iPadOS 27 UI ki
 - Mac uses the kit’s standard window controls and large and medium Liquid Glass materials. The monochrome title cards, guide rows and programme content are original. FigCraft renders the imported glass layers. The designs use Helvetica Neue as a local fallback. Recheck type, materials and accessibility with native system controls.
 - TV focus frames and the CarPlay storyboard are original studies. Apple’s [design resources](https://developer.apple.com/design/resources/) list the tvOS UI kit in Sketch. Check the TV design on a real television and use Apple’s [CarPlay guidance](https://developer.apple.com/videos/play/wwdc2026/212/) for display states.
 
-The private working file retains editable Apple library instances. Keep the kits and working file local. Only the mock-up previews belong in Git. Apple Design Resources remain subject to the licence in each kit. Use these previews for reviewing the Apple app and leave the template content in the mock-ups.
+The private working file retains editable Apple library instances. Keep the kits and working file local. Only the mock-up previews belong in Git. The previews are provided for review of this Apple app. Under the [Apple Design Resources licence, section 2](https://developer.apple.com/support/downloads/terms/apple-design-resources/Apple-Design-Resources-License-20230621-English.pdf#page=2), template elements may only be used in mock-ups for eligible Apple platforms. Keep those elements inside the mock-ups. Do not extract them or redistribute them as separate assets. The licence shipped with each kit applies.
 
 ## Preview gallery
 

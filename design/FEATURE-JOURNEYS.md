@@ -55,6 +55,8 @@ In the earlier [title study](REVIEW-20-39.md) transfer and source controls split
 
 The previous iPhone capture placed the pause control and volume rail across the picture. Open PL → PM/PN/PQ (live, pause, step and volume), PP (lock) and PO → PR (movie, scrub). Keep one uninterrupted video rectangle with no control, shade or title inside it. Captions are part of the viewing content. Use the black areas for the station, programme, player actions and sound level. Keep the controls present beyond five seconds. Test a narrow phone, large text, loss of a schedule, lock, a second channel and rotation. Landscape and iPad retain their overlay behaviour. The system volume and external playback routes stay under iOS control.
 
+The nine portrait studies PL through PT use monochrome sample artwork. The live match uses the pitch and the film uses the folded pattern. A comparison of the exported frames verified that every pixel above and below the video remained unchanged. All 484 frames opened in Present and the 4,114 prototype connections remained valid. These changes apply to the design examples only.
+
 ### iPhone hardware follow-up
 
 The first device UI test exposed English accessibility names for the channel list, channel changes and the volume slider with German selected in Kater. The player now passes localized keys to the SwiftUI labels and applies the app language to the adjustable UIKit volume slider itself. The FigCraft interaction stayed the same. The repeat check opened all 484 frames in Present and verified 3,653 clickable targets and returns in the walkthrough.

@@ -2,6 +2,8 @@
 
 These rules apply across the repository. Every new user-facing feature and every change to a screen, interaction or navigation path must follow the process below. This includes small additions to existing screens, settings, menus and error handling. Internal changes with no effect on the viewer are outside its scope.
 
+Contributors can start with the [public design materials](CONTRIBUTING.md#design-without-the-private-prototypes). A new, independently linked FigCraft walkthrough can cover the affected task. A maintainer can complete this step for a contributor who submits a design proposal. Record the review before implementing the interface.
+
 ## 1. Design the task in FigCraft before implementing the UI
 
 1. Read the [product principles](MANIFESTO.md), [design walkthroughs](design/README.md) and [review of builds 20–39](design/REVIEW-20-39.md). Inspect the current app. For an existing flow, capture the starting point before changing it.

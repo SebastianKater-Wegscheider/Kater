@@ -1,8 +1,24 @@
 .DS_Store
 # Keep Apple library files and editable mock-ups containing kit assets local.
 design/.local/
-design/*.figcraft
+*.figcraft
 *.fig
+
+# Local credentials, signing files and personal media exports
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.pem
+*.key
+*.mobileprovision
+*.provisionprofile
+*.m3u
+*.m3u8
+*.xcresult/
+*.xcarchive/
+*.ipa
 
 .build/
 .swiftpm/

@@ -1,0 +1,26 @@
+name: Feature or design proposal
+description: Describe a viewing task that could work better.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe a real task using fictional examples. Keep credentials, private libraries and editable Apple design resources out of the issue. No design tool is needed to propose a change.
+  - type: textarea
+    id: task
+    attributes:
+      label: What are you trying to watch or do?
+      description: Include the starting screen, platform and where the current experience gets in your way.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would a successful result look like?
+      description: Explain the main action, how to return and what should be remembered.
+    validations:
+      required: true
+  - type: textarea
+    id: situations
+    attributes:
+      label: Other situations to consider
+      description: Think about an unavailable server, a shared TV, long titles, VoiceOver or using a remote.

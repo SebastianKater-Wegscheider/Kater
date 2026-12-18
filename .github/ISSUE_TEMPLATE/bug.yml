@@ -1,0 +1,48 @@
+name: Bug report
+description: Report a playback, library or interface problem.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. For security or privacy problems, use Security → Report a vulnerability.
+        Use fictional media. Omit credentials, server and channel addresses, account names, pairing codes and raw logs.
+  - type: input
+    id: version
+    attributes:
+      label: Kater version and build or commit
+      placeholder: "0.1.0 (39)"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device family and OS version
+      description: Include orientation for iPhone or iPad. Leave out serial numbers and device names.
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source type and playback route
+      description: For playback issues, give the service type, format, engine and route if known.
+      placeholder: Jellyfin, MKV, mpv, Direct Play
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce this?
+      description: Start with the first screen. Include the app language, navigation method and frequency.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened and what did you expect?
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: I reviewed the text and any attachments for personal information and secrets.
+          required: true

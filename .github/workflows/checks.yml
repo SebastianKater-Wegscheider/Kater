@@ -1,0 +1,75 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  repository:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan Git history and files for secrets
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum --check
+          tar -xzf gitleaks.tar.gz gitleaks
+          ./gitleaks git --redact --log-opts="--all --full-history" "$GITHUB_WORKSPACE"
+          ./gitleaks dir --redact "$GITHUB_WORKSPACE"
+      - name: Check documentation and translations
+        run: |
+          python3 scripts/check-docs.py
+          python3 scripts/check-localizations.py
+
+  swift:
+    needs: repository
+    runs-on: xcode-27
+    timeout-minutes: 35
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Resolve the pinned dependencies
+        run: |
+          xcodebuild -version
+          swift package resolve --force-resolved-versions
+      - name: Run Swift tests
+        run: scripts/test.sh --jobs 3
+      - name: Build and verify the Mac application
+        run: |
+          scripts/build-mac.sh release
+          codesign --verify --deep --strict .local/Kater.app
+          git diff --exit-code -- Package.resolved
+
+  archives:
+    needs: repository
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Prepare XcodeGen
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen --version
+      - name: Build unsigned AVPlayer archives for iOS, tvOS and macOS
+        run: python3 scripts/testflight.py

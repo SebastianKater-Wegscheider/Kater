@@ -86,3 +86,5 @@ Use a saved test playlist that contains a repeated group prefix, a decorative he
 | MPEG-TS | 2.353, 2.238, 2.667, 2.532, 2.304 | 2.353 | 2.667 |
 
 A separate first attempt at the endurance test stopped with a format error on the initial tune. Its cause is unresolved. The repeat used a fresh local provider. The initial tune and ten channel changes took 3.050, 2.123, 2.056, 2.054, 2.063, 2.224, 2.063, 2.064, 2.077, 2.036 and 2.062 seconds to decode a frame. Median 2.063 seconds, worst 3.050 seconds.
+
+During the 30-minute repeat, 1,797.790 seconds of media elapsed. The longest interval between sampled video frames was 3.023 seconds. The last reported peak resident size was 38 MiB. AVPlayer reported no item error at the end. The probe failed its existing requirements of at least 1,799 seconds of advancement and a maximum interval below one second. Simulator boots and compilation overlapped this run. The data cannot establish the cause. The updated [probe](../Sources/PlaybackProbe/Probe.swift) distinguishes startup, playback stalls and timing failures and also records the longest polling interval. The limits are unchanged.

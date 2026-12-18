@@ -716,80 +716,173 @@ struct PrivacyButton: View {
                 .frame(minHeight: 44)
         }
         .accessibilityIdentifier("privacy.open")
-        .sheet(isPresented: $showingPrivacy) {
-            NavigationStack {
-                Form {
-                    Section("Your connections") {
-                        Text("Kater connects to the servers you choose. Your provider and the hosts of streams, images and guides can see your IP address and requests. Use trusted sources and HTTPS.")
-                        Text("Your server receives sign-in details. Jellyfin and Emby also receive a device identifier, playback progress and changes to your favourites. Its operator controls how long it keeps this data.")
-                        Text("Plex receives the pairing request and selected profile. The chosen media server receives a device identifier, media requests, playback progress and watched status. Plex saved titles stay local.")
-                        #if !os(tvOS)
-                        Text("Optional TMDB searches send the entered title, language and search category to TMDB with a read token. Folder permissions, selected matches and file locations stay on this device.")
-                        #endif
-                        Text("Trakt is optional for each profile. Sharing can send public movie or series identifiers, episode numbers, playback percentages and watch times. Ratings are sent on request. Unlinking clears local access and pending transfers. Manage past activity on Trakt.")
-                        Text("OpenSubtitles can receive a file fingerprint, subtitle language and a title entered for manual search. Automatic lookup is opt-in per source. Keychain holds the saved API key and account session. Downloaded subtitles are encrypted on this device.")
-                        Text("Optional community skip lookups send a series ID and episode numbers to the selected service. TheIntroDB.org also receives the runtime. Opening media links contacts the destination shown.")
-                    }
-                    Section("Saved on this device") {
-                        Text("If you remember a source, Kater stores access details in Keychain and encrypts local listings and pending playback updates. You can also connect for this session only.")
-                        #if !os(tvOS)
-                        Text("A download saves a copy of the original media in the app’s storage. Removing the download leaves the server file intact. If enabled, Shortcuts can read the current title.")
-                        #endif
-                        Text("Remove a source to clear its saved access and cached listings. Your settings stay on the device. Removing a source leaves your account and history on the server.")
-                    }
-                    Section("Feedback and diagnostics") {
-                        Text("Kater has no tracking or analytics. The playback report stays on this device until you share it. Apple handles TestFlight feedback and crash reports and can share them with the developer.")
-                    }
-                    Section("Credits") {
-                        Text(verbatim: "Kater uses Trakt but is not endorsed or certified by Trakt.")
-                            .accessibilityIdentifier("credits.trakt")
-                        #if !os(tvOS)
-                            VStack(alignment: .leading, spacing: 10) {
-                                Image("TMDB").resizable().scaledToFit().frame(width: 100).accessibilityLabel("TMDB")
-                                Text(verbatim: "This product uses the TMDB API but is not endorsed or certified by TMDB.")
-                            }
-                            .accessibilityElement(children: .combine)
-                            .accessibilityIdentifier("credits.tmdb")
-                        #endif
-                    }
-                    Section("Open-source licenses") {
-                        NavigationLink {
-                            LicenseDocument(resource: "LICENSE", title: "Kater · MPL 2.0")
-                        } label: {
-                            Text(verbatim: "Kater · MPL 2.0")
-                        }
-                        .accessibilityIdentifier("credits.kater")
-                        #if !KATER_AV_ONLY
-                            NavigationLink("Playback components") {
-                                #if KATER_LGPL
-                                    LicenseDocument(resource: "PlayerNotices.txt", title: "Playback components")
-                                #else
-                                    LicenseDocument(resource: "DevelopmentNotices.txt", title: "Playback components")
-                                #endif
-                            }
-                            .accessibilityIdentifier("credits.player")
-                        #endif
-                    }
-                    #if os(tvOS)
-                        Button("Done") { showingPrivacy = false }
-                    #endif
+        #if os(tvOS)
+            .fullScreenCover(isPresented: $showingPrivacy) {
+                NavigationStack {
+                    List { sections }
+                        .accessibilityIdentifier("privacy.sections")
+                        .modifier(TVPrivacyPage(title: "Privacy in Kater"))
+                        .onExitCommand { showingPrivacy = false }
                 }
-                #if !os(tvOS)
-                    .formStyle(.grouped)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Done") { showingPrivacy = false }
-                        }
-                    }
-                #endif
-                .navigationTitle("Privacy in Kater")
+                .preferredColorScheme(.dark)
+                .background(Color.black.ignoresSafeArea())
             }
-            #if os(macOS)
-                .frame(width: 540, height: 560)
+        #else
+            .sheet(isPresented: $showingPrivacy) {
+                NavigationStack {
+                    Form { sections }
+                        .formStyle(.grouped)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Done") { showingPrivacy = false }
+                            }
+                        }
+                        .navigationTitle("Privacy in Kater")
+                }
+                #if os(macOS)
+                    .frame(width: 540, height: 560)
+                #endif
+            }
+        #endif
+    }
+
+    @ViewBuilder private var sections: some View {
+        Section("Your connections") {
+            Text("Kater connects to the servers you choose. Your provider and the hosts of streams, images and guides can see your IP address and requests. Use trusted sources and HTTPS.")
+                .privacyReadingRow()
+            Text("Your server receives sign-in details. Jellyfin and Emby also receive a device identifier, playback progress and changes to your favourites. Its operator controls how long it keeps this data.")
+                .privacyReadingRow()
+            Text("Plex receives the pairing request and selected profile. The chosen media server receives a device identifier, media requests, playback progress and watched status. Plex saved titles stay local.")
+                .privacyReadingRow()
+            #if !os(tvOS)
+                Text("Optional TMDB searches send the entered title, language and search category to TMDB with a read token. Folder permissions, selected matches and file locations stay on this device.")
+            #endif
+            Text("Trakt is optional for each profile. Sharing can send public movie or series identifiers, episode numbers, playback percentages and watch times. Ratings are sent on request. Unlinking clears local access and pending transfers. Manage past activity on Trakt.")
+                .privacyReadingRow()
+            Text("OpenSubtitles can receive a file fingerprint, subtitle language and a title entered for manual search. Automatic lookup is opt-in per source. Keychain holds the saved API key and account session. Downloaded subtitles are encrypted on this device.")
+                .privacyReadingRow()
+            Text("Optional community skip lookups send a series ID and episode numbers to the selected service. TheIntroDB.org also receives the runtime. Opening media links contacts the destination shown.")
+                .privacyReadingRow()
+        }
+        Section("Saved on this device") {
+            Text("If you remember a source, Kater stores access details in Keychain and encrypts local listings and pending playback updates. You can also connect for this session only.")
+                .privacyReadingRow()
+            #if !os(tvOS)
+                Text("A download saves a copy of the original media in the app’s storage. Removing the download leaves the server file intact. If enabled, Shortcuts can read the current title.")
+            #endif
+            Text("Remove a source to clear its saved access and cached listings. Your settings stay on the device. Removing a source leaves your account and history on the server.")
+                .privacyReadingRow()
+        }
+        Section("Feedback and diagnostics") {
+            Text("Kater has no tracking or analytics. The playback report stays on this device until you share it. Apple handles TestFlight feedback and crash reports and can share them with the developer.")
+                .privacyReadingRow()
+        }
+        Section("Credits") {
+            Text(verbatim: "Kater uses Trakt but is not endorsed or certified by Trakt.")
+                .accessibilityIdentifier("credits.trakt")
+                .privacyReadingRow()
+            #if !os(tvOS)
+                VStack(alignment: .leading, spacing: 10) {
+                    Image("TMDB").resizable().scaledToFit().frame(width: 100).accessibilityLabel("TMDB")
+                    Text(verbatim: "This product uses the TMDB API but is not endorsed or certified by TMDB.")
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("credits.tmdb")
             #endif
         }
+        Section("Open-source licenses") {
+            NavigationLink {
+                LicenseDocument(resource: "LICENSE", title: "Kater · MPL 2.0")
+            } label: {
+                Text(verbatim: "Kater · MPL 2.0")
+                    .privacyActionLabel()
+            }
+            .accessibilityIdentifier("credits.kater")
+            #if !KATER_AV_ONLY
+                NavigationLink {
+                    #if KATER_LGPL
+                        LicenseDocument(resource: "PlayerNotices.txt", title: "Playback components")
+                    #else
+                        LicenseDocument(resource: "DevelopmentNotices.txt", title: "Playback components")
+                    #endif
+                } label: {
+                    Text("Playback components").privacyActionLabel()
+                }
+                .accessibilityIdentifier("credits.player")
+            #endif
+        }
+        #if os(tvOS)
+            Button { showingPrivacy = false } label: {
+                Text("Done").privacyActionLabel()
+            }
+        #endif
     }
 }
+
+private extension View {
+    @ViewBuilder func privacyActionLabel() -> some View {
+        #if os(tvOS)
+            modifier(PrivacyActionFocus())
+        #else
+            self
+        #endif
+    }
+
+    @ViewBuilder func privacyReadingRow() -> some View {
+        #if os(tvOS)
+            self
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 12)
+                .modifier(ReadingFocus())
+                .focusable()
+        #else
+            self
+        #endif
+    }
+}
+
+#if os(tvOS)
+    private struct TVPrivacyPage: ViewModifier {
+        let title: LocalizedStringKey
+
+        func body(content: Content) -> some View {
+            HStack(alignment: .top, spacing: 72) {
+                VStack(alignment: .leading, spacing: 24) {
+                    Text(verbatim: "Kater").foregroundStyle(.secondary)
+                    Text(title).font(.title.bold())
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .frame(width: 480, alignment: .leading)
+                .padding(.top, 60)
+                content.frame(maxWidth: .infinity)
+            }
+            .padding(.horizontal, 48)
+        }
+    }
+
+    private struct PrivacyActionFocus: ViewModifier {
+        @Environment(\.isFocused) private var focused
+
+        func body(content: Content) -> some View {
+            content.foregroundStyle(focused ? Color.black : Color.white)
+        }
+    }
+
+    private struct ReadingFocus: ViewModifier {
+        @Environment(\.isFocused) private var focused
+
+        func body(content: Content) -> some View {
+            content.foregroundStyle(Color.white.opacity(focused ? 1 : 0.82))
+                .background {
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(.white.opacity(focused ? 0.16 : 0))
+                        .padding(.horizontal, -12)
+                }
+        }
+    }
+#endif
 
 private struct LicenseDocument: View {
     let resource: String
@@ -808,6 +901,7 @@ private struct LicenseDocument: View {
                             Text(verbatim: paragraphs[index])
                                 .font(.callout)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .privacyReadingRow()
                         }
                     }
                     .padding()
@@ -819,22 +913,51 @@ private struct LicenseDocument: View {
                 ProgressView()
             }
         }
-        #if os(tvOS)
-            .focusable()
-        #endif
         .accessibilityIdentifier("credits.document")
-        .navigationTitle(title)
+        #if os(tvOS)
+            .modifier(TVPrivacyPage(title: title))
+        #else
+            .navigationTitle(title)
+        #endif
         .task(id: resource) {
             guard let url = Bundle.main.url(forResource: resource, withExtension: nil),
                   let text = try? String(contentsOf: url, encoding: .utf8) else {
                 paragraphs = []
                 return
             }
-            paragraphs = text.replacingOccurrences(of: "\r\n", with: "\n")
+            let sections = text.replacingOccurrences(of: "\r\n", with: "\n")
                 .components(separatedBy: "\n\n")
                 .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            #if os(tvOS)
+                paragraphs = sections.flatMap(Self.readingBlocks)
+            #else
+                paragraphs = sections
+            #endif
         }
     }
+
+    #if os(tvOS)
+        // A single focus move must not jump over a screen of licence terms or contributor names.
+        private nonisolated static func readingBlocks(_ paragraph: String) -> [String] {
+            var blocks: [String] = []
+            var block = ""
+            var lines = 0
+            var length = 0
+            for character in paragraph {
+                block.append(character)
+                length += 1
+                if character.isNewline { lines += 1 }
+                if lines == 6 || (length >= 360 && character.isWhitespace) || length == 440 {
+                    blocks.append(block)
+                    block = ""
+                    length = 0
+                    lines = 0
+                }
+            }
+            if !block.isEmpty { blocks.append(block) }
+            return blocks
+        }
+    #endif
 }
 
 struct ServicesSettings: View {

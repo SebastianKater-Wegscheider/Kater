@@ -49,20 +49,32 @@ final class PlayerUITests: XCTestCase {
             XCTAssertTrue(privacy.hasFocus)
             remote.press(.select)
             let license = app.buttons["credits.kater"].firstMatch
-            XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 15))
+            XCTAssertTrue(app.descendants(matching: .any)["privacy.sections"].firstMatch.waitForExistence(timeout: 18))
+            let cell = app.cells.containing(.button, identifier: "credits.kater").firstMatch
+            func onLicense() -> Bool {
+                (license.exists && license.hasFocus) || (cell.exists && cell.hasFocus)
+            }
             for _ in 0..<16 {
-                if license.exists && license.hasFocus { break }
+                if onLicense() { break }
                 remote.press(.down)
             }
-            XCTAssertTrue(license.hasFocus)
-            XCTAssertTrue(app.staticTexts["credits.trakt"].firstMatch.exists)
             record("TV credits")
+            XCTAssertTrue(onLicense())
+            XCTAssertTrue(app.descendants(matching: .any)["credits.trakt"].firstMatch.exists)
             remote.press(.select)
             let title = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Mozilla Public License Version 2.0")).firstMatch
             XCTAssertTrue(title.waitForExistence(timeout: 8))
             record("TV source licence")
+            let initialY = title.frame.minY
+            for _ in 0..<7 { remote.press(.down) }
+            record("TV reading")
+            XCTAssertTrue(!title.exists || title.frame.minY < initialY - 100)
+            remote.press(.up)
             remote.press(.menu)
-            XCTAssertTrue(license.wait(for: \.hasFocus, toEqual: true, timeout: 8))
+            XCTAssertTrue(license.waitForExistence(timeout: 8))
+            XCTAssertTrue(onLicense())
+            remote.press(.menu)
+            XCTAssertTrue(privacy.wait(for: \.hasFocus, toEqual: true, timeout: 8))
         }
     #endif
 

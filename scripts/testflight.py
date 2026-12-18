@@ -91,8 +91,14 @@ def inspect(archive, scheme, team=None, hybrid=False):
     native = contents / "Frameworks/Libmpv.framework"
     has_smb = hybrid and (archive.parent / "Inputs/SwiftSMB").is_dir()
     network = contents / "Frameworks/libsmb2.framework"
+    metadata = resources / "SwiftSMB_libsmb2.bundle"
+    if has_smb and metadata.is_dir():
+        bundle = metadata if family else metadata / "Contents"
+        check("CFBundleExecutable" not in plist(bundle / "Info.plist"), "Unexpected SMB bundle executable")
+        allowed = {bundle / "Info.plist", bundle / "_CodeSignature/CodeResources"}
+        check(all(p in allowed for p in metadata.rglob("*") if p.is_file()), "Review SMB bundle contents")
     for path in app.rglob("*"):
-        if has_smb and path == network:
+        if has_smb and path in (network, metadata):
             continue
         if hybrid and (path == native or (native in path.parents and path.name == "Libmpv")
                        or path.name in {"MPVUI_MPVUI.bundle", "MPVUI_MPVCore.bundle"}):

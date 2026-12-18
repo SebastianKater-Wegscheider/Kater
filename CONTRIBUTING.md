@@ -19,6 +19,19 @@ open KaterTestFlight.xcodeproj
 
 Choose `KaterMobile` on an iPhone or iPad simulator, `KaterTV` on a tvOS simulator, or `KaterMac` on My Mac. The AVPlayer project has no remote package dependencies and omits mpv and SMB. For a populated channel list, add `--lineup-fixture` to the scheme’s Run arguments in Debug on a simulator or Mac. Use `--live-tab` on a simulator to open Live TV directly. This local sample is for browsing. Remove the arguments for regular setup.
 
+### Play two demo channels locally
+
+Use the AVPlayer project on My Mac or a simulator. Remove any sample launch arguments first. You need Python 3, FFmpeg and ffprobe on the Mac. From the repository root, run the following in a terminal.
+
+```sh
+python3 scripts/review-media.py
+python3 -m http.server 18840 --bind 127.0.0.1 --directory .local/testflight/review-media/TV
+```
+
+Choose **Set Up Live TV → M3U playlist**. Enter `http://127.0.0.1:18840/channels.m3u` and connect for this session. Open **Live TV**, play Kater Lab 1, switch to Kater Lab 2 and check the guide. Both channels are finite, synthetic 150-second samples with a quiet tone. They finish even if the schedule shows a longer programme. Stop the server with Control-C. Regenerate the samples to refresh an old guide.
+
+This example serves only the generated TV directory to this Mac. A physical phone’s loopback address points to the phone itself. Use a separate authorised HTTPS source on real devices. See the [demo notes](docs/TESTFLIGHT.md#prepare-a-demo-for-apple) for the optional Jellyfin episodes.
+
 ### Work on playback or storage
 
 The [development project](project.yml) includes mpv and SMB. Its first build downloads the dependencies in [Package.resolved](Package.resolved). Keep the [GPL development build](docs/PLAYER-LICENSES.md) local.

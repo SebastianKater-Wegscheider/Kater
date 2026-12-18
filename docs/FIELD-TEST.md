@@ -88,3 +88,19 @@ Use a saved test playlist that contains a repeated group prefix, a decorative he
 A separate first attempt at the endurance test stopped with a format error on the initial tune. Its cause is unresolved. The repeat used a fresh local provider. The initial tune and ten channel changes took 3.050, 2.123, 2.056, 2.054, 2.063, 2.224, 2.063, 2.064, 2.077, 2.036 and 2.062 seconds to decode a frame. Median 2.063 seconds, worst 3.050 seconds.
 
 During the 30-minute repeat, 1,797.790 seconds of media elapsed. The longest interval between sampled video frames was 3.023 seconds. The last reported peak resident size was 38 MiB. AVPlayer reported no item error at the end. The probe failed its existing requirements of at least 1,799 seconds of advancement and a maximum interval below one second. Simulator boots and compilation overlapped this run. The data cannot establish the cause. The updated [probe](../Sources/PlaybackProbe/Probe.swift) distinguishes startup, playback stalls and timing failures and also records the longest polling interval. The limits are unchanged.
+
+A later initial tune again timed out before the first frame. The standalone probe now prepares AVPlayer before opening the relay, like the app, and traces setup separately while keeping that time in the first-frame measurement. It preserves the twelve-second preparation deadline and the endurance limits.
+
+The isolated repeat then passed. Initial tune plus ten changes took 2.619, 2.058, 2.081, 2.076, 2.054, 2.080, 2.074, 2.068, 2.055, 2.076 and 2.063 seconds (median 2.074, worst 2.619). The source counted 11 opens, peak one, no busy responses and zero active connections at teardown. Over 30 minutes the media advanced 1,800.095 seconds. The longest sample interval was 0.219 seconds, the longest polling interval 0.229 seconds and peak reported resident size 42 MiB. Muted decoding cannot establish audible synchronisation.
+
+A separate series of ten process launches with `PlaybackProbe --first-tune --trace` produced a timeout at 12.022 seconds, then 2.279, 2.279, 2.261, 2.253, 2.311, 2.255, 2.259, 2.239 and 2.251 seconds. Nine succeeded. The first timed-out item was attached by 2.186 seconds. Keep cold-start reliability open. A fresh process does not guarantee a cold OS cache. The probe’s twelve-second preparation gate differs from the app’s separate readiness budget.
+
+The [Mac start check](../scripts/check-starts.sh) now compiles the full app view set, including LiveBrowser and LiveGroups. The previous hand-maintained list omitted both files. This separate AVPlayer run measured an offscreen native player view reporting ready for display and confirmed playback progressed. It used temporary loopback accounts. There was no physical viewing or listening assessment.
+
+| Mac app view | Initial (s) | Five warm starts (s) | Warm median (s) | Warm worst (s) |
+| --- | --- | --- | --- | --- |
+| Jellyfin MP4 | 0.995 | 0.244, 0.177, 0.166, 0.173, 0.217 | 0.177 | 0.244 |
+| Xtream HLS | 0.363 | 0.691, 0.705, 0.704, 0.697, 0.698 | 0.698 | 0.705 |
+| HD transport stream | 2.233 | 2.625, 2.672, 2.661, 2.695, 2.602 | 2.661 | 2.695 |
+
+The next five HD changes took 2.667, 2.642, 2.667, 2.663 and 2.668 seconds. All 11 transport streams were released, with one active at most and no busy responses. Detaching, floating and docking kept the same player item.

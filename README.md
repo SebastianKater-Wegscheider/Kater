@@ -58,7 +58,7 @@ open .local/Kater.app
 
 The first build downloads pinned dependencies. For iPhone, iPad and Apple TV, run `xcodegen generate --spec project.yml`, then open `Kater.xcodeproj`. Select `KaterMobile`, `KaterMac` or `KaterTV`. Run `scripts/test.sh` for the Swift tests.
 
-- **Try it without a server** using the [AVPlayer sample setup](CONTRIBUTING.md#explore-the-app-without-an-account). This project omits mpv and SMB.
+- **Try it without an account.** [Browse a sample library](CONTRIBUTING.md#explore-the-app-without-an-account) or [play two generated TV channels](CONTRIBUTING.md#play-two-demo-channels-locally) on your Mac or a simulator. This AVPlayer build omits mpv and SMB.
 - **Develop locally** with the standard project for mpv and SMB. It includes a GPL build of libmpv. Keep compiled development builds local.
 - **Review release progress** in the [alpha plan](ALPHA.md), [hybrid build guide](docs/LGPL-BUILD.md) and [licence review](docs/LICENSE-REVIEW-40.md). The [internal beta plan](docs/TESTFLIGHT.md) uses AVPlayer. Signing, service permissions and hardware checks remain open.
 

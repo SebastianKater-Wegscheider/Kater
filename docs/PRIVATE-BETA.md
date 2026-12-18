@@ -25,6 +25,9 @@ Use the [AVPlayer project](../testflight.yml). Test Jellyfin with an authorised 
 
 ## Engineering evidence
 
+- The [clean build of `7379c51`](https://github.com/SebastianKater-Wegscheider/Kater/actions/runs/50330977351) includes the final TV reading changes. A second clean local checkout produced unsigned build 40 for all three platforms. Executables, dSYMs, source and report matched. XcodeGen regenerated the AVPlayer project from the source archive alone. The export request correctly rejected the unsigned set. Keep this archive set private. A change to the standalone measurement tool has no effect on the installed player.
+- On the Mac, the [account-free demo](../CONTRIBUTING.md#play-two-demo-channels-locally) served just the generated TV directory over loopback. MediaCore resolved two relative playlist URLs and the guide. Both channels had 49 entries in the selected programme window and yielded a decoded AVPlayer frame.
+
 - [Clean checkout of `597ba86`](https://github.com/SebastianKater-Wegscheider/Kater/actions/runs/50322491498) passed the private repository, Swift and archive jobs. The three unsigned archives matched their debug symbols, report and source. CI uploads no build artifact. Generate and retain a fresh local set for the selected signing revision.
 - The storage and report run passed 17 tests. It included fresh installation, build 31 and 35 legacy data, interrupted migration at four points, an unreadable copy, restarting a partial configuration import, temporary sources and report filtering. Tests used isolated random services and synthetic data.
 - The [offline credit walkthrough](../design/CREDITS.md) records prototype, simulator and outstanding hardware checks. The [playback observations](FIELD-TEST.md#build-40-engineering-observations) record the local Mac run separately from device acceptance.

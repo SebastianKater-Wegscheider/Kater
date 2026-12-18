@@ -21,7 +21,13 @@ struct Probe {
         let join = CommandLine.arguments.contains("--joins")
         let unmarked = CommandLine.arguments.contains("--unmarked")
         let plan: [String]
-        if join && soak {
+        if CommandLine.arguments.contains("--first-tune") {
+            guard !hd && !join && !soak else {
+                print("Run --first-tune separately from the other playback scenarios.")
+                exit(2)
+            }
+            plan = [first]
+        } else if join && soak {
             print("A join fixture lasts 24 seconds. Use --hd --soak for a continuous channel.")
             exit(2)
         } else if join {
@@ -78,22 +84,40 @@ struct Probe {
 
     static func play(_ path: String, hold: Int) async throws {
         let start = ContinuousClock.now
+        let tracing = CommandLine.arguments.contains("--trace")
+        func trace(_ phase: String) {
+            if tracing {
+                print(phase, start.duration(to: .now))
+                fflush(stdout)
+            }
+        }
+        // As in the app, prepare the player before opening a single-use live relay.
+        // Keep decoder setup in the end-to-end first-frame measurement.
+        let player = AVPlayer()
+        player.isMuted = true
+        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: nil)
+        trace("Player prepared")
         let relay = LiveRelay()
         let source = root.appending(path: path)
         let url = path.hasSuffix(".ts") ? try await relay.start(url: source) : source
+        trace("Source ready")
         let item = AVPlayerItem(url: url)
-        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: nil)
         item.add(output)
-        let player = AVPlayer(playerItem: item)
-        player.isMuted = true
+        player.replaceCurrentItem(with: item)
+        trace("Item attached")
         let beganEarly = try await LiveStart.beginBuffered(player: player, item: item, relay: relay)
         if path.hasSuffix(".ts") && !beganEarly {
             while item.status == .unknown && start.duration(to: .now) < .seconds(12) {
                 try await Task.sleep(for: .milliseconds(20))
             }
             guard item.status == .readyToPlay else {
+                trace("Item preparation stopped")
+                let failed = item.status == .failed
+                let issue = await relay.issue
                 await relay.stop()
-                throw PlaybackIssue.unsupported
+                if let issue { throw issue }
+                if failed { throw PlaybackIssue.unsupported }
+                throw Failure.startup
             }
             try await relay.prepareForPlayback()
         }
@@ -117,7 +141,7 @@ struct Probe {
                 maxPollGap = max(maxPollGap, previousPoll.duration(to: poll))
             }
             previousPoll = poll
-            if CommandLine.arguments.contains("--trace"), player.timeControlStatus.rawValue != lastStatus {
+            if tracing, player.timeControlStatus.rawValue != lastStatus {
                 lastStatus = player.timeControlStatus.rawValue
                 print(
                     start.duration(to: .now), "status", lastStatus, "time", item.currentTime().seconds,
@@ -166,7 +190,7 @@ struct Probe {
             }
             try await Task.sleep(for: .milliseconds(firstFrame == nil ? 16 : 200))
         }
-        if !success && CommandLine.arguments.contains("--trace") {
+        if !success && tracing {
             print(
                 "Status", item.status.rawValue, "time", item.currentTime().seconds,
                 "buffer end", item.loadedTimeRanges.last?.timeRangeValue.end.seconds ?? -1,

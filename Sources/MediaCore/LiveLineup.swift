@@ -8,7 +8,7 @@ public struct LiveGroup: Identifiable, Sendable, Equatable {
     public let raw: String
     public var count = 0
 
-    init(_ station: Channel) {
+    public init(_ station: Channel) {
         source = UUID(uuidString: String(station.id.prefix(36)))
         raw = station.group
         id = Self.key(station)

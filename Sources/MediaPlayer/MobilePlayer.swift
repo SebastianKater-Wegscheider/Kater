@@ -29,111 +29,27 @@
         @State private var screen: UIScreen?
         @GestureState private var holding = false
 
-        private var shown: Bool { !locked && (visible || voiceOver || browsing || preview != nil || !playback.ready) }
+        private var shown: Bool { !locked && (portrait || visible || voiceOver || browsing || preview != nil || !playback.ready) }
         private var compact: Bool { height == .compact }
         private var fade: Animation? { reduced ? nil : .easeInOut(duration: 0.18) }
 
+        static func usesPortraitControls(_ height: UserInterfaceSizeClass?) -> Bool {
+            UIDevice.current.userInterfaceIdiom == .phone && height == .regular
+        }
+
+        private var portrait: Bool { Self.usesPortraitControls(height) }
+
+        // Keep one player layer alive through rotation and PiP. In portrait only the
+        // picture and subtitles occupy the video rectangle, even with controls locked.
         var body: some View {
-            ZStack {
-                if let mpv = playback.mpv {
-                    mpv.video(fill: fill).ignoresSafeArea().accessibilityHidden(true)
-                } else {
-                    MobileVideo(picture: picture, fill: fill)
-                        .ignoresSafeArea().accessibilityHidden(true)
-                }
-                GeometryReader { area in
-                    Color.clear.contentShape(Rectangle())
-                        .background(ScreenReader { if screen !== $0 { screen = $0 } })
-                        .onTapGesture(count: 2, coordinateSpace: .local) { point in
-                            if playback.ticket != nil, point.x < area.size.width * 0.3 { playback.seek(-10) }
-                            else if playback.ticket != nil, point.x > area.size.width * 0.7 { playback.seek(10) }
-                            else { fill.toggle() }
-                        }
-                        .onTapGesture {
-                            preview = nil
-                            if visible { visible = false } else { reveal() }
-                        }
-                        .simultaneousGesture(MagnifyGesture().onEnded { value in fill = value.magnification > 1 })
-                        .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).sequenced(before: DragGesture(minimumDistance: 0))
-                            .updating($holding) { value, state, _ in
-                                if case .second(true, _) = value { state = true }
-                            })
-                        .simultaneousGesture(DragGesture(minimumDistance: 18).onChanged { drag in
-                            guard let screen, drag.startLocation.x < area.size.width * 0.2,
-                                abs(drag.translation.height) > abs(drag.translation.width) else { return }
-                            if initialBrightness == nil { initialBrightness = screen.brightness }
-                            let change = drag.translation.height / max(120, area.size.height * 0.7)
-                            screen.brightness = min(1, max(0.03, (initialBrightness ?? screen.brightness) - change))
-                        }.onEnded { _ in initialBrightness = nil })
-                        .accessibilityHidden(true)
-                    if shown {
-                        let length = min(170, max(90, area.size.height - 185))
-                        VolumeSlider().frame(width: length, height: 36)
-                            .rotationEffect(.degrees(-90)).frame(width: 40, height: length)
-                            .position(x: area.size.width - 30, y: area.size.height / 2)
-                            .accessibilityLabel("Volume")
-                    }
-                }
-                .allowsHitTesting(!locked)
-                .ignoresSafeArea()
-                if shown {
-                    LinearGradient(
-                        colors: [.black.opacity(0.52), .clear, .clear, .black.opacity(0.62)],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                    .ignoresSafeArea().allowsHitTesting(false)
-                }
-                VStack(spacing: compact ? 4 : 12) {
-                    if presented && shown { top }
-                    if captionPosition == "top", let text = playback.displayedCaption, playback.ready {
-                        StyledCaption(text: text)
-                    }
-                    Spacer(minLength: 0)
-                    if captionPosition != "top", let text = playback.displayedCaption, playback.ready {
-                        StyledCaption(text: text).padding(.bottom, captionPosition == "raised" ? 48 : 0)
-                    }
-                    if shown {
-                        footer
-                    } else if presented, let marker = playback.skipMarker {
-                        Button(marker.skipLabel) { playback.skip(marker) }
-                            .buttonStyle(.glass).controlSize(.large)
-                            .accessibilityIdentifier("playback.skip")
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                    }
-                }
-                .padding(.horizontal, compact ? 12 : 18)
-                .padding(.vertical, compact ? 6 : 12)
-                // A cancelled drag must never remove pause, skip or close from the hierarchy.
-                if presented, playback.ready, shown { transport }
-                if locked {
-                    Button {
-                        locked = false
-                        reveal()
-                    } label: {
-                        Label("Unlock Controls", systemImage: "lock.open").padding(14)
-                    }.glassEffect(.regular.interactive(), in: Capsule())
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding()
-                }
-                if holding && playback.ticket != nil && !locked {
-                    Text("2×").font(.headline).padding().glassEffect()
-                        .frame(maxHeight: .infinity, alignment: .top).allowsHitTesting(false)
-                }
-            }
-            .overlay(alignment: compact ? .leading : .top) {
-                if let preview, playback.scenes?.preview(at: preview) != nil || playback.scenes?.chapter(at: preview)?.name != nil {
-                    ScrubPreview(seconds: preview).id(playback.startedAt)
-                        .frame(maxWidth: compact ? 174 : 280)
-                        .padding(.top, compact ? 0 : 86)
-                        .padding(.leading, compact ? 8 : 0)
-                        .allowsHitTesting(false)
-                }
-            }
+            GeometryReader { area in layout(in: area.size) }
+            .background(Color.black.ignoresSafeArea())
             .foregroundStyle(.white).tint(.white)
             .animation(fade, value: shown)
-            .statusBarHidden(!shown)
+            .statusBarHidden(!shown && !portrait)
             .sheet(isPresented: $info) { PlaybackDetails().preferredColorScheme(.dark) }
             .onChange(of: info) { _, _ in reveal() }
-            .persistentSystemOverlays(shown ? .automatic : .hidden)
+            .persistentSystemOverlays(shown || portrait ? .automatic : .hidden)
             .accessibilityAction(.escape) { playback.stop() }
             .onChange(of: holding) { _, value in playback.holdForDoubleSpeed(value && !locked) }
             .onDisappear { playback.holdForDoubleSpeed(false) }
@@ -165,12 +81,145 @@
             }
             .onChange(of: playback.canPlayNext) { _, next in if next { reveal() } }
             .task(id: interaction) {
-                guard playback.ready, !playback.paused, !browsing, !voiceOver else { return }
+                guard !portrait, playback.ready, !playback.paused, !browsing, !voiceOver else { return }
                 try? await Task.sleep(for: .seconds(5))
                 guard !Task.isCancelled, !playback.paused, !browsing, !voiceOver, preview == nil else { return }
                 visible = false
             }
             .onDisappear { playback.player.defaultRate = 1 }
+        }
+
+        private func layout(in available: CGSize) -> some View {
+            let videoHeight = portraitHeight(in: available)
+            let remaining: CGFloat = available.height - videoHeight
+            let headerHeight: CGFloat = min(210, max(120, remaining * 0.41))
+            return VStack(spacing: 0) {
+                if portrait {
+                    portraitHeader.frame(height: headerHeight)
+                }
+                pictureAndGestures
+                    .frame(height: portrait ? videoHeight : nil)
+                if portrait {
+                    portraitControls
+                }
+            }
+            .frame(width: available.width, height: available.height)
+        }
+
+        private var pictureAndGestures: some View {
+            ZStack {
+                if let mpv = playback.mpv {
+                    mpv.video(fill: fill).ignoresSafeArea(edges: portrait ? [] : .all).accessibilityHidden(true)
+                } else {
+                    MobileVideo(picture: picture, fill: fill)
+                        .ignoresSafeArea(edges: portrait ? [] : .all).accessibilityHidden(true)
+                }
+                GeometryReader { area in
+                    Color.clear.contentShape(Rectangle())
+                        .background(ScreenReader { if screen !== $0 { screen = $0 } })
+                        .onTapGesture(count: 2, coordinateSpace: .local) { point in
+                            if playback.ticket != nil, point.x < area.size.width * 0.3 { playback.seek(-10) }
+                            else if playback.ticket != nil, point.x > area.size.width * 0.7 { playback.seek(10) }
+                            else { fill.toggle() }
+                        }
+                        .onTapGesture {
+                            preview = nil
+                            guard !portrait else { return }
+                            if visible { visible = false } else { reveal() }
+                        }
+                        .simultaneousGesture(MagnifyGesture().onEnded { value in fill = value.magnification > 1 })
+                        .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).sequenced(before: DragGesture(minimumDistance: 0))
+                            .updating($holding) { value, state, _ in
+                                if case .second(true, _) = value { state = true }
+                            })
+                        .simultaneousGesture(DragGesture(minimumDistance: 18).onChanged { drag in
+                            guard let screen, drag.startLocation.x < area.size.width * 0.2,
+                                abs(drag.translation.height) > abs(drag.translation.width) else { return }
+                            if initialBrightness == nil { initialBrightness = screen.brightness }
+                            let change = drag.translation.height / max(120, area.size.height * 0.7)
+                            screen.brightness = min(1, max(0.03, (initialBrightness ?? screen.brightness) - change))
+                        }.onEnded { _ in initialBrightness = nil })
+                        .accessibilityHidden(true)
+                    if !portrait && shown {
+                        let length = min(170, max(90, area.size.height - 185))
+                        VolumeSlider().frame(width: length, height: 36)
+                            .rotationEffect(.degrees(-90)).frame(width: 40, height: length)
+                            .position(x: area.size.width - 30, y: area.size.height / 2)
+                            .accessibilityLabel("Volume")
+                    }
+                }
+                .allowsHitTesting(!locked)
+                .ignoresSafeArea(edges: portrait ? [] : .all)
+                if portrait {
+                    if let text = playback.displayedCaption, playback.ready {
+                        StyledCaption(text: text)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, captionPosition == "raised" ? 36 : 8)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: captionPosition == "top" ? .top : .bottom)
+                            .allowsHitTesting(false)
+                    }
+                } else {
+                    overlayControls
+                }
+            }
+            .overlay(alignment: compact ? .leading : .top) {
+                if !portrait, let preview, playback.scenes?.preview(at: preview) != nil || playback.scenes?.chapter(at: preview)?.name != nil {
+                    ScrubPreview(seconds: preview).id(playback.startedAt)
+                        .frame(maxWidth: compact ? 174 : 280)
+                        .padding(.top, compact ? 0 : 86)
+                        .padding(.leading, compact ? 8 : 0)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+
+        @ViewBuilder private var overlayControls: some View {
+            if shown {
+                LinearGradient(
+                    colors: [.black.opacity(0.52), .clear, .clear, .black.opacity(0.62)],
+                    startPoint: .top, endPoint: .bottom
+                )
+                .ignoresSafeArea(edges: portrait ? [] : .all).allowsHitTesting(false)
+            }
+            VStack(spacing: compact ? 4 : 12) {
+                if presented && shown { top }
+                if captionPosition == "top", let text = playback.displayedCaption, playback.ready {
+                    StyledCaption(text: text)
+                }
+                Spacer(minLength: 0)
+                if captionPosition != "top", let text = playback.displayedCaption, playback.ready {
+                    StyledCaption(text: text).padding(.bottom, captionPosition == "raised" ? 48 : 0)
+                }
+                if shown {
+                    footer
+                } else if presented, let marker = playback.skipMarker {
+                    Button(marker.skipLabel) { playback.skip(marker) }
+                        .buttonStyle(.glass).controlSize(.large)
+                        .accessibilityIdentifier("playback.skip")
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
+            .padding(.horizontal, compact ? 12 : 18)
+            .padding(.vertical, compact ? 6 : 12)
+            // A cancelled drag must never remove pause, skip or close from the hierarchy.
+            if presented, playback.ready, shown { transport }
+            if locked {
+                unlockButton
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding()
+            }
+            if holding && playback.ticket != nil && !locked {
+                Text("2×").font(.headline).padding().glassEffect()
+                    .frame(maxHeight: .infinity, alignment: .top).allowsHitTesting(false)
+            }
+        }
+
+        private var unlockButton: some View {
+            Button {
+                locked = false
+                reveal()
+            } label: {
+                Label("Unlock Controls", systemImage: "lock.open").padding(14)
+            }.glassEffect(.regular.interactive(), in: Capsule())
         }
 
         private func reveal() {
@@ -214,7 +263,7 @@
             .font(.system(size: 19, weight: .semibold)).labelStyle(.iconOnly)
         }
 
-        private func browse(_ title: String) -> some View {
+        private func browse(_ title: LocalizedStringKey) -> some View {
             Button {
                 browsing = true
             } label: {
@@ -342,7 +391,7 @@
         @ViewBuilder private func step(_ forward: Bool) -> some View {
             if playback.ticket != nil || playback.canStep {
                 let live = playback.canStep
-                let label =
+                let label: LocalizedStringKey =
                     live
                     ? (forward ? "Next channel" : "Previous channel")
                     : (forward ? "Forward 10 seconds" : "Back 10 seconds")
@@ -360,30 +409,113 @@
             }
         }
 
+        @ViewBuilder private var nowPlayingTitle: some View {
+            switch playback.choice {
+            case .film(let film, _):
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(film.title).font(compact ? .headline : .title3.bold()).lineLimit(1)
+                    FinishTime()
+                    if let episode = film.episode {
+                        Text(episode + " · " + film.name).font(.subheadline).lineLimit(1)
+                    }
+                }
+            case .file(let file):
+                VStack(alignment: .leading) {
+                    Text(file.item.name).font(.headline).lineLimit(1)
+                    FinishTime()
+                }
+            case .channel(let channel, _):
+                LiveTitle(channel: playback.pendingChannel ?? channel)
+                FinishTime()
+            case nil: EmptyView()
+            }
+        }
+
+        private func portraitHeight(in size: CGSize) -> CGFloat {
+            let frame = playback.player.currentItem?.presentationSize ?? .zero
+            let ratio = frame.width > 0 && frame.height > 0 ? frame.height / frame.width : 9.0 / 16.0
+            return min(size.width * ratio, max(0, size.height - 330))
+        }
+
+        private var portraitHeader: some View {
+            VStack(alignment: .leading, spacing: 4) {
+                ZStack(alignment: .trailing) {
+                    if locked { unlockButton }
+                    else if presented { top }
+                }
+                .frame(maxWidth: .infinity, minHeight: 52, alignment: .trailing)
+                Spacer(minLength: 0)
+                if let preview, playback.scenes?.preview(at: preview) != nil
+                    || playback.scenes?.chapter(at: preview)?.name != nil {
+                    // Do not move the slider under the viewer's finger while the image loads.
+                    ViewThatFits(in: .vertical) {
+                        ScrubPreview(seconds: preview).id(playback.startedAt).fixedSize(horizontal: false, vertical: true)
+                        Text(preview.timestamp).monospacedDigit().font(.headline)
+                    }
+                    .frame(maxWidth: .infinity)
+                } else {
+                    portraitTitle
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 20).padding(.vertical, 6)
+        }
+
+        private var portraitTitle: some View {
+            HStack(spacing: 12) {
+                if case .channel(let channel, _) = playback.choice {
+                    let current = playback.pendingChannel ?? channel
+                    StationMark(channel: current).id(current.id)
+                        .frame(width: 46, height: 46).accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 3) { nowPlayingTitle }
+                    .accessibilityElement(children: .combine)
+                Spacer(minLength: 0)
+                if holding && playback.ticket != nil && !locked {
+                    Text("2×").font(.headline)
+                }
+            }
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        }
+
+        private var portraitControls: some View {
+            GeometryReader { space in
+                if !locked {
+                    ScrollView {
+                        VStack(spacing: 12) {
+                            if let next = playback.creditsNext, presented, panel == nil, !browsing, !info {
+                                NextActions(film: next, credits: true).id(next.id)
+                            }
+                            if playback.secondChannel != nil || playback.multiviewIssue != nil {
+                                MultiviewTile(embedded: true)
+                            }
+                            footer
+                            if presented, playback.ready {
+                                transport
+                                HStack(spacing: 14) {
+                                    Image(systemName: "speaker.fill").accessibilityHidden(true)
+                                    VolumeSlider().frame(maxWidth: .infinity, minHeight: 44)
+                                        .accessibilityLabel("Volume")
+                                    Image(systemName: "speaker.wave.3.fill").accessibilityHidden(true)
+                                }
+                                .font(.subheadline).foregroundStyle(.secondary)
+                                .padding(.horizontal, 10).padding(.top, 8)
+                            }
+                        }
+                        .padding(.horizontal, 22).padding(.vertical, 12)
+                        .frame(maxWidth: .infinity, minHeight: space.size.height)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                }
+            }
+        }
+
         private var footer: some View {
             VStack(alignment: .leading, spacing: 6) {
                 if let fallback = playback.fallback { Text(locale.label(fallback)).font(.footnote) }
                 if playback.reportFailed { Text("Progress hasn’t synced.").font(.footnote) }
                 HStack(spacing: 12) {
-                    switch playback.choice {
-                    case .film(let film, _):
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(film.title).font(compact ? .headline : .title3.bold()).lineLimit(1)
-                            FinishTime()
-                            if let episode = film.episode {
-                                Text(episode + " · " + film.name).font(.subheadline).lineLimit(1)
-                            }
-                        }
-                    case .file(let file):
-                        VStack(alignment: .leading) {
-                            Text(file.item.name).font(.headline).lineLimit(1)
-                            FinishTime()
-                        }
-                    case .channel(let channel, _):
-                        LiveTitle(channel: channel)
-                        FinishTime()
-                    case nil: EmptyView()
-                    }
+                    if !portrait { nowPlayingTitle }
                     Spacer(minLength: 0)
                     if let marker = playback.skipMarker {
                         Button(marker.skipLabel) {
@@ -424,7 +556,11 @@
         func makeUIView(context: Context) -> MPVolumeView {
             MPVolumeView()
         }
-        func updateUIView(_ uiView: MPVolumeView, context: Context) {}
+        func updateUIView(_ uiView: MPVolumeView, context: Context) {
+            // The adjustable element is the UIKit slider, not its SwiftUI container.
+            let slider = uiView.subviews.compactMap { $0 as? UISlider }.first
+            slider?.accessibilityLabel = context.environment.locale.label("Volume")
+        }
     }
 
     private struct ScreenReader: UIViewRepresentable {

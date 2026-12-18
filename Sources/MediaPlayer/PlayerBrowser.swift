@@ -6,6 +6,7 @@ struct PlayerBrowser: View {
     @Environment(Library.self) private var library
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.locale) private var locale
     @State private var season: Int?
     @State private var search = ""
     @State private var filtered = [Channel]()
@@ -73,7 +74,7 @@ struct PlayerBrowser: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(episode.title).font(.headline)
                                     Text(
-                                        [episode.episode, current ? "Playing" : episode.runningTime]
+                                        [episode.episode, current ? locale.label("Playing") : locale.runningTime(episode)]
                                             .compactMap { $0 }.joined(separator: " · ")
                                     )
                                     .font(.subheadline).foregroundStyle(current ? Color.primary : .secondary)
@@ -125,7 +126,7 @@ struct PlayerBrowser: View {
                     if !earlier.isEmpty {
                         Menu("Catch Up") {
                             ForEach(earlier.reversed(), id: \.self) { broadcast in
-                                Button(broadcast.start.formatted(date: .abbreviated, time: .shortened) + " · " + broadcast.title) {
+                                Button(broadcast.start.formatted(.dateTime.day().month().year().hour().minute().locale(locale)) + " · " + broadcast.title) {
                                     guard let replay = original.replay(broadcast) else { return }
                                     dismiss()
                                     playback.queueChannel(replay, account: account)
@@ -135,7 +136,8 @@ struct PlayerBrowser: View {
                     }
                 }
                 if let other = playback.secondChannel {
-                    Button(playback.secondAudio ? "Listen to Main Channel" : "Listen to " + other.name) {
+                    let audio: LocalizedStringKey = playback.secondAudio ? "Listen to main channel" : "Listen to \(other.name)"
+                    Button(audio) {
                         playback.selectTileAudio(second: !playback.secondAudio)
                     }.disabled(playback.secondPlayer == nil)
                     Button("Close Second Channel") { playback.closeTile() }
@@ -172,7 +174,7 @@ struct PlayerBrowser: View {
                                 ProgressView(value: show.fraction(at: now)).frame(maxWidth: 260)
                             }
                             if let next = station.next(at: now) {
-                                Text("\(next.start.formatted(date: .omitted, time: .shortened)) · \(next.title)")
+                                Text("\(next.start.formatted(.dateTime.hour().minute().locale(locale))) · \(next.title)")
                                     .font(.subheadline).foregroundStyle(.secondary)
                             }
                         }

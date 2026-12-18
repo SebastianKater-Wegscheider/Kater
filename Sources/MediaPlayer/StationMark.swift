@@ -5,19 +5,33 @@ import SwiftUI
 struct StationMark: View {
     let channel: Channel
     @State private var artwork: CGImage?
+    private var monogram: String {
+        let title = StationLabel(channel.name).title
+        let words = title.split(separator: " ")
+        if words.count == 2, words[1].count <= 2, words[1].allSatisfy(\.isNumber) {
+            return (words[0].prefix(1) + words[1]).uppercased()
+        }
+        let initials = words.compactMap(\.first)
+        return (initials.count > 1 ? String(initials.prefix(2)) : String(title.prefix(2))).uppercased()
+    }
+
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.12))
             if let artwork {
                 Image(decorative: artwork, scale: 2).resizable().scaledToFit().padding(3)
             } else {
-                let initials = channel.name.split(separator: " ").compactMap(\.first)
-                Text(initials.count > 1 ? String(initials.prefix(2)) : String(channel.name.prefix(2)).uppercased())
+                Text(monogram)
                     .font(.system(.headline, design: .rounded, weight: .bold)).foregroundStyle(.primary.opacity(0.78))
                     .lineLimit(1).minimumScaleFactor(0.6)
             }
         }
-        .frame(width: 42, height: 38).accessibilityHidden(true)
+        #if os(tvOS)
+            .frame(width: 78, height: 68)
+        #else
+            .frame(width: 42, height: 38)
+        #endif
+        .accessibilityHidden(true)
         .task(id: channel.logo) {
             artwork = nil
             guard channel.logo != nil else { return }

@@ -114,6 +114,15 @@ public actor DownloadWriter {
         checkpoint = file.appendingPathExtension("checkpoint")
     }
 
+    /// Display only. The writer still checks the saved digest before resuming.
+    public func pausedByteCount() -> Int64? {
+        guard let state = try? JSONDecoder().decode(Checkpoint.self, from: Data(contentsOf: checkpoint)),
+            state.bytes > 0, state.bytes <= size,
+            let stored = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+            stored >= state.bytes else { return nil }
+        return state.bytes
+    }
+
     static func hasSpace(remaining: Int64, available: Int64) -> Bool {
         remaining >= 0 && available >= remaining && available - remaining >= 32 * 1024 * 1024
     }

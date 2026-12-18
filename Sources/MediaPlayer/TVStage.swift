@@ -110,7 +110,7 @@
             let genres = (info?.genres ?? cached?.genres ?? []).prefix(2).joined(separator: ", ")
             let year = info?.year ?? cached?.year ?? film.year
             return [
-                genres, year.map(String.init), detail && film.isEpisode ? title.map(locale.detail) : film.runningTime,
+                genres, year.map(String.init), detail && film.isEpisode ? title.map(locale.detail) : locale.runningTime(film),
                 info?.rating,
             ]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "   ·   ")
@@ -157,23 +157,25 @@
                             .buttonBorderShape(.circle)
                             .accessibilityLabel("Details for \(title.name)")
                             .accessibilityIdentifier("featured.details")
-                        }
-                        let saved = library.isSaved(title)
-                        Button {
-                            Task {
-                                do { try await library.toggleSaved(title) } catch {
-                                    library.actionError = error.localizedDescription
+                            let saved = library.isSaved(title)
+                            Button {
+                                Task {
+                                    do { try await library.toggleSaved(title) } catch {
+                                        library.actionError = error.localizedDescription
+                                    }
                                 }
+                            } label: {
+                                Image(systemName: saved ? "checkmark" : "plus")
+                                    .contentTransition(.symbolEffect(.replace))
                             }
-                        } label: {
-                            Image(systemName: saved ? "checkmark" : "plus")
-                                .contentTransition(.symbolEffect(.replace))
+                            .buttonBorderShape(.circle)
+                            .disabled(library.saving.contains(title.id))
+                            .accessibilityLabel(saved ? "Remove from Watchlist" : "Add to Watchlist")
+                            .accessibilityHint("Updates Jellyfin favourites")
+                            .accessibilityIdentifier("featured.watchlist")
+                        } else {
+                            TitleMenu(title: title)
                         }
-                        .buttonBorderShape(.circle)
-                        .disabled(library.saving.contains(title.id))
-                        .accessibilityLabel(saved ? "Remove from Watchlist" : "Add to Watchlist")
-                        .accessibilityHint("Updates Jellyfin favourites")
-                        .accessibilityIdentifier(detail ? "title.watchlist" : "featured.watchlist")
                     }
                     Spacer()
                     pages()

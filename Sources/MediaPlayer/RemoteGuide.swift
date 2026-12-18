@@ -5,6 +5,7 @@
     /// Keep one focusable target per station. The timeline moves in two-hour
     /// pages without losing the station when the remote moves left or right.
     struct RemoteGuide: View {
+        @Environment(\.locale) private var locale
         @Environment(Library.self) private var library
         @Environment(Playback.self) private var playback
         @FocusState private var focused: String?
@@ -39,7 +40,7 @@
                 }
                 if query.isEmpty {
                     HStack(spacing: 0) {
-                        Text(window.start.formatted(.dateTime.weekday().day().month())).frame(
+                        Text(window.start.formatted(.dateTime.weekday().day().month().locale(locale))).frame(
                             width: 350, alignment: .leading)
                         ForEach(window.ticks, id: \.self) { time in
                             Text(time, style: .time).frame(maxWidth: .infinity, alignment: .leading)
@@ -62,7 +63,7 @@
                                             timeline(station, window: window)
                                         } else if let show = snapshot[index].shows.first ?? station.current(at: now) {
                                             Text(
-                                                show.start.formatted(.dateTime.weekday().hour().minute()) + " · "
+                                                show.start.formatted(.dateTime.weekday().hour().minute().locale(locale)) + " · "
                                                     + show.title
                                             )
                                             .lineLimit(2)
@@ -97,8 +98,8 @@
                         }
                 }
                 if let id = focused, let station = library.stations[id] {
-                    let current = station.current(at: now)?.title ?? "No listings"
-                    Text("Watch live  ·  " + station.name + "  ·  " + current).font(.callout).lineLimit(1)
+                    let current = station.current(at: now)?.title ?? locale.label("No listings")
+                    Text("Watch live · \(station.name) · \(current)").font(.callout).lineLimit(1)
                 }
             }
             .searchable(text: $query, prompt: "Channels and programmes")

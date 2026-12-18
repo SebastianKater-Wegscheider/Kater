@@ -9,6 +9,7 @@
     }
 
     struct TVGuide: View {
+        @Environment(\.locale) private var locale
         @Environment(Library.self) private var library
         @Environment(Playback.self) private var playback
         @Environment(\.dynamicTypeSize) private var type
@@ -153,20 +154,20 @@
                     Button("Now") { date = nil }
                     let evening = Calendar.current.date(bySettingHour: 20, minute: 0, second: 0, of: now)
                     if let evening, evening > now, evening < end {
-                        Button("Tonight at \(evening.formatted(date: .omitted, time: .shortened))") { date = evening }
+                        Button("Tonight at \(evening.formatted(.dateTime.hour().minute().locale(locale)))") { date = evening }
                     }
                     ForEach(Array(stride(from: 3, through: 48, by: 3)), id: \.self) { hour in
                         let time = GuideWindow(at: now, columns: 1).start.addingTimeInterval(Double(hour) * 3600)
                         if time < end {
-                            Button(time.formatted(.dateTime.weekday().hour().minute())) { date = time }
+                            Button(time.formatted(.dateTime.weekday().hour().minute().locale(locale))) { date = time }
                         }
                     }
                 } label: {
-                    let day = window.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
-                    Text("\(day) · \(window.start.formatted(date: .omitted, time: .shortened))")
+                    let day = window.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(locale))
+                    Text("\(day) · \(window.start.formatted(.dateTime.hour().minute().locale(locale)))")
                         .font(.subheadline.weight(.semibold))
                     Image(systemName: "chevron.down").font(.caption)
-                }.accessibilityLabel("Jump to time").accessibilityValue(window.start.formatted())
+                }.accessibilityLabel("Jump to time").accessibilityValue(window.start.formatted(.dateTime.locale(locale)))
                 Spacer(minLength: 0)
                 Button {
                     date = window.end
@@ -273,7 +274,7 @@
                                 .clipped().contentShape(Rectangle())
                         }.buttonStyle(.plain)
                             .accessibilityLabel(
-                                "\(station.name), \(show.title), \(show.start.formatted(date: .omitted, time: .shortened))"
+                                "\(station.name), \(show.title), \(show.start.formatted(.dateTime.hour().minute().locale(locale)))"
                             )
                             .accessibilityIdentifier("show." + show.title)
                             .offset(x: slot.leading * width, y: 4)
@@ -309,7 +310,7 @@
                                     detail = Listing(channel: station, show: show)
                                 } label: {
                                     VStack(alignment: .leading, spacing: 5) {
-                                        Text((show.start..<show.end).formatted(date: .abbreviated, time: .shortened))
+                                        Text((show.start..<show.end).formatted(.interval.day().month().year().hour().minute().locale(locale)))
                                             .font(.subheadline).foregroundStyle(.secondary)
                                         Text(show.title).font(.headline)
                                     }
@@ -332,6 +333,7 @@
     }
 
     private struct ProgrammeInfo: View {
+        @Environment(\.locale) private var locale
         @Environment(\.dismiss) private var dismiss
         let listing: Listing
         let preview: Bool
@@ -355,7 +357,7 @@
                         }
                         Text(show.title).font(.title2.bold())
                         if let subtitle = show.subtitle { Text(subtitle).font(.headline) }
-                        Text((show.start..<show.end).formatted(date: .abbreviated, time: .shortened))
+                        Text((show.start..<show.end).formatted(.interval.day().month().year().hour().minute().locale(locale)))
                             .font(.subheadline).foregroundStyle(.secondary)
                         if live {
                             ProgressView(value: show.fraction(at: now)).accessibilityLabel("Programme progress")

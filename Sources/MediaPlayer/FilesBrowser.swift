@@ -3,6 +3,19 @@ import MediaCore
 import SwiftUI
 import UniformTypeIdentifiers
 
+private struct FileSearch: ViewModifier {
+    let available: Bool
+    @Binding var query: String
+
+    func body(content: Content) -> some View {
+        if available {
+            content.searchable(text: $query, prompt: "Search files")
+        } else {
+            content
+        }
+    }
+}
+
 struct FilesBrowser: View {
     @Environment(Library.self) private var library
     @Environment(Playback.self) private var playback
@@ -24,6 +37,7 @@ struct FilesBrowser: View {
     }
     @State private var identification: Identification?
     @State private var hasToken = false
+    @State private var forgetToken = false
     @Environment(\.openURL) private var openURL
     private struct Handoff {
         let location: FileLibrary
@@ -48,57 +62,23 @@ struct FilesBrowser: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    if SMBShare.available {
-                        Button { reconnecting = nil; newShare = .smb } label: {
-                            Label("Connect SMB", systemImage: "server.rack")
-                        }.disabled(work != nil).accessibilityIdentifier("files.smb")
-                    }
-                    Button { reconnecting = nil; newShare = .nfs } label: {
-                        Label("Connect NFS", systemImage: "externaldrive.connected.to.line.below")
-                    }.disabled(work != nil).accessibilityIdentifier("files.nfs")
-                    #if !os(tvOS)
-                    Button {
-                        reconnecting = nil
-                        importing = true
-                    } label: { Label("Open File or Folder", systemImage: "folder.badge.plus") }
-                    .disabled(work != nil).accessibilityIdentifier("files.open")
-                    #endif
-                    Button {
-                        reconnecting = nil
-                        davAddress = ""
-                        davUsername = ""
-                        davPassword = ""
-                        showDAV = true
-                    } label: { Label("Connect WebDAV", systemImage: "externaldrive.connected.to.line.below") }
-                    .disabled(work != nil)
-                    if hasToken {
-                        Button("Forget TMDB Token", role: .destructive) {
-                            Task {
-                                do { try await library.rememberTMDB(nil); hasToken = false }
-                                catch { message = PlaybackIssue.keychain.localizedDescription }
-                            }
-                        }
-                    }
-                    if work != nil {
+                if work != nil {
+                    Section {
                         ProgressView("Opening media…")
                         Button("Cancel") { work?.cancel() }
                     }
-                    if let message { Text(message).foregroundStyle(.secondary) }
-                    if !library.fileLibraries.isEmpty { Toggle("Favourites only", isOn: $onlyFavourites) }
-                } footer: {
-                    Text("Selected locations and viewing positions are saved on this device. Removing a location leaves the original files untouched.")
                 }
+                if let message {
+                    Label(LocalizedStringKey(message), systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                if !library.fileLibraries.isEmpty { Toggle("Favourites only", isOn: $onlyFavourites) }
+                if library.fileLibraries.isEmpty { addLocation }
                 #if !os(tvOS)
                 if !library.offlineCopies.isEmpty {
                     Section("Downloads") {
                         ForEach(library.offlineCopies) { copy in
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(copy.film.name).font(.headline)
-                                Text([copy.film.subtitle, library.account(for: copy.film)?.label ?? ""]
-                                    .filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption)
-                                DownloadControls(film: copy.film) { dismiss() }
-                            }
+                            DownloadRow(copy: copy) { dismiss() }
                         }
                     }
                 }
@@ -112,7 +92,7 @@ struct FilesBrowser: View {
                             Button {
                                 folders[location.id] = folder.isEmpty ? nil : (folder as NSString).deletingLastPathComponent
                             } label: {
-                                Label(folder.isEmpty ? "All Videos" : "Up from " + folder, systemImage: "arrow.up")
+                                Label(folder.isEmpty ? "All Videos" : "Up from \(folder)", systemImage: "arrow.up")
                             }
                             ForEach(children, id: \.self) { child in
                                 Button {
@@ -125,8 +105,30 @@ struct FilesBrowser: View {
                         ForEach(items) { video in row(location, video) }
                     }.disabled(work != nil)
                 }
+                if !library.fileLibraries.isEmpty { addLocation }
+                if hasToken {
+                    Section("TMDB") {
+                        Button("Forget TMDB Token", role: .destructive) { forgetToken = true }
+                            .confirmationDialog("Forget the TMDB token for this profile?", isPresented: $forgetToken,
+                                                titleVisibility: .visible) {
+                                Button("Forget TMDB Token", role: .destructive) {
+                                    Task {
+                                        do { try await library.rememberTMDB(nil); hasToken = false }
+                                        catch { message = PlaybackIssue.keychain.localizedDescription }
+                                    }
+                                }
+                                Button("Cancel", role: .cancel) {}
+                            }
+                    }
+                }
             }
-            .searchable(text: $search, prompt: "Search files")
+            #if os(macOS)
+                .buttonStyle(.borderless)
+            #endif
+            .modifier(FileSearch(available: !library.fileLibraries.isEmpty, query: $search))
+            .onChange(of: library.fileLibraries.isEmpty) { _, empty in
+                if empty { search = ""; onlyFavourites = false }
+            }
             .navigationTitle("Files")
             .task { hasToken = (try? await library.tmdbToken()) != nil }
             .sheet(item: $identification, onDismiss: {
@@ -143,9 +145,9 @@ struct FilesBrowser: View {
                 NavigationStack {
                     Form {
                         Section {
-                            TextField("HTTPS folder URL", text: $davAddress)
+                            ConnectionField("Folder URL", text: $davAddress, prompt: "HTTPS folder URL")
                                 .disabled(reconnecting != nil)
-                            TextField("Username", text: $davUsername)
+                            ConnectionField("Username", text: $davUsername)
                                 .disabled(reconnecting != nil)
                             SecureField("App password", text: $davPassword)
                         } footer: {
@@ -199,7 +201,8 @@ struct FilesBrowser: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { item in
-                Text(item.link.destination + (item.link.kind == .strmlnk ? " · External progress is not reported." : ""))
+                Text(item.link.destination)
+                if item.link.kind == .strmlnk { Text("External progress is not reported.") }
             }
         .onDisappear { work?.cancel() }
         .confirmationDialog("Remove this location and its local history?", isPresented: Binding(
@@ -217,6 +220,41 @@ struct FilesBrowser: View {
                 library.store(location)
             }
             Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    @ViewBuilder private var addLocation: some View {
+        #if !os(tvOS)
+            Section("On This Device") {
+                Button {
+                    reconnecting = nil
+                    importing = true
+                } label: { Label("Open File or Folder", systemImage: "folder.badge.plus") }
+                .disabled(work != nil).accessibilityIdentifier("files.open")
+            }
+        #endif
+        Section {
+            if SMBShare.available {
+                Button { reconnecting = nil; newShare = .smb } label: {
+                    Label("Connect SMB", systemImage: "server.rack")
+                }.disabled(work != nil).accessibilityIdentifier("files.smb")
+            }
+            Button { reconnecting = nil; newShare = .nfs } label: {
+                Label("Connect NFS", systemImage: "externaldrive.connected.to.line.below")
+            }.disabled(work != nil).accessibilityIdentifier("files.nfs")
+            Button {
+                reconnecting = nil
+                davAddress = ""
+                davUsername = ""
+                davPassword = ""
+                showDAV = true
+            } label: { Label("Connect WebDAV", systemImage: "network") }
+                .disabled(work != nil).accessibilityIdentifier("files.webdav")
+        } header: {
+            Text("Network")
+        } footer: {
+            Text("Selected locations and viewing positions are saved on this device. Removing a location leaves the original files untouched.")
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -413,59 +451,195 @@ struct FilesBrowser: View {
 }
 
 #if !os(tvOS)
-struct DownloadControls: View {
+struct DownloadsView: View {
     @Environment(Library.self) private var library
-    @Environment(Playback.self) private var playback
-    @State private var removing = false
-    @State private var message = ""
-    let film: Film
+
+    var body: some View {
+        let copies = library.offlineCopies
+        List {
+            let transfers = copies.filter { $0.digest == nil }
+            let ready = copies.filter { $0.digest != nil }
+            if !transfers.isEmpty {
+                Section("Transfers") {
+                    ForEach(transfers) { DownloadRow(copy: $0) }
+                }
+            }
+            if !ready.isEmpty {
+                Section("Available Offline") {
+                    ForEach(ready) { DownloadRow(copy: $0, grouped: true) }
+                }
+            }
+        }
+        .overlay {
+            if copies.isEmpty {
+                ContentUnavailableView("No downloads", systemImage: "arrow.down.circle",
+                    description: Text("Download a film or episode from its detail page."))
+            }
+        }
+        .navigationTitle("Downloads")
+    }
+}
+
+private struct DownloadRow: View {
+    @Environment(Library.self) private var library
+    let copy: OfflineCopy
+    var grouped = false
     var started: () -> Void = {}
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: copy.film.name).font(.headline)
+            Text([copy.film.subtitle, library.account(for: copy.film)?.label ?? ""]
+                .filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+            DownloadControls(film: copy.film, grouped: grouped, started: started)
+        }.padding(.vertical, 6)
+    }
+}
+
+extension View {
+    func confirmOriginalDownload(_ film: Film, showing: Binding<Bool>, action: @escaping () -> Void) -> some View {
+        confirmationDialog(Text(verbatim: film.isEpisode ? film.subtitle : film.name),
+                           isPresented: showing, titleVisibility: .visible) {
+            Button("Download Original", action: action)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Keep Kater open while downloading. Only embedded audio and subtitles are included.")
+        }
+    }
+}
+
+struct DownloadControls: View {
+    @Environment(Library.self) private var library
+    @Environment(Playback.self) private var playback
+    @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var type
+    @State private var removing = false
+    @State private var confirming = false
+    @State private var opening = false
+    @State private var pausedBytes: Int64?
+    @State private var message: String?
+    let film: Film
+    var grouped = false
+    var started: () -> Void = {}
+
+    private func size(_ bytes: Int64) -> String {
+        bytes.formatted(.byteCount(style: .file).locale(locale))
+    }
+
+    var body: some View {
         let saved = library.shelf(for: film)?.downloads?[film.itemID]
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                if let count = library.received[film.id] {
-                    if let saved { ProgressView(value: Double(count), total: Double(saved.bytes)) }
-                    else { ProgressView() }
-                    Button("Pause") { library.pauseDownload(film) }
-                } else if let saved, saved.digest != nil {
-                    Button {
-                        Task {
-                            do {
-                                let file = try await library.openDownload(saved)
-                                started()
-                                playback.play(.file(file))
-                            } catch { message = error.localizedDescription }
+        let received = library.received[film.id]
+        let paused = received == nil && saved?.digest == nil ? saved : nil
+        let progress = received ?? (paused == nil ? nil : pausedBytes)
+        VStack(alignment: .leading, spacing: 8) {
+            if let saved {
+                let ready = saved.digest != nil
+                let stackActions = type >= .xxLarge || (ready && !grouped)
+                let layout = stackActions
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
+                layout {
+                    VStack(alignment: .leading, spacing: 3) {
+                        if ready {
+                            if !grouped { Label("Available Offline", systemImage: "checkmark.circle.fill") }
+                        } else if let received {
+                            Text(received >= saved.bytes ? "Verifying…" : "Downloading")
+                        } else {
+                            Text("Paused")
                         }
-                    } label: { Label("Play Offline", systemImage: "play.circle") }
-                } else {
-                    Button { library.download(film) } label: {
-                        Label(saved == nil ? "Download Original" : "Resume Download", systemImage: "arrow.down.circle")
-                    }
-                }
-                if let saved {
-                    Text(ByteCountFormatter.string(fromByteCount: saved.bytes, countStyle: .file)).font(.caption)
-                    Button(role: .destructive) { removing = true } label: {
-                        Label(saved.digest == nil ? "Cancel Download" : "Delete Download", systemImage: "trash")
-                            .labelStyle(.iconOnly)
-                    }.disabled(playback.choice != nil)
-                        .confirmationDialog("Remove this download from the device?", isPresented: $removing) {
+                        Group {
+                            if !ready, let progress {
+                                Text("\(size(progress)) of \(size(saved.bytes))")
+                            } else {
+                                Text(size(saved.bytes))
+                            }
+                        }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }.font(.subheadline.weight(.medium))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .combine)
+                    HStack(spacing: 6) {
+                        if ready {
+                            Button(grouped || type.isAccessibilitySize ? "Play" : "Play Offline") {
+                                message = nil
+                                opening = true
+                                Task {
+                                    defer { opening = false }
+                                    do {
+                                        let file = try await library.openDownload(saved)
+                                        started()
+                                        playback.play(.file(file))
+                                    } catch { message = error.localizedDescription }
+                                }
+                            }
+                            .fixedSize(horizontal: !type.isAccessibilitySize, vertical: true)
+                            .accessibilityLabel("Play Offline")
+                            .disabled(opening).accessibilityIdentifier("download.play")
+                        } else if received != nil {
+                            Button("Pause") { library.pauseDownload(film) }
+                                .accessibilityIdentifier("download.pause")
+                        } else {
+                            Button("Resume") { begin() }.accessibilityIdentifier("download.resume")
+                        }
+                        Menu {
+                            Button(role: .destructive) { removing = true } label: {
+                                Label(ready ? "Delete Download" : "Cancel Download", systemImage: "trash")
+                            }
+                        } label: {
+                            Label("Download Options", systemImage: "ellipsis.circle")
+                                .labelStyle(.iconOnly).font(.title3).frame(minWidth: 44, minHeight: 44)
+                        }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden)
+                        .disabled(playback.choice != nil || opening)
+                        .confirmationDialog("Remove this download from the device?", isPresented: $removing, titleVisibility: .visible) {
                             Button("Remove Download", role: .destructive) {
                                 Task {
-                                    do { try await library.removeDownload(saved) }
+                                    do { try await library.removeDownload(saved); message = nil }
                                     catch { message = error.localizedDescription }
                                 }
                             }
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text("“\(film.name)” will be removed from this device. The original stays on the server.")
                         }
+                    }
+                    .buttonStyle(.bordered)
+                    .fixedSize(horizontal: !stackActions, vertical: true)
+                    .layoutPriority(1)
                 }
-            }.buttonStyle(.borderless)
-            if let problem = library.downloadErrors[film.id] { Text(problem).font(.caption) }
-            if !message.isEmpty { Text(message).font(.caption) }
-            if saved == nil {
-                Text("Keep Kater open while downloading. Only embedded audio and subtitles are included.").font(.caption)
+                if let progress, !ready {
+                    ProgressView(value: Double(progress), total: Double(saved.bytes))
+                        .progressViewStyle(.linear)
+                        .tint(received == nil ? Color.secondary : Color.accentColor)
+                        .accessibilityLabel("Download progress")
+                }
+            } else if received != nil {
+                HStack {
+                    ProgressView("Preparing download…")
+                    Button("Cancel") { library.pauseDownload(film) }.buttonStyle(.bordered)
+                }
+            } else {
+                Button { confirming = true } label: {
+                    Label("Download Original", systemImage: "arrow.down.circle")
+                }
+                .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                .accessibilityIdentifier("download.original")
+                .confirmOriginalDownload(film, showing: $confirming, action: begin)
+            }
+            if let problem = message ?? library.downloadErrors[film.id] {
+                Label(LocalizedStringKey(problem), systemImage: "exclamationmark.triangle")
+                    .font(.subheadline).fixedSize(horizontal: false, vertical: true)
             }
         }
+        .task(id: paused?.id) {
+            pausedBytes = nil
+            guard let paused else { return }
+            let count = await library.pausedByteCount(paused)
+            if !Task.isCancelled { pausedBytes = count }
+        }
+    }
+
+    private func begin() {
+        message = nil
+        library.download(film)
     }
 }
 
@@ -531,7 +705,7 @@ private struct IdentifyFile: View {
                         ProgressView("Searching…")
                         Button("Cancel Search") { work?.cancel() }
                     }
-                    if let message { Text(verbatim: message).foregroundStyle(.secondary) }
+                    if let message { Text(LocalizedStringKey(message)).foregroundStyle(.secondary) }
                     if !results.isEmpty {
                         Section("Choose a match") {
                             ForEach(results) { result in

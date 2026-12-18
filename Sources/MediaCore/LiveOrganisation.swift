@@ -86,6 +86,14 @@ extension LiveGroup {
         return nil
     }
 
+    /// Many providers repeat the group name as a decorative divider.
+    /// Keep genuine subheadings, including in the original playlist view.
+    public func distinctHeading(_ heading: String?) -> String? {
+        guard let heading else { return nil }
+        let key = heading.stationKey
+        return key == raw.stationKey || key == path?.leaf.stationKey ? nil : heading
+    }
+
     public func matches(_ text: String, alias: String? = nil) -> Bool {
         let query = text.stationTokens
         if query.isEmpty { return true }

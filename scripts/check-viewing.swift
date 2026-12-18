@@ -2,21 +2,6 @@ import AVKit
 import MediaCore
 import SwiftUI
 
-// Mount the actual Mac controls and end card without opening a visible window.
-private struct ViewingSurface: View {
-    let playback: Playback
-
-    var body: some View {
-        if let next = playback.nextEpisode {
-            NextEpisodeView(film: next).id(next.id)
-        } else if playback.choice != nil {
-            NowPlaying { playback.stop() }
-        } else {
-            Color.black
-        }
-    }
-}
-
 @main @MainActor
 struct CheckViewing {
     struct Failure: Error { let message: String }
@@ -29,7 +14,7 @@ struct CheckViewing {
         playback.player.isMuted = true
         let library = Library(vault: Vault(service: "cloud.kater.viewing." + UUID().uuidString))
         let window = NSWindow(contentRect: NSRect(x: -5000, y: -5000, width: 900, height: 600),
-            styleMask: .borderless, backing: .buffered, defer: false)
+            styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let host = PlayerWindowLevel.Anchor()
         window.contentView = host
@@ -47,13 +32,14 @@ struct CheckViewing {
         MacAction.play.binding(mapping).wrappedValue = "-"
         guard MacAction.play.key(keys) == .space else { throw Failure(message: "Shortcut reset") }
         print("Verified alternate shortcuts, collision handling and restoring the previous window level")
-        window.contentView = NSHostingView(rootView: ViewingSurface(playback: playback)
+        // Mount the split view and player together to exercise the actual window toolbar.
+        window.contentView = NSHostingView(rootView: Root()
             .environment(playback).environment(library).environment(MacNavigation())
             .environment(\.scenePhase, .active)
             .frame(width: 900, height: 600))
         window.orderBack(nil)
         do {
-            try await exercise(playback)
+            try await exercise(playback, window: window)
             await playback.finish()
             window.close()
         } catch {
@@ -64,7 +50,7 @@ struct CheckViewing {
         }
     }
 
-    static func exercise(_ playback: Playback) async throws {
+    static func exercise(_ playback: Playback, window: NSWindow) async throws {
         guard let port = UInt16(CommandLine.arguments[1]) else { throw Failure(message: "Invalid port") }
         let account = try Account(source: .jellyfin, address: "http://127.0.0.1:\(port)", secret: "fixture", userID: "test")
         let journal = ProgressJournal(account: account, vault: nil)
@@ -103,8 +89,10 @@ struct CheckViewing {
         playback.following = { $0.id == first.id ? next : nil }
         playback.queue.add(queued)
         playback.queue.add(next)
+        try await wait("browser toolbar visible before playback") { window.toolbar?.isVisible == true }
         playback.play(.film(first, account))
         try await wait("first episode", 18) { playback.ready }
+        try await wait("browser toolbar hidden during playback") { window.toolbar?.isVisible == false }
         guard (playback.mpv != nil) == (CommandLine.arguments[2] == "mkv") else {
             throw Failure(message: "Unexpected playback engine")
         }
@@ -112,6 +100,7 @@ struct CheckViewing {
         try await wait("queued title before series order", 4) { playback.creditsNext?.id == queued.id }
         try await wait("credits countdown", 3) { playback.run.remaining == 4 }
         try await wait("advance during credits", 8) { playback.ticket?.item.id == queued.id && playback.ready }
+        guard window.toolbar?.isVisible == false else { throw Failure(message: "Toolbar returned during autoplay") }
         #if !KATER_AV_ONLY
             playback.traktLookup = nil
             try await tracker.verify(tracked)
@@ -140,6 +129,7 @@ struct CheckViewing {
         guard playback.sleepDeadline == nil && playback.stopAfterItem else { throw Failure(message: "Timer not replaced") }
         playback.seek(to: 10)
         try await wait("sleep before queued item") { playback.choice == nil }
+        try await wait("browser toolbar restored after playback") { window.toolbar?.isVisible == true }
         guard playback.queue.items == [next] && !playback.sleepAtEnd else { throw Failure(message: "Queue or timer lost") }
 
         playback.queue.clear()

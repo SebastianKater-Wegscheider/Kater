@@ -117,6 +117,43 @@ enum Destination: String, CaseIterable, Identifiable {
             if destination == .search { searchRequest = UUID() }
         }
     }
+
+    // The split view's sidebar toggle and back button live in the window toolbar,
+    // outside the content that fades out behind the player.
+    private struct PlaybackToolbar: NSViewRepresentable {
+        final class Anchor: NSView {
+            private weak var toolbar: NSToolbar?
+            private var wasVisible = false
+            private var visibility: NSKeyValueObservation?
+
+            override func viewDidMoveToWindow() {
+                super.viewDidMoveToWindow()
+                restore()
+                guard let toolbar = window?.toolbar else { return }
+                self.toolbar = toolbar
+                wasVisible = toolbar.isVisible
+                // SwiftUI can show the toolbar again when the playing title changes.
+                visibility = toolbar.observe(\.isVisible, options: .new) { [weak self] _, change in
+                    guard change.newValue == true else { return }
+                    Task { @MainActor in
+                        guard let toolbar = self?.toolbar, toolbar.isVisible else { return }
+                        toolbar.isVisible = false
+                    }
+                }
+                toolbar.isVisible = false
+            }
+
+            func restore() {
+                visibility = nil
+                toolbar?.isVisible = wasVisible
+                toolbar = nil
+            }
+        }
+
+        func makeNSView(context: Context) -> Anchor { Anchor() }
+        func updateNSView(_ view: Anchor, context: Context) {}
+        static func dismantleNSView(_ view: Anchor, coordinator: ()) { view.restore() }
+    }
 #endif
 
 struct Root: View {
@@ -238,7 +275,7 @@ struct Root: View {
         ) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(library.actionError ?? "")
+            Text(LocalizedStringKey(library.actionError ?? ""))
         }
         .sheet(isPresented: Binding(get: { library.showFiles }, set: { library.showFiles = $0 }),
                 onDismiss: { dropped = nil }) { FilesBrowser(dropped: dropped) }
@@ -276,6 +313,7 @@ struct Root: View {
                 #endif
         }
         #if os(macOS)
+            .background { if inline { PlaybackToolbar() } }
             .onChange(of: sheet != nil) { _, open in mac.managing = open }
             .onDisappear {
                 mac.managing = false
@@ -351,7 +389,6 @@ struct Root: View {
                     )
                     .navigationTitle(inline ? playback.choice?.title ?? "Kater" : locale.label(mac.destination.rawValue))
                 }.id(mac.destination.rawValue + mac.folder)
-                    .toolbar(inline ? .hidden : .automatic, for: .windowToolbar)
             }
         #else
             if !library.restored {
@@ -583,7 +620,7 @@ private struct LinkedTitle: View {
                                 #endif
                             case .open: EmptyView()
                             }
-                            if let problem { Text(problem) }
+                            if let problem { Text(LocalizedStringKey(problem)) }
                         }.padding()
                     }
                 } else {

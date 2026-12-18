@@ -132,8 +132,15 @@ final class Library {
             }.sorted { $0.film.name.localizedStandardCompare($1.film.name) == .orderedAscending }
         }
 
+        func pausedByteCount(_ copy: OfflineCopy) async -> Int64? {
+            guard copy.digest == nil, let account = account(for: copy.film),
+                shelf(for: copy.film)?.downloads?[copy.film.itemID]?.id == copy.id,
+                let directory = try? await vault.downloadDirectory(account.id) else { return nil }
+            return await DownloadWriter(file: copy.file(in: directory), size: copy.bytes).pausedByteCount()
+        }
+
         func download(_ film: Film) {
-            guard let account = account(for: film), !isTemporary(account.id), transfers[film.id] == nil,
+            guard let account = account(for: film), account.source == .jellyfin, !isTemporary(account.id), transfers[film.id] == nil,
                 !switching, !editing.contains(account.id), shelf(for: film)?.downloads?[film.itemID]?.digest == nil
             else { return }
             downloadErrors[film.id] = nil
@@ -168,7 +175,7 @@ final class Library {
                 } catch {
                     if !Task.isCancelled, self.account(for: film) == account {
                         downloadErrors[film.id] = (error as? DownloadError)?.localizedDescription
-                            ?? (error as? PlaybackIssue)?.localizedDescription ?? String(localized: "Download interrupted. Try again.")
+                            ?? (error as? PlaybackIssue)?.localizedDescription ?? "Download interrupted. Try again."
                     }
                 }
             }
@@ -1167,11 +1174,13 @@ final class Library {
             center.removeDeliveredNotifications(withIdentifiers: names)
         }
 
+        @ObservationIgnored var notificationText: (String) -> String = { $0 }
+
         private func schedule(_ key: UUID, for id: UUID, at date: Date? = nil) {
             let content = UNMutableNotificationContent()
             content.title = "Kater"
-            content.body = date == nil ? String(localized: "New episodes are available.")
-                : String(localized: "A favourite programme is starting.")
+            content.body = date == nil ? notificationText("New episodes are available.")
+                : notificationText("A favourite programme is starting.")
             let trigger = date.map { UNTimeIntervalNotificationTrigger(timeInterval: max(1, $0.timeIntervalSinceNow), repeats: false) }
             let request = UNNotificationRequest(identifier: key.uuidString, content: content, trigger: trigger)
             UNUserNotificationCenter.current().add(request) { [weak self] error in
@@ -1182,14 +1191,14 @@ final class Library {
                     let active = shelf?.accessRevoked != true && (shelf?.reminders?.contains { $0.id == key && $0.start == date } == true
                         || shelf?.followedShows?.values.contains { $0.id == key } == true)
                     if !active { self.cancelAlerts([key]) }
-                    else if failed { self.actionError = String(localized: "Couldn’t schedule a notification.") }
+                    else if failed { self.actionError = "Couldn’t schedule a notification." }
                 }
             }
         }
 
         private func permission() async -> Bool {
             if (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])) == true { return true }
-            actionError = String(localized: "Allow notifications in System Settings to receive alerts.")
+            actionError = "Allow notifications in System Settings to receive alerts."
             return false
         }
 

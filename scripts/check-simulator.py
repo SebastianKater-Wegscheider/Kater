@@ -172,10 +172,12 @@ def main():
     parser.add_argument("device", choices=["phone", "pad", "tv"])
     parser.add_argument("--upgrade-35", action="store_true", help="Launch build 35 before installing the current build in place.")
     parser.add_argument("--clone-preview", action="store_true",
-                        help="Run the synthetic lineup check on a temporary clone of the project's stopped preview simulator.")
+                        help="Run the lineup or settings check on a temporary clone of the project's stopped preview simulator.")
     parser.add_argument("--skip-build", action="store_true", help="Reuse a matching build-for-testing.")
-    mobile_only = ("testAccessibleBrowsing", "testLibrary", "testOpening", "testNextEpisode", "testWatchlist",
+    library_cases = ("testAccessibleBrowsing", "testLibrary", "testOpening", "testNextEpisode", "testWatchlist",
                    "testBrowsePlayer", "testSchedule", "testSampleGuide", "testDiscovery", "testGlassPlayer", "testHeroNavigation")
+    mobile_only = ("testGermanPreferences", "testGermanLiveControls", *library_cases)
+    synthetic = ("testLiveLineup", "testGermanPreferences")
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes",
                                            "testWelcome", "testQuickConnect", "testEpisode", *mobile_only])
     parser.add_argument("--playback", choices=["origin", "resume"], help="Drive the real player from inside the simulator.")
@@ -187,8 +189,8 @@ def main():
     parser.add_argument("--boot-timeout", type=int, default=300, help="Maximum seconds to wait for Simulator to boot.")
     parser.add_argument("--settle", type=int, default=0, help="Seconds to wait for first-boot migrations after boot.")
     args = parser.parse_args()
-    if args.clone_preview and (args.only != "testLiveLineup" or args.playback or args.accessibility):
-        parser.error("--clone-preview is for the isolated testLiveLineup check only.")
+    if args.clone_preview and (args.only not in synthetic or args.playback or args.accessibility):
+        parser.error("--clone-preview is for the isolated lineup and preferences checks only.")
     if args.accessibility and not (args.playback or args.only or args.ui):
         args.only = "testAccessibleBrowsing"
     if (args.accessibility or args.only in mobile_only) and args.device == "tv":
@@ -220,7 +222,7 @@ def main():
     folder = Path(tempfile.mkdtemp(prefix=args.device + "-", dir=base))
     password = root / ".local/jf/test-password"
     print("Test results", folder, flush=True)
-    if (args.playback or args.only in (None, "testEpisode", "testRemoteLibrary", *mobile_only)) and not password.is_file():
+    if (args.playback or args.only in (None, "testEpisode", "testRemoteLibrary", *library_cases)) and not password.is_file():
         raise SystemExit("Set up the isolated Jellyfin fixture before testing an episode.")
     runtime, model = destination(args.device, platform, args.accessibility)
     print("Testing", model["name"], runtime["name"], flush=True)
@@ -270,7 +272,7 @@ def main():
             check.unlink()
             print("In-place build 35 upgrade retained Application Support", flush=True)
         frames = container / "Library/Caches/local-fixture-frames"
-        if password.is_file() and args.only != "testLiveLineup":
+        if password.is_file() and args.only not in synthetic:
             marker = container / "Library/Caches/local-fixture-password"
             marker.parent.mkdir(parents=True, exist_ok=True)
             with marker.open("xb") as dest, password.open("rb") as source:
@@ -295,8 +297,10 @@ def main():
         if args.clone_preview and platform == "iOS":
             # A restored device can take longer than XCTest's launch deadline
             # to register the first process. Warm up before the UI test.
-            print("Opening the synthetic lineup", flush=True)
-            sim("launch", device, "cloud.kater.player", "--lineup-fixture", "--live-tab", "-AppleLanguages", "(en)")
+            print("Warming up the preview simulator", flush=True)
+            warmup = (["-setup.hasConnectedSource", "YES", "-language.interface", "de"]
+                      if args.only == "testGermanPreferences" else ["--lineup-fixture", "--live-tab"])
+            sim("launch", device, "cloud.kater.player", *warmup, "-AppleLanguages", "(en)")
             time.sleep(20)
             sim("terminate", device, "cloud.kater.player")
         print("Running", args.only or "all cases", flush=True)

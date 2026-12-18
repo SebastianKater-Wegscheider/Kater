@@ -45,13 +45,19 @@ final class PlayerUITests: XCTestCase {
             let toggle = app.buttons["playback.toggle"]
             let close = app.buttons["playback.close"]
             let timeline = app.sliders["playback.timeline"]
-            // Start the gesture on a fresh auto-hide interval. An accessibility
-            // snapshot taken at launch can outlive the original play button.
-            if toggle.waitForExistence(timeout: 8) {
-                XCTAssertTrue(toggle.waitForNonExistence(timeout: 12))
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                // Portrait controls remain outside the video throughout playback.
+                XCTAssertTrue(toggle.wait(for: \.isHittable, toEqual: true, timeout: 35))
+                XCTAssertTrue(timeline.waitForExistence(timeout: 8))
+                XCTAssertGreaterThan(timeline.frame.minY, app.windows.firstMatch.frame.midY)
+            } else {
+                // Start the iPad gesture on a fresh auto-hide interval.
+                if toggle.waitForExistence(timeout: 8) {
+                    XCTAssertTrue(toggle.waitForNonExistence(timeout: 12))
+                }
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34)).tap()
+                XCTAssertTrue(toggle.waitForExistence(timeout: 15))
             }
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34)).tap()
-            XCTAssertTrue(toggle.waitForExistence(timeout: 15))
             toggle.tap()
             XCTAssertTrue(toggle.wait(for: \.label, toEqual: "Play", timeout: 8))
             XCTAssertTrue(timeline.wait(for: \.isHittable, toEqual: true, timeout: 8))
@@ -331,24 +337,34 @@ final class PlayerUITests: XCTestCase {
             XCTAssertTrue(details.waitForExistence(timeout: 45))
             record("Personalised Home")
             details.tap()
-            let save = app.buttons["title.watchlist"]
-            XCTAssertTrue(save.waitForExistence(timeout: 10))
+            let more = app.buttons["title.more"].firstMatch
+            let save = app.buttons["title.watchlist"].firstMatch
+            let versions = app.buttons["title.versions"].firstMatch
+            func openMenu() {
+                XCTAssertTrue(more.wait(for: \.isHittable, toEqual: true, timeout: 10))
+                XCTAssertFalse(versions.exists)
+                more.tap()
+                XCTAssertTrue(save.waitForExistence(timeout: 8))
+                XCTAssertTrue(versions.exists)
+            }
+            openMenu()
+            record("Title options")
             let previous = save.label
             save.tap()
-            let toggled = NSPredicate(format: "label != %@ AND enabled == true", previous)
-            XCTAssertTrue(
-                app.buttons.matching(identifier: "title.watchlist").matching(toggled).firstMatch.waitForExistence(
-                    timeout: 12))
-            record("Title and Watchlist")
+            XCTAssertTrue(save.waitForNonExistence(timeout: 5))
             app.navigationBars.buttons.firstMatch.tap()
             details.tap()
-            XCTAssertTrue(save.waitForExistence(timeout: 8))
+            openMenu()
             XCTAssertNotEqual(save.label, previous)
             save.tap()
-            let restored = NSPredicate(format: "label == %@ AND enabled == true", previous)
-            XCTAssertTrue(
-                app.buttons.matching(identifier: "title.watchlist").matching(restored).firstMatch.waitForExistence(
-                    timeout: 12))
+            XCTAssertTrue(save.waitForNonExistence(timeout: 5))
+            openMenu()
+            XCTAssertEqual(save.label, previous)
+            versions.tap()
+            XCTAssertTrue(app.navigationBars["Sources & Versions"].firstMatch.waitForExistence(timeout: 10))
+            record("Versions from title options")
+            app.buttons["Done"].firstMatch.tap()
+            XCTAssertTrue(more.wait(for: \.isHittable, toEqual: true, timeout: 10))
         }
 
         func testOpening() throws {
@@ -729,6 +745,81 @@ final class PlayerUITests: XCTestCase {
         }
     #endif
 
+    #if os(iOS) && targetEnvironment(simulator)
+        func testGermanLiveControls() throws {
+            continueAfterFailure = false
+            let app = XCUIApplication()
+            app.launchArguments = [
+                "--local-fixtures", "--live-tab", "--muted", "-AppleLanguages", "(en)", "-language.interface", "de",
+            ]
+            app.launch()
+            let station = app.buttons["channel.Field One"].firstMatch
+            XCTAssertTrue(station.wait(for: \.isHittable, toEqual: true, timeout: 30))
+            station.tap()
+            let toggle = app.buttons["playback.toggle"].firstMatch
+            XCTAssertTrue(toggle.wait(for: \.isHittable, toEqual: true, timeout: 35))
+            toggle.tap()
+            XCTAssertTrue(toggle.wait(for: \.label, toEqual: "Abspielen", timeout: 8))
+            XCTAssertEqual(app.buttons["playback.browse"].firstMatch.label, "Sender")
+            XCTAssertTrue(app.buttons["Vorheriger Sender"].firstMatch.isHittable)
+            XCTAssertTrue(app.buttons["Nächster Sender"].firstMatch.isHittable)
+            // Simulator may omit the system volume slider.
+            if app.sliders.firstMatch.exists {
+                XCTAssertEqual(app.sliders.firstMatch.label, "Lautstärke")
+            }
+            app.buttons["playback.close"].firstMatch.tap()
+            XCTAssertTrue(station.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        }
+
+        func testGermanPreferences() throws {
+            continueAfterFailure = false
+            let app = XCUIApplication()
+            // Exercise normal profile restoration with setup complete, even on a fresh simulator.
+            app.launchArguments = ["-setup.hasConnectedSource", "YES", "-AppleLanguages", "(en)", "-language.interface", "de"]
+            app.launch()
+            let settings = app.buttons["Profile & Einstellungen"].firstMatch
+            XCTAssertTrue(settings.waitForExistence(timeout: 60))
+            record("No remaining sources")
+            settings.tap()
+            XCTAssertTrue(app.navigationBars["Quellen"].firstMatch.waitForExistence(timeout: 15))
+
+            func open(_ title: String) {
+                let button = app.buttons[title].firstMatch
+                XCTAssertTrue(button.waitForExistence(timeout: 10), title)
+                button.tap()
+                XCTAssertTrue(app.navigationBars[title].firstMatch.waitForExistence(timeout: 6), title)
+            }
+            func back(_ title: String) {
+                app.navigationBars[title].buttons.firstMatch.tap()
+                XCTAssertTrue(app.navigationBars[title].firstMatch.waitForNonExistence(timeout: 6))
+            }
+
+            open("Wiedergabe")
+            for title in ["Ton und Untertitel", "Player und Streaming", "Automatische Wiedergabe"] {
+                open(title)
+                record(title)
+                back(title)
+            }
+            back("Wiedergabe")
+            open("Profile")
+            XCTAssertTrue(app.buttons["Hauptprofil"].firstMatch.waitForExistence(timeout: 6))
+            back("Profile")
+            open("Dienste und Datenschutz")
+            open("Trakt")
+            record("Trakt")
+            back("Trakt")
+            back("Dienste und Datenschutz")
+            app.buttons["Fertig"].firstMatch.tap()
+            let files = app.buttons["Dateien & Ordner"].firstMatch
+            XCTAssertTrue(files.waitForExistence(timeout: 10))
+            files.tap()
+            XCTAssertTrue(app.navigationBars["Dateien"].firstMatch.waitForExistence(timeout: 10))
+            record("Files without a server")
+            app.buttons["Fertig"].firstMatch.tap()
+            XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        }
+    #endif
+
     func testLiveLineup() throws {
         #if targetEnvironment(simulator)
             continueAfterFailure = false
@@ -780,6 +871,12 @@ final class PlayerUITests: XCTestCase {
                 }
                 record("Remote focus")
                 XCTAssertEqual(channel.count, 1)
+                let initial = channel.firstMatch.identifier
+                remote.press(.down)
+                XCTAssertEqual(channel.count, 1)
+                XCTAssertNotEqual(channel.firstMatch.identifier, initial)
+                remote.press(.up)
+                XCTAssertTrue(app.buttons[initial].firstMatch.wait(for: \.hasFocus, toEqual: true, timeout: 6))
                 XCTAssertFalse(app.buttons["playback.close"].exists)
             #endif
         #else
@@ -805,6 +902,15 @@ final class PlayerUITests: XCTestCase {
             let close = app.buttons["playback.close"]
             XCTAssertTrue(app.buttons["Next channel"].wait(for: \.isHittable, toEqual: true, timeout: 35))
             XCTAssertTrue(close.isHittable)
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                let window = app.windows.firstMatch.frame
+                let toggle = app.buttons["playback.toggle"].firstMatch
+                XCTAssertGreaterThan(toggle.frame.minY, window.midY)
+                XCTAssertGreaterThan(app.buttons["Next channel"].firstMatch.frame.minY, window.midY)
+                // In portrait, controls below the picture must outlive the landscape fade.
+                try await Task.sleep(for: .seconds(6))
+                XCTAssertTrue(toggle.isHittable && close.isHittable)
+            }
             record("Playing live")
             app.buttons["Next channel"].tap()
             XCTAssertTrue(app.staticTexts["Alpine"].waitForExistence(timeout: 12))

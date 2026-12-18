@@ -47,6 +47,9 @@
                             Button { library.showFiles = true } label: {
                                 Label("Network Folders", systemImage: "server.rack")
                             }.accessibilityIdentifier("welcome.network")
+                            Button { manage(nil) } label: {
+                                Label("Profiles & Settings", systemImage: "person.crop.circle")
+                            }.accessibilityIdentifier("welcome.settings")
                             PrivacyButton()
                         }
                     }

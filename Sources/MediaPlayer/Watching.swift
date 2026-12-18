@@ -130,8 +130,10 @@ private struct MacControls: View {
             Toggle("Keep player on top", isOn: $above)
             Toggle("Seek with scroll wheel", isOn: $scroll)
             Toggle("Use mouse side buttons", isOn: $mouse)
+        }
+        Section("Keyboard Shortcuts") {
             ForEach(MacAction.allCases) { action in
-                Picker(action.rawValue, selection: action.binding($mapping)) {
+                Picker(LocalizedStringKey(action.rawValue), selection: action.binding($mapping)) {
                     Text("Default").tag("-")
                     ForEach(Array("abcdefghijklmnopqrstuvwxyz"), id: \.self) { letter in
                         if !MacAction.allCases.contains(where: {
@@ -149,6 +151,7 @@ private struct MacControls: View {
 #endif
 
 struct PlaybackSettings: View {
+    @Environment(\.locale) private var locale
     @AppStorage(ViewingPreferences.smartResume) private var smartResume = false
     @AppStorage(ViewingPreferences.audio) private var audio = "original"
     @AppStorage(ViewingPreferences.subtitles) private var subtitles = "server"
@@ -163,7 +166,7 @@ struct PlaybackSettings: View {
 
     private var languages: some View {
         ForEach(ViewingPreferences.languages, id: \.self) { code in
-            Text(Locale.current.localizedString(forLanguageCode: code) ?? code).tag(code)
+            Text(verbatim: locale.localizedString(forLanguageCode: code) ?? code).tag(code)
         }
     }
 
@@ -178,83 +181,127 @@ struct PlaybackSettings: View {
                     "Manual credits count down near the end. Automatic starts at the final credits marker. Off waits until playback ends."
                 )
             }
-            AutoplaySettings()
-            #if os(macOS)
-                MacControls()
-            #endif
+            Section {
+                destination("Autoplay", symbol: "play.rectangle.on.rectangle") {
+                    AutoplaySettings()
+                }
+                destination("Audio & Subtitles", symbol: "captions.bubble") {
+                    trackPreferences
+                    CaptionStyleSettings()
+                }
+                destination("Player & Streaming", symbol: "play.tv") {
+                    streaming
+                }
+                #if os(macOS)
+                    destination("Mac Controls", symbol: "keyboard") { MacControls() }
+                #endif
+            }
             Section {
                 Toggle("Smart Resume", isOn: $smartResume)
                     .accessibilityIdentifier("settings.smartResume")
             } footer: {
                 Text("Resume 10 seconds earlier after a break of at least 15 minutes.")
             }
-            CaptionStyleSettings()
-            Section {
-                Picker("Audio", selection: $audio) {
-                    Text("Original when available").tag("original")
-                    languages
-                }
-                Picker("Subtitles", selection: $subtitles) {
-                    Text("Jellyfin default").tag("server")
-                    Text("Forced only in the audio language").tag("forced")
-                    Text("Off").tag("off")
-                    languages
-                }
-            } header: {
-                Text("New titles")
-            } footer: {
-                Text(
-                    "Resuming keeps Jellyfin’s saved selection. Track choices made during playback take priority for that series."
-                )
-            }
-            Section {
-                Toggle("Show subtitles on skip back", isOn: $replayCaptions)
-                Toggle("Keep up to a minute of live TV", isOn: $liveHistory)
-            } footer: {
-                Text("Temporary subtitles use available text tracks. The live buffer uses memory for MPEG-TS channels. HLS channels use the provider’s playback window.")
-            }
-            Section {
-                #if !KATER_AV_ONLY
-                    Picker("Player", selection: $avOnly) {
-                        Text("Automatic (AVPlayer + MPV)").tag(false)
-                        Text("AVPlayer only").tag(true)
-                    }
-                #endif
-                Picker("Server Transcoding", selection: $transcoding) {
-                    Text("Direct Play only").tag(TranscodingPolicy.directOnly)
-                    Text("Off").tag(TranscodingPolicy.never)
-                    Text("Audio Only").tag(TranscodingPolicy.audioOnly)
-                    Text("When Needed").tag(TranscodingPolicy.whenNeeded)
-                }
-                if transcoding == .whenNeeded {
-                    Picker("Streaming Quality", selection: $bitrate) {
-                        Text("Automatic").tag(0)
-                        Text("20 Mbps").tag(20_000_000)
-                        Text("8 Mbps").tag(8_000_000)
-                        Text("3 Mbps").tag(3_000_000)
-                    }
-                }
-            } header: {
-                Text("Jellyfin on this device")
-            } footer: {
-                switch transcoding {
-                case .directOnly:
-                    Text("Open the original file only. No repackaging or conversion.")
-                case .never:
-                    Text(
-                        "Use the original video and audio. Jellyfin can repackage them without re-encoding. Incompatible tracks stay off."
-                    )
-                case .audioOnly:
-                    Text("Allow Jellyfin to convert incompatible audio. Video stays unchanged at its original bitrate.")
-                case .whenNeeded:
-                    Text("Allow audio and video conversion. A lower bitrate can increase server load.")
-                }
-            }
         }
         #if !os(tvOS)
             .formStyle(.grouped)
         #endif
         .navigationTitle("Playback")
+    }
+
+    private func destination<Content: View>(_ title: LocalizedStringKey, symbol: String,
+        @ViewBuilder content: @escaping () -> Content) -> some View {
+        NavigationLink {
+            Form(content: content)
+                #if !os(tvOS)
+                    .formStyle(.grouped)
+                #endif
+                .navigationTitle(title)
+                #if os(iOS)
+                    .navigationBarTitleDisplayMode(.inline)
+                #endif
+        } label: {
+            Label(title, systemImage: symbol)
+        }
+    }
+
+    @ViewBuilder private var trackPreferences: some View {
+        Section {
+            Picker("Audio", selection: $audio) {
+                Text("Original").tag("original")
+                languages
+            }
+            Picker("Subtitles", selection: $subtitles) {
+                Text("Jellyfin default").tag("server")
+                Text("Forced only").tag("forced")
+                Text("Off").tag("off")
+                languages
+            }
+        } header: {
+            Text("New titles")
+        } footer: {
+            if subtitles == "forced" {
+                Text("Only forced subtitles in the audio language are shown.")
+            }
+            Text(
+                "Resuming keeps Jellyfin’s saved selection. Track choices made during playback take priority for that series."
+            )
+        }
+        Section {
+            Toggle("Show subtitles on skip back", isOn: $replayCaptions)
+        } footer: {
+            Text("Temporary subtitles use available text tracks.")
+        }
+    }
+
+    @ViewBuilder private var streaming: some View {
+        Section {
+            #if !KATER_AV_ONLY
+                Picker("Player", selection: $avOnly) {
+                    Text("Automatic").tag(false)
+                    Text("AVPlayer only").tag(true)
+                }
+            #endif
+            Picker("Server Transcoding", selection: $transcoding) {
+                Text("Direct Play only").tag(TranscodingPolicy.directOnly)
+                Text("Off").tag(TranscodingPolicy.never)
+                Text("Audio Only").tag(TranscodingPolicy.audioOnly)
+                Text("When Needed").tag(TranscodingPolicy.whenNeeded)
+            }
+            if transcoding == .whenNeeded {
+                Picker("Streaming Quality", selection: $bitrate) {
+                    Text("Automatic").tag(0)
+                    Text("20 Mbps").tag(20_000_000)
+                    Text("8 Mbps").tag(8_000_000)
+                    Text("3 Mbps").tag(3_000_000)
+                }
+            }
+        } header: {
+            Text("Jellyfin on this device")
+        } footer: {
+            #if !KATER_AV_ONLY
+                if !avOnly {
+                    Text("Automatic selects AVPlayer or MPV to suit the file.")
+                }
+            #endif
+            switch transcoding {
+            case .directOnly:
+                Text("Open the original file only. No repackaging or conversion.")
+            case .never:
+                Text(
+                    "Use the original video and audio. Jellyfin can repackage them without re-encoding. Incompatible tracks stay off."
+                )
+            case .audioOnly:
+                Text("Allow Jellyfin to convert incompatible audio. Video stays unchanged at its original bitrate.")
+            case .whenNeeded:
+                Text("Allow audio and video conversion. A lower bitrate can increase server load.")
+            }
+        }
+        Section {
+            Toggle("Keep up to a minute of live TV", isOn: $liveHistory)
+        } footer: {
+            Text("The live buffer uses memory for MPEG-TS channels. HLS channels use the provider’s playback window.")
+        }
     }
 }
 

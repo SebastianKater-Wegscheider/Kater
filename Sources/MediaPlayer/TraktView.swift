@@ -1,7 +1,17 @@
 import MediaCore
 import SwiftUI
 
+extension TraktSession {
+    var statusText: Text? {
+        if case .throttled(let seconds) = issue {
+            return Text("Trakt requested a pause. Try again in \(seconds) seconds.")
+        }
+        return message.map { Text(LocalizedStringKey($0)) }
+    }
+}
+
 struct TraktRating: View {
+    @Environment(\.locale) private var locale
     let session: TraktSession
     let title: TraktTitle
     let episode: String?
@@ -13,12 +23,13 @@ struct TraktRating: View {
             }
             Button("Remove Trakt Rating", role: .destructive) { session.rate(title, value: nil) }
         } label: {
-            Label(episode.map { "Rate on Trakt · " + $0 } ?? "Rate on Trakt", systemImage: "star")
+            Label(locale.label("Rate on Trakt") + (episode.map { " · " + $0 } ?? ""), systemImage: "star")
         }
     }
 }
 
 struct TraktSettings: View {
+    @Environment(\.locale) private var locale
     let session: TraktSession
     @State private var client = ""
     @State private var redirect = "urn:ietf:wg:oauth:2.0:oob"
@@ -27,9 +38,7 @@ struct TraktSettings: View {
 
     var body: some View {
         Form {
-            if let message = session.message {
-                Text(verbatim: message).font(.callout).accessibilityIdentifier("trakt.status")
-            }
+            session.statusText?.font(.callout).accessibilityIdentifier("trakt.status")
             if session.linked {
                 settings
                 activity
@@ -65,17 +74,19 @@ struct TraktSettings: View {
             if let code = session.code {
                 Text("Open the address on a trusted device and enter the code.")
                 Text(verbatim: code.url.absoluteString)
-                Text(verbatim: code.display).font(.title.monospaced()).accessibilityIdentifier("trakt.activation")
+                Text(verbatim: code.display).font(.title.monospaced()).privacySensitive()
+                    .accessibilityLabel(code.display.map(String.init).joined(separator: " "))
+                    .accessibilityIdentifier("trakt.activation")
                 #if !os(tvOS)
                     Link("Open Trakt", destination: code.url)
                 #endif
             } else {
-                TextField("Trakt application client ID", text: $client)
+                ConnectionField("Client ID", text: $client, prompt: "Trakt application client ID")
                     .autocorrectionDisabled()
                     #if !os(macOS)
                     .textInputAutocapitalization(.never)
                     #endif
-                TextField("Registered redirect URI", text: $redirect)
+                ConnectionField("Redirect URI", text: $redirect, prompt: "Registered redirect URI")
                     .autocorrectionDisabled()
                     #if !os(macOS)
                     .textInputAutocapitalization(.never)
@@ -131,11 +142,11 @@ struct TraktSettings: View {
     private var activity: some View {
         Section {
             ForEach(TraktList.allCases, id: \.self) { list in
-                Button(list.rawValue) { session.load(list) }.disabled(session.working)
+                Button(LocalizedStringKey(list.rawValue)) { session.load(list) }.disabled(session.working)
             }
             if session.working { ProgressView(session.reading ? "Loading activity…" : "Syncing…") }
             if let list = session.selectedList {
-                Text(verbatim: list.rawValue + " · " + String(session.page)).font(.headline)
+                Text(verbatim: locale.label(list.rawValue) + " · " + String(session.page)).font(.headline)
                 if session.activity.isEmpty { Text("No activity on this page.") }
                 ForEach(session.activity) { row in
                     VStack(alignment: .leading) {

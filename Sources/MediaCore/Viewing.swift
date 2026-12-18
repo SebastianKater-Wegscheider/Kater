@@ -117,8 +117,15 @@ public struct SurpriseFilter: Sendable, Equatable {
     }
 
     public func pick(from films: [Film], metadata: [String: TitleMetadata], excluding last: String?) -> Film? {
+        selection(from: films, metadata: metadata, excluding: last).film
+    }
+
+    public func selection(from films: [Film], metadata: [String: TitleMetadata], excluding last: String?)
+        -> (film: Film?, hasAlternative: Bool)
+    {
         let options = films.filter { matches($0, genres: metadata[$0.scopedTitleID]?.genres ?? []) }
-        return options.count > 1 ? options.filter { $0.id != last }.randomElement() : options.first
+        guard options.count > 1 else { return (options.first, false) }
+        return (options.filter { $0.id != last }.randomElement(), true)
     }
 }
 

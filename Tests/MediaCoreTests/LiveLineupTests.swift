@@ -165,3 +165,13 @@ func encryptedLiveSettingsSurviveRelaunchWithoutEmbeddingTheGuide() async throws
     #expect(restored.recentIDs == ["sample"])
     #expect(restored.organisation == LiveOrganisation())
 }
+
+@Test func redundantHeadingsRespectGroupBoundaries() throws {
+    let channels = try liveFixture([("DE| League HD/4K", "Field 1"), ("News", "Metro")])
+    let league = LiveGroup(channels[0])
+    #expect(league.distinctHeading("League HD/4K") == nil)
+    #expect(league.distinctHeading("de| League HD/4K") == nil)
+    #expect(league.distinctHeading("Cup matches") == "Cup matches")
+    #expect(LiveGroup(channels[1]).distinctHeading("NEWS") == nil)
+    #expect(LiveGroup(channels[1]).distinctHeading("Regional news") == "Regional news")
+}

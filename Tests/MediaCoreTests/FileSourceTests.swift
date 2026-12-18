@@ -63,6 +63,8 @@ struct FileSourceTests {
         let input = try LocalFileSource(root: source)
         let file = base.appending(path: "copies/a.mp4")
         let size = Int64(bytes.count)
+        let display = DownloadWriter(file: file, size: size)
+        #expect(await display.pausedByteCount() == nil)
         let task = Task {
             try await DownloadWriter(file: file, size: size).run(source: input) { count in
                 if count > 0 { withUnsafeCurrentTask { $0?.cancel() } }
@@ -71,6 +73,9 @@ struct FileSourceTests {
         await #expect(throws: CancellationError.self) { try await task.value }
         let partial = try Data(contentsOf: file)
         #expect(partial.count == 2 * 1024 * 1024)
+        #expect(await display.pausedByteCount() == Int64(partial.count))
+        let truncated = DownloadWriter(file: file, size: 10)
+        #expect(await truncated.pausedByteCount() == nil)
         let restored = try await DownloadWriter(file: file, size: size).run(source: input) { _ in }
         #expect(restored.count == 32)
         #expect(try Data(contentsOf: file) == bytes)

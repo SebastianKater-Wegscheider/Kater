@@ -26,7 +26,13 @@ public final class TraktSession {
     private var lastWrite: ContinuousClock.Instant?
     private var lastPlayback: (id: UUID, paused: Bool, percent: Double)?
     public private(set) var code: TraktCode?
-    public private(set) var message: String?
+    // Keep retry intervals structured so a view can format them in the chosen app language.
+    public private(set) var issue: TraktIssue?
+    private var detail: String?
+    public private(set) var message: String? {
+        get { issue?.localizedDescription ?? detail }
+        set { issue = nil; detail = newValue }
+    }
     public private(set) var activity: [TraktActivity] = []
     public private(set) var selectedList: TraktList?
     public private(set) var page = 1
@@ -210,7 +216,7 @@ public final class TraktSession {
                 // An unidentifiable title or missing receipt must not stall
                 // the other titles in the profile.
                 record?.queue[0].needsReview = true
-                message = issue.localizedDescription
+                self.issue = issue
                 try await save().value
                 continue
             }
@@ -288,7 +294,7 @@ public final class TraktSession {
             } catch {
                 guard generation == current, !Task.isCancelled else { return }
                 if let issue = error as? TraktIssue {
-                    message = issue.localizedDescription
+                    self.issue = issue
                     if case .throttled(let delay) = issue, linked {
                         record?.retryAfter = Date().addingTimeInterval(Double(delay))
                         save()

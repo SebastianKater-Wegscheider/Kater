@@ -24,6 +24,7 @@ enum ShelfRow: String, CaseIterable, Identifiable {
 }
 
 struct BrowseSettings: View {
+    @Environment(\.locale) private var locale
     @AppStorage("browse.hideSpoilers") private var hideSpoilers = false
     @AppStorage("browse.search") private var scope = SearchScope.all
     @AppStorage("browse.rows") private var order = ""
@@ -39,6 +40,10 @@ struct BrowseSettings: View {
                 Toggle("Hide Spoilers", isOn: $hideSpoilers)
                     .accessibilityIdentifier("settings.hideSpoilers")
                 Toggle("Rotate highlights", isOn: $rotate)
+            } header: {
+                Text("Home")
+            }
+            Section {
                 let rows = ShelfRow.ordered(order)
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     HStack {
@@ -47,15 +52,15 @@ struct BrowseSettings: View {
                         Button {
                             move(index, -1)
                         } label: {
-                            Image(systemName: "chevron.up").frame(minWidth: 42, minHeight: 44)
+                            Image(systemName: "chevron.up").frame(minWidth: 44, minHeight: 44)
                         }
-                        .disabled(index == 0).accessibilityLabel("Move \(row.rawValue) up")
+                        .disabled(index == 0).accessibilityLabel("Move \(locale.label(row.rawValue)) up")
                         Button {
                             move(index, 1)
                         } label: {
-                            Image(systemName: "chevron.down").frame(minWidth: 42, minHeight: 44)
+                            Image(systemName: "chevron.down").frame(minWidth: 44, minHeight: 44)
                         }
-                        .disabled(index + 1 == rows.count).accessibilityLabel("Move \(row.rawValue) down")
+                        .disabled(index + 1 == rows.count).accessibilityLabel("Move \(locale.label(row.rawValue)) down")
                     }
                     #if !os(tvOS)
                         .buttonStyle(.borderless)
@@ -63,7 +68,7 @@ struct BrowseSettings: View {
                 }
                 Button("Restore Default Order") { order = "" }
             } header: {
-                Text("Home")
+                Text("Row Order")
             } footer: {
                 Text("Empty rows stay hidden. For You uses the genres of your saved and watched titles on this device.")
             }
@@ -72,6 +77,9 @@ struct BrowseSettings: View {
             .formStyle(.grouped)
         #endif
         .navigationTitle("Home & Search")
+        #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+        #endif
     }
     private func move(_ source: Int, _ offset: Int) {
         var rows = ShelfRow.ordered(order)
@@ -82,6 +90,7 @@ struct BrowseSettings: View {
 }
 
 struct FilmActions: View {
+    @Environment(\.locale) private var locale
     @Environment(Library.self) private var library
     @Environment(Playback.self) private var playback
     let film: Film
@@ -125,7 +134,7 @@ struct FilmActions: View {
                 Button("Remove from Continue Watching") { library.dismiss(film, hidden: true) }
                     .accessibilityIdentifier("resume.dismiss")
             }
-            let action = film.played == true ? "Mark as Unwatched" : "Mark as Watched"
+            let action = locale.label(film.played == true ? "Mark as Unwatched" : "Mark as Watched")
             Button {
                 Task { await library.toggleWatched(film) }
             } label: {

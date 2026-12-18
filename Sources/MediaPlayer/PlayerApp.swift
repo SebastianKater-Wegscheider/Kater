@@ -92,6 +92,7 @@ struct PlayerApp: App {
 
     fileprivate static func connect(_ playback: Playback, to library: Library) {
         #if !os(tvOS)
+            library.notificationText = { Languages.current.label($0) }
             CurrentTitleIntent.player = playback
             CurrentTitleIntent.library = library
         #endif

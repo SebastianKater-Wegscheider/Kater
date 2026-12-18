@@ -62,6 +62,37 @@ private final class ShareDiscovery: NSObject, @preconcurrency NetServiceBrowserD
     }
 }
 
+/// Keep the field identity visible after a value replaces the prompt.
+struct ConnectionField: View {
+    private let title: LocalizedStringKey
+    private let prompt: LocalizedStringKey?
+    @Binding private var text: String
+    @Environment(\.dynamicTypeSize) private var type
+
+    init(_ title: LocalizedStringKey, text: Binding<String>, prompt: LocalizedStringKey? = nil) {
+        self.title = title
+        self._text = text
+        self.prompt = prompt
+    }
+
+    var body: some View {
+        let stack = type.isAccessibilitySize || prompt != nil
+        let layout = stack ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            Text(title)
+                .font(stack ? .subheadline : .body)
+                .foregroundStyle(stack ? .secondary : .primary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(true)
+            TextField(title, text: $text, prompt: prompt.map { Text($0) } ?? Text(verbatim: ""))
+                .labelsHidden()
+                .accessibilityLabel(title)
+                .multilineTextAlignment(stack ? .leading : .trailing)
+                .frame(maxWidth: .infinity)
+        }
+    }
+}
+
 struct NetworkFolderForm: View {
     let kind: ShareKind
     let previous: FileLibrary?
@@ -81,6 +112,10 @@ struct NetworkFolderForm: View {
     @State private var volumes = [String]()
     @State private var listing: Task<Void, Never>?
 
+    private var canConnect: Bool {
+        !host.isEmpty && !volume.isEmpty && (kind != .smb || guest || (!username.isEmpty && !password.isEmpty))
+    }
+
     private var canSignIn: Bool {
         !host.isEmpty && UInt16(port) != nil && (guest || (!username.isEmpty && !password.isEmpty))
     }
@@ -90,10 +125,13 @@ struct NetworkFolderForm: View {
             Form {
                 if previous == nil {
                     Section {
-                        Button(discovery.searching ? "Stop Discovery" : "Find Nearby Servers") {
+                        Button {
                             if discovery.searching { discovery.stop() } else { discovery.start(kind) }
+                        } label: {
+                            Label(discovery.searching ? "Stop Discovery" : "Find Nearby Servers",
+                                  systemImage: discovery.searching ? "stop.circle" : "magnifyingglass")
                         }
-                        if let error = discovery.error { Text(error) }
+                        if let error = discovery.error { Text(LocalizedStringKey(error)) }
                         if discovery.searching && discovery.found.isEmpty { Text("Searching the local network…") }
                         ForEach(discovery.found.keys.sorted(), id: \.self) { name in
                             if let endpoint = discovery.found[name] {
@@ -107,13 +145,16 @@ struct NetworkFolderForm: View {
                     }
                 }
                 Section("Server") {
-                    TextField("Host or IP address", text: $host)
-                    TextField("Port", text: $port)
+                    ConnectionField("Host", text: $host, prompt: "Host or IP address")
+                    ConnectionField("Port", text: $port)
+                        #if os(iOS)
+                            .keyboardType(.numberPad)
+                        #endif
                     if kind == .smb {
-                        TextField("Share name", text: $volume)
+                        ConnectionField("Share name", text: $volume)
                         TextField("Subfolder (optional)", text: $folder)
                     } else {
-                        TextField("Export path, e.g. /Media", text: $volume)
+                        ConnectionField("Export path", text: $volume, prompt: "Export path, e.g. /Media")
                         TextField("Mount port (automatic)", text: $mount)
                     }
                 }.disabled(previous != nil)
@@ -121,7 +162,7 @@ struct NetworkFolderForm: View {
                     Section("Sign in") {
                         Toggle("Guest", isOn: $guest).disabled(previous != nil)
                         if !guest {
-                            TextField("Username", text: $username).disabled(previous != nil)
+                            ConnectionField("Username", text: $username).disabled(previous != nil)
                             TextField("Domain (optional)", text: $domain).disabled(previous != nil)
                             SecureField("Password", text: $password)
                         }
@@ -139,10 +180,11 @@ struct NetworkFolderForm: View {
                     }
                 }
                 Section {
-                    if let message { Text(message).foregroundStyle(.secondary) }
-                    Button("Connect") { submit() }
-                        .disabled(host.isEmpty || volume.isEmpty || (kind == .smb && !guest && (username.isEmpty || password.isEmpty)))
-                    Button("Cancel") { dismiss() }
+                    if let message { Text(LocalizedStringKey(message)).foregroundStyle(.secondary) }
+                    #if os(tvOS)
+                        Button("Connect") { submit() }.disabled(!canConnect)
+                        Button("Cancel") { dismiss() }
+                    #endif
                 } footer: {
                     Text(kind == .nfs
                         ? "Use NFSv3 on a trusted network. Kater requests read-only access as an anonymous user. NFS traffic is unencrypted."
@@ -157,6 +199,14 @@ struct NetworkFolderForm: View {
             .formStyle(.grouped)
             #endif
             .navigationTitle(kind.rawValue)
+            #if !os(tvOS)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Connect") { submit() }.disabled(!canConnect)
+                    }
+                }
+            #endif
         }
         #if os(macOS)
         .frame(minWidth: 470, minHeight: 540)

@@ -20,8 +20,17 @@ struct StatusRow: View {
                 Circle().fill(library.issues[source] == nil ? .green : .orange)
                     .frame(width: 9, height: 9).accessibilityHidden(true)
             }
-            Text(source.rawValue)
-            Spacer()
+            let accounts = library.list(source)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: source.rawValue)
+                if accounts.count > 1 {
+                    Text("\(accounts.count) connections").font(.subheadline).foregroundStyle(.secondary)
+                } else if let name = accounts.first?.name, !name.isEmpty, name != source.rawValue {
+                    Text(verbatim: name).font(.subheadline).foregroundStyle(.secondary)
+                        .lineLimit(2).privacySensitive()
+                }
+            }
+            Spacer(minLength: 4)
             Text(LocalizedStringKey(status))
                 .font(.subheadline)
                 .foregroundStyle(.primary.opacity(0.80))
@@ -31,7 +40,6 @@ struct StatusRow: View {
 
 struct SourcesView: View {
     let firstSetup: Bool
-    @State private var subtitleAccess = false
     @State private var enteredServer = false
     @State private var pairing = false
     @State private var embyCode: String?
@@ -39,7 +47,6 @@ struct SourcesView: View {
     @Environment(Playback.self) private var playback
     @Environment(\.dismiss) private var dismiss
     @Environment(Library.self) private var library
-    @AppStorage("playback.shareCurrentTitle") private var shareTitle = false
     @State private var selected: Source?
     @State private var address = ""
     @State private var guide = ""
@@ -109,59 +116,29 @@ struct SourcesView: View {
                         connection(source)
                     }
                 } else {
-                    Section {
-                        ForEach(Source.allCases) { source in
-                            Button {
-                                select(source)
-                            } label: {
-                                if library.accounts[source] == nil {
-                                    Label(source.rawValue, systemImage: source.isMediaServer ? "film" : "tv")
-                                } else {
-                                    StatusRow(source: source)
-                                }
-                            }
-                        }
-                    } header: {
-                        Text("Choose a source")
+                    Section("Media Libraries") {
+                        providers(media: true)
                     }
-                    Section {
-                        NavigationLink {
-                            HouseholdView()
-                        } label: {
+                    Section("Live TV") {
+                        providers(media: false)
+                    }
+                    Section("Settings") {
+                        NavigationLink { HouseholdView() } label: {
                             Label("Profiles", systemImage: "person.2")
                         }.disabled(playback.choice != nil)
-                        NavigationLink {
-                            PlaybackSettings()
-                        } label: {
+                        NavigationLink { PlaybackSettings() } label: {
                             Label("Playback", systemImage: "play.rectangle")
                         }
-                        NavigationLink {
-                            LanguageSettings()
-                        } label: {
+                        NavigationLink { LanguageSettings() } label: {
                             Label("Language", systemImage: "globe")
                         }
-                        NavigationLink {
-                            BrowseSettings()
-                        } label: {
+                        NavigationLink { BrowseSettings() } label: {
                             Label("Home & Search", systemImage: "slider.horizontal.3")
                         }
-                        #if !os(tvOS)
-                            if !library.profile.protected {
-                                Toggle("Allow Shortcuts to Read the Current Title", isOn: $shareTitle)
-                            }
-                        #endif
-                        NavigationLink {
-                            TraktSettings(session: library.trakt)
-                        } label: {
-                            Label("Trakt", systemImage: "checkmark.circle")
-                        }.disabled(playback.choice != nil)
-                        if subtitleAccess {
-                            SubtitleAccessRemoval(configured: $subtitleAccess).disabled(playback.choice != nil)
+                        NavigationLink { ServicesSettings() } label: {
+                            Label("Services & Privacy", systemImage: "hand.raised")
                         }
-                        PrivacyButton()
                     }
-                    Text("Connect a Jellyfin, Plex or Emby library, a live TV provider, or both. Each works on its own.")
-                        .foregroundStyle(.secondary)
                     #if !os(macOS)
                         Section { ReportButton() }
                     #endif
@@ -195,13 +172,8 @@ struct SourcesView: View {
                 .scrollDismissesKeyboard(.immediately)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
-            .navigationTitle(quickStep != nil ? "Quick Connect" : (selected?.rawValue ?? "Sources"))
+            .navigationTitle(LocalizedStringKey(quickStep != nil ? "Quick Connect" : (selected?.rawValue ?? "Sources")))
             .interactiveDismissDisabled(working != nil)
-        }
-        .task(id: library.profile.id) {
-            subtitleAccess = false
-            let available = try? await library.subtitleVault.hasSubtitleAccess()
-            if !Task.isCancelled { subtitleAccess = available == true }
         }
         .onDisappear { working?.cancel() }
         .confirmationDialog("Remove this source and its saved listings?", isPresented: $confirmRemoval) {
@@ -220,6 +192,31 @@ struct SourcesView: View {
             } else {
                 Text("Only this connection and its saved data will be removed.")
             }
+        }
+    }
+
+    private func providers(media: Bool) -> some View {
+        ForEach(Source.allCases.filter { $0.isMediaServer == media }) { source in
+            Button { select(source) } label: {
+                HStack(spacing: 10) {
+                    if library.accounts[source] == nil {
+                        Label(source.rawValue, systemImage: media ? "film" : "tv")
+                        Spacer(minLength: 4)
+                    } else {
+                        StatusRow(source: source)
+                    }
+                    #if !os(tvOS)
+                        Image(systemName: "chevron.right").font(.caption.bold())
+                            .foregroundStyle(.secondary).accessibilityHidden(true)
+                    #endif
+                }
+                .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("source.provider." + source.rawValue)
+            #if !os(tvOS)
+                .buttonStyle(.plain)
+            #endif
         }
     }
 
@@ -293,7 +290,7 @@ struct SourcesView: View {
                 .focused($passwordFocused)
                 .onAppear { passwordFocused = true }
                 .onSubmit { if working == nil { connect(account.source, retry: true) } }
-            if let message { Text(message).foregroundStyle(.red).accessibilityLabel("Sign-in failed. " + message) }
+            if let message { Text(LocalizedStringKey(message)).foregroundStyle(.red) }
             if working != nil {
                 ProgressView("Signing in…")
                 Button("Cancel") { working?.cancel() }
@@ -332,25 +329,31 @@ struct SourcesView: View {
                         VStack(alignment: .leading) {
                             Text(account.label)
                             if let failure = library.failures[account.id] {
-                                Text(failure.localizedDescription).font(.caption).foregroundStyle(.secondary)
+                                Text(LocalizedStringKey(failure.localizedDescription)).font(.caption).foregroundStyle(.secondary)
                             } else if library.isTemporary(account.id) {
                                 Text("This session only").font(.caption)
                             }
                         }
                         Spacer()
                         if library.busy.contains(account.id) { ProgressView() }
-                        Image(systemName: "chevron.right")
+                        Image(systemName: "chevron.right").font(.caption.bold())
+                            .foregroundStyle(.secondary).accessibilityHidden(true)
                     }
+                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
+                #if !os(tvOS)
+                    .buttonStyle(.plain)
+                #endif
             }
             Button { adding = true } label: { Label("Add Connection", systemImage: "plus") }
         }
-        if let message { Text(message).foregroundStyle(.red) }
+        if let message { Text(LocalizedStringKey(message)).foregroundStyle(.red) }
     }
 
     @ViewBuilder private func manage(_ account: Account) -> some View {
         Section(account.label) {
-            if let issue = library.failures[account.id] { Text(issue.localizedDescription) }
+            if let issue = library.failures[account.id] { Text(LocalizedStringKey(issue.localizedDescription)) }
             TextField("Connection name", text: $name)
             Button("Rename") {
                 working = Task {
@@ -380,8 +383,10 @@ struct SourcesView: View {
                     replacing = true
                 }
             }
+            if let message { Text(LocalizedStringKey(message)).foregroundStyle(.red) }
+        }.disabled(working != nil)
+        Section {
             Button("Remove Connection", role: .destructive) { confirmRemoval = true }
-            if let message { Text(message).foregroundStyle(.red) }
         }.disabled(working != nil)
     }
 
@@ -426,7 +431,7 @@ struct SourcesView: View {
                 .textInputAutocapitalization(.never)
             #endif
             if source != .jellyfin { storageOptions(source) }
-            if let message { Text(message).foregroundStyle(.red).accessibilityLabel("Connection failed. " + message) }
+            if let message { Text(LocalizedStringKey(message)).foregroundStyle(.red) }
             if working != nil {
                 ProgressView("Connecting…")
                 Button("Cancel") { working?.cancel() }
@@ -522,7 +527,7 @@ struct SourcesView: View {
                 }
                 if working != nil { ProgressView("Connecting…") }
             }
-            if let message { Text(message).foregroundStyle(.red) }
+            if let message { Text(LocalizedStringKey(message)).foregroundStyle(.red) }
             Button("Cancel", role: .cancel) {
                 working?.cancel()
                 pairing = false
@@ -666,7 +671,7 @@ private struct QuickConnectApproval: View {
                         #if os(iOS) || os(tvOS)
                             .keyboardType(.numberPad)
                         #endif
-                    if let message { Text(message).foregroundStyle(.red) }
+                    if let message { Text(LocalizedStringKey(message)).foregroundStyle(.red) }
                     if working != nil {
                         ProgressView("Authorizing…")
                     } else {
@@ -788,6 +793,48 @@ struct PrivacyButton: View {
     }
 #endif
 
+struct ServicesSettings: View {
+    @Environment(Library.self) private var library
+    @Environment(Playback.self) private var playback
+    @State private var subtitleAccess = false
+    #if !os(tvOS)
+        @AppStorage("playback.shareCurrentTitle") private var shareTitle = false
+    #endif
+
+    var body: some View {
+        Form {
+            Section("Services") {
+                NavigationLink { TraktSettings(session: library.trakt) } label: {
+                    Label("Trakt", systemImage: "checkmark.circle")
+                }.disabled(playback.choice != nil)
+                if subtitleAccess {
+                    SubtitleAccessRemoval(configured: $subtitleAccess).disabled(playback.choice != nil)
+                }
+            }
+            #if !os(tvOS)
+                if !library.profile.protected {
+                    Section("Shortcuts") {
+                        Toggle("Allow Shortcuts to Read the Current Title", isOn: $shareTitle)
+                    }
+                }
+            #endif
+            Section { PrivacyButton() }
+        }
+        #if !os(tvOS)
+            .formStyle(.grouped)
+        #endif
+        .navigationTitle("Services & Privacy")
+        #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .task(id: library.profile.id) {
+            subtitleAccess = false
+            let available = try? await library.subtitleVault.hasSubtitleAccess()
+            if !Task.isCancelled { subtitleAccess = available == true }
+        }
+    }
+}
+
 struct HouseholdView: View {
     @Environment(Library.self) private var library
     @Environment(Playback.self) private var playback
@@ -804,7 +851,10 @@ struct HouseholdView: View {
         pin = ""
         Task {
             defer { working = false }
-            do { try await library.switchProfile(to: profile, pin: submitted, playback: playback) }
+            do {
+                try await library.switchProfile(to: profile, pin: submitted, playback: playback)
+                target = nil
+            }
             catch { message = error.localizedDescription }
         }
     }
@@ -819,24 +869,47 @@ struct HouseholdView: View {
             } else {
                 Section("Choose a Profile") {
                     ForEach(library.profiles) { profile in
+                        let current = !library.selectingProfile && library.profile.id == profile.id
                         Button {
                             message = ""
                             pin = ""
-                            if profile.protected { target = profile } else { select(profile) }
+                            target = profile.protected ? profile : nil
+                            if !profile.protected { select(profile) }
                         } label: {
-                            Label(profile.name, systemImage: profile.protected ? "lock" : "person")
-                        }.disabled(!library.selectingProfile && library.profile.id == profile.id)
+                            HStack {
+                                Image(systemName: profile.protected ? "lock" : "person")
+                                    .foregroundStyle(.secondary).accessibilityHidden(true)
+                                if profile.id == HouseholdProfile.primary.id && profile.name == HouseholdProfile.primary.name {
+                                    Text("Main Profile")
+                                } else { Text(verbatim: profile.name) }
+                                Spacer()
+                                if current {
+                                    Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true)
+                                }
+                            }.frame(minHeight: 36).contentShape(Rectangle())
+                        }
+                        #if !os(tvOS)
+                            .buttonStyle(.plain)
+                        #endif
+                        .accessibilityValue(profile.protected ? Text("PIN required") : Text(verbatim: ""))
+                        .accessibilityAddTraits(current ? .isSelected : [])
+                        .disabled(current)
                         if target?.id == profile.id {
-                            SecureField("PIN", text: $pin).onSubmit { select(profile) }
+                            SecureField("PIN", text: $pin).onSubmit { if !pin.isEmpty { select(profile) } }
+                                #if os(iOS)
+                                    .keyboardType(.numberPad)
+                                #endif
                             Button("Unlock") { select(profile) }.disabled(pin.isEmpty)
+                            Button("Cancel", role: .cancel) { target = nil; pin = ""; message = "" }
                         }
                     }
-                    if !message.isEmpty { Text(message).foregroundStyle(.secondary) }
+                    if !message.isEmpty { Text(LocalizedStringKey(message)).foregroundStyle(.secondary) }
                 }
                 if !library.selectingProfile {
                     Section {
                         NavigationLink("Edit Current Profile") { ProfileEditor(current: library.profile) }
                         NavigationLink("Create Profile") { ProfileEditor() }
+                    } footer: {
                         Text("Each profile connects its own sources. A shared server login still shares progress on the server. Use separate server users for independent history.")
                             .font(.subheadline)
                     }
@@ -851,6 +924,9 @@ struct HouseholdView: View {
             }
         }
         .disabled(working)
+        #if !os(tvOS)
+            .formStyle(.grouped)
+        #endif
         .navigationTitle("Profiles")
     }
 }
@@ -868,13 +944,20 @@ private struct ProfileEditor: View {
 
     var body: some View {
         Form {
-            TextField("Name", text: $name)
-            if current?.protected == true { SecureField("Current PIN", text: $old) }
-            SecureField("Optional new PIN", text: $pin)
-            if !pin.isEmpty { SecureField("Repeat new PIN", text: $confirm) }
-            Text("Enter four to eight digits or leave both new PIN fields blank for an unlocked profile. A forgotten PIN cannot be recovered in Kater.")
-                .font(.subheadline)
-            if !message.isEmpty { Text(message) }
+            Section("Name") { TextField("Name", text: $name) }
+            Section {
+                if current?.protected == true { SecureField("Current PIN", text: $old) }
+                SecureField("Optional new PIN", text: $pin)
+                if !pin.isEmpty { SecureField("Repeat new PIN", text: $confirm) }
+            } header: {
+                Text("PIN")
+            } footer: {
+                Text("Enter four to eight digits or leave both new PIN fields blank for an unlocked profile. A forgotten PIN cannot be recovered in Kater.")
+            }
+            #if os(iOS)
+                .keyboardType(.numberPad)
+            #endif
+            if !message.isEmpty { Text(LocalizedStringKey(message)) }
             Button("Save Profile") {
                 working = true
                 Task {
@@ -886,12 +969,17 @@ private struct ProfileEditor: View {
                 }
             }.disabled(working || name.isEmpty || confirm != pin)
         }
+        #if !os(tvOS)
+            .formStyle(.grouped)
+        #endif
         .onAppear { name = current?.name ?? "" }
+        .onChange(of: pin) { _, value in if value.isEmpty { confirm = "" } }
         .navigationTitle("Profile")
     }
 }
 
 private struct PlexSetup: View {
+    @Environment(\.locale) private var locale
     @Environment(Library.self) private var library
     @Environment(Playback.self) private var playback
     @Environment(\.dismiss) private var dismiss
@@ -908,7 +996,7 @@ private struct PlexSetup: View {
     @State private var message: String?
 
     var body: some View {
-        Section(account?.label ?? "Connect Plex") {
+        Section(account?.label ?? locale.label("Connect Plex")) {
             if let account {
                 if changingProfile {
                     Text("Choose another Plex Home profile on the same server. Switching replaces this connection and clears its local choices. Add a separate connection to keep both.")
@@ -922,7 +1010,8 @@ private struct PlexSetup: View {
             }
             if let code {
                 Text("Open plex.tv/link on another device and enter this code.")
-                Text(verbatim: code).font(.largeTitle.monospaced()).privacySensitive()
+                Text(verbatim: code).font(.largeTitle.bold().monospacedDigit()).tracking(6).privacySensitive()
+                    .accessibilityLabel(code.map(String.init).joined(separator: " "))
             } else if !servers.isEmpty {
                 Text("Choose an HTTPS connection. Direct files only. Choose a local address on the same network.")
                 ForEach(servers) { server in
@@ -936,8 +1025,8 @@ private struct PlexSetup: View {
                     } label: {
                         VStack(alignment: .leading) {
                             Text(verbatim: server.name + " · " + server.profile)
-                            Text(verbatim: (server.shared ? "Shared" : "Owned") + " · " +
-                                (server.relay ? "Relay" : server.local ? "Local" : "Remote"))
+                            Text(verbatim: locale.label(server.shared ? "Shared" : "Owned") + " · " +
+                                locale.label(server.relay ? "Relay" : server.local ? "Local" : "Remote"))
                             Text(verbatim: server.url.absoluteString).font(.footnote).privacySensitive()
                         }
                     }.disabled(working != nil)
@@ -971,7 +1060,7 @@ private struct PlexSetup: View {
             } else if !profiles.isEmpty {
                 Button("Start Over") { reset() }
             }
-            if let message { Text(verbatim: message).foregroundStyle(.red) }
+            if let message { Text(LocalizedStringKey(message)).foregroundStyle(.red) }
         }
     }
 
@@ -1024,7 +1113,7 @@ private struct PlexSetup: View {
                 switch error as? PlaybackIssue {
                 case .rejected:
                     let name = account?.label ?? selected?.name ?? "Plex"
-                    message = "\(name) denied access. Check the profile, PIN, server sharing and secure connections, then pair again."
+                    message = String(format: locale.label("%@ denied access. Check the profile, PIN, server sharing and secure connections, then pair again."), name)
                 case .missing: message = "The code or server is unavailable. Request another code or choose another address."
                 default: message = (error as? PlaybackIssue ?? .invalidData).localizedDescription
                 }
@@ -1033,12 +1122,27 @@ private struct PlexSetup: View {
     }
 }
 
+struct ForgetSubtitleAccessButton: View {
+    let remove: () -> Void
+    @State private var confirming = false
+
+    var body: some View {
+        Button("Forget OpenSubtitles Access", role: .destructive) { confirming = true }
+            .confirmationDialog("Forget OpenSubtitles access for this profile?", isPresented: $confirming, titleVisibility: .visible) {
+                Button("Forget OpenSubtitles Access", role: .destructive, action: remove)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This removes your key and sign-in. Saved subtitles stay on this device.")
+            }
+    }
+}
+
 private struct SubtitleAccessRemoval: View {
     @Environment(Library.self) private var library
     @Binding var configured: Bool
     @State private var failed = false
     var body: some View {
-        Button("Forget OpenSubtitles Access", role: .destructive) {
+        ForgetSubtitleAccessButton {
             let vault = library.subtitleVault
             let profile = library.profile.id
             Task {
@@ -1048,6 +1152,6 @@ private struct SubtitleAccessRemoval: View {
                 } catch { failed = true }
             }
         }
-        if failed { Text(PlaybackIssue.keychain.localizedDescription) }
+        if failed { Text(LocalizedStringKey(PlaybackIssue.keychain.localizedDescription)) }
     }
 }

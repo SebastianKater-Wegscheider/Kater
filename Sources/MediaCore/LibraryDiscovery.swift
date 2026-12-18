@@ -22,6 +22,14 @@ public enum SearchScope: String, CaseIterable, Identifiable, Sendable {
     case programmes = "Programmes"
     public var id: String { rawValue }
     public func includes(_ scope: Self) -> Bool { self == .all || self == scope }
+
+    public func accepts(_ source: Source) -> Bool {
+        switch self {
+        case .all: true
+        case .channels, .programmes: !source.isMediaServer
+        case .movies, .series, .episodes, .people: source.isMediaServer
+        }
+    }
 }
 
 public enum WatchedFilter: String, Codable, CaseIterable, Identifiable, Sendable {

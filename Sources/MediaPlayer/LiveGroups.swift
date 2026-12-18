@@ -2,8 +2,8 @@ import MediaCore
 import SwiftUI
 
 extension Library {
-    func groupTitle(_ group: LiveGroup, nested: Bool = false) -> String {
-        if group.raw.isEmpty { return String(localized: "Ungrouped") }
+    func groupTitle(_ group: LiveGroup, locale: Locale, nested: Bool = false) -> String {
+        if group.raw.isEmpty { return locale.label("Ungrouped") }
         guard !live.original else { return group.raw }
         if let name = live.organisation.aliases[group.id] { return name }
         guard let path = group.path else { return group.raw }
@@ -18,6 +18,7 @@ private extension LiveGroup {
 
 struct LiveGroups: View {
     @Environment(Library.self) private var library
+    @Environment(\.locale) private var locale
     var focus: FocusState<String?>.Binding
     let choose: (String) -> Void
     @State private var search = ""
@@ -36,11 +37,7 @@ struct LiveGroups: View {
         }
         let sections = LiveGroup.sections(filtered, folders: query.isEmpty && live.organisation.folders && !live.original)
         VStack(spacing: 0) {
-            TextField("Search groups", text: $search)
-                .accessibilityIdentifier("live.groupSearch")
-                #if !os(tvOS)
-                    .textFieldStyle(.roundedBorder)
-                #endif
+            LiveSearchField(prompt: "Search groups", text: $search, identifier: "live.groupSearch")
                 .padding(12)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 5) {
@@ -93,6 +90,9 @@ struct LiveGroups: View {
                     .frame(maxWidth: .infinity, minHeight: 44)
             }.padding(10).accessibilityIdentifier("live.manage")
         }
+        #if !os(tvOS)
+            .background(.bar)
+        #endif
         .sheet(isPresented: $managing) { LiveManagement() }
         .sheet(item: $editing) { group in NavigationStack { LiveGroupEditor(group: group) } }
         .onChange(of: library.live.scope, initial: true) { _, key in
@@ -129,6 +129,7 @@ struct LiveGroups: View {
             }.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
         }
         .focused(focus, equals: key)
+        .accessibilityAddTraits(library.live.scope == key ? .isSelected : [])
         .accessibilityIdentifier("live.shortcut." + key)
         #if !os(tvOS)
             .buttonStyle(.plain)
@@ -145,7 +146,7 @@ struct LiveGroups: View {
     private func row(_ group: LiveGroup, pinned: Bool, nested: Bool = false) -> some View {
         let active = library.live.scope == group.id
         let isPinned = library.live.pinned.contains(group.id)
-        let title = library.groupTitle(group, nested: nested)
+        let title = library.groupTitle(group, locale: locale, nested: nested)
         return HStack(spacing: 0) {
             Button { choose(group.id) } label: {
                 HStack {
@@ -188,7 +189,8 @@ struct LiveGroups: View {
                 Button { togglePin(group) } label: {
                     Image(systemName: isPinned ? "pin.fill" : "pin")
                         .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                }.accessibilityLabel((isPinned ? "Unpin " : "Pin ") + title)
+                }.accessibilityLabel(isPinned ? "Unpin \(title)" : "Pin \(title)")
+                    .foregroundStyle(isPinned ? Color.accentColor : Color.secondary)
                     .buttonStyle(.plain)
             #endif
         }
@@ -197,6 +199,7 @@ struct LiveGroups: View {
 
 private struct LiveManagement: View {
     @Environment(Library.self) private var library
+    @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     @State private var search = ""
 
@@ -209,15 +212,17 @@ private struct LiveManagement: View {
     var body: some View {
         let options = library.live.organisation
         let groups = library.stations.liveGroups
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filtered = groups.filter { query.isEmpty || $0.matches(query, alias: options.aliases[$0.id]) }
         NavigationStack {
             List {
-                Button("Done") { dismiss() }
                 Section {
                     Toggle("Original playlist", isOn: Binding(get: { library.live.original }, set: { value in
                         library.updateLive { $0.original = value }
                     })).accessibilityIdentifier("live.original")
                 } footer: {
                     Text("Show original names, hidden groups, all streams and provider dividers. Custom settings are kept.")
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Section("Organisation") {
                     Toggle("Group by prefix", isOn: setting(\.folders))
@@ -237,14 +242,18 @@ private struct LiveManagement: View {
                     }
                 }.disabled(library.live.original)
                 Section("Edit groups") {
-                    TextField("Search groups", text: $search)
-                    ForEach(groups.filter { search.isEmpty || $0.matches(search, alias: options.aliases[$0.id]) }) { group in
+                    LiveSearchField(prompt: "Search groups", text: $search, identifier: "live.manageSearch")
+                    if filtered.isEmpty && !query.isEmpty {
+                        Text("No matching groups").foregroundStyle(.secondary)
+                        Button("Clear Search") { search = "" }
+                    }
+                    ForEach(filtered) { group in
                         NavigationLink {
                             LiveGroupEditor(group: group)
                         } label: {
                             HStack {
                                 VStack(alignment: .leading) {
-                                    Text(library.groupTitle(group))
+                                    Text(library.groupTitle(group, locale: locale))
                                     if let id = group.source, let account = library.connections[id] {
                                         Text(account.label).font(.caption).foregroundStyle(.secondary)
                                     }
@@ -255,16 +264,24 @@ private struct LiveManagement: View {
                         }
                     }
                 }.disabled(library.live.original)
-            }.navigationTitle("Manage groups")
+            }
+            .navigationTitle("Manage groups")
+            #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+            #endif
+            #if !os(tvOS)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            #endif
         }
         #if os(macOS)
-            .frame(width: 470, height: 525)
+            .frame(minWidth: 470, idealWidth: 550, minHeight: 525, idealHeight: 640)
         #endif
     }
 }
 
 private struct LiveGroupEditor: View {
     @Environment(Library.self) private var library
+    @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     let group: LiveGroup
     @State private var name = ""
@@ -275,7 +292,7 @@ private struct LiveGroupEditor: View {
         let groups = library.stations.liveGroups
         Form {
             Section("Provider name") {
-                Text(group.raw.isEmpty ? String(localized: "Ungrouped") : group.raw)
+                Text(group.raw.isEmpty ? locale.label("Ungrouped") : group.raw)
                 TextField("Custom name", text: $name)
                     .accessibilityIdentifier("live.rename")
                 Toggle("Hide group", isOn: $hidden)
@@ -317,5 +334,44 @@ private struct LiveGroupEditor: View {
         #if os(macOS)
             .frame(minWidth: 360, minHeight: 415)
         #endif
+    }
+}
+
+struct LiveSearchField: View {
+    let prompt: LocalizedStringKey
+    @Binding var text: String
+    let identifier: String
+
+    var body: some View {
+        #if os(tvOS)
+            field
+        #else
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                field.textFieldStyle(.plain)
+                if !text.isEmpty {
+                    Button { text = "" } label: {
+                        Label("Clear search", systemImage: "xmark.circle.fill").labelStyle(.iconOnly)
+                            .foregroundStyle(.secondary)
+                            #if os(iOS)
+                                .frame(width: 44, height: 44).contentShape(Rectangle())
+                            #endif
+                    }.buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+            #if os(iOS)
+                .frame(minHeight: 44)
+            #else
+                .frame(minHeight: 32)
+            #endif
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
+        #endif
+    }
+
+    private var field: some View {
+        TextField(prompt, text: $text)
+            .autocorrectionDisabled()
+            .accessibilityIdentifier(identifier)
     }
 }

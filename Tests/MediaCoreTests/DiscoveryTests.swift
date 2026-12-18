@@ -115,3 +115,15 @@ private func movie(_ id: String, played: Bool = false) -> Film {
     filter.status = .watched
     #expect(!filter.includes(show, metadata: nil))
 }
+
+@Test func searchScopesRespectTheSelectedSource() {
+    for source in Source.allCases {
+        #expect(SearchScope.all.accepts(source))
+        for scope in [SearchScope.movies, .series, .episodes, .people] {
+            #expect(scope.accepts(source) == source.isMediaServer)
+        }
+        for scope in [SearchScope.channels, .programmes] {
+            #expect(scope.accepts(source) != source.isMediaServer)
+        }
+    }
+}

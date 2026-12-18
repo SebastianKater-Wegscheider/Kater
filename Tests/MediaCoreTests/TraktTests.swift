@@ -349,6 +349,7 @@ func traktOfflineCompletionRetainsOriginalDateAndRespectsRateLimit() async throw
         await fixture.set(.rateLimit)
         restored.observe(.play, id: UUID(), title: movie, seconds: 10, duration: 100, paused: false)
         await restored.settle()
+        #expect(restored.issue == .throttled(45))
         restored.retry()
         await restored.settle()
         #expect(await fixture.count("/scrobble/start") == 1)

@@ -48,19 +48,26 @@ struct LibraryGrid: View {
             let gap: CGFloat = 18
         #endif
         VStack(alignment: .leading, spacing: gap) {
-            HStack {
+            let header = type.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout())
+            header {
                 if library.visibleServers.count > 1 {
                     Picker("Source", selection: $selectedSource) {
                         Text("All Sources").tag(nil as UUID?)
                         ForEach(library.visibleServers) { account in Text(account.label).tag(Optional(account.id)) }
                     }.pickerStyle(.menu)
                 }
-                Spacer()
+                if !type.isAccessibilitySize { Spacer(minLength: 4) }
                 NavigationLink {
                     CollectionList(series: isTV, rule: filter, source: selectedSource)
                 } label: { Label("Collections", systemImage: "square.stack") }
                     .labelStyle(.iconOnly).accessibilityLabel("Collections")
-                Button { randomSelection = true } label: { Label("Surprise Me", systemImage: "dice") }
+                Button { randomSelection = true } label: {
+                    Label("Surprise Me", systemImage: "dice")
+                        #if os(iOS)
+                            .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
+                        #endif
+                }
                     .accessibilityIdentifier("library.surprise")
             }
             .sheet(isPresented: $randomSelection) {
@@ -152,6 +159,21 @@ struct LibraryGrid: View {
                     }.accessibilityIdentifier("library.sort")
                 }
             }
+            if filter != LibraryFilter() || newest {
+                HStack {
+                    Text([filter.genre, filter.year > 0 ? String(filter.year) : "",
+                          filter.rating > 0 ? "\(filter.rating)+ / 10" : "",
+                          filter.status == .any ? "" : locale.label(filter.status.rawValue),
+                          newest ? locale.label("Release year") : ""]
+                        .filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.subheadline.weight(.medium))
+                    Spacer(minLength: 4)
+                    Button { filter = LibraryFilter(); newest = false } label: {
+                        Label("Clear filters", systemImage: "xmark.circle.fill")
+                            .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
+                    }.accessibilityIdentifier("library.clear")
+                }
+            }
             if failed {
                 ContentUnavailableView {
                     Label("Couldn’t open this library", systemImage: "books.vertical")
@@ -215,11 +237,17 @@ private struct CollectionList: View {
         List {
             ForEach(library.visibleServers.filter { source == nil || source == $0.id }) { account in
                 Section(account.label) {
-                    NavigationLink("Save Current Filters…") {
+                    NavigationLink {
                         GroupEditor(account: account, group: LibraryGroup(name: "", series: series, rule: rule))
+                    } label: {
+                        Label("Save Current Filters", systemImage: "line.3.horizontal.decrease.circle")
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    NavigationLink("Create Ordered Collection…") {
+                    NavigationLink {
                         GroupEditor(account: account, group: LibraryGroup(name: "", series: series))
+                    } label: {
+                        Label("New Ordered Collection", systemImage: "text.badge.plus")
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     ForEach((library.libraries[account.id]?.groups ?? []).filter { $0.series == series }) { group in
                         NavigationLink {
@@ -233,7 +261,11 @@ private struct CollectionList: View {
                     }
                 }
             }
-        }.navigationTitle(series ? "TV Collections" : "Movie Collections")
+        }
+        .navigationTitle("Collections")
+        #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+        #endif
     }
 }
 
@@ -284,6 +316,7 @@ private struct GroupContents: View {
 }
 
 private struct GroupEditor: View {
+    @Environment(\.locale) private var locale
     @Environment(Library.self) private var library
     @Environment(\.dismiss) private var dismiss
     let account: Account
@@ -294,24 +327,23 @@ private struct GroupEditor: View {
     var body: some View {
         let titles = (group.series ? library.catalogue.shows : library.catalogue.movies).filter { account.owns($0.artwork.id) }
         let existing = library.libraries[account.id]?.groups?.contains { $0.id == group.id } == true
-        let name = group.name.trimmingCharacters(in: .whitespacesAndNewlines)
         List {
-            TextField("Collection name", text: $group.name)
-            Button("Save") {
-                group.name = name
-                library.saveGroup(group, on: account.id)
-                dismiss()
-            }.disabled(name.isEmpty || library.connections[account.id] == nil)
+            Section("Collection name") {
+                TextField("Collection name", text: $group.name)
+            }
+            #if os(tvOS)
+                saveButton
+            #endif
             if let rule = group.rule {
                 Text([rule.genre, rule.year == 0 ? "" : String(rule.year), rule.rating > 0 ? "\(rule.rating)+" : "",
-                    rule.status.rawValue].filter { !$0.isEmpty }.joined(separator: " · "))
+                    locale.label(rule.status.rawValue)].filter { !$0.isEmpty }.joined(separator: " · "))
                 Text("Matching titles update with the library. Save new filters from the library to create another collection.")
                     .font(.subheadline)
             } else {
                 Section("Order") {
                     ForEach(group.order, id: \.self) { key in
                         if let index = group.order.firstIndex(of: key) {
-                            Menu(titles.first { $0.itemID == key }?.name ?? "Unavailable") {
+                            Menu(titles.first { $0.itemID == key }?.name ?? locale.label("Unavailable")) {
                                 Button("Move Up") { group.order.swapAt(index, index - 1) }.disabled(index == 0)
                                 Button("Move Down") { group.order.swapAt(index, index + 1) }.disabled(index + 1 == group.order.count)
                                 Button("Remove", role: .destructive) { group.order.removeAll { $0 == key } }
@@ -321,8 +353,14 @@ private struct GroupEditor: View {
                 }
                 Section("Add Titles") {
                     TextField("Find a title", text: $query)
-                    ForEach(titles.filter { !group.order.contains($0.itemID) && (query.isEmpty || $0.name.searchKey.contains(query.searchKey)) }.prefix(100)) { item in
-                        Button(item.name) { group.order.append(item.itemID) }
+                    let results = titles.lazy.filter {
+                        !group.order.contains($0.itemID) && (query.isEmpty || $0.name.searchKey.contains(query.searchKey))
+                    }.prefix(100)
+                    if results.isEmpty { Text("No matching titles").foregroundStyle(.secondary) }
+                    ForEach(Array(results)) { item in
+                        Button {
+                            group.order.append(item.itemID)
+                        } label: { Label(item.name, systemImage: "plus.circle") }
                     }
                 }
             }
@@ -335,11 +373,25 @@ private struct GroupEditor: View {
                         }
                     }
             }
-        }.navigationTitle("Collection")
+        }
+        .navigationTitle("Collection")
+        #if !os(tvOS)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { saveButton } }
+        #endif
+    }
+
+    private var saveButton: some View {
+        let name = group.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return Button("Save") {
+            group.name = name
+            library.saveGroup(group, on: account.id)
+            dismiss()
+        }.disabled(name.isEmpty || library.connections[account.id] == nil)
     }
 }
 
 private struct SurpriseView: View {
+    @Environment(\.locale) private var locale
     @Environment(Library.self) private var library
     @Environment(Playback.self) private var playback
     @Environment(\.dismiss) private var dismiss
@@ -347,49 +399,76 @@ private struct SurpriseView: View {
     @State private var filter = SurpriseFilter()
     @State private var pick: Film?
 
+    @Environment(\.dynamicTypeSize) private var type
+    @State private var canReroll = false
+    @State private var hasLibraryTitles = false
+
     private func choose() {
-        let accessible = films.filter { film in
+        let eligible = films.filter { film in
             guard let account = library.account(for: film) else { return false }
             return library.failures[account.id] == nil
         }
-        pick = filter.pick(from: accessible, metadata: library.discovery.metadata, excluding: pick?.id)
+        hasLibraryTitles = !eligible.isEmpty
+        (pick, canReroll) = filter.selection(from: eligible, metadata: library.discovery.metadata, excluding: pick?.id)
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Pick from this library") {
-                    Picker("Maximum runtime", selection: $filter.minutes) {
-                        Text("Any length").tag(0)
-                        ForEach([20, 30, 45, 60, 90, 120, 150, 180], id: \.self) { Text("\($0) min").tag($0) }
-                    }
-                    Picker("Genre", selection: $filter.genre) {
-                        Text("All genres").tag("")
-                        ForEach(library.discovery.genres, id: \.self) { Text($0).tag($0) }
-                    }
-                    Toggle("Unwatched only", isOn: $filter.unwatched)
-                }
                 if let pick, let account = library.account(for: pick) {
                     Section {
                         HStack(spacing: 16) {
-                            Artwork(film: pick).frame(width: 84, height: 126).clipShape(RoundedRectangle(cornerRadius: 8))
-                            VStack(alignment: .leading) {
-                                Text(pick.name).font(.headline)
-                                Text([pick.episode, pick.runningTime, account.label].compactMap { $0 }.joined(separator: " · "))
-                                    .foregroundStyle(.secondary)
+                            if !type.isAccessibilitySize {
+                                Artwork(film: pick).frame(width: 84, height: 126)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8)).accessibilityHidden(true)
                             }
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(verbatim: pick.name).font(.title3.bold())
+                                Text([pick.episode, locale.runningTime(pick), account.label].compactMap { $0 }.joined(separator: " · "))
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
+                        }.accessibilityElement(children: .combine)
+                        Button { dismiss(); playback.play(.film(pick, account)) } label: {
+                            Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 34)
+                        }.buttonStyle(.borderedProminent)
+                        if canReroll {
+                            Button(action: choose) { Label("Pick Again", systemImage: "shuffle") }
                         }
-                        Button("Play") { dismiss(); playback.play(.film(pick, account)) }
-                        Button("Pick Again", action: choose)
                     }
+                } else if !hasLibraryTitles {
+                    ContentUnavailableView("No titles available", systemImage: "film",
+                        description: Text("Check the connection to your library or choose another source."))
                 } else {
-                    Text("No available titles match. Try a longer runtime, another genre or include watched titles.")
-                    Button("Reset Filters") { filter = SurpriseFilter(); filter.unwatched = false }
+                    Section {
+                        Text("No available titles match. Try a longer runtime, another genre or include watched titles.")
+                        Button("Reset Filters") { filter = SurpriseFilter(); filter.unwatched = false }
+                    }
                 }
-                Button("Done") { dismiss() }
+                if hasLibraryTitles {
+                    Section("Pick from this library") {
+                        Picker("Maximum runtime", selection: $filter.minutes) {
+                            Text("Any length").tag(0)
+                            ForEach([20, 30, 45, 60, 90, 120, 150, 180], id: \.self) { Text("\($0) min").tag($0) }
+                        }
+                        Picker("Genre", selection: $filter.genre) {
+                            Text("All genres").tag("")
+                            ForEach(library.discovery.genres, id: \.self) { Text($0).tag($0) }
+                        }
+                        Toggle("Unwatched only", isOn: $filter.unwatched)
+                    }
+                }
+                #if os(tvOS)
+                    Button("Done") { dismiss() }
+                #endif
             }
+            #if !os(tvOS)
+                .formStyle(.grouped)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+            #endif
             .navigationTitle("Surprise Me")
             .onChange(of: filter, initial: true) { _, _ in choose() }
+            .onChange(of: library.failures) { _, _ in choose() }
         }
         #if os(macOS)
             .frame(minWidth: 420, minHeight: 470)
@@ -556,7 +635,7 @@ private struct PosterLink: View {
         }.buttonStyle(.plain)
             .contextMenu { FilmActions(film: title.suggested) }
             .accessibilityLabel(title.name)
-            .accessibilityValue(locale.detail(title) + (title.finished ? ", watched" : ""))
+            .accessibilityValue(locale.detail(title) + (title.finished ? ", " + locale.label("Watched") : ""))
         #endif
     }
 }
@@ -590,7 +669,6 @@ struct TitleDetail: View {
     @State private var info: TitleInfo?
     @State private var similar: [String] = []
     @State private var expanded = false
-    @State private var saveFailed = false
 
     private var metadata: String {
         var labels = [String]()
@@ -634,9 +712,6 @@ struct TitleDetail: View {
                 Text(genres.prefix(3).joined(separator: "  ·  ")).font(.subheadline.weight(.semibold))
             }
             HeroTitle(text: title.name)
-            if let account = library.account(for: title.artwork) {
-                Label(account.label, systemImage: "server.rack").font(.caption)
-            }
             if !metadata.isEmpty { Text(metadata).font(.subheadline.weight(.medium)) }
         }
         .padding(.horizontal, 22).padding(.bottom, 22)
@@ -660,8 +735,7 @@ struct TitleDetail: View {
     }
 
     private var actions: some View {
-        let saved = library.isSaved(title)
-        return HStack(spacing: 12) {
+        HStack(spacing: 12) {
             Button {
                 play(title.suggested)
             } label: {
@@ -669,39 +743,26 @@ struct TitleDetail: View {
                     .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).padding(.vertical, 4)
             }.buttonStyle(.glassProminent).controlSize(.large).accessibilityIdentifier("title.play")
                 .contextMenu { FilmActions(film: title.suggested) }
-            Button {
-                Task {
-                    do { try await library.toggleSaved(title) } catch { saveFailed = true }
-                }
-            } label: {
-                Image(systemName: saved ? "checkmark" : "plus")
-                    .font(.headline).frame(minWidth: 26, minHeight: 26)
-                    .contentTransition(.symbolEffect(.replace))
-            }.buttonStyle(.glass).controlSize(.large)
-                .disabled(library.saving.contains(title.id))
-                .accessibilityLabel(saved ? "Remove from Watchlist" : "Add to Watchlist")
-                .accessibilityHint("Updates Jellyfin favourites")
-                .accessibilityIdentifier("title.watchlist")
-        }
-        .alert("Couldn’t update your Jellyfin favourites", isPresented: $saveFailed) {
-            Button("OK", role: .cancel) {}
+            TitleMenu(title: title)
         }
     }
 
-    @ViewBuilder private var synopsis: some View {
+    @ViewBuilder private var episodeAlerts: some View {
         #if !os(tvOS)
             if let series = title.suggested.seriesID, let account = library.account(for: title.suggested),
                 !library.isTemporary(account.id) {
                 let followed = library.shelf(for: title.suggested)?.followedShows?[series] != nil
                 Button { Task { await library.follow(title.suggested) } } label: {
                     Label(followed ? "Stop Episode Alerts" : "Notify on New Episodes", systemImage: followed ? "bell.fill" : "bell")
-                }.accessibilityHint("Checks for new episodes during library refresh")
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .labelStyle(.iconOnly).buttonStyle(.borderless)
+                .accessibilityHint("Checks for new episodes during library refresh")
             }
         #endif
-        SourceChoices(title: title)
-        if let source = library.account(for: title.artwork) {
-            BonusFeatures(film: title.artwork, account: source)
-        }
+    }
+
+    @ViewBuilder private var synopsis: some View {
         if title.series {
             Text(title.suggested.subtitle).font(.headline)
                 .fixedSize(horizontal: false, vertical: true)
@@ -793,6 +854,9 @@ struct TitleDetail: View {
                         }.focusSection()
                     }
 
+                    if let source = library.account(for: title.artwork) {
+                        BonusFeatures(film: title.artwork, account: source)
+                    }
                     if let people = info?.people, !people.isEmpty {
                         TVShelf(title: "Cast & Crew") {
                             TVRail {
@@ -870,6 +934,7 @@ struct TitleDetail: View {
                             let count = season.episodes.count
                             Text(count == 1 ? locale.label("1 episode") : String(format: locale.label("%lld episodes"), Int64(count)))
                                 .font(.subheadline).foregroundStyle(.primary.opacity(0.75))
+                            episodeAlerts
                         }
                         LazyVStack(alignment: .leading, spacing: 16) {
                             ForEach(season.episodes) { episode in
@@ -879,6 +944,9 @@ struct TitleDetail: View {
                         }
                     }
                     extras
+                    if let source = library.account(for: title.artwork) {
+                        BonusFeatures(film: title.artwork, account: source)
+                    }
                 }.padding(detailInset)
             }.frame(maxWidth: 1000, alignment: .leading).frame(maxWidth: .infinity)
         }
@@ -950,80 +1018,229 @@ private struct BonusFeatures: View {
     }
 }
 
-private struct SourceChoices: View {
+struct TitleMenu: View {
+    let title: Catalogue.Title
+
+    var body: some View {
+        Label("More", systemImage: "ellipsis")
+            .labelStyle(.iconOnly)
+            .font(.headline)
+            .frame(minWidth: 26, minHeight: 26)
+            .modifier(TitleOptions(film: title.suggested, title: title))
+    }
+}
+
+/// Keep presentation state on the detail page or episode row. A menu's contents
+/// are discarded as soon as the viewer picks an action.
+struct TitleOptions: ViewModifier {
     @Environment(Library.self) private var library
+    @State private var showing = false
     @State private var changing: Catalogue.Title?
     @State private var query = ""
-    let title: Catalogue.Title
+    @State private var saveFailed = false
+    #if !os(tvOS)
+        @State private var confirming = false
+        @State private var download = false
+    #endif
+    let film: Film
+    var title: Catalogue.Title?
 
     private var potentialMatches: [Catalogue.Title] {
         let term = query.searchKey
-        let all = title.series ? library.catalogue.shows : library.catalogue.movies
+        let all = film.isEpisode ? library.catalogue.shows : library.catalogue.movies
         return all.filter { candidate in
             candidate.id != changing?.id && (term.isEmpty || candidate.name.searchKey.contains(term))
         }
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Sources & Versions").font(.headline)
-            ForEach(library.matches.versions(of: title.suggested)) { film in
-                if let account = library.account(for: film), let copy = library.catalogue.title(for: film) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Label(account.label, systemImage: "server.rack").font(.headline)
-                            if library.ordered.count > 1 {
-                                Menu("Match") {
-                                    Button("Keep Separate") { library.correct(copy, as: .separate) }
-                                    Button("Match to Another Title…") { query = copy.name; changing = copy }
-                                    Button("Restore Automatic Match") { library.correct(copy, as: nil) }
-                                }
-                            }
-                        }
-                        FileChoices(film: film, original: title.suggested, account: account)
+    @ViewBuilder private var mediaActions: some View {
+        #if !os(tvOS)
+            if let source = library.account(for: film), source.source == .jellyfin,
+                !library.isTemporary(source.id) {
+                let copy = library.shelf(for: film)?.downloads?[film.itemID]
+                if copy != nil || library.received[film.id] != nil || library.downloadErrors[film.id] != nil {
+                    Button { download = true } label: {
+                        Label("Download Options", systemImage: copy?.digest != nil ? "checkmark.circle" : "arrow.down.circle")
+                        if copy?.digest != nil { Text("Available Offline") }
+                        else if library.received[film.id] != nil { Text("Downloading") }
+                        else if copy != nil { Text("Paused") }
                     }
+                    .accessibilityIdentifier("title.download")
+                } else {
+                    Button { confirming = true } label: {
+                        Label("Download Original", systemImage: "arrow.down.circle")
+                    }.accessibilityIdentifier("download.original")
+                }
+            }
+        #endif
+        Button { showing = true } label: {
+            Label("Sources & Versions", systemImage: "square.stack")
+        }.accessibilityIdentifier("title.versions")
+    }
+
+    func body(content: Content) -> some View {
+        Group {
+            if let title {
+                Menu {
+                    let saved = library.isSaved(title)
+                    Button {
+                        Task {
+                            do { try await library.toggleSaved(title) } catch { saveFailed = true }
+                        }
+                    } label: {
+                        Label(saved ? "Remove from Watchlist" : "Add to Watchlist", systemImage: saved ? "checkmark" : "plus")
+                    }
+                    .disabled(library.saving.contains(title.id))
+                    .accessibilityHint("Updates Jellyfin favourites")
+                    .accessibilityIdentifier("title.watchlist")
+                    if film.isEpisode {
+                        Section { mediaActions } header: { Text(verbatim: film.subtitle) }
+                    } else {
+                        mediaActions
+                    }
+                } label: { content }
+                #if !os(tvOS)
+                    .menuStyle(.button).menuIndicator(.hidden)
+                #endif
+                .buttonBorderShape(.circle).buttonStyle(.glass).controlSize(.large)
+                .accessibilityLabel("More")
+                .accessibilityValue(Text(verbatim: film.isEpisode ? film.subtitle : film.name))
+                .accessibilityIdentifier("title.more")
+            } else {
+                content.contextMenu {
+                    Section { mediaActions } header: { Text(verbatim: film.subtitle) }
+                    FilmActions(film: film)
                 }
             }
         }
-        .sheet(item: $changing) { copy in
+        .alert("Couldn’t update your Jellyfin favourites", isPresented: $saveFailed) {
+            Button("OK", role: .cancel) {}
+        }
+        #if !os(tvOS)
+            .confirmOriginalDownload(film, showing: $confirming) {
+                library.download(film)
+                download = true
+            }
+            .sheet(isPresented: $download) {
+                NavigationStack {
+                    Form {
+                        Section {
+                            DownloadControls(film: film, grouped: true) { download = false }
+                        } header: {
+                            Text(verbatim: film.isEpisode ? film.subtitle : film.name).textCase(nil)
+                        }
+                    }
+                    .formStyle(.grouped)
+                    .navigationTitle("Downloads")
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { download = false } }
+                    }
+                }
+                #if os(macOS)
+                    .frame(minWidth: 450, minHeight: 260)
+                #else
+                    .presentationDetents([.medium, .large])
+                #endif
+            }
+        #endif
+        .sheet(isPresented: $showing) {
             NavigationStack {
                 List {
-                    Button("Cancel") { changing = nil }
-                    ForEach(potentialMatches) { candidate in
-                        Button {
-                            library.link(copy, to: candidate)
-                            changing = nil
-                        } label: {
-                            VStack(alignment: .leading) {
-                                Text(candidate.name)
-                                Text([candidate.year.map(String.init), library.account(for: candidate.artwork)?.label]
-                                    .compactMap { $0 }.joined(separator: " · ")).font(.caption)
+                    ForEach(library.matches.versions(of: film)) { film in
+                        if let account = library.account(for: film), let copy = library.catalogue.title(for: film) {
+                            Section {
+                                FileChoices(film: film, original: self.film, account: account) { showing = false }
+                                if library.visibleServers.count > 1 {
+                                    Menu {
+                                        Button("Keep Separate") { library.correct(copy, as: .separate) }
+                                        Button("Match to Another Title…") { query = copy.name; changing = copy }
+                                        Button("Restore Automatic Match") { library.correct(copy, as: nil) }
+                                    } label: {
+                                        Label("Match Title", systemImage: "link")
+                                    }
+                                }
+                            } header: {
+                                Label(account.label, systemImage: "server.rack").textCase(nil)
                             }
                         }
                     }
                 }
-                .searchable(text: $query, prompt: "Find the correct title")
-                .navigationTitle("Match Title")
+                .navigationTitle("Sources & Versions")
+                #if os(iOS)
+                    .navigationBarTitleDisplayMode(.inline)
+                #endif
+                #if !os(tvOS)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { showing = false } }
+                    }
+                #endif
             }
             #if os(macOS)
-                .frame(minWidth: 450, minHeight: 450)
+                .frame(minWidth: 480, idealWidth: 560, minHeight: 380, idealHeight: 540)
+            #elseif os(iOS)
+                .presentationDetents([.medium, .large])
+            #endif
+            .sheet(item: $changing) { copy in matchPicker(copy) }
+        }
+    }
+
+    private func matchPicker(_ copy: Catalogue.Title) -> some View {
+        NavigationStack {
+            List {
+                #if os(tvOS)
+                    Button("Cancel") { changing = nil }
+                #endif
+                let matches = potentialMatches
+                if matches.isEmpty {
+                    ContentUnavailableView {
+                        Label("No matching titles", systemImage: "magnifyingglass")
+                    } description: {
+                        Text("Try a different title or check the connected libraries.")
+                    } actions: {
+                        if !query.isEmpty { Button("Clear Search") { query = "" } }
+                    }
+                }
+                ForEach(matches) { candidate in
+                    Button {
+                        library.link(copy, to: candidate)
+                        changing = nil
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(candidate.name)
+                            Text([candidate.year.map(String.init), library.account(for: candidate.artwork)?.label]
+                                .compactMap { $0 }.joined(separator: " · ")).font(.caption)
+                        }
+                    }
+                }
+            }
+            .searchable(text: $query, prompt: "Find the correct title")
+            .navigationTitle("Match Title")
+            #if !os(tvOS)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { changing = nil } } }
             #endif
         }
+        #if os(macOS)
+            .frame(minWidth: 450, minHeight: 450)
+        #endif
     }
 }
 
 private struct FileChoices: View {
     @Environment(Library.self) private var library
+    @Environment(\.locale) private var locale
     @Environment(Playback.self) private var playback
     let film: Film
     let original: Film
     let account: Account
+    let close: () -> Void
+    @State private var choosing: PlaybackVersion?
     @State private var versions: [PlaybackVersion]?
-    @State private var problem: String?
+    @State private var problem: PlaybackIssue?
     @State private var retry = 0
 
     private func start(_ file: PlayableFile, at seconds: Double?) {
         guard library.account(for: file.film) == account, file.version.route != nil else { return }
+        close()
         playback.play(.film(file.film, account), at: seconds, versionID: file.version.id)
     }
 
@@ -1032,47 +1249,89 @@ private struct FileChoices: View {
         let position = original.position
         let confirmed = library.shelf(for: film)?.selectedVersions?[film.itemID]
         let sameFile = film.id == original.id && (confirmed == version.id || (confirmed == nil && versions?.count == 1))
-        if position > 0 && !sameFile {
-            Menu {
-                Button("Start Over") { start(file, at: 0) }
-                if let duration = version.duration, duration > position {
-                    Button("Carry Position · \(position.timestamp)") { start(file, at: position) }
-                }
-                if film.id != original.id, film.position > 0 {
-                    Button("Resume This Source · \(film.position.timestamp)") { start(file, at: nil) }
-                }
-            } label: { fileLabel(version, selected: confirmed == version.id) }
-        } else {
-            Button { start(file, at: nil) } label: { fileLabel(version, selected: confirmed == version.id) }
-        }
+        Button {
+            if position > 0 && !sameFile {
+                choosing = version
+            } else {
+                start(file, at: nil)
+            }
+        } label: { fileLabel(version, selected: confirmed == version.id) }
+        .confirmationDialog("Choose Position", isPresented: Binding(
+            get: { choosing?.id == version.id },
+            set: { if !$0 { choosing = nil } }
+        ), titleVisibility: .visible) {
+            Button("Start Over") { start(file, at: 0) }
+            if let duration = version.duration, duration > position {
+                Button("Carry Position · \(position.timestamp)") { start(file, at: position) }
+            }
+            if film.id != original.id, film.position > 0 {
+                Button("Resume This Source · \(film.position.timestamp)") { start(file, at: nil) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text(verbatim: version.name ?? film.name) }
     }
 
     private func fileLabel(_ version: PlaybackVersion, selected: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Label(version.label, systemImage: selected ? "checkmark.circle" : "play.circle")
-            if let route = version.route { Text(route.descriptionKey).font(.caption) }
-            if let reason = version.explanation { Text(reason).font(.caption) }
-            else if version.route == nil { Text("Unavailable with current settings").font(.caption) }
+        let title = version.name?.isEmpty == false ? version.name : nil
+        let formats = [version.videoLabel, version.container.uppercased(), version.duration?.timestamp]
+            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        let tracks = version.audio.prefix(3).map { track in
+            let language = track.Language.map { locale.localizedString(forLanguageCode: $0) ?? $0.uppercased() }
+            return [language, track.Codec?.uppercased()].compactMap { $0 }.joined(separator: " ")
+        }.filter { !$0.isEmpty }
+        return HStack(spacing: 12) {
+            Image(systemName: version.route == nil ? "exclamationmark.circle" : selected ? "checkmark.circle.fill" : "play.circle.fill")
+                .font(.title2).foregroundStyle(.tint).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                if let title { Text(verbatim: title).font(.headline) }
+                if !formats.isEmpty { Text(formats).font(title == nil ? .headline : .subheadline) }
+                if !tracks.isEmpty { Text(tracks.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary) }
+                if let route = version.route { Text(route.descriptionKey).font(.subheadline) }
+                if let reason = version.explanation {
+                    Text(LocalizedStringKey(reason)).font(.caption).foregroundStyle(.secondary)
+                } else if version.route == nil {
+                    Text("Unavailable with current settings").font(.caption)
+                }
+            }
         }
+        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+        .padding(.vertical, 6).contentShape(Rectangle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
+            #if !os(tvOS)
+                let canSave = account.source == .jellyfin && !library.isTemporary(account.id)
+                let hasCopy = library.shelf(for: film)?.downloads?[film.itemID] != nil
+            #endif
             if let versions {
+                if versions.isEmpty { Text("No versions available") }
                 ForEach(versions) { version in
+                    if version.id != versions.first?.id { Divider() }
                     options(version).disabled(version.route == nil)
+                        #if !os(tvOS)
+                            .buttonStyle(.plain)
+                        #endif
                     #if !os(tvOS)
-                        if version.id == film.itemID, version.route == .direct, !library.isTemporary(account.id) {
-                            if library.account(for: film)?.source == .jellyfin { DownloadControls(film: film) }
+                        if canSave, version.id == film.itemID, version.route == .direct || hasCopy {
+                            DownloadControls(film: film, started: close)
                         }
                     #endif
                 }
             } else if let problem {
-                Text(problem).font(.subheadline)
+                Label(LocalizedStringKey(problem.localizedDescription), systemImage: "exclamationmark.triangle")
+                    .font(.subheadline)
                 Button("Retry") { retry += 1 }
             } else {
                 ProgressView("Checking versions…")
             }
+            #if !os(tvOS)
+                // Keep a saved file reachable even if the server is offline or the original disappeared.
+                if canSave, hasCopy, versions?.contains(where: { $0.id == film.itemID }) != true {
+                    DownloadControls(film: film, started: close)
+                }
+            #endif
         }
         .task(id: film.id + "/" + String(retry)) {
             versions = nil
@@ -1089,13 +1348,14 @@ private struct FileChoices: View {
                 guard !Task.isCancelled else { return }
                 let issue = error as? PlaybackIssue ?? .offline
                 if issue == .rejected { library.requestLogin(for: account) }
-                problem = issue.localizedDescription
+                problem = issue
             }
         }
     }
 }
 
 private struct EpisodeRow: View {
+    @Environment(\.locale) private var locale
     let film: Film
     let play: (Film) -> Void
     @Environment(\.dynamicTypeSize) private var type
@@ -1115,7 +1375,7 @@ private struct EpisodeRow: View {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 5) {
                         if film.played == true { Image(systemName: "checkmark.circle.fill") }
-                        Text([film.episode, film.runningTime].compactMap { $0 }.joined(separator: " · "))
+                        Text([film.episode, locale.runningTime(film)].compactMap { $0 }.joined(separator: " · "))
                     }.font(.subheadline).foregroundStyle(.primary.opacity(0.75))
                     Text(film.title).font(.headline).fixedSize(horizontal: false, vertical: true)
                     if !film.overview.isEmpty {
@@ -1125,7 +1385,7 @@ private struct EpisodeRow: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }.multilineTextAlignment(.leading).contentShape(Rectangle())
         }.buttonStyle(.plain)
-            .contextMenu { FilmActions(film: film) }
+            .modifier(TitleOptions(film: film))
             .accessibilityLabel(film.subtitle)
             .accessibilityValue(
                 film.hasProgress ? "Resume at \(film.position.timestamp)" : film.played == true ? "Replay" : "Play"

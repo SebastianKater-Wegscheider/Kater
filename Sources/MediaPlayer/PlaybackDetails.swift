@@ -29,7 +29,7 @@ extension PlaybackReport.Route {
 }
 
 extension PlaybackVersion {
-    fileprivate var videoLabel: String {
+    var videoLabel: String {
         var fields: [String] = []
         if let w = video?.Width, let h = video?.Height { fields.append("\(w) × \(h)") }
         if let codec = video?.Codec { fields.append(codec.uppercased()) }
@@ -77,7 +77,7 @@ struct VersionButtons: View {
                         if let route = version.route {
                             Text(route.descriptionKey).font(.caption)
                         } else {
-                            Text(version.explanation ?? "Unavailable with current settings").font(.caption)
+                            Text(LocalizedStringKey(version.explanation ?? "Unavailable with current settings")).font(.caption)
                         }
                     }
                 }.disabled(active || version.route == nil)
@@ -92,6 +92,42 @@ struct VersionButtons: View {
 }
 
 /// On-screen diagnostics only. The separately shareable report retains its strict allowlist.
+private struct TimingControl: View {
+    let value: Int
+    let step: Int
+    let update: (Int) -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                earlier.fixedSize()
+                Spacer()
+                offset.fixedSize()
+                Spacer()
+                later.fixedSize()
+            }
+            VStack(spacing: 10) {
+                offset
+                earlier
+                later
+            }.frame(maxWidth: .infinity)
+        }.buttonStyle(.bordered)
+    }
+
+    private var offset: some View {
+        Text(verbatim: "\(value) ms").monospacedDigit()
+            .accessibilityLabel("\(value) milliseconds")
+    }
+
+    private var earlier: some View {
+        Button("Earlier") { update(value - step) }.disabled(value <= -10_000)
+    }
+
+    private var later: some View {
+        Button("Later") { update(value + step) }.disabled(value >= 10_000)
+    }
+}
+
 struct PlaybackDetails: View {
     @Environment(Playback.self) private var playback
     @Environment(\.dismiss) private var dismiss
@@ -102,9 +138,9 @@ struct PlaybackDetails: View {
                     if let ticket = playback.ticket {
                         LabeledContent("Player", value: ticket.engine.rawValue)
                         Text(ticket.route.descriptionKey)
-                        if let detail = ticket.route.explanation { Text(detail).font(.callout) }
-                        if let recovery = playback.recovery { Text(recovery.rawValue).font(.callout) }
-                        if let reason = ticket.version?.explanation { Text(reason).font(.callout) }
+                        if let detail = ticket.route.explanation { Text(LocalizedStringKey(detail)).font(.callout) }
+                        if let recovery = playback.recovery { Text(LocalizedStringKey(recovery.rawValue)).font(.callout) }
+                        if let reason = ticket.version?.explanation { Text(LocalizedStringKey(reason)).font(.callout) }
                         ForEach(ticket.compatibleAudio) { track in
                             Button("Use Original Audio · \(track.label)") {
                                 playback.changeTracks(audio: track.id, captions: ticket.captionIndex)
@@ -151,8 +187,8 @@ struct PlaybackDetails: View {
                     } else if playback.choice?.isLive == true {
                         LabeledContent("Player", value: playback.mpv == nil ? "AVPlayer" : "MPV")
                         Text(playback.liveRoute.descriptionKey)
-                        if let detail = playback.liveRoute.explanation { Text(detail).font(.callout) }
-                        if let recovery = playback.recovery { Text(recovery.rawValue).font(.callout) }
+                        if let detail = playback.liveRoute.explanation { Text(LocalizedStringKey(detail)).font(.callout) }
+                        if let recovery = playback.recovery { Text(LocalizedStringKey(recovery.rawValue)).font(.callout) }
                         if let mpv = playback.mpv {
                             if let decoder = mpv.hardwareDecoder { LabeledContent("Video decoder", value: decoder) }
                             LabeledContent("Buffered", value: mpv.buffered.formatted(.number.precision(.fractionLength(1))) + " s")
@@ -187,25 +223,18 @@ struct PlaybackDetails: View {
                 if let ticket = playback.ticket, !ticket.audio.isEmpty {
                     if playback.mpv != nil {
                         Section {
-                        Picker("Sound", selection: Binding(get: { playback.sound }, set: playback.setSound)) {
-                            ForEach(SoundPreset.allCases, id: \.self) { preset in
-                                Text(LocalizedStringKey(preset.rawValue)).tag(preset)
+                            Picker("Sound", selection: Binding(get: { playback.sound }, set: playback.setSound)) {
+                                ForEach(SoundPreset.allCases, id: \.self) { preset in
+                                    Text(LocalizedStringKey(preset.rawValue)).tag(preset)
+                                }
                             }
+                        } footer: {
+                            Text("Dialogue emphasises speech frequencies. Night reduces bass and overall level. Applies to local mpv playback until the profile changes.")
                         }
-                    } footer: {
-                        Text("Dialogue emphasises speech frequencies. Night reduces bass and overall level. Applies to local mpv playback until the profile changes.")
-                    }
-                    Section("Audio timing") {
-                            HStack {
-                                Button("Earlier") { playback.setAudioDelay(playback.audioDelayMS - 50) }
-                                    .disabled(playback.audioDelayMS <= -10000)
-                                Spacer()
-                                Text(verbatim: "\(playback.audioDelayMS) ms").monospacedDigit()
-                                Spacer()
-                                Button("Later") { playback.setAudioDelay(playback.audioDelayMS + 50) }
-                                    .disabled(playback.audioDelayMS >= 10000)
-                            }.buttonStyle(.bordered)
+                        Section("Audio timing") {
+                            TimingControl(value: playback.audioDelayMS, step: 50, update: playback.setAudioDelay)
                             Button("Reset audio timing") { playback.setAudioDelay(0) }
+                                .disabled(playback.audioDelayMS == 0)
                         }
                     } else if ticket.supportsMPV {
                         Button("Switch to mpv for audio timing") {
@@ -217,7 +246,7 @@ struct PlaybackDetails: View {
                 if let (session, title) = playback.traktPlayback, session.linked {
                     Section("Trakt") {
                         TraktRating(session: session, title: title, episode: playback.ticket?.item.episode)
-                        if let message = session.message { Text(verbatim: message).font(.footnote) }
+                        session.statusText?.font(.footnote)
                     }
                 }
                 if let session = playback.subtitles {
@@ -229,21 +258,7 @@ struct PlaybackDetails: View {
                 }
                 if playback.supportsTiming {
                     Section("Subtitle timing") {
-                        HStack {
-                            Button {
-                                playback.setSubtitleDelay(playback.subtitleDelayMS - 100)
-                            } label: {
-                                Label("Earlier", systemImage: "minus.circle")
-                            }.disabled(playback.subtitleDelayMS <= -10000)
-                            Spacer()
-                            Text(verbatim: "\(playback.subtitleDelayMS) ms").monospacedDigit()
-                            Spacer()
-                            Button {
-                                playback.setSubtitleDelay(playback.subtitleDelayMS + 100)
-                            } label: {
-                                Label("Later", systemImage: "plus.circle")
-                            }.disabled(playback.subtitleDelayMS >= 10000)
-                        }.buttonStyle(.bordered)
+                        TimingControl(value: playback.subtitleDelayMS, step: 100, update: playback.setSubtitleDelay)
                         if !playback.usingDownloadedSubtitles, let ticket = playback.ticket, ticket.captions.contains(where: {
                             $0.id == ticket.captionIndex && $0.IsTextSubtitleStream == true
                         }) {
@@ -255,10 +270,11 @@ struct PlaybackDetails: View {
                                     }
                                 }.disabled(playback.aligning)
                                 if playback.aligning { ProgressView("Comparing dialogue…") }
-                                if let message = playback.alignmentMessage { Text(message).font(.footnote) }
+                                if let message = playback.alignmentMessage { Text(LocalizedStringKey(message)).font(.footnote) }
                             }
                         }
                         Button("Reset timing") { playback.setSubtitleDelay(0) }
+                            .disabled(playback.subtitleDelayMS == 0 && !playback.aligning)
                     }
                 }
                 if let chapters = playback.scenes?.chapters, !chapters.isEmpty {
@@ -424,6 +440,7 @@ struct LiveSeekButtons: View {
 /// The preview is the quota-consuming download. Applying a preview never
 /// requests the same link a second time.
 struct OnlineSubtitleView: View {
+    @Environment(\.locale) private var locale
     let session: SubtitleSession
     @State private var language = ""
     @State private var automatic = false
@@ -443,7 +460,7 @@ struct OnlineSubtitleView: View {
                     Button("Cancel") { session.cancel() }
                 }
             }
-            if let message = session.message { Text(verbatim: message).font(.footnote) }
+            if let message = session.message { Text(LocalizedStringKey(message)).font(.footnote) }
             if let saved = session.saved {
                 Section("Saved subtitle") {
                     description(saved.option)
@@ -538,13 +555,16 @@ struct OnlineSubtitleView: View {
             Section("Subtitle preferences") {
                 Picker("Language", selection: $language) {
                     ForEach(languages, id: \.self) { code in
-                        Text(verbatim: Locale.current.localizedString(forIdentifier: code) ?? code).tag(code)
+                        Text(verbatim: locale.localizedString(forIdentifier: code) ?? code).tag(code)
                     }
                     if !languages.contains(language) {
                         Text(verbatim: language.uppercased()).tag(language)
                     }
                 }
-                TextField("OpenSubtitles language code", text: $language).autocorrectionDisabled()
+                ConnectionField("Language code", text: $language).autocorrectionDisabled()
+                    #if !os(macOS)
+                        .textInputAutocapitalization(.never)
+                    #endif
                 if session.persistent && session.direct {
                     Toggle("Automatically Download for This Source", isOn: $automatic)
                     Text("When no subtitle is selected, send a file fingerprint and language at playback start. A single matching release may use one download. No title or path is included.").font(.footnote)
@@ -559,7 +579,7 @@ struct OnlineSubtitleView: View {
                 }.disabled((!session.configured && key.isEmpty) || language.isEmpty || username.isEmpty != password.isEmpty)
                 if session.configured {
                     Button("Cancel Changes") { editing = false; resetForm() }
-                    Button("Forget OpenSubtitles Access", role: .destructive) { session.unlink() }
+                    ForgetSubtitleAccessButton { session.unlink() }
                 }
             }
         }.disabled(session.working)
@@ -576,9 +596,9 @@ struct OnlineSubtitleView: View {
     private func description(_ option: SubtitleOption) -> some View {
         VStack(alignment: .leading) {
             Text(verbatim: option.release).lineLimit(3)
-            let flags = [option.language.uppercased(), option.exact ? "File match" : "Title only",
-                         option.hearingImpaired ? "SDH" : nil, option.foreignOnly ? "Foreign dialogue" : nil,
-                         option.translated ? "Machine translation" : nil].compactMap { $0 }
+            let flags = [option.language.uppercased(), locale.label(option.exact ? "File match" : "Title only"),
+                         option.hearingImpaired ? "SDH" : nil, option.foreignOnly ? locale.label("Foreign dialogue") : nil,
+                         option.translated ? locale.label("Machine translation") : nil].compactMap { $0 }
             Text(verbatim: flags.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
         }
     }

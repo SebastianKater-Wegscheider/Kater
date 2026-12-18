@@ -24,6 +24,10 @@ enum Languages {
         return Locale(components: components)
     }
 
+    static var current: Locale {
+        locale(interface(UserDefaults.standard.string(forKey: interfaceKey) ?? ""))
+    }
+
     static func name(_ code: String) -> String {
         Locale(identifier: code).localizedString(forIdentifier: code) ?? code
     }
@@ -98,8 +102,16 @@ extension Locale {
         season.id == 0 ? label("Specials") : String(format: label("Season %lld"), Int64(season.id))
     }
 
+    func runningTime(_ film: Film) -> String? {
+        guard film.duration.isFinite, film.duration > 0, film.duration < 1e10 else { return nil }
+        let minutes = max(1, Int((film.duration / 60).rounded()))
+        return Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .narrow).locale(self))
+    }
+
     func detail(_ title: Catalogue.Title) -> String {
-        guard title.series else { return title.detail }
+        guard title.series else {
+            return [title.year.map(String.init), runningTime(title.artwork)].compactMap { $0 }.joined(separator: " · ")
+        }
         let count = title.seasons.filter { $0.id != 0 }.count
         if count == 0 { return label("Specials") }
         return count == 1 ? label("1 season") : String(format: label("%lld seasons"), Int64(count))

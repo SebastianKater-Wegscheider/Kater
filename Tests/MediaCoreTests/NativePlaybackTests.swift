@@ -90,7 +90,11 @@ private func select(
     filter.genre = ""
     let other = Film(id: "other", itemID: "2", title: "Short", series: nil, seriesID: nil,
         episode: nil, overview: "", position: 0, duration: 300, imageID: nil, year: nil)
-    #expect(filter.pick(from: [movie, other], metadata: [:], excluding: movie.id)?.id == other.id)
+    let single = filter.selection(from: [movie], metadata: [:], excluding: movie.id)
+    #expect(single.film?.id == movie.id && !single.hasAlternative)
+    let pair = filter.selection(from: [movie, other], metadata: [:], excluding: movie.id)
+    #expect(pair.film?.id == other.id && pair.hasAlternative)
+    #expect(!filter.selection(from: [], metadata: [:], excluding: nil).hasAlternative)
     var shelf = Shelf()
     shelf.recordViewing(watched)
     let restored = try JSONDecoder().decode(Shelf.self, from: JSONEncoder().encode(shelf))

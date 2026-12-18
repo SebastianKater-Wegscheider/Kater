@@ -47,6 +47,13 @@ struct NowPlaying: View {
         #endif
     }
 
+    #if os(iOS)
+        @Environment(\.verticalSizeClass) private var height
+        private var portraitControls: Bool { MobilePlayer.usesPortraitControls(height) }
+    #else
+        private var portraitControls: Bool { false }
+    #endif
+
     private var countdownInset: CGFloat {
         #if os(iOS)
             104
@@ -115,14 +122,14 @@ struct NowPlaying: View {
                         #endif
                 }
             #endif
-            if playback.secondChannel != nil || playback.multiviewIssue != nil {
+            if !portraitControls, playback.secondChannel != nil || playback.multiviewIssue != nil {
                 MultiviewTile()
             }
             if let error = playback.issue {
                 status {
                     VStack(spacing: 20) {
                         Image(systemName: "exclamationmark.triangle").font(.largeTitle).accessibilityHidden(true)
-                        Text(playback.choice?.title ?? "Playback").font(.title2.bold())
+                        Text(playback.choice?.title ?? locale.label("Playback")).font(.title2.bold())
                         Text(locale.label(
                             playback.audioChoice == nil
                                 ? error.localizedDescription
@@ -171,7 +178,7 @@ struct NowPlaying: View {
             #if !os(iOS)
                 if let time = playback.seekPreview, playback.ready {
                     ScrubPreview(seconds: time).id(playback.startedAt)
-                        .accessibilityLabel("Playback position " + time.timestamp)
+                        .accessibilityLabel("Playback position \(time.timestamp)")
                 }
                 if let text = playback.displayedCaption, playback.ready {
                     VStack {
@@ -304,7 +311,7 @@ struct NowPlaying: View {
             #endif
         }
         .overlay(alignment: .top) {
-            if let next = playback.pendingChannel {
+            if !portraitControls, let next = playback.pendingChannel {
                 HStack {
                     StationMark(channel: next).id(next.id)
                     VStack(alignment: .leading) {
@@ -318,7 +325,7 @@ struct NowPlaying: View {
             }
         }
         .overlay(alignment: .bottomTrailing) {
-            if let next = playback.creditsNext, !opening, panel == nil, !browsing, !languages, !info {
+            if !portraitControls, let next = playback.creditsNext, !opening, panel == nil, !browsing, !languages, !info {
                 NextActions(film: next, credits: true)
                     .id(next.id)
                     .padding(.horizontal, 16)
@@ -493,6 +500,7 @@ struct NowPlaying: View {
 }
 
 struct LiveTitle: View {
+    @Environment(\.locale) private var locale
     let channel: Channel
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { tick in
@@ -500,7 +508,7 @@ struct LiveTitle: View {
                 Text(channel.name).font(.headline)
                 if let show = channel.current(at: tick.date) {
                     ViewThatFits(in: .horizontal) {
-                        Text("\(show.title) · until \(show.end.formatted(date: .omitted, time: .shortened))")
+                        Text("\(show.title) · until \(show.end.formatted(.dateTime.hour().minute().locale(locale)))")
                         Text(show.title)
                     }.font(.subheadline)
                 }
@@ -830,43 +838,51 @@ struct LanguageSheet: View {
     }
 #endif
 
-private struct MultiviewTile: View {
+struct MultiviewTile: View {
     @Environment(Playback.self) private var playback
 
+    var embedded = false
+
     var body: some View {
-        GeometryReader { proxy in
-            let width = min(proxy.size.width * 0.58, proxy.size.height * 0.78)
-            VStack(alignment: .leading, spacing: 6) {
-                if let issue = playback.multiviewIssue {
-                    Text(issue).font(.callout).fixedSize(horizontal: false, vertical: true)
-                    Button("Dismiss") { playback.closeTile() }
-                } else if let channel = playback.secondChannel {
-                    if let other = playback.secondPlayer {
-                        VideoPlayer(player: other)
-                            .allowsHitTesting(false)
-                            .disabled(true)
-                            .accessibilityHidden(true)
-                            .aspectRatio(16 / 9, contentMode: .fit)
-                    } else { ProgressView("Checking provider…") }
-                    HStack {
-                        Button { playback.selectTileAudio(second: !playback.secondAudio) } label: {
-                            Image(systemName: playback.secondAudio ? "speaker.wave.2.fill" : "speaker.slash")
-                        }
-                        .accessibilityLabel(playback.secondAudio ? "Listen to main channel" : "Listen to second channel")
-                        .disabled(playback.secondPlayer == nil)
-                        Text(channel.name).font(.caption).lineLimit(1)
-                        Spacer(minLength: 0)
-                        Button { playback.closeTile() } label: { Image(systemName: "xmark") }
-                            .accessibilityLabel("Close second channel")
+        if embedded {
+            tile.frame(maxWidth: 250)
+        } else {
+            GeometryReader { proxy in
+                tile.frame(width: min(proxy.size.width * 0.58, proxy.size.height * 0.78))
+                    .padding(10)
+                    .background(.black.opacity(0.9), in: RoundedRectangle(cornerRadius: 16))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                    .padding(.horizontal)
+            }
+        }
+    }
+
+    private var tile: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let issue = playback.multiviewIssue {
+                Text(issue).font(.callout).fixedSize(horizontal: false, vertical: true)
+                Button("Dismiss") { playback.closeTile() }
+            } else if let channel = playback.secondChannel {
+                if let other = playback.secondPlayer {
+                    VideoPlayer(player: other)
+                        .allowsHitTesting(false)
+                        .disabled(true)
+                        .accessibilityHidden(true)
+                        .aspectRatio(16 / 9, contentMode: .fit)
+                } else { ProgressView("Checking provider…") }
+                HStack {
+                    Button { playback.selectTileAudio(second: !playback.secondAudio) } label: {
+                        Image(systemName: playback.secondAudio ? "speaker.wave.2.fill" : "speaker.slash")
                     }
+                    .accessibilityLabel(playback.secondAudio ? "Listen to main channel" : "Listen to second channel")
+                    .disabled(playback.secondPlayer == nil)
+                    Text(channel.name).font(.caption).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Button { playback.closeTile() } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel("Close second channel")
                 }
             }
-            .foregroundStyle(.white)
-            .frame(width: width)
-            .padding(10)
-            .background(.black.opacity(0.9), in: RoundedRectangle(cornerRadius: 16))
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-            .padding(.horizontal)
         }
+        .foregroundStyle(.white)
     }
 }

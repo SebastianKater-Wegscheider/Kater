@@ -317,6 +317,10 @@ struct Hero<Art: View>: View {
                 HStack(spacing: 12) {
                     if highContrast || prominent || featured != nil {
                         playAction.buttonStyle(.borderedProminent).tint(.white).foregroundStyle(.black)
+                            #if os(macOS)
+                                .buttonBorderShape(.capsule)
+                                .background(.white, in: Capsule())
+                            #endif
                     } else {
                         playAction.buttonStyle(.glass)
                             .background(.black.opacity(0.55), in: Capsule())

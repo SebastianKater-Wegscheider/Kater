@@ -1,6 +1,50 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ / %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ / %@"
+          }
+        }
+      }
+    },
+    "%@ denied access. Check the profile, PIN, server sharing and secure connections, then pair again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat den Zugriff verweigert. Prüfe Profil, PIN, Serverfreigabe und sichere Verbindungen und kopple das Gerät erneut."
+          }
+        }
+      }
+    },
+    "%@ guide unavailable. Channels are still playable.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Programm für %@ nicht verfügbar. Die Sender lassen sich weiterhin abspielen."
+          }
+        }
+      }
+    },
+    "%@ of %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ von %@"
+          }
+        }
+      }
+    },
     "%@ unavailable": {
       "extractionState": "manual",
       "localizations": {
@@ -8,6 +52,105 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ nicht verfügbar"
+          }
+        }
+      }
+    },
+    "%@ · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@"
+          }
+        }
+      }
+    },
+    "%@ · S%lld E%lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · S%lld F%lld"
+          }
+        }
+      }
+    },
+    "%@ · until %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · bis %@"
+          }
+        }
+      }
+    },
+    "%@, %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, %@"
+          }
+        }
+      }
+    },
+    "%@, %@, %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, %@, %@"
+          }
+        }
+      }
+    },
+    "%@×": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@×"
+          }
+        }
+      }
+    },
+    "%lld %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld %@"
+          }
+        }
+      }
+    },
+    "%lld / 10": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld / 10"
+          }
+        }
+      }
+    },
+    "%lld connections": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Verbindungen"
           }
         }
       }
@@ -34,6 +177,28 @@
         }
       }
     },
+    "%lld milliseconds": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Millisekunden"
+          }
+        }
+      }
+    },
+    "%lld min": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min"
+          }
+        }
+      }
+    },
     "%lld minutes": {
       "extractionState": "manual",
       "localizations": {
@@ -41,6 +206,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld Minuten"
+          }
+        }
+      }
+    },
+    "%lld of %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld von %lld"
           }
         }
       }
@@ -67,6 +243,39 @@
         }
       }
     },
+    "%lld%%": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld%%"
+          }
+        }
+      }
+    },
+    "%lld+ / 10": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld+ / 10"
+          }
+        }
+      }
+    },
+    "%lld/%lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld/%lld"
+          }
+        }
+      }
+    },
     "1 episode": {
       "extractionState": "manual",
       "localizations": {
@@ -89,6 +298,83 @@
         }
       }
     },
+    "20 Mbps": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "20 Mbps"
+          }
+        }
+      }
+    },
+    "2×": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2×"
+          }
+        }
+      }
+    },
+    "3 Mbps": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 Mbps"
+          }
+        }
+      }
+    },
+    "8 Mbps": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "8 Mbps"
+          }
+        }
+      }
+    },
+    "A download saves a copy of the original media in the app’s storage. Removing the download leaves the server file intact. If enabled, Shortcuts can read the current title.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beim Laden wird eine Kopie des Originals in der App gespeichert. Wenn du sie entfernst, bleibt die Datei auf dem Server erhalten. Wenn du es erlaubst, kann Kurzbefehle den aktuellen Titel lesen."
+          }
+        }
+      }
+    },
+    "A favourite programme is starting.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Sendung auf einem deiner Lieblingssender beginnt."
+          }
+        }
+      }
+    },
+    "A linked profile can read Trakt activity and rate identified titles. Automatic sharing starts off. Credentials and pending transfers are encrypted on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein verknüpftes Profil kann Trakt-Aktivitäten lesen und erkannte Titel bewerten. Die automatische Freigabe ist anfangs deaktiviert. Zugangsdaten und ausstehende Übertragungen sind auf diesem Gerät verschlüsselt."
+          }
+        }
+      }
+    },
     "A saved track is unavailable. Check Audio & Subtitles.": {
       "extractionState": "manual",
       "localizations": {
@@ -96,6 +382,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eine gespeicherte Spur fehlt. Prüfe „Audio & Untertitel“."
+          }
+        }
+      }
+    },
+    "AVPlayer could not open the original stream. Retried with mpv.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AVPlayer konnte das Original nicht öffnen. Erneuter Versuch mit mpv."
           }
         }
       }
@@ -118,6 +415,83 @@
           "stringUnit": {
             "state": "translated",
             "value": "Über diesen Titel"
+          }
+        }
+      }
+    },
+    "Access denied. Check the account and read permissions.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zugriff verweigert. Prüfe Account und Leseberechtigungen."
+          }
+        }
+      }
+    },
+    "Access was not granted. Select the location again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zugriff verweigert. Wähle den Speicherort erneut aus."
+          }
+        }
+      }
+    },
+    "Account password": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accountpasswort"
+          }
+        }
+      }
+    },
+    "Add %@ to favourites": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ zu Favoriten hinzufügen"
+          }
+        }
+      }
+    },
+    "Add Connection": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindung hinzufügen"
+          }
+        }
+      }
+    },
+    "Add Favourite": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu Favoriten hinzufügen"
+          }
+        }
+      }
+    },
+    "Add Titles": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel hinzufügen"
           }
         }
       }
@@ -155,6 +529,17 @@
         }
       }
     },
+    "Adjust the timing in Playback Info.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passe die Synchronisierung in den Wiedergabeinfos an."
+          }
+        }
+      }
+    },
     "After %lld items": {
       "extractionState": "manual",
       "localizations": {
@@ -162,6 +547,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nach %lld Titeln"
+          }
+        }
+      }
+    },
+    "Align to reference track": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An Referenzspur ausrichten"
+          }
+        }
+      }
+    },
+    "Aligned to the reference track.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An Referenzspur ausgerichtet."
           }
         }
       }
@@ -184,6 +591,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle Mediatheken"
+          }
+        }
+      }
+    },
+    "All Sources": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Quellen"
+          }
+        }
+      }
+    },
+    "All Videos": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Videos"
           }
         }
       }
@@ -243,6 +672,17 @@
         }
       }
     },
+    "Allow Automatic Downloads Again for This File": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatische Downloads für diese Datei wieder erlauben"
+          }
+        }
+      }
+    },
     "Allow Jellyfin to convert incompatible audio. Video stays unchanged at its original bitrate.": {
       "extractionState": "manual",
       "localizations": {
@@ -250,6 +690,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jellyfin darf inkompatiblen Ton umwandeln. Das Video bleibt in seiner ursprünglichen Bitrate erhalten."
+          }
+        }
+      }
+    },
+    "Allow Shortcuts to Read the Current Title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kurzbefehlen Zugriff auf den aktuellen Titel erlauben"
           }
         }
       }
@@ -265,6 +716,39 @@
         }
       }
     },
+    "Allow notifications in System Settings to receive alerts.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlaube Mitteilungen in den Systemeinstellungen, um Hinweise zu erhalten."
+          }
+        }
+      }
+    },
+    "Allow searches for this folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suche für diesen Ordner erlauben"
+          }
+        }
+      }
+    },
+    "Already Saved": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereits gesichert"
+          }
+        }
+      }
+    },
     "Another viewer may be watching. Wait for the stream to be free and retry.": {
       "extractionState": "manual",
       "localizations": {
@@ -272,6 +756,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Möglicherweise ist der Stream belegt. Warte, bis er wieder frei ist, und versuche es erneut."
+          }
+        }
+      }
+    },
+    "Any length": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beliebige Länge"
           }
         }
       }
@@ -294,6 +789,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "App-Sprache"
+          }
+        }
+      }
+    },
+    "App password": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App-Passwort"
           }
         }
       }
@@ -342,6 +848,17 @@
         }
       }
     },
+    "Audio timing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tonversatz"
+          }
+        }
+      }
+    },
     "Authorize Another Device": {
       "extractionState": "manual",
       "localizations": {
@@ -386,13 +903,46 @@
         }
       }
     },
-    "Automatic (AVPlayer + MPV)": {
+    "Automatic downloads require a remembered source and a direct file.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatisch (AVPlayer + MPV)"
+            "value": "Automatische Downloads erfordern eine gesicherte Quelle und eine direkt abspielbare Datei."
+          }
+        }
+      }
+    },
+    "Automatic for this source": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisch für diese Quelle"
+          }
+        }
+      }
+    },
+    "Automatic selects AVPlayer or MPV to suit the file.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei „Automatisch“ wählt Kater je nach Datei AVPlayer oder MPV."
+          }
+        }
+      }
+    },
+    "Automatically Download for This Source": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für diese Quelle automatisch laden"
           }
         }
       }
@@ -415,6 +965,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nächste Folge automatisch abspielen"
+          }
+        }
+      }
+    },
+    "Available Offline": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline verfügbar"
+          }
+        }
+      }
+    },
+    "Available releases": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verfügbare Fassungen"
           }
         }
       }
@@ -474,6 +1046,17 @@
         }
       }
     },
+    "Behind the Scenes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hinter den Kulissen"
+          }
+        }
+      }
+    },
     "Black": {
       "extractionState": "manual",
       "localizations": {
@@ -503,6 +1086,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Entdecken"
+          }
+        }
+      }
+    },
+    "Browse Folders": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner durchsuchen"
           }
         }
       }
@@ -540,6 +1134,72 @@
         }
       }
     },
+    "Cancel Changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderungen verwerfen"
+          }
+        }
+      }
+    },
+    "Cancel Download": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download abbrechen"
+          }
+        }
+      }
+    },
+    "Cancel Pending Transfers": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausstehende Übertragungen abbrechen"
+          }
+        }
+      }
+    },
+    "Cancel Search": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suche abbrechen"
+          }
+        }
+      }
+    },
+    "Cancel Sign-In": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmeldung abbrechen"
+          }
+        }
+      }
+    },
+    "Cancel pending Trakt transfers?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausstehende Trakt-Übertragungen abbrechen?"
+          }
+        }
+      }
+    },
     "Can’t reach this source. Check the connection and try again.": {
       "extractionState": "manual",
       "localizations": {
@@ -551,6 +1211,17 @@
         }
       }
     },
+    "Carry Position · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Position übernehmen · %@"
+          }
+        }
+      }
+    },
     "Cast & Crew": {
       "extractionState": "manual",
       "localizations": {
@@ -558,6 +1229,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Besetzung und Team"
+          }
+        }
+      }
+    },
+    "Catch Up": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachholen"
+          }
+        }
+      }
+    },
+    "Category": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kategorie"
           }
         }
       }
@@ -606,6 +1299,17 @@
         }
       }
     },
+    "Channels, groups and programmes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sender, Gruppen und Sendungen"
+          }
+        }
+      }
+    },
     "Chapters": {
       "extractionState": "manual",
       "localizations": {
@@ -628,6 +1332,50 @@
         }
       }
     },
+    "Check the OpenSubtitles API key or sign in again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe den API-Schlüssel für OpenSubtitles oder melde dich erneut an."
+          }
+        }
+      }
+    },
+    "Check the TMDB read token and folder permission.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe das TMDB-Lesetoken und die Ordnerberechtigung."
+          }
+        }
+      }
+    },
+    "Check the Trakt application client ID and registered redirect URI.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe die Client-ID der Trakt-App und die registrierte Weiterleitungs-URI."
+          }
+        }
+      }
+    },
+    "Check the connection to your library or choose another source.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe die Verbindung zu deiner Mediathek oder wähle eine andere Quelle."
+          }
+        }
+      }
+    },
     "Check the full HTTP or HTTPS address.": {
       "extractionState": "manual",
       "localizations": {
@@ -639,6 +1387,39 @@
         }
       }
     },
+    "Check the host, ports and folder path.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe Host, Ports und Ordnerpfad."
+          }
+        }
+      }
+    },
+    "Check the six digits and make sure both devices use the same Jellyfin server.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe die sechs Ziffern und stelle sicher, dass beide Geräte denselben Jellyfin-Server verwenden."
+          }
+        }
+      }
+    },
+    "Check the title and language code.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe Titel und Sprachcode."
+          }
+        }
+      }
+    },
     "Checking": {
       "extractionState": "manual",
       "localizations": {
@@ -646,6 +1427,61 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wird geprüft"
+          }
+        }
+      }
+    },
+    "Checking provider…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anbieter wird geprüft …"
+          }
+        }
+      }
+    },
+    "Checking subtitles…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untertitel werden geprüft …"
+          }
+        }
+      }
+    },
+    "Checking versions…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versionen werden geprüft …"
+          }
+        }
+      }
+    },
+    "Checks for new episodes during library refresh": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüft beim Aktualisieren der Mediathek, ob neue Folgen verfügbar sind"
+          }
+        }
+      }
+    },
+    "Choose Another Profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anderes Profil wählen"
           }
         }
       }
@@ -672,6 +1508,39 @@
         }
       }
     },
+    "Choose a Plex profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plex-Profil auswählen"
+          }
+        }
+      }
+    },
+    "Choose a Profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profil auswählen"
+          }
+        }
+      }
+    },
+    "Choose a match": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Treffer auswählen"
+          }
+        }
+      }
+    },
     "Choose a playable version. Different edits can have different timelines.": {
       "extractionState": "manual",
       "localizations": {
@@ -679,6 +1548,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wähle eine passende Fassung. Die Wiedergabeposition kann je nach Schnitt abweichen."
+          }
+        }
+      }
+    },
+    "Choose a release manually. No download was made.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle eine Fassung aus. Es wurde nichts geladen."
           }
         }
       }
@@ -705,6 +1585,50 @@
         }
       }
     },
+    "Choose a subtitle language or enter its OpenSubtitles language code.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle die Untertitelsprache oder gib den Sprachcode von OpenSubtitles ein."
+          }
+        }
+      }
+    },
+    "Choose a trusted HTTPS server. Access is granted only to the selected address.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle einen vertrauenswürdigen HTTPS-Server. Nur die ausgewählte Adresse erhält Zugriff."
+          }
+        }
+      }
+    },
+    "Choose an HTTPS connection. Direct files only. Choose a local address on the same network.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle eine HTTPS-Verbindung. Nur direkt abspielbare Dateien werden unterstützt. Wähle im selben Netzwerk eine lokale Adresse."
+          }
+        }
+      }
+    },
+    "Choose another Plex Home profile on the same server. Switching replaces this connection and clears its local choices. Add a separate connection to keep both.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle ein anderes Plex-Home-Profil auf demselben Server. Beim Wechsel werden diese Verbindung und ihre lokalen Einstellungen ersetzt. Füge eine separate Verbindung hinzu, um beide zu behalten."
+          }
+        }
+      }
+    },
     "Choose which saved position to use on Home, then play again.": {
       "extractionState": "manual",
       "localizations": {
@@ -712,6 +1636,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wähle auf der Startseite eine gespeicherte Position und starte die Wiedergabe erneut."
+          }
+        }
+      }
+    },
+    "Circle the clickpad for one minute per turn. Press left or right to step ten seconds. Back cancels.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streiche kreisförmig über das Clickpad, um pro Umdrehung eine Minute zu springen. Drücke links oder rechts für zehn Sekunden. Mit „Zurück“ brichst du ab."
           }
         }
       }
@@ -727,6 +1662,17 @@
         }
       }
     },
+    "Clear Search": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suche löschen"
+          }
+        }
+      }
+    },
     "Clear filters": {
       "extractionState": "manual",
       "localizations": {
@@ -734,6 +1680,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Filter zurücksetzen"
+          }
+        }
+      }
+    },
+    "Clear search": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suche löschen"
+          }
+        }
+      }
+    },
+    "Clear the play queue?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warteschlange leeren?"
+          }
+        }
+      }
+    },
+    "Client ID": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Client-ID"
           }
         }
       }
@@ -760,6 +1739,83 @@
         }
       }
     },
+    "Close Second Channel": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zweiten Sender schließen"
+          }
+        }
+      }
+    },
+    "Close search": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suche schließen"
+          }
+        }
+      }
+    },
+    "Close second channel": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zweiten Sender schließen"
+          }
+        }
+      }
+    },
+    "Code expired. Request a new code.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code abgelaufen. Fordere einen neuen an."
+          }
+        }
+      }
+    },
+    "Collapsed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduziert"
+          }
+        }
+      }
+    },
+    "Collection": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sammlung"
+          }
+        }
+      }
+    },
+    "Collection name": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name der Sammlung"
+          }
+        }
+      }
+    },
     "Collections": {
       "extractionState": "manual",
       "localizations": {
@@ -767,6 +1823,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sammlungen"
+          }
+        }
+      }
+    },
+    "Combine quality variants": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualitätsstufen zusammenfassen"
+          }
+        }
+      }
+    },
+    "Community Skip Buttons": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprungmarken der Community"
+          }
+        }
+      }
+    },
+    "Comparing dialogue…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dialoge werden verglichen …"
+          }
+        }
+      }
+    },
+    "Confirm the server before entering a password. Kater reads this folder and saves access details with the encrypted index on this device. Guest access is for trusted networks only.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe den Server, bevor du ein Passwort eingibst. Kater liest diesen Ordner und sichert die Zugangsdaten mit dem verschlüsselten Index auf diesem Gerät. Verwende den Gastzugang nur in vertrauenswürdigen Netzwerken."
           }
         }
       }
@@ -793,6 +1893,17 @@
         }
       }
     },
+    "Connect Emby": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emby verbinden"
+          }
+        }
+      }
+    },
     "Connect Jellyfin": {
       "extractionState": "manual",
       "localizations": {
@@ -815,6 +1926,50 @@
         }
       }
     },
+    "Connect NFS": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NFS verbinden"
+          }
+        }
+      }
+    },
+    "Connect Plex": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plex verbinden"
+          }
+        }
+      }
+    },
+    "Connect SMB": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SMB verbinden"
+          }
+        }
+      }
+    },
+    "Connect WebDAV": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebDAV verbinden"
+          }
+        }
+      }
+    },
     "Connect a Jellyfin library, a live TV provider, or both. Each works on its own.": {
       "extractionState": "manual",
       "localizations": {
@@ -822,6 +1977,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verbinde eine Jellyfin-Mediathek, einen Live-TV-Anbieter oder beides."
+          }
+        }
+      }
+    },
+    "Connect a Jellyfin, Plex or Emby library, a live TV provider, or both. Each works on its own.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbinde eine Mediathek von Jellyfin, Plex oder Emby, einen Live-TV-Anbieter oder beides. Jede Quelle funktioniert eigenständig."
           }
         }
       }
@@ -837,6 +2003,17 @@
         }
       }
     },
+    "Connect this profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Profil verbinden"
+          }
+        }
+      }
+    },
     "Connecting…": {
       "extractionState": "manual",
       "localizations": {
@@ -844,6 +2021,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verbindung wird hergestellt …"
+          }
+        }
+      }
+    },
+    "Connection name": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindungsname"
+          }
+        }
+      }
+    },
+    "Connection name (optional)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindungsname (optional)"
+          }
+        }
+      }
+    },
+    "Connections": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindungen"
           }
         }
       }
@@ -903,6 +2113,50 @@
         }
       }
     },
+    "Could not save this subtitle on the device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untertitel konnten auf diesem Gerät nicht gesichert werden."
+          }
+        }
+      }
+    },
+    "Couldn’t list shares. Check the account or enter a share name.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freigaben konnten nicht geladen werden. Prüfe deinen Account oder gib einen Freigabenamen ein."
+          }
+        }
+      }
+    },
+    "Couldn’t open profiles. Check Keychain access and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile konnten nicht geöffnet werden. Prüfe den Schlüsselbundzugriff und versuche es erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t open the WebDAV folder. Check the HTTPS folder URL, app password and read permission.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebDAV-Ordner konnte nicht geöffnet werden. Prüfe HTTPS-URL, App-Passwort und Leseberechtigung."
+          }
+        }
+      }
+    },
     "Couldn’t open the saved sign-in. Check Keychain access and try again.": {
       "extractionState": "manual",
       "localizations": {
@@ -921,6 +2175,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mediathek konnte nicht geöffnet werden"
+          }
+        }
+      }
+    },
+    "Couldn’t read this location. Check access, download cloud files or reconnect the drive. The previous index is unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speicherort nicht lesbar. Prüfe den Zugriff, lade Cloud-Dateien oder verbinde das Laufwerk erneut. Der bisherige Index bleibt erhalten."
+          }
+        }
+      }
+    },
+    "Couldn’t read this share. Check the server and local network access. The previous index is unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freigabe nicht lesbar. Prüfe den Server und den lokalen Netzwerkzugriff. Der bisherige Index bleibt erhalten."
+          }
+        }
+      }
+    },
+    "Couldn’t schedule a notification.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitteilung konnte nicht geplant werden."
           }
         }
       }
@@ -958,6 +2245,17 @@
         }
       }
     },
+    "Create Profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profil erstellen"
+          }
+        }
+      }
+    },
     "Current Item": {
       "extractionState": "manual",
       "localizations": {
@@ -965,6 +2263,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aktueller Titel"
+          }
+        }
+      }
+    },
+    "Current PIN": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktuelle PIN"
+          }
+        }
+      }
+    },
+    "Custom name": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eigener Name"
           }
         }
       }
@@ -980,6 +2300,17 @@
         }
       }
     },
+    "Default": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard"
+          }
+        }
+      }
+    },
     "Default Search Focus": {
       "extractionState": "manual",
       "localizations": {
@@ -987,6 +2318,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Standardbereich der Suche"
+          }
+        }
+      }
+    },
+    "Delete Collection": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sammlung löschen"
+          }
+        }
+      }
+    },
+    "Delete Download": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download löschen"
+          }
+        }
+      }
+    },
+    "Delete this collection?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Sammlung löschen?"
+          }
+        }
+      }
+    },
+    "Deleted Scenes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernte Szenen"
           }
         }
       }
@@ -1035,6 +2410,28 @@
         }
       }
     },
+    "Dialogue": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dialog"
+          }
+        }
+      }
+    },
+    "Dialogue emphasises speech frequencies. Night reduces bass and overall level. Applies to local mpv playback until the profile changes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Dialog“ hebt Sprachfrequenzen hervor. „Nacht“ reduziert Bässe und Lautstärke. Gilt bis zum Profilwechsel für die lokale Wiedergabe mit mpv."
+          }
+        }
+      }
+    },
     "Direct Play": {
       "extractionState": "manual",
       "localizations": {
@@ -1057,6 +2454,39 @@
         }
       }
     },
+    "Direct live playback could not start. Retried with AVPlayer.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die direkte Live-Wiedergabe konnte nicht starten. Erneuter Versuch mit AVPlayer."
+          }
+        }
+      }
+    },
+    "Disable Subtitles": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untertitel deaktivieren"
+          }
+        }
+      }
+    },
+    "Disable TMDB for All Folders": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TMDB für alle Ordner deaktivieren"
+          }
+        }
+      }
+    },
     "Discard Position": {
       "extractionState": "manual",
       "localizations": {
@@ -1064,6 +2494,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Position verwerfen"
+          }
+        }
+      }
+    },
+    "Discard Preview": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschau verwerfen"
+          }
+        }
+      }
+    },
+    "Discard Transfers": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übertragungen verwerfen"
+          }
+        }
+      }
+    },
+    "Discard Unconfirmed Transfers": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unbestätigte Übertragungen verwerfen"
+          }
+        }
+      }
+    },
+    "Discard the saved position for %@?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Position für %@ verwerfen?"
           }
         }
       }
@@ -1079,6 +2553,39 @@
         }
       }
     },
+    "Discovery unavailable. Check local network access or enter the host manually.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serversuche nicht verfügbar. Prüfe den lokalen Netzwerkzugriff oder gib den Host ein."
+          }
+        }
+      }
+    },
+    "Dismiss": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schließen"
+          }
+        }
+      }
+    },
+    "Domain (optional)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Domäne (optional)"
+          }
+        }
+      }
+    },
     "Done": {
       "extractionState": "manual",
       "localizations": {
@@ -1086,6 +2593,127 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fertig"
+          }
+        }
+      }
+    },
+    "Download Options": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloadoptionen"
+          }
+        }
+      }
+    },
+    "Download Original": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original laden"
+          }
+        }
+      }
+    },
+    "Download Preview": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschau laden"
+          }
+        }
+      }
+    },
+    "Download a film or episode from its detail page.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du kannst Filme und Folgen auf der jeweiligen Detailseite laden."
+          }
+        }
+      }
+    },
+    "Download interrupted. Try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download unterbrochen. Versuche es erneut."
+          }
+        }
+      }
+    },
+    "Download progress": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloadfortschritt"
+          }
+        }
+      }
+    },
+    "Downloading": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird geladen"
+          }
+        }
+      }
+    },
+    "Downloads": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloads"
+          }
+        }
+      }
+    },
+    "Downloads are available on Mac, iPhone and iPad.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloads sind auf Mac, iPhone und iPad verfügbar."
+          }
+        }
+      }
+    },
+    "Downloads require a Jellyfin connection.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloads erfordern eine Jellyfin-Verbindung."
+          }
+        }
+      }
+    },
+    "Downloads require a saved connection.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloads erfordern eine gesicherte Verbindung."
           }
         }
       }
@@ -1101,6 +2729,17 @@
         }
       }
     },
+    "Each profile connects its own sources. A shared server login still shares progress on the server. Use separate server users for independent history.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jedes Profil hat eigene Quellen. Bei gemeinsamer Serveranmeldung bleibt der Fortschritt auf dem Server geteilt. Verwende getrennte Serverkonten für separate Verläufe."
+          }
+        }
+      }
+    },
     "Earlier": {
       "extractionState": "manual",
       "localizations": {
@@ -1112,6 +2751,94 @@
         }
       }
     },
+    "Edit Collection…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sammlung bearbeiten …"
+          }
+        }
+      }
+    },
+    "Edit Connection": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindung bearbeiten"
+          }
+        }
+      }
+    },
+    "Edit Current Profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktuelles Profil bearbeiten"
+          }
+        }
+      }
+    },
+    "Edit Title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel bearbeiten"
+          }
+        }
+      }
+    },
+    "Edit group": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppe bearbeiten"
+          }
+        }
+      }
+    },
+    "Edit groups": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppen bearbeiten"
+          }
+        }
+      }
+    },
+    "Edit title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel bearbeiten"
+          }
+        }
+      }
+    },
+    "Emby Connect": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emby Connect"
+          }
+        }
+      }
+    },
     "Empty rows stay hidden. For You uses the genres of your saved and watched titles on this device.": {
       "extractionState": "manual",
       "localizations": {
@@ -1119,6 +2846,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leere Reihen bleiben ausgeblendet. „Für dich“ basiert auf den Genres deiner gespeicherten und angesehenen Titel auf diesem Gerät."
+          }
+        }
+      }
+    },
+    "Enable Downloaded Subtitles": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geladene Untertitel aktivieren"
+          }
+        }
+      }
+    },
+    "Enable Subtitles": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untertitel aktivieren"
           }
         }
       }
@@ -1156,6 +2905,17 @@
         }
       }
     },
+    "Enter four to eight digits or leave both new PIN fields blank for an unlocked profile. A forgotten PIN cannot be recovered in Kater.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib vier bis acht Ziffern ein oder lass beide neuen PIN-Felder für ein ungesperrtes Profil leer. Kater kann eine vergessene PIN nicht wiederherstellen."
+          }
+        }
+      }
+    },
     "Enter the address you use to open Jellyfin in a browser. Include the port or base path if your server uses one.": {
       "extractionState": "manual",
       "localizations": {
@@ -1174,6 +2934,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gib den Code von deinem anderen Gerät ein. Bestätige nur eine Anmeldung, die du selbst gestartet hast."
+          }
+        }
+      }
+    },
+    "Enter the full WebDAV folder URL. Kater scans this folder and its subfolders with read-only requests. The credentials are saved with the encrypted index on this device. Removing the location clears both.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib die vollständige WebDAV-URL des Ordners ein. Kater liest den Ordner und seine Unterordner und speichert die Zugangsdaten mit dem verschlüsselten Index auf diesem Gerät. Beim Entfernen des Speicherorts werden beide gelöscht."
           }
         }
       }
@@ -1222,6 +2993,17 @@
         }
       }
     },
+    "Expanded": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erweitert"
+          }
+        }
+      }
+    },
     "Explore a sample schedule without connecting a provider.": {
       "extractionState": "manual",
       "localizations": {
@@ -1233,6 +3015,39 @@
         }
       }
     },
+    "Export path": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportpfad"
+          }
+        }
+      }
+    },
+    "Export path, e.g. /Media": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportpfad, z. B. /Medien"
+          }
+        }
+      }
+    },
+    "External progress is not reported.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Fortschritt in anderen Apps wird nicht übertragen."
+          }
+        }
+      }
+    },
     "Extra Large": {
       "extractionState": "manual",
       "localizations": {
@@ -1240,6 +3055,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sehr groß"
+          }
+        }
+      }
+    },
+    "Extras": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extras"
+          }
+        }
+      }
+    },
+    "Favourite & Remind Me": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Favorit sichern und erinnern"
           }
         }
       }
@@ -1299,6 +3136,61 @@
         }
       }
     },
+    "File Options": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateioptionen"
+          }
+        }
+      }
+    },
+    "File match": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateitreffer"
+          }
+        }
+      }
+    },
+    "File unavailable. Reconnect the drive or select the location again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datei nicht verfügbar. Verbinde das Laufwerk erneut oder wähle den Speicherort noch einmal aus."
+          }
+        }
+      }
+    },
+    "Files": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateien"
+          }
+        }
+      }
+    },
+    "Files & Folders": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateien & Ordner"
+          }
+        }
+      }
+    },
     "Fill Screen": {
       "extractionState": "manual",
       "localizations": {
@@ -1332,6 +3224,17 @@
         }
       }
     },
+    "Find Nearby Servers": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server in der Nähe suchen"
+          }
+        }
+      }
+    },
     "Find a channel": {
       "extractionState": "manual",
       "localizations": {
@@ -1339,6 +3242,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sender suchen"
+          }
+        }
+      }
+    },
+    "Find a title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel suchen"
+          }
+        }
+      }
+    },
+    "Find the correct title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passenden Titel suchen"
           }
         }
       }
@@ -1365,6 +3290,17 @@
         }
       }
     },
+    "Folder URL": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordneradresse"
+          }
+        }
+      }
+    },
     "Font": {
       "extractionState": "manual",
       "localizations": {
@@ -1387,6 +3323,83 @@
         }
       }
     },
+    "For missing markers only. IntroDB.app receives the IMDb series ID and episode numbers. TheIntroDB.org receives the TVDB series ID, episode numbers and runtime. Community timings always require a tap.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur für fehlende Markierungen. IntroDB.app erhält die IMDb-Serien-ID und Folgennummern. TheIntroDB.org erhält die TVDB-Serien-ID, Folgennummern und Laufzeit. Sprungmarken der Community müssen immer manuell ausgelöst werden."
+          }
+        }
+      }
+    },
+    "Forced only": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur erzwungene"
+          }
+        }
+      }
+    },
+    "Foreign dialogue": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fremdsprachige Dialoge"
+          }
+        }
+      }
+    },
+    "Forget OpenSubtitles Access": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenSubtitles-Zugang vergessen"
+          }
+        }
+      }
+    },
+    "Forget OpenSubtitles access for this profile?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenSubtitles-Zugang für dieses Profil entfernen?"
+          }
+        }
+      }
+    },
+    "Forget TMDB Token": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TMDB-Token vergessen"
+          }
+        }
+      }
+    },
+    "Forget the TMDB token for this profile?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TMDB-Token für dieses Profil entfernen?"
+          }
+        }
+      }
+    },
     "Forward 10 Seconds": {
       "extractionState": "manual",
       "localizations": {
@@ -1405,6 +3418,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "10 Sekunden vor"
+          }
+        }
+      }
+    },
+    "Free up space before resuming the download.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib Speicherplatz frei, bevor du den Download fortsetzt."
           }
         }
       }
@@ -1442,6 +3466,39 @@
         }
       }
     },
+    "Get Current Kater Title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktuellen Kater-Titel abrufen"
+          }
+        }
+      }
+    },
+    "Get Plex Code": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plex-Code abrufen"
+          }
+        }
+      }
+    },
+    "Get Trakt Code": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trakt-Code abrufen"
+          }
+        }
+      }
+    },
     "Go": {
       "extractionState": "manual",
       "localizations": {
@@ -1464,6 +3521,50 @@
         }
       }
     },
+    "Group by prefix": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach Präfix gruppieren"
+          }
+        }
+      }
+    },
+    "Group order": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reihenfolge der Gruppen"
+          }
+        }
+      }
+    },
+    "Guest": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gast"
+          }
+        }
+      }
+    },
+    "Guide": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Programm"
+          }
+        }
+      }
+    },
     "Guide URL (optional)": {
       "extractionState": "manual",
       "localizations": {
@@ -1471,6 +3572,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Programm-URL (optional)"
+          }
+        }
+      }
+    },
+    "Guide unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Programm verfügbar"
+          }
+        }
+      }
+    },
+    "Guide update failed. Last updated %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Programm konnte nicht aktualisiert werden. Letzte Aktualisierung am %@."
           }
         }
       }
@@ -1486,6 +3609,39 @@
         }
       }
     },
+    "HTTPS folder URL": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTTPS-URL des Ordners"
+          }
+        }
+      }
+    },
+    "Hidden": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgeblendet"
+          }
+        }
+      }
+    },
+    "Hidden Titles": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgeblendete Titel"
+          }
+        }
+      }
+    },
     "Hide Spoilers": {
       "extractionState": "manual",
       "localizations": {
@@ -1493,6 +3649,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Spoiler ausblenden"
+          }
+        }
+      }
+    },
+    "Hide from This Profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In diesem Profil ausblenden"
+          }
+        }
+      }
+    },
+    "Hide group": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppe ausblenden"
+          }
+        }
+      }
+    },
+    "History": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verlauf"
           }
         }
       }
@@ -1519,6 +3708,50 @@
         }
       }
     },
+    "Host": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server"
+          }
+        }
+      }
+    },
+    "Host or IP address": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hostname oder IP-Adresse"
+          }
+        }
+      }
+    },
+    "Identify File": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datei identifizieren"
+          }
+        }
+      }
+    },
+    "Identify with TMDB…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit TMDB identifizieren …"
+          }
+        }
+      }
+    },
     "If you remember a source, Kater stores access details in Keychain and encrypts local listings and pending playback updates. You can also connect for this session only.": {
       "extractionState": "manual",
       "localizations": {
@@ -1526,6 +3759,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wenn du eine Quelle speicherst, legt Kater die Zugangsdaten im Schlüsselbund ab und verschlüsselt lokale Medienlisten und ausstehende Wiedergabestände. Du kannst dich auch nur für diese Sitzung anmelden."
+          }
+        }
+      }
+    },
+    "If you share the report, describe what you tried and what happened. Leave out personal details, links and passwords.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beschreibe beim Teilen des Berichts, was du versucht hast und was passiert ist. Lass persönliche Angaben, Links und Passwörter weg."
           }
         }
       }
@@ -1548,6 +3792,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Angefangen"
+          }
+        }
+      }
+    },
+    "Include Identified Local Files": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erkannte lokale Dateien einbeziehen"
+          }
+        }
+      }
+    },
+    "IntroDB.app": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IntroDB.app"
+          }
+        }
+      }
+    },
+    "Invalid, changed or unsupported link. Choose a single HTTP or HTTPS destination.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ungültiger, geänderter oder nicht unterstützter Link. Wähle ein einzelnes HTTP- oder HTTPS-Ziel."
+          }
+        }
+      }
+    },
+    "Jellyfin": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jellyfin"
           }
         }
       }
@@ -1585,6 +3873,39 @@
         }
       }
     },
+    "Jellyfin title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jellyfin-Titel"
+          }
+        }
+      }
+    },
+    "Jellyfin · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jellyfin · %@"
+          }
+        }
+      }
+    },
+    "Jellyfin · Watched": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jellyfin · Gesehen"
+          }
+        }
+      }
+    },
     "Jump to time": {
       "extractionState": "manual",
       "localizations": {
@@ -1592,6 +3913,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zu einer Uhrzeit springen"
+          }
+        }
+      }
+    },
+    "Kater": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kater"
           }
         }
       }
@@ -1618,6 +3950,17 @@
         }
       }
     },
+    "Kater repackages the live transport stream locally for AVPlayer.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kater verpackt den Live-Transportstream lokal für AVPlayer neu."
+          }
+        }
+      }
+    },
     "Kater requests titles and descriptions in this language. If a translation is missing, it keeps the library text. Audio and subtitle preferences are independent.": {
       "extractionState": "manual",
       "localizations": {
@@ -1625,6 +3968,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kater fragt Titel und Beschreibungen in dieser Sprache an. Fehlt eine Übersetzung, bleibt der Text der Mediathek erhalten. Ton und Untertitel wählst du unabhängig davon."
+          }
+        }
+      }
+    },
+    "Keep Kater open while downloading. Only embedded audio and subtitles are included.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lass Kater beim Laden geöffnet. Nur eingebettete Tonspuren und Untertitel sind enthalten."
+          }
+        }
+      }
+    },
+    "Keep Player on Top": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Player im Vordergrund halten"
+          }
+        }
+      }
+    },
+    "Keep Separate": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Getrennt anzeigen"
+          }
+        }
+      }
+    },
+    "Keep player on top": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Player im Vordergrund halten"
           }
         }
       }
@@ -1640,6 +4027,28 @@
         }
       }
     },
+    "Keyboard Shortcuts": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tastaturkurzbefehle"
+          }
+        }
+      }
+    },
+    "LIVE": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LIVE"
+          }
+        }
+      }
+    },
     "Language": {
       "extractionState": "manual",
       "localizations": {
@@ -1651,6 +4060,39 @@
         }
       }
     },
+    "Language & Account": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprache & Account"
+          }
+        }
+      }
+    },
+    "Language (for example en-US)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprache (z. B. de-DE)"
+          }
+        }
+      }
+    },
+    "Language code": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprachcode"
+          }
+        }
+      }
+    },
     "Large": {
       "extractionState": "manual",
       "localizations": {
@@ -1658,6 +4100,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Groß"
+          }
+        }
+      }
+    },
+    "Last Channel": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzter Sender"
           }
         }
       }
@@ -1702,6 +4155,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Liste"
+          }
+        }
+      }
+    },
+    "List Shares": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freigaben anzeigen"
+          }
+        }
+      }
+    },
+    "Listen to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hören"
+          }
+        }
+      }
+    },
+    "Listen to main channel": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hauptsender hören"
+          }
+        }
+      }
+    },
+    "Listen to second channel": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zweiten Sender hören"
           }
         }
       }
@@ -1783,6 +4280,50 @@
         }
       }
     },
+    "Loading Shares…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freigaben werden geladen …"
+          }
+        }
+      }
+    },
+    "Loading activity…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivitäten werden geladen …"
+          }
+        }
+      }
+    },
+    "Local": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lokal"
+          }
+        }
+      }
+    },
+    "Lock Controls": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steuerung sperren"
+          }
+        }
+      }
+    },
     "M3U playlist": {
       "extractionState": "manual",
       "localizations": {
@@ -1816,6 +4357,39 @@
         }
       }
     },
+    "Mac Controls": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac-Steuerung"
+          }
+        }
+      }
+    },
+    "Machine translation": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maschinelle Übersetzung"
+          }
+        }
+      }
+    },
+    "Main Profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hauptprofil"
+          }
+        }
+      }
+    },
     "Manage": {
       "extractionState": "manual",
       "localizations": {
@@ -1838,6 +4412,17 @@
         }
       }
     },
+    "Manage Location": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speicherort verwalten"
+          }
+        }
+      }
+    },
     "Manage Sources": {
       "extractionState": "manual",
       "localizations": {
@@ -1845,6 +4430,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quellen verwalten"
+          }
+        }
+      }
+    },
+    "Manage groups": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppen verwalten"
           }
         }
       }
@@ -1889,6 +4485,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "Als gesehen markieren"
+          }
+        }
+      }
+    },
+    "Match": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuordnung"
+          }
+        }
+      }
+    },
+    "Match Title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel zuordnen"
+          }
+        }
+      }
+    },
+    "Match to Another Title…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anderem Titel zuordnen …"
+          }
+        }
+      }
+    },
+    "Matching titles update with the library. Save new filters from the library to create another collection.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Auswahl wird mit der Mediathek aktualisiert. Sichere neue Filter in der Mediathek, um eine weitere Sammlung zu erstellen."
+          }
+        }
+      }
+    },
+    "Maximum runtime": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximale Laufzeit"
+          }
+        }
+      }
+    },
+    "Media Libraries": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mediatheken"
           }
         }
       }
@@ -1959,6 +4621,39 @@
         }
       }
     },
+    "Mount port (automatic)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mount-Port (automatisch)"
+          }
+        }
+      }
+    },
+    "Move %@ down": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ nach unten bewegen"
+          }
+        }
+      }
+    },
+    "Move %@ up": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ nach oben bewegen"
+          }
+        }
+      }
+    },
     "Move Down": {
       "extractionState": "manual",
       "localizations": {
@@ -1981,6 +4676,83 @@
         }
       }
     },
+    "Move down": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach unten"
+          }
+        }
+      }
+    },
+    "Move pin to top": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Erstes anheften"
+          }
+        }
+      }
+    },
+    "Move to bottom": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ganz nach unten"
+          }
+        }
+      }
+    },
+    "Move to top": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ganz nach oben"
+          }
+        }
+      }
+    },
+    "Move up": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach oben"
+          }
+        }
+      }
+    },
+    "Movie": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Film"
+          }
+        }
+      }
+    },
+    "Movie Collections": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filmsammlungen"
+          }
+        }
+      }
+    },
     "Movies": {
       "extractionState": "manual",
       "localizations": {
@@ -1988,6 +4760,61 @@
           "stringUnit": {
             "state": "translated",
             "value": "Filme"
+          }
+        }
+      }
+    },
+    "Name": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        }
+      }
+    },
+    "Needs review": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfung erforderlich"
+          }
+        }
+      }
+    },
+    "Network": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Netzwerk"
+          }
+        }
+      }
+    },
+    "Network Folders": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Netzwerkordner"
+          }
+        }
+      }
+    },
+    "New API key (optional)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer API-Schlüssel (optional)"
           }
         }
       }
@@ -2003,6 +4830,17 @@
         }
       }
     },
+    "New Ordered Collection": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue geordnete Sammlung"
+          }
+        }
+      }
+    },
     "New TV Shows": {
       "extractionState": "manual",
       "localizations": {
@@ -2010,6 +4848,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neue Serien"
+          }
+        }
+      }
+    },
+    "New episodes are available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Folgen sind verfügbar."
           }
         }
       }
@@ -2058,6 +4907,17 @@
         }
       }
     },
+    "Next Page": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächste Seite"
+          }
+        }
+      }
+    },
     "Next channel": {
       "extractionState": "manual",
       "localizations": {
@@ -2080,6 +4940,39 @@
         }
       }
     },
+    "Next · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Danach · %@"
+          }
+        }
+      }
+    },
+    "Night": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nacht"
+          }
+        }
+      }
+    },
+    "No HTTPS servers are available. Check the server settings or use a manual connection.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine HTTPS-Server verfügbar. Prüfe die Servereinstellungen oder stelle manuell eine Verbindung her."
+          }
+        }
+      }
+    },
     "No Limit": {
       "extractionState": "manual",
       "localizations": {
@@ -2098,6 +4991,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine Serien"
+          }
+        }
+      }
+    },
+    "No activity on this page.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Aktivitäten auf dieser Seite."
+          }
+        }
+      }
+    },
+    "No app could open this link.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine App konnte diesen Link öffnen."
+          }
+        }
+      }
+    },
+    "No available titles match. Try a longer runtime, another genre or include watched titles.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine passenden Titel verfügbar. Versuche eine längere Laufzeit oder ein anderes Genre oder beziehe gesehene Titel ein."
           }
         }
       }
@@ -2135,6 +5061,17 @@
         }
       }
     },
+    "No downloads": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Downloads"
+          }
+        }
+      }
+    },
     "No films or episodes yet": {
       "extractionState": "manual",
       "localizations": {
@@ -2157,6 +5094,61 @@
         }
       }
     },
+    "No matches. Try another title or category.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Treffer. Versuche einen anderen Titel oder eine andere Kategorie."
+          }
+        }
+      }
+    },
+    "No matching channels": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine passenden Sender"
+          }
+        }
+      }
+    },
+    "No matching groups": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine passenden Gruppen"
+          }
+        }
+      }
+    },
+    "No matching titles": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine passenden Titel"
+          }
+        }
+      }
+    },
+    "No matching videos": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine passenden Videos"
+          }
+        }
+      }
+    },
     "No movies": {
       "extractionState": "manual",
       "localizations": {
@@ -2168,6 +5160,72 @@
         }
       }
     },
+    "No recent channels": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine zuletzt angesehenen Sender"
+          }
+        }
+      }
+    },
+    "No results for “%@”": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Treffer für „%@“"
+          }
+        }
+      }
+    },
+    "No subtitles found in this language. Try a different title or language.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Untertitel in dieser Sprache gefunden. Versuche einen anderen Titel oder eine andere Sprache."
+          }
+        }
+      }
+    },
+    "No titles available": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Titel verfügbar"
+          }
+        }
+      }
+    },
+    "No versions available": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Versionen verfügbar"
+          }
+        }
+      }
+    },
+    "No visible shares. Enter a share name manually.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine sichtbaren Freigaben. Gib einen Freigabenamen ein."
+          }
+        }
+      }
+    },
     "None": {
       "extractionState": "manual",
       "localizations": {
@@ -2175,6 +5233,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keiner"
+          }
+        }
+      }
+    },
+    "Notify on New Episodes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei neuen Folgen benachrichtigen"
           }
         }
       }
@@ -2201,6 +5270,28 @@
         }
       }
     },
+    "Now · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt · %@"
+          }
+        }
+      }
+    },
+    "OK": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
     "Off": {
       "extractionState": "manual",
       "localizations": {
@@ -2219,6 +5310,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Läuft gerade"
+          }
+        }
+      }
+    },
+    "On This Device": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Gerät"
           }
         }
       }
@@ -2256,6 +5358,94 @@
         }
       }
     },
+    "Only forced subtitles in the audio language are shown.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur erzwungene Untertitel in der Sprache der Tonspur werden angezeigt."
+          }
+        }
+      }
+    },
+    "Only the original, directly playable version is available for download.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur das direkt abspielbare Original kann geladen werden."
+          }
+        }
+      }
+    },
+    "Only this connection and its saved data will be removed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur diese Verbindung und die zugehörigen gesicherten Daten werden entfernt."
+          }
+        }
+      }
+    },
+    "Open File or Folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datei oder Ordner öffnen"
+          }
+        }
+      }
+    },
+    "Open Trakt": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trakt öffnen"
+          }
+        }
+      }
+    },
+    "Open a channel’s context menu to watch two channels. This requires a second HLS slot on the same account.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne das Kontextmenü eines Senders, um zwei Sender anzusehen. Dafür muss im selben Account eine zweite HLS-Verbindung verfügbar sein."
+          }
+        }
+      }
+    },
+    "Open https://emby.media/pin on another device. Sign in and enter this code.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne https://emby.media/pin auf einem anderen Gerät. Melde dich an und gib diesen Code ein."
+          }
+        }
+      }
+    },
+    "Open in Another App": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In anderer App öffnen"
+          }
+        }
+      }
+    },
     "Open in Separate Window": {
       "extractionState": "manual",
       "localizations": {
@@ -2263,6 +5453,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "In eigenem Fenster öffnen"
+          }
+        }
+      }
+    },
+    "Open plex.tv/link on another device and enter this code.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne plex.tv/link auf einem anderen Gerät und gib diesen Code ein."
+          }
+        }
+      }
+    },
+    "Open the address on a trusted device and enter the code.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne die Adresse auf einem vertrauenswürdigen Gerät und gib den Code ein."
           }
         }
       }
@@ -2278,6 +5490,17 @@
         }
       }
     },
+    "Open this destination?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Ziel öffnen?"
+          }
+        }
+      }
+    },
     "Open-source licenses": {
       "extractionState": "manual",
       "localizations": {
@@ -2285,6 +5508,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open-Source-Lizenzen"
+          }
+        }
+      }
+    },
+    "OpenSubtitles": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenSubtitles"
+          }
+        }
+      }
+    },
+    "OpenSubtitles API key": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-Schlüssel für OpenSubtitles"
+          }
+        }
+      }
+    },
+    "OpenSubtitles access": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zugriff auf OpenSubtitles"
+          }
+        }
+      }
+    },
+    "OpenSubtitles can receive a file fingerprint, subtitle language and a title entered for manual search. Automatic lookup is opt-in per source. Keychain holds the saved API key and account session. Downloaded subtitles are encrypted on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenSubtitles kann den Fingerabdruck einer Datei, die Untertitelsprache und einen manuell eingegebenen Titel erhalten. Die automatische Suche wird für jede Quelle einzeln aktiviert. API-Schlüssel und Sitzung liegen im Schlüsselbund. Geladene Untertitel werden auf diesem Gerät verschlüsselt."
+          }
+        }
+      }
+    },
+    "OpenSubtitles is limiting requests. Wait before trying again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenSubtitles begrenzt die Anfragen. Warte vor dem nächsten Versuch."
+          }
+        }
+      }
+    },
+    "OpenSubtitles is unavailable. Local subtitles are still available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenSubtitles ist nicht verfügbar. Lokale Untertitel bleiben verfügbar."
+          }
+        }
+      }
+    },
+    "OpenSubtitles language code": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprachcode für OpenSubtitles"
+          }
+        }
+      }
+    },
+    "Opening media…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medien werden geöffnet …"
           }
         }
       }
@@ -2300,6 +5611,50 @@
         }
       }
     },
+    "Optional TMDB searches send the entered title, language and search category to TMDB with a read token. Folder permissions, selected matches and file locations stay on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optionale TMDB-Suchen senden Titel, Sprache und Suchkategorie mit einem Lesetoken an TMDB. Ordnerberechtigungen, Zuordnungen und Speicherorte bleiben auf diesem Gerät."
+          }
+        }
+      }
+    },
+    "Optional community skip lookups send a series ID and episode numbers to the selected service. TheIntroDB.org also receives the runtime. Opening media links contacts the destination shown.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei der optionalen Suche nach Sprungmarken werden Serien-ID und Folgennummern an den gewählten Dienst gesendet. TheIntroDB.org erhält zusätzlich die Laufzeit. Beim Öffnen von Medienlinks wird das angezeigte Ziel kontaktiert."
+          }
+        }
+      }
+    },
+    "Optional movie or episode title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Film- oder Folgentitel (optional)"
+          }
+        }
+      }
+    },
+    "Optional new PIN": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue PIN (optional)"
+          }
+        }
+      }
+    },
     "Or sign in with a password": {
       "extractionState": "manual",
       "localizations": {
@@ -2307,6 +5662,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Oder mit Passwort anmelden"
+          }
+        }
+      }
+    },
+    "Order": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reihenfolge"
+          }
+        }
+      }
+    },
+    "Organisation": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Organisation"
+          }
+        }
+      }
+    },
+    "Original": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original"
+          }
+        }
+      }
+    },
+    "Original playlist": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Originalplaylist"
           }
         }
       }
@@ -2322,13 +5721,68 @@
         }
       }
     },
-    "Original when available": {
+    "Owned": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Originalton, wenn verfügbar"
+            "value": "Eigener Server"
+          }
+        }
+      }
+    },
+    "PIN": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN"
+          }
+        }
+      }
+    },
+    "PIN required": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN erforderlich"
+          }
+        }
+      }
+    },
+    "Pair again with the same server and profile. For a shared library, ask the owner to confirm access for this profile.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbinde dich erneut mit demselben Server und Profil. Bitte bei einer geteilten Mediathek den Eigentümer, den Zugriff für dieses Profil zu prüfen."
+          }
+        }
+      }
+    },
+    "Pair through emby.media with a code, or enter the server address and local credentials below.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopple das Gerät über emby.media mit einem Code oder gib unten Serveradresse und lokale Zugangsdaten ein."
+          }
+        }
+      }
+    },
+    "Pair with Plex to list available servers. Only the selected server access is saved when remembering a connection.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopple das Gerät mit Plex, um verfügbare Server anzuzeigen. Beim Sichern wird nur der Zugriff auf den ausgewählten Server gespeichert."
           }
         }
       }
@@ -2366,6 +5820,17 @@
         }
       }
     },
+    "Paused": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausiert"
+          }
+        }
+      }
+    },
     "Pending progress belongs to another account. Reconnect that account or remove it to discard its saved positions.": {
       "extractionState": "manual",
       "localizations": {
@@ -2373,6 +5838,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der gespeicherte Fortschritt gehört zu einem anderen Konto. Verbinde das Konto erneut oder entferne es, um die gespeicherten Positionen zu verwerfen."
+          }
+        }
+      }
+    },
+    "Pending transfers": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausstehende Übertragungen"
           }
         }
       }
@@ -2388,6 +5864,28 @@
         }
       }
     },
+    "Pick Again": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu auswählen"
+          }
+        }
+      }
+    },
+    "Pick from this library": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus dieser Mediathek auswählen"
+          }
+        }
+      }
+    },
     "Picture in Picture": {
       "extractionState": "manual",
       "localizations": {
@@ -2395,6 +5893,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bild in Bild"
+          }
+        }
+      }
+    },
+    "Pin %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ anheften"
+          }
+        }
+      }
+    },
+    "Pin group": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppe anheften"
+          }
+        }
+      }
+    },
+    "Pinned": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angeheftet"
           }
         }
       }
@@ -2454,6 +5985,17 @@
         }
       }
     },
+    "Play Offline": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline abspielen"
+          }
+        }
+      }
+    },
     "Play Queue": {
       "extractionState": "manual",
       "localizations": {
@@ -2476,6 +6018,17 @@
         }
       }
     },
+    "Play Stream": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stream abspielen"
+          }
+        }
+      }
+    },
     "Play from Beginning": {
       "extractionState": "manual",
       "localizations": {
@@ -2483,6 +6036,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Von vorne abspielen"
+          }
+        }
+      }
+    },
+    "Play or Pause": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiedergabe oder Pause"
+          }
+        }
+      }
+    },
+    "Play with %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit %@ abspielen"
           }
         }
       }
@@ -2575,6 +6150,17 @@
         }
       }
     },
+    "Playback position %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiedergabeposition %@"
+          }
+        }
+      }
+    },
     "Playback took too long to start. Try again to continue from this position.": {
       "extractionState": "manual",
       "localizations": {
@@ -2593,6 +6179,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Player"
+          }
+        }
+      }
+    },
+    "Player & Streaming": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Player und Streaming"
           }
         }
       }
@@ -2619,6 +6216,50 @@
         }
       }
     },
+    "Plex Home PIN": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plex-Home-PIN"
+          }
+        }
+      }
+    },
+    "Plex Profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plex-Profil"
+          }
+        }
+      }
+    },
+    "Plex receives the pairing request and selected profile. The chosen media server receives a device identifier, media requests, playback progress and watched status. Plex saved titles stay local.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plex erhält die Kopplungsanfrage und das ausgewählte Profil. Der gewählte Medienserver erhält eine Gerätekennung, Medienanfragen, Wiedergabefortschritt und Wiedergabestatus. In Plex gesicherte Titel bleiben lokal."
+          }
+        }
+      }
+    },
+    "Port": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Port"
+          }
+        }
+      }
+    },
     "Position": {
       "extractionState": "manual",
       "localizations": {
@@ -2626,6 +6267,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Position"
+          }
+        }
+      }
+    },
+    "Position %lld of %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Position %lld von %lld"
           }
         }
       }
@@ -2663,6 +6315,39 @@
         }
       }
     },
+    "Preferred quality": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bevorzugte Qualität"
+          }
+        }
+      }
+    },
+    "Preferred version": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bevorzugte Version"
+          }
+        }
+      }
+    },
+    "Preparing download…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download wird vorbereitet …"
+          }
+        }
+      }
+    },
     "Preview TV Guide": {
       "extractionState": "manual",
       "localizations": {
@@ -2674,6 +6359,17 @@
         }
       }
     },
+    "Preview using one download?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einen Download für die Vorschau verwenden?"
+          }
+        }
+      }
+    },
     "Previous Channel": {
       "extractionState": "manual",
       "localizations": {
@@ -2681,6 +6377,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vorheriger Sender"
+          }
+        }
+      }
+    },
+    "Previous Page": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorherige Seite"
           }
         }
       }
@@ -2718,6 +6425,39 @@
         }
       }
     },
+    "Profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profil"
+          }
+        }
+      }
+    },
+    "Profiles": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile"
+          }
+        }
+      }
+    },
+    "Profiles & Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile & Einstellungen"
+          }
+        }
+      }
+    },
     "Programme details": {
       "extractionState": "manual",
       "localizations": {
@@ -2751,6 +6491,17 @@
         }
       }
     },
+    "Progress": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fortschritt"
+          }
+        }
+      }
+    },
     "Progress hasn’t synced.": {
       "extractionState": "manual",
       "localizations": {
@@ -2758,6 +6509,83 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wiedergabeposition wurde noch nicht synchronisiert."
+          }
+        }
+      }
+    },
+    "Provider groups": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anbietergruppen"
+          }
+        }
+      }
+    },
+    "Provider name": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name beim Anbieter"
+          }
+        }
+      }
+    },
+    "Provider order": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reihenfolge des Anbieters"
+          }
+        }
+      }
+    },
+    "Queue Empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warteschlange leer"
+          }
+        }
+      }
+    },
+    "Queue options for %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optionen für %@"
+          }
+        }
+      }
+    },
+    "Quick Connect": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Connect"
+          }
+        }
+      }
+    },
+    "Quick Connect is unavailable on this server. Sign in with a password instead.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick Connect ist auf diesem Server nicht verfügbar. Melde dich mit deinem Passwort an."
           }
         }
       }
@@ -2773,6 +6601,28 @@
         }
       }
     },
+    "Rate on Trakt": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei Trakt bewerten"
+          }
+        }
+      }
+    },
+    "Ratings": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewertungen"
+          }
+        }
+      }
+    },
     "Read More": {
       "extractionState": "manual",
       "localizations": {
@@ -2780,6 +6630,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mehr lesen"
+          }
+        }
+      }
+    },
+    "Recent": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt"
           }
         }
       }
@@ -2806,6 +6667,17 @@
         }
       }
     },
+    "Recently Watched": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt angesehen"
+          }
+        }
+      }
+    },
     "Reconnecting…": {
       "extractionState": "manual",
       "localizations": {
@@ -2817,6 +6689,28 @@
         }
       }
     },
+    "Reconnect…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut verbinden …"
+          }
+        }
+      }
+    },
+    "Redirect URI": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weiterleitungs-URI"
+          }
+        }
+      }
+    },
     "Refresh": {
       "extractionState": "manual",
       "localizations": {
@@ -2824,6 +6718,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aktualisieren"
+          }
+        }
+      }
+    },
+    "Registered redirect URI": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registrierte Weiterleitungs-URI"
+          }
+        }
+      }
+    },
+    "Relay": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay"
           }
         }
       }
@@ -2850,6 +6766,127 @@
         }
       }
     },
+    "Remember token in Keychain for this profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token für dieses Profil im Schlüsselbund sichern"
+          }
+        }
+      }
+    },
+    "Remind me": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erinnern"
+          }
+        }
+      }
+    },
+    "Remote": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernt"
+          }
+        }
+      }
+    },
+    "Remove": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernen"
+          }
+        }
+      }
+    },
+    "Remove %@ from favourites": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ aus Favoriten entfernen"
+          }
+        }
+      }
+    },
+    "Remove Connection": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindung entfernen"
+          }
+        }
+      }
+    },
+    "Remove Download": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download entfernen"
+          }
+        }
+      }
+    },
+    "Remove Event Reminder": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erinnerung entfernen"
+          }
+        }
+      }
+    },
+    "Remove Favourite": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus Favoriten entfernen"
+          }
+        }
+      }
+    },
+    "Remove Location": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speicherort entfernen"
+          }
+        }
+      }
+    },
+    "Remove Match": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuordnung entfernen"
+          }
+        }
+      }
+    },
     "Remove Source": {
       "extractionState": "manual",
       "localizations": {
@@ -2857,6 +6894,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quelle entfernen"
+          }
+        }
+      }
+    },
+    "Remove Subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untertitel entfernen"
+          }
+        }
+      }
+    },
+    "Remove Trakt Rating": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trakt-Bewertung entfernen"
           }
         }
       }
@@ -2905,6 +6964,39 @@
         }
       }
     },
+    "Remove reminder": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erinnerung entfernen"
+          }
+        }
+      }
+    },
+    "Remove this download from the device?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download von diesem Gerät entfernen?"
+          }
+        }
+      }
+    },
+    "Remove this location and its local history?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speicherort und lokalen Verlauf entfernen?"
+          }
+        }
+      }
+    },
     "Remove this source and its saved listings?": {
       "extractionState": "manual",
       "localizations": {
@@ -2912,6 +7004,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Quelle und ihre gespeicherten Einträge entfernen?"
+          }
+        }
+      }
+    },
+    "Remove this subtitle and its timing?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untertitel und Zeitversatz entfernen?"
+          }
+        }
+      }
+    },
+    "Removed locally. Check connected apps on Trakt to revoke remote access.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lokal entfernt. Widerrufe den Zugriff unter den verbundenen Apps auf Trakt."
           }
         }
       }
@@ -2927,6 +7041,17 @@
         }
       }
     },
+    "Rename": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Umbenennen"
+          }
+        }
+      }
+    },
     "Repackaged · original video and audio": {
       "extractionState": "manual",
       "localizations": {
@@ -2934,6 +7059,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neuer Container · Bild und Ton unverändert"
+          }
+        }
+      }
+    },
+    "Repeat new PIN": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue PIN wiederholen"
+          }
+        }
+      }
+    },
+    "Replace Saved Subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesicherte Untertitel ersetzen"
           }
         }
       }
@@ -2982,6 +7129,17 @@
         }
       }
     },
+    "Reported downloads remaining": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbleibende Downloads laut Anbieter"
+          }
+        }
+      }
+    },
     "Requested playback": {
       "extractionState": "manual",
       "localizations": {
@@ -2989,6 +7147,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Angeforderte Wiedergabe"
+          }
+        }
+      }
+    },
+    "Requesting a code…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code wird angefordert …"
+          }
+        }
+      }
+    },
+    "Rescan": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut einlesen"
+          }
+        }
+      }
+    },
+    "Reset Filters": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter zurücksetzen"
+          }
+        }
+      }
+    },
+    "Reset audio timing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tonversatz zurücksetzen"
           }
         }
       }
@@ -3004,6 +7206,28 @@
         }
       }
     },
+    "Restart · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu starten · %@"
+          }
+        }
+      }
+    },
+    "Restore Automatic Match": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatische Zuordnung wiederherstellen"
+          }
+        }
+      }
+    },
     "Restore Default Order": {
       "extractionState": "manual",
       "localizations": {
@@ -3011,6 +7235,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Standardreihenfolge wiederherstellen"
+          }
+        }
+      }
+    },
+    "Restore Default Shortcuts": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standardkurzbefehle wiederherstellen"
+          }
+        }
+      }
+    },
+    "Restore provider order": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reihenfolge des Anbieters wiederherstellen"
           }
         }
       }
@@ -3048,6 +7294,28 @@
         }
       }
     },
+    "Resume Download": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download fortsetzen"
+          }
+        }
+      }
+    },
+    "Resume This Source · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf dieser Quelle fortsetzen · %@"
+          }
+        }
+      }
+    },
     "Resume at %@": {
       "extractionState": "manual",
       "localizations": {
@@ -3070,6 +7338,17 @@
         }
       }
     },
+    "Retry": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut versuchen"
+          }
+        }
+      }
+    },
     "Retry %@": {
       "extractionState": "manual",
       "localizations": {
@@ -3077,6 +7356,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ erneut versuchen"
+          }
+        }
+      }
+    },
+    "Retry Transfers": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übertragungen erneut versuchen"
+          }
+        }
+      }
+    },
+    "Retry checks unconfirmed activity before clearing it. Transfers with unknown delivery status are never posted a second time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vor dem Löschen wird der Status unbestätigter Aktivitäten geprüft. Bei unbekanntem Zustellstatus werden sie nicht erneut gesendet."
           }
         }
       }
@@ -3092,6 +7393,17 @@
         }
       }
     },
+    "Return to Live": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück zum Liveprogramm"
+          }
+        }
+      }
+    },
     "Return to Main Window": {
       "extractionState": "manual",
       "localizations": {
@@ -3099,6 +7411,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zum Hauptfenster zurückkehren"
+          }
+        }
+      }
+    },
+    "Return to Original Subtitles": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu Originaluntertiteln wechseln"
+          }
+        }
+      }
+    },
+    "Review TMDB Match…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TMDB-Zuordnung prüfen …"
           }
         }
       }
@@ -3136,6 +7470,17 @@
         }
       }
     },
+    "Row Order": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reihenfolge"
+          }
+        }
+      }
+    },
     "Same as app": {
       "extractionState": "manual",
       "localizations": {
@@ -3169,6 +7514,105 @@
         }
       }
     },
+    "Save": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichern"
+          }
+        }
+      }
+    },
+    "Save Changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderungen sichern"
+          }
+        }
+      }
+    },
+    "Save Current Filters": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktuelle Filter sichern"
+          }
+        }
+      }
+    },
+    "Save Match": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuordnung sichern"
+          }
+        }
+      }
+    },
+    "Save Profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profil sichern"
+          }
+        }
+      }
+    },
+    "Save Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen sichern"
+          }
+        }
+      }
+    },
+    "Save a Copy…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopie sichern …"
+          }
+        }
+      }
+    },
+    "Save this match on this device?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuordnung auf diesem Gerät sichern?"
+          }
+        }
+      }
+    },
+    "Save to Watchlist": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zur Merkliste hinzufügen"
+          }
+        }
+      }
+    },
     "Saved on this device": {
       "extractionState": "manual",
       "localizations": {
@@ -3180,6 +7624,39 @@
         }
       }
     },
+    "Saved subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesicherte Untertitel"
+          }
+        }
+      }
+    },
+    "Saved titles are local to this connection. Sign in again to change the network route.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesicherte Titel sind lokal für diese Verbindung. Melde dich erneut an, um die Netzwerkroute zu ändern."
+          }
+        }
+      }
+    },
+    "Scrub": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spulen"
+          }
+        }
+      }
+    },
     "Search": {
       "extractionState": "manual",
       "localizations": {
@@ -3187,6 +7664,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Suche"
+          }
+        }
+      }
+    },
+    "Search TMDB": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TMDB durchsuchen"
+          }
+        }
+      }
+    },
+    "Search by File": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach Datei suchen"
+          }
+        }
+      }
+    },
+    "Search by File and Title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach Datei und Titel suchen"
+          }
+        }
+      }
+    },
+    "Search files": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateien durchsuchen"
           }
         }
       }
@@ -3213,6 +7734,39 @@
         }
       }
     },
+    "Search result": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suchergebnis"
+          }
+        }
+      }
+    },
+    "Search sends a file fingerprint and language to OpenSubtitles. Only a title entered here is shared. Converted streams need a title. Previewing a result uses one download.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei der Suche werden der Fingerabdruck der Datei und die Sprache an OpenSubtitles gesendet. Nur hier eingegebene Titel werden geteilt. Bei konvertierten Streams ist ein Titel erforderlich. Die Vorschau verbraucht einen Download."
+          }
+        }
+      }
+    },
+    "Search title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel suchen"
+          }
+        }
+      }
+    },
     "Search your library and live channels": {
       "extractionState": "manual",
       "localizations": {
@@ -3220,6 +7774,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mediathek und Live-Sender durchsuchen"
+          }
+        }
+      }
+    },
+    "Searching the local network…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lokales Netzwerk wird durchsucht …"
+          }
+        }
+      }
+    },
+    "Searching…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suche läuft …"
           }
         }
       }
@@ -3246,6 +7822,50 @@
         }
       }
     },
+    "Seek Here": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu dieser Stelle springen"
+          }
+        }
+      }
+    },
+    "Seek with scroll wheel": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit dem Scrollrad spulen"
+          }
+        }
+      }
+    },
+    "Selected locations and viewing positions are saved on this device. Removing a location leaves the original files untouched.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgewählte Speicherorte und Wiedergabepositionen werden auf diesem Gerät gesichert. Beim Entfernen eines Speicherorts bleiben die Originaldateien erhalten."
+          }
+        }
+      }
+    },
+    "Send public media IDs, episode numbers, playback percentages and watch times for identified titles from remembered servers, including downloaded copies. Local folders and WebDAV require the second switch. Live TV stays private. Turning sharing off discards pending playback transfers.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sende öffentliche Medienkennungen, Folgennummern, Fortschritt und Wiedergabezeiten für erkannte Titel von gesicherten Servern, einschließlich Downloads. Aktiviere für lokale Ordner und WebDAV den zweiten Schalter. Live-TV bleibt privat. Wenn du die Freigabe deaktivierst, werden ausstehende Übertragungen verworfen."
+          }
+        }
+      }
+    },
     "Serif": {
       "extractionState": "manual",
       "localizations": {
@@ -3253,6 +7873,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mit Serifen"
+          }
+        }
+      }
+    },
+    "Server": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server"
           }
         }
       }
@@ -3290,6 +7921,28 @@
         }
       }
     },
+    "Services": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dienste"
+          }
+        }
+      }
+    },
+    "Services & Privacy": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dienste und Datenschutz"
+          }
+        }
+      }
+    },
     "Set Up Live TV": {
       "extractionState": "manual",
       "localizations": {
@@ -3308,6 +7961,83 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einstellungen"
+          }
+        }
+      }
+    },
+    "Settings saved to this profile.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen für dieses Profil gesichert."
+          }
+        }
+      }
+    },
+    "Share Local Link": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lokalen Link teilen"
+          }
+        }
+      }
+    },
+    "Share Playback and History": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiedergabe und Verlauf teilen"
+          }
+        }
+      }
+    },
+    "Share name": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name der Freigabe"
+          }
+        }
+      }
+    },
+    "Shared": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geteilt"
+          }
+        }
+      }
+    },
+    "Shortcuts": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kurzbefehle"
+          }
+        }
+      }
+    },
+    "Show %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ anzeigen"
           }
         }
       }
@@ -3356,6 +8086,39 @@
         }
       }
     },
+    "Show all groups": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Gruppen anzeigen"
+          }
+        }
+      }
+    },
+    "Show original names, hidden groups, all streams and provider dividers. Custom settings are kept.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt Originalnamen, ausgeblendete Gruppen, alle Streams und Trennlinien des Anbieters. Deine Einstellungen bleiben erhalten."
+          }
+        }
+      }
+    },
+    "Show original playlist": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Originalplaylist anzeigen"
+          }
+        }
+      }
+    },
     "Show subtitles on skip back": {
       "extractionState": "manual",
       "localizations": {
@@ -3363,6 +8126,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Beim Zurückspringen Untertitel einblenden"
+          }
+        }
+      }
+    },
+    "Showing saved %@ listings": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeichertes Programm für %@"
           }
         }
       }
@@ -3411,6 +8185,17 @@
         }
       }
     },
+    "Sign in again": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut anmelden"
+          }
+        }
+      }
+    },
     "Sign in again or check your account with the provider.": {
       "extractionState": "manual",
       "localizations": {
@@ -3418,6 +8203,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Melde dich erneut an oder überprüfe dein Konto beim Anbieter."
+          }
+        }
+      }
+    },
+    "Sign in again to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut bei %@ anmelden"
+          }
+        }
+      }
+    },
+    "Sign in to sync your place before quitting.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melde dich vor dem Beenden an, um deine Position zu synchronisieren."
+          }
+        }
+      }
+    },
+    "Signing in…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmeldung läuft …"
+          }
+        }
+      }
+    },
+    "Six-digit code": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sechsstelliger Code"
           }
         }
       }
@@ -3521,6 +8350,17 @@
         }
       }
     },
+    "Some servers hide their share list. A share name can always be entered manually.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manche Server verbergen die Liste der Freigaben. Du kannst den Namen immer manuell eingeben."
+          }
+        }
+      }
+    },
     "Sort and Filter": {
       "extractionState": "manual",
       "localizations": {
@@ -3539,6 +8379,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sortieren nach"
+          }
+        }
+      }
+    },
+    "Sound": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton"
+          }
+        }
+      }
+    },
+    "Source": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quelle"
           }
         }
       }
@@ -3587,6 +8449,17 @@
         }
       }
     },
+    "Sources & Versions": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quellen & Versionen"
+          }
+        }
+      }
+    },
     "Specials": {
       "extractionState": "manual",
       "localizations": {
@@ -3616,6 +8489,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Markiere einen Sender mit einem Stern, damit er hier erscheint"
+          }
+        }
+      }
+    },
+    "Start Over": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von vorn beginnen"
           }
         }
       }
@@ -3653,6 +8537,28 @@
         }
       }
     },
+    "Stop Discovery": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suche beenden"
+          }
+        }
+      }
+    },
+    "Stop Episode Alerts": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benachrichtigungen für Folgen deaktivieren"
+          }
+        }
+      }
+    },
     "Stop playback before changing sources.": {
       "extractionState": "manual",
       "localizations": {
@@ -3686,6 +8592,28 @@
         }
       }
     },
+    "Subfolder (optional)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unterordner (optional)"
+          }
+        }
+      }
+    },
+    "Subfolders stay private. Search sends the title below, category and language to TMDB. A saved match remains available offline. Existing local descriptions and title edits take priority.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unterordner bleiben privat. Bei der Suche werden der folgende Titel, die Kategorie und die Sprache an TMDB gesendet. Gesicherte Zuordnungen sind offline verfügbar. Lokale Beschreibungen und Titeländerungen haben Vorrang."
+          }
+        }
+      }
+    },
     "Subtitle Appearance": {
       "extractionState": "manual",
       "localizations": {
@@ -3693,6 +8621,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Untertiteldarstellung"
+          }
+        }
+      }
+    },
+    "Subtitle preferences": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untertiteleinstellungen"
           }
         }
       }
@@ -3730,6 +8669,61 @@
         }
       }
     },
+    "Suggested from film names. Saving a copy keeps this order.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschlag anhand der Filmtitel. Eine Kopie behält diese Reihenfolge bei."
+          }
+        }
+      }
+    },
+    "Surprise Me": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überrasch mich"
+          }
+        }
+      }
+    },
+    "Switch Plex Profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plex-Profil wechseln"
+          }
+        }
+      }
+    },
+    "Switch Without Conversion · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne Konvertierung wechseln · %@"
+          }
+        }
+      }
+    },
+    "Switch to mpv for audio timing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für Tonversatz zu mpv wechseln"
+          }
+        }
+      }
+    },
     "Sync Now": {
       "extractionState": "manual",
       "localizations": {
@@ -3737,6 +8731,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jetzt synchronisieren"
+          }
+        }
+      }
+    },
+    "Sync the saved position on Home before changing watched status.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisiere die gesicherte Position auf der Startseite, bevor du den Wiedergabestatus änderst."
+          }
+        }
+      }
+    },
+    "Syncing…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisierung läuft …"
           }
         }
       }
@@ -3752,6 +8768,39 @@
         }
       }
     },
+    "TMDB": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TMDB"
+          }
+        }
+      }
+    },
+    "TMDB API Read Access Token": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TMDB-API-Lesetoken"
+          }
+        }
+      }
+    },
+    "TV Collections": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seriensammlungen"
+          }
+        }
+      }
+    },
     "TV Guide": {
       "extractionState": "manual",
       "localizations": {
@@ -3759,6 +8808,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "TV-Programm"
+          }
+        }
+      }
+    },
+    "TV Series": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serie"
           }
         }
       }
@@ -3774,13 +8834,13 @@
         }
       }
     },
-    "Temporary subtitles use available text tracks. The live buffer uses memory for MPEG-TS channels. HLS channels use the provider’s playback window.": {
+    "Temporary subtitles use available text tracks.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Temporäre Untertitel verwenden vorhandene Textspuren. MPEG-TS-Sender werden im Arbeitsspeicher gepuffert. Bei HLS bestimmt der Anbieter den verfügbaren Zeitraum."
+            "value": "Für vorübergehende Untertitel werden verfügbare Textspuren verwendet."
           }
         }
       }
@@ -3796,6 +8856,83 @@
         }
       }
     },
+    "The OpenSubtitles download allowance is exhausted. Try again after it resets.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Downloadkontingent bei OpenSubtitles ist aufgebraucht. Versuche es nach der Erneuerung erneut."
+          }
+        }
+      }
+    },
+    "The Trakt activation code expired. Request a new code.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Trakt-Aktivierungscode ist abgelaufen. Fordere einen neuen an."
+          }
+        }
+      }
+    },
+    "The Trakt queue is full. Retry or discard pending transfers.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Trakt-Warteschlange ist voll. Versuche ausstehende Übertragungen erneut oder verwirf sie."
+          }
+        }
+      }
+    },
+    "The code or server is unavailable. Request another code or choose another address.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code oder Server nicht verfügbar. Fordere einen neuen Code an oder wähle eine andere Adresse."
+          }
+        }
+      }
+    },
+    "The connection dropped. Retried the same source.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindung unterbrochen. Erneuter Versuch mit derselben Quelle."
+          }
+        }
+      }
+    },
+    "The dialogue did not match reliably. Timing is unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Dialoge stimmen nicht zuverlässig überein. Der Zeitversatz bleibt unverändert."
+          }
+        }
+      }
+    },
+    "The downloaded data failed verification. Delete this copy and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die geladene Datei ist beschädigt. Lösche diese Kopie und versuche es erneut."
+          }
+        }
+      }
+    },
     "The limit includes the current movie or episode. After unattended playback, confirmation is required to continue.": {
       "extractionState": "manual",
       "localizations": {
@@ -3803,6 +8940,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der laufende Film oder die aktuelle Folge zählt mit. Nach mehreren Titeln ohne Eingabe ist eine Bestätigung erforderlich."
+          }
+        }
+      }
+    },
+    "The live buffer uses memory for MPEG-TS channels. HLS channels use the provider’s playback window.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für MPEG-TS-Sender nutzt der Puffer Arbeitsspeicher. Bei HLS-Sendern bestimmt der Anbieter, wie weit du zurückspringen kannst."
+          }
+        }
+      }
+    },
+    "The original bitrate is above the selected limit or unknown. The server converts video to enforce that limit.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die ursprüngliche Bitrate ist unbekannt oder zu hoch. Der Server konvertiert das Video, um das Limit einzuhalten."
+          }
+        }
+      }
+    },
+    "The original file changed. Delete the partial download before starting again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Original hat sich geändert. Lösche den unvollständigen Download und starte ihn erneut."
           }
         }
       }
@@ -3818,6 +8988,50 @@
         }
       }
     },
+    "The player opens the live stream supplied by the provider.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Player öffnet den Livestream des Anbieters."
+          }
+        }
+      }
+    },
+    "The player reads the original media. No server conversion was requested.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Player liest das Original ohne Konvertierung auf dem Server."
+          }
+        }
+      }
+    },
+    "The requested stream allows the server to convert video for playback compatibility or bandwidth.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server darf das Video für die Wiedergabe oder die verfügbare Bandbreite konvertieren."
+          }
+        }
+      }
+    },
+    "The selected audio cannot play unchanged. The server converts audio and copies video.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die gewählte Tonspur kann nicht unverändert abgespielt werden. Der Server konvertiert nur den Ton."
+          }
+        }
+      }
+    },
     "The selected audio needs conversion. Choose another track to keep server transcoding off.": {
       "extractionState": "manual",
       "localizations": {
@@ -3829,6 +9043,61 @@
         }
       }
     },
+    "The server changes the container. Audio and video stay unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server ändert den Container. Bild und Ton bleiben unverändert."
+          }
+        }
+      }
+    },
+    "The server converts the selected audio track and copies the original video.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server konvertiert die gewählte Tonspur. Das Video bleibt unverändert."
+          }
+        }
+      }
+    },
+    "The server did not allow this download.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server erlaubt diesen Download nicht."
+          }
+        }
+      }
+    },
+    "The server repackages the original video and audio into a compatible stream.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server verpackt Bild und Ton unverändert in einen kompatiblen Stream."
+          }
+        }
+      }
+    },
+    "The share or folder is missing. Check its name and path.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freigabe oder Ordner fehlt. Prüfe Namen und Pfad."
+          }
+        }
+      }
+    },
     "The source sent an unexpected response. Check the address and format.": {
       "extractionState": "manual",
       "localizations": {
@@ -3836,6 +9105,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Quelle hat unerwartet geantwortet. Prüfe die Adresse und das Format."
+          }
+        }
+      }
+    },
+    "The subtitle file or server response could not be read.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Untertiteldatei oder Serverantwort konnte nicht gelesen werden."
+          }
+        }
+      }
+    },
+    "The titles will stay in your library.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Titel bleiben in deiner Mediathek."
+          }
+        }
+      }
+    },
+    "TheIntroDB.org": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TheIntroDB.org"
           }
         }
       }
@@ -3895,6 +9197,28 @@
         }
       }
     },
+    "This code has expired. Request a new code.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Code ist abgelaufen. Fordere einen neuen an."
+          }
+        }
+      }
+    },
+    "This connection has unsent positions. Removing it permanently discards those positions.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Verbindung enthält ausstehende Positionen. Beim Entfernen gehen sie dauerhaft verloren."
+          }
+        }
+      }
+    },
     "This file cannot play directly. Allow lossless repackaging or choose another version.": {
       "extractionState": "manual",
       "localizations": {
@@ -3917,6 +9241,17 @@
         }
       }
     },
+    "This group": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Gruppe"
+          }
+        }
+      }
+    },
     "This item is unavailable. Refresh the source or try again later.": {
       "extractionState": "manual",
       "localizations": {
@@ -3935,6 +9270,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Position geht beim Beenden vor der Synchronisierung verloren."
+          }
+        }
+      }
+    },
+    "This product uses the TMDB API but is not endorsed or certified by TMDB.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Produkt verwendet die TMDB-API, ist aber weder von TMDB unterstützt noch zertifiziert."
+          }
+        }
+      }
+    },
+    "This removes your key and sign-in. Saved subtitles stay on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlüssel und Anmeldung werden entfernt. Gespeicherte Untertitel bleiben auf diesem Gerät."
+          }
+        }
+      }
+    },
+    "This server or protocol is unavailable in this build.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Server oder dieses Protokoll ist in dieser Version nicht verfügbar."
+          }
+        }
+      }
+    },
+    "This session only": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur für diese Sitzung"
+          }
+        }
+      }
+    },
+    "This version could not be verified. Enter a title for a manual search.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Version konnte nicht überprüft werden. Gib einen Titel für die manuelle Suche ein."
+          }
+        }
+      }
+    },
+    "This video format or profile cannot play unchanged on the active player. The server converts video.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der aktuelle Player unterstützt dieses Videoformat oder Profil nicht direkt. Der Server konvertiert das Video."
           }
         }
       }
@@ -3972,6 +9373,17 @@
         }
       }
     },
+    "Title only": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Titel"
+          }
+        }
+      }
+    },
     "Title unavailable": {
       "extractionState": "manual",
       "localizations": {
@@ -3979,6 +9391,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Titel nicht verfügbar"
+          }
+        }
+      }
+    },
+    "Title unavailable in this profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel in diesem Profil nicht verfügbar"
+          }
+        }
+      }
+    },
+    "Tonight at %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute Abend um %@"
           }
         }
       }
@@ -4005,6 +9439,182 @@
         }
       }
     },
+    "Trailers": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trailer"
+          }
+        }
+      }
+    },
+    "Trakt": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trakt"
+          }
+        }
+      }
+    },
+    "Trakt access expired. Unlink and approve a new code.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Trakt-Zugang ist abgelaufen. Trenne die Verbindung und bestätige einen neuen Code."
+          }
+        }
+      }
+    },
+    "Trakt activity is shown separately. Each media server controls its own resume points and watched status. Use Rate on Trakt in the title menu or Playback Info to send a personal rating.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trakt-Aktivitäten erscheinen separat. Jeder Medienserver verwaltet seine eigenen Positionen und den Wiedergabestatus. Über „Bei Trakt bewerten“ im Titelmenü oder in den Wiedergabeinfos kannst du eine Bewertung senden."
+          }
+        }
+      }
+    },
+    "Trakt application client ID": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Client-ID der Trakt-App"
+          }
+        }
+      }
+    },
+    "Trakt could not be reached. Playback is unaffected.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trakt ist nicht erreichbar. Die Wiedergabe läuft weiter."
+          }
+        }
+      }
+    },
+    "Trakt could not identify this movie or episode unambiguously.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trakt konnte den Film oder die Folge nicht eindeutig zuordnen."
+          }
+        }
+      }
+    },
+    "Trakt declined access. Check the account and app permissions.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trakt hat den Zugriff abgelehnt. Prüfe deinen Account und die App-Berechtigungen."
+          }
+        }
+      }
+    },
+    "Trakt is optional for each profile. Sharing can send public movie or series identifiers, episode numbers, playback percentages and watch times. Ratings are sent on request. Unlinking clears local access and pending transfers. Manage past activity on Trakt.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trakt ist für jedes Profil optional. Geteilt werden können öffentliche Film- oder Serienkennungen, Folgennummern, Wiedergabefortschritt und Uhrzeiten. Bewertungen werden auf Wunsch gesendet. Beim Trennen werden lokaler Zugriff und ausstehende Übertragungen gelöscht. Bisherige Aktivitäten verwaltest du bei Trakt."
+          }
+        }
+      }
+    },
+    "Trakt may already have received a request in progress. This does not delete remote activity.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trakt hat eine laufende Anfrage möglicherweise schon erhalten. Bereits übertragene Aktivitäten werden nicht gelöscht."
+          }
+        }
+      }
+    },
+    "Trakt may have received a transfer. Retry checks its status without sending it again. Discard it if the status cannot be confirmed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trakt hat die Übertragung möglicherweise erhalten. Ein erneuter Versuch prüft nur den Status. Verwirf die Übertragung, wenn er unklar bleibt."
+          }
+        }
+      }
+    },
+    "Trakt rating removed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trakt-Bewertung entfernt."
+          }
+        }
+      }
+    },
+    "Trakt rating saved.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trakt-Bewertung gespeichert."
+          }
+        }
+      }
+    },
+    "Trakt requested a pause. Try again in %lld seconds.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trakt hat eine Pause angefordert. Versuche es in %lld Sek. erneut."
+          }
+        }
+      }
+    },
+    "Trakt returned an unexpected response.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unerwartete Antwort von Trakt."
+          }
+        }
+      }
+    },
+    "Transfers": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übertragungen"
+          }
+        }
+      }
+    },
     "Translucent": {
       "extractionState": "manual",
       "localizations": {
@@ -4023,6 +9633,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erneut versuchen"
+          }
+        }
+      }
+    },
+    "Try a different title or check the connected libraries.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versuche einen anderen Titel oder prüfe die verbundenen Mediatheken."
           }
         }
       }
@@ -4049,6 +9670,17 @@
         }
       }
     },
+    "Unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht verfügbar"
+          }
+        }
+      }
+    },
     "Unavailable with current settings": {
       "extractionState": "manual",
       "localizations": {
@@ -4056,6 +9688,116 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mit diesen Einstellungen nicht abspielbar"
+          }
+        }
+      }
+    },
+    "Ungrouped": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne Gruppe"
+          }
+        }
+      }
+    },
+    "Unlink Trakt": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trakt trennen"
+          }
+        }
+      }
+    },
+    "Unlink Trakt and discard pending transfers?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trakt trennen und ausstehende Übertragungen verwerfen?"
+          }
+        }
+      }
+    },
+    "Unlinking removes this profile’s access, cached activity and pending transfers. Existing history and ratings on Trakt remain there.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beim Trennen werden Zugang, lokale Aktivitäten und ausstehende Übertragungen für dieses Profil entfernt. Verlauf und Bewertungen bleiben bei Trakt erhalten."
+          }
+        }
+      }
+    },
+    "Unlock": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entsperren"
+          }
+        }
+      }
+    },
+    "Unlock Controls": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steuerung entsperren"
+          }
+        }
+      }
+    },
+    "Unpin %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ lösen"
+          }
+        }
+      }
+    },
+    "Unpin group": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppe lösen"
+          }
+        }
+      }
+    },
+    "Unsent positions are lost when this session ends.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht übertragene Positionen gehen am Ende dieser Sitzung verloren."
+          }
+        }
+      }
+    },
+    "Until %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bis %@"
           }
         }
       }
@@ -4071,6 +9813,17 @@
         }
       }
     },
+    "Unwatched only": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur ungesehene Titel"
+          }
+        }
+      }
+    },
     "Up Next": {
       "extractionState": "manual",
       "localizations": {
@@ -4078,6 +9831,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Als Nächstes"
+          }
+        }
+      }
+    },
+    "Up from %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übergeordneter Ordner von %@"
           }
         }
       }
@@ -4115,6 +9879,39 @@
         }
       }
     },
+    "Use Emby Connect": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emby Connect verwenden"
+          }
+        }
+      }
+    },
+    "Use NFSv3 on a trusted network. Kater requests read-only access as an anonymous user. NFS traffic is unencrypted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwende NFSv3 nur in vertrauenswürdigen Netzwerken. Kater fordert anonymen Lesezugriff an. Die NFS-Verbindung ist unverschlüsselt."
+          }
+        }
+      }
+    },
+    "Use Original Audio · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Originalton verwenden · %@"
+          }
+        }
+      }
+    },
     "Use Play Next or Add to Queue on a movie or episode.": {
       "extractionState": "manual",
       "localizations": {
@@ -4148,6 +9945,72 @@
         }
       }
     },
+    "Use Saved Subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesicherte Untertitel verwenden"
+          }
+        }
+      }
+    },
+    "Use Subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untertitel verwenden"
+          }
+        }
+      }
+    },
+    "Use a registered public client ID and its redirect URI. Never enter a client secret or a Trakt password here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwende eine registrierte öffentliche Client-ID und ihre Weiterleitungs-URI. Gib hier nie ein Client-Geheimnis oder Trakt-Passwort ein."
+          }
+        }
+      }
+    },
+    "Use an authorised application key. Sign in to use an account allowance. Keychain stores the key and session for this profile. The password is used only for sign-in.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwende einen autorisierten App-Schlüssel. Melde dich an, um das Kontingent deines Accounts zu nutzen. Der Schlüsselbund speichert Schlüssel und Sitzung für dieses Profil. Das Passwort wird nur zur Anmeldung verwendet."
+          }
+        }
+      }
+    },
+    "Use global preference": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allgemeine Einstellung verwenden"
+          }
+        }
+      }
+    },
+    "Use mouse side buttons": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seitliche Maustasten verwenden"
+          }
+        }
+      }
+    },
     "Use the original video and audio. Jellyfin can repackage them without re-encoding. Incompatible tracks stay off.": {
       "extractionState": "manual",
       "localizations": {
@@ -4166,6 +10029,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Benutzername"
+          }
+        }
+      }
+    },
+    "Username (optional)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benutzername (optional)"
+          }
+        }
+      }
+    },
+    "Verifying…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird überprüft …"
           }
         }
       }
@@ -4214,6 +10099,127 @@
         }
       }
     },
+    "View Trakt activity": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trakt-Aktivitäten anzeigen"
+          }
+        }
+      }
+    },
+    "Volume": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lautstärke"
+          }
+        }
+      }
+    },
+    "Waiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten"
+          }
+        }
+      }
+    },
+    "Waiting for Trakt…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten auf Trakt …"
+          }
+        }
+      }
+    },
+    "Waiting for confirmation…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten auf Bestätigung …"
+          }
+        }
+      }
+    },
+    "Waiting to sync %@ with Jellyfin.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wird mit Jellyfin synchronisiert, sobald die Verbindung wiederhergestellt ist."
+          }
+        }
+      }
+    },
+    "Warning. HTTP sends details unencrypted. Use HTTPS or a trusted local network.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warnung. HTTP überträgt Daten unverschlüsselt. Verwende HTTPS oder ein vertrauenswürdiges Netzwerk."
+          }
+        }
+      }
+    },
+    "Watch %@ live": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ live ansehen"
+          }
+        }
+      }
+    },
+    "Watch Both Channels": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beide Sender ansehen"
+          }
+        }
+      }
+    },
+    "Watch another version": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere Version ansehen"
+          }
+        }
+      }
+    },
+    "Watch channel live": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sender live ansehen"
+          }
+        }
+      }
+    },
     "Watch live": {
       "extractionState": "manual",
       "localizations": {
@@ -4221,6 +10227,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Live ansehen"
+          }
+        }
+      }
+    },
+    "Watch live · %@ · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live ansehen · %@ · %@"
           }
         }
       }
@@ -4258,6 +10275,17 @@
         }
       }
     },
+    "WebDAV": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebDAV"
+          }
+        }
+      }
+    },
     "What do you want to watch?": {
       "extractionState": "manual",
       "localizations": {
@@ -4280,6 +10308,28 @@
         }
       }
     },
+    "When no subtitle is selected, send a file fingerprint and language at playback start. A single matching release may use one download. No title or path is included.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn keine Untertitel ausgewählt sind, werden beim Start der Fingerabdruck der Datei und die Sprache gesendet. Ein eindeutiger Treffer kann einen Download verbrauchen. Titel und Pfad werden nicht übertragen."
+          }
+        }
+      }
+    },
+    "When reporting a problem, include what you tried and what happened. Leave out passwords, account names and links.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beschreibe, was du versucht hast und was passiert ist. Lass Passwörter, Accountnamen und Links weg."
+          }
+        }
+      }
+    },
     "Where is your library?": {
       "extractionState": "manual",
       "localizations": {
@@ -4298,6 +10348,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Weiß"
+          }
+        }
+      }
+    },
+    "XMLTV URL (optional)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "XMLTV-URL (optional)"
+          }
+        }
+      }
+    },
+    "Xtream Codes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xtream Codes"
           }
         }
       }
@@ -4357,6 +10429,17 @@
         }
       }
     },
+    "Your place is saved on this device. Sign in to sync with this server.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Position ist auf diesem Gerät gesichert. Melde dich an, um sie mit diesem Server zu synchronisieren."
+          }
+        }
+      }
+    },
     "Your server receives sign-in details. Jellyfin also receives a device identifier, playback progress and changes to your favourites. Its operator controls how long it keeps this data.": {
       "extractionState": "manual",
       "localizations": {
@@ -4364,6 +10447,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dein Server erhält die Anmeldedaten. Jellyfin erhält auch eine Gerätekennung, Wiedergabestände und Änderungen deiner Favoriten. Der Betreiber legt die Speicherdauer fest."
+          }
+        }
+      }
+    },
+    "Your server receives sign-in details. Jellyfin and Emby also receive a device identifier, playback progress and changes to your favourites. Its operator controls how long it keeps this data.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Server erhält die Anmeldedaten. Jellyfin und Emby erhalten zusätzlich eine Gerätekennung, Wiedergabefortschritt und Änderungen deiner Favoriten. Der Betreiber legt die Speicherdauer fest."
+          }
+        }
+      }
+    },
+    "Your sources": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Quellen"
           }
         }
       }
@@ -4390,6 +10495,28 @@
         }
       }
     },
+    "mpv could not start. Requested a stream copy with the original tracks.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mpv konnte nicht starten. Eine Streamkopie mit den Originalspuren wurde angefordert."
+          }
+        }
+      }
+    },
+    "mpv reads the provider’s transport stream directly.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mpv liest den Transportstream des Anbieters direkt."
+          }
+        }
+      }
+    },
     "show": {
       "extractionState": "manual",
       "localizations": {
@@ -4408,6 +10535,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Serien"
+          }
+        }
+      }
+    },
+    "“%@” will be removed from this device. The original stays on the server.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ wird von diesem Gerät entfernt. Das Original bleibt auf dem Server."
           }
         }
       }

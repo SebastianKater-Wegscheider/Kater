@@ -128,8 +128,9 @@ struct Browse: View {
         .onChange(of: destination) { _, _ in
             query = ""
             selectedScope = nil
+            searchConnection = nil
         }
-        .onChange(of: preferredScope) { _, _ in selectedScope = nil }
+        .onChange(of: preferredScope) { _, _ in selectedScope = nil; searchConnection = nil }
         .task(
             id: SearchRequest(
                 term: query, scope: scope, connection: searchConnection, media: library.filmGeneration, stations: library.stations.revision,
@@ -256,6 +257,22 @@ struct Browse: View {
                     Divider()
                 }
                 if largeText { introduction }
+                #if os(iOS)
+                    // This screen replaces the tab view after the last source is removed.
+                    // With no navigation bar, keep both destinations in the scroll view.
+                    VStack(alignment: .leading, spacing: 4) {
+                        Button { library.showFiles = true } label: {
+                            Label("Files & Folders", systemImage: "folder")
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        Button { manage(nil) } label: {
+                            Label("Profiles & Settings", systemImage: "person.crop.circle")
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                    }
+                #endif
             }.frame(maxWidth: setupWidth, alignment: .leading).padding(compact ? 16 : 24).frame(maxWidth: .infinity)
         }
     }
@@ -276,7 +293,7 @@ struct Browse: View {
 
     @ViewBuilder private var notices: some View {
         if library.issues.values.contains(.keychain) {
-            Label(PlaybackIssue.keychain.localizedDescription, systemImage: "lock.trianglebadge.exclamationmark")
+            Label(LocalizedStringKey(PlaybackIssue.keychain.localizedDescription), systemImage: "lock.trianglebadge.exclamationmark")
         }
         ForEach(library.ordered) { account in
             let source = account.source
@@ -293,7 +310,7 @@ struct Browse: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Label("\(account.label) unavailable", systemImage: "exclamationmark.triangle")
                         .font(.headline)
-                    Text(issue.localizedDescription).foregroundStyle(detailColor)
+                    Text(LocalizedStringKey(issue.localizedDescription)).foregroundStyle(detailColor)
                     HStack {
                         Button("Retry \(account.label)") { Task { await library.refresh(connection: account.id) } }
                             .disabled(library.busy.contains(account.id))
@@ -306,7 +323,7 @@ struct Browse: View {
                         Label("Showing saved \(account.label) listings", systemImage: "clock")
                             .font(.headline)
                         Text(
-                            "Guide update failed. Last updated \(saved.formatted(date: .abbreviated, time: .shortened))."
+                            "Guide update failed. Last updated \(saved.formatted(.dateTime.day().month().year().hour().minute().locale(locale)))."
                         )
                         .foregroundStyle(detailColor)
                     } else {
@@ -348,8 +365,8 @@ struct Browse: View {
                             Hero(
                                 title: channel.current(at: now)?.title ?? channel.name,
                                 detail: channel.current(at: now).map {
-                                    "\(channel.name)  ·  \($0.start.formatted(date: .omitted, time: .shortened)) – \($0.end.formatted(date: .omitted, time: .shortened))"
-                                } ?? "Live TV",
+                                    "\(channel.name)  ·  \($0.start.formatted(.dateTime.hour().minute().locale(locale))) – \($0.end.formatted(.dateTime.hour().minute().locale(locale)))"
+                                } ?? locale.label("Live TV"),
                                 actionTitle: locale.label("Watch live"),
                                 action: { tune(channel, within: homeChannels) },
                                 live: true, compact: compact
@@ -363,6 +380,18 @@ struct Browse: View {
                         home
                     case .live: live
                     case .library:
+                        if !library.offlineCopies.isEmpty {
+                            NavigationLink {
+                                DownloadsView()
+                            } label: {
+                                HStack {
+                                    Label("Downloads", systemImage: "arrow.down.circle")
+                                    Spacer()
+                                    Text(library.offlineCopies.count, format: .number).foregroundStyle(.secondary)
+                                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                                }.frame(minHeight: 44).contentShape(Rectangle())
+                            }.buttonStyle(.plain).accessibilityIdentifier("library.downloads")
+                        }
                         if library.servers.isEmpty {
                             add(.jellyfin)
                         } else if library.films.isEmpty {
@@ -442,7 +471,7 @@ struct Browse: View {
                     StationMark(channel: channel)
                     Text(channel.name).font(.headline)
                     if let show = channel.current(at: now) {
-                        Text((show.start..<show.end).formatted(date: .omitted, time: .shortened))
+                        Text((show.start..<show.end).formatted(.interval.hour().minute().locale(locale)))
                             .font(.callout).foregroundStyle(.secondary)
                     }
                 }
@@ -590,26 +619,90 @@ struct Browse: View {
         }
     }
 
-    @ViewBuilder private var results: some View {
-        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        Picker("Search in", selection: Binding(get: { scope }, set: { selectedScope = $0 })) {
-            ForEach(SearchScope.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
+    private var filtered: Bool { scope != .all || searchConnection != nil }
+
+    private func clearFilters() {
+        selectedScope = .all
+        searchConnection = nil
+    }
+
+    private var searchFilters: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { filterMenus }.fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: 8) { filterMenus }
         }
-        #if !os(tvOS)
-            .pickerStyle(.menu)
-        #endif
-        .accessibilityIdentifier("search.scope")
-        if library.ordered.count > 1 {
-            Picker("Source", selection: $searchConnection) {
-                Text("All Sources").tag(nil as UUID?)
-                ForEach(library.ordered) { account in Text(account.label).tag(Optional(account.id)) }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var filterMenus: some View {
+        let sources = library.ordered
+        let current = sources.first { $0.id == searchConnection }
+        Menu {
+            Picker("Search in", selection: Binding<SearchScope>(get: { scope }, set: { value in
+                selectedScope = value
+                if let current, !value.accepts(current.source) { searchConnection = nil }
+            })) {
+                ForEach(SearchScope.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
             }
-            .pickerStyle(.menu)
+        } label: {
+            filterLabel(locale.label(scope.rawValue), active: scope != .all)
+        }
+        .accessibilityLabel("Search in").accessibilityValue(Text(LocalizedStringKey(scope.rawValue)))
+        .accessibilityIdentifier("search.scope")
+        if sources.count > 1 {
+            Menu {
+                Picker("Source", selection: Binding<UUID?>(get: { searchConnection }, set: { value in
+                    searchConnection = value
+                    if let value, let account = library.connections[value], !scope.accepts(account.source) {
+                        selectedScope = .all
+                    }
+                })) {
+                    Text("All Sources").tag(nil as UUID?)
+                    ForEach(sources) { account in Text(account.label).tag(Optional(account.id)) }
+                }
+            } label: {
+                filterLabel(current?.label ?? locale.label("All Sources"), active: current != nil)
+            }
+            .accessibilityLabel("Source").accessibilityValue(current?.label ?? locale.label("All Sources"))
             .accessibilityIdentifier("search.connection")
         }
+        if filtered {
+            Button(action: clearFilters) {
+                Label("Reset Filters", systemImage: "xmark.circle.fill")
+                    #if !os(tvOS)
+                        .labelStyle(.iconOnly).font(.title3).foregroundStyle(.secondary)
+                        .frame(minWidth: 44, minHeight: 44)
+                    #endif
+            }
+            .accessibilityIdentifier("search.reset")
+            #if !os(tvOS)
+                .buttonStyle(.plain)
+            #endif
+        }
+    }
+
+    private func filterLabel(_ name: String, active: Bool) -> some View {
+        HStack(spacing: 6) {
+            if active { Image(systemName: "checkmark").font(.caption.bold()) }
+            Text(verbatim: name).font(.subheadline.weight(.semibold))
+            #if os(iOS)
+                Image(systemName: "chevron.down").font(.caption.bold())
+            #endif
+        }
+        #if os(iOS)
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .foregroundStyle(active ? Color.accentColor : Color.primary)
+            .background(active ? Color.accentColor.opacity(0.13) : Color.secondary.opacity(0.12), in: Capsule())
+            .frame(minHeight: 44)
+        #endif
+    }
+
+    @ViewBuilder private var results: some View {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        searchFilters
         if term.isEmpty {
             #if os(tvOS)
-                if !library.catalogue.recentlyAdded.isEmpty && scope == .all {
+                if !library.catalogue.recentlyAdded.isEmpty && !filtered {
                     TVShelf(title: "Recently Added") {
                         PosterRail(titles: library.catalogue.recentlyAdded)
                     }
@@ -620,14 +713,18 @@ struct Browse: View {
                 empty("Search your library and live channels")
             #endif
         } else if looking {
-            ProgressView()
+            ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Searching…")
         } else {
             let stations = scope.includes(.channels) ? stationResults.filter(\.nameMatch).map(\.channel) : []
             let shows = scope.includes(.programmes) ? stationResults.filter { !$0.shows.isEmpty } : []
             if stations.isEmpty && shows.isEmpty && mediaResults.titles.isEmpty && mediaResults.episodes.isEmpty
                 && mediaResults.people.isEmpty
             {
-                ContentUnavailableView.search(text: term)
+                ContentUnavailableView {
+                    Label("No results for “\(term)”", systemImage: "magnifyingglass")
+                } actions: {
+                    if filtered { Button("Reset Filters", action: clearFilters) }
+                }
             }
             if !stations.isEmpty {
                 heading("Live TV")
@@ -657,7 +754,7 @@ struct Browse: View {
                                         .font(.headline)
                                     Text(
                                         row.channel.name + " · " + (library.account(for: row.channel)?.label ?? "") + " · "
-                                            + (show.start..<show.end).formatted(date: .abbreviated, time: .shortened)
+                                            + (show.start..<show.end).formatted(.interval.day().month().year().hour().minute().locale(locale))
                                     )
                                     .font(.subheadline)
                                     if !live {
@@ -762,7 +859,7 @@ struct Browse: View {
                 Text(account.label).font(.caption).foregroundStyle(detailColor)
             }
             if !channel.group.isEmpty && destination == .search {
-                Text(channel.group).font(.caption).foregroundStyle(detailColor).lineLimit(1)
+                Text(library.groupTitle(LiveGroup(channel), locale: locale)).font(.caption).foregroundStyle(detailColor).lineLimit(1)
             }
         }
     }
@@ -823,7 +920,7 @@ struct Browse: View {
                             )
                             .contentShape(Rectangle())
                     }.buttonStyle(.plain)
-                        .accessibilityLabel((saved ? "Remove from favourites, " : "Add to favourites, ") + channel.name)
+                        .accessibilityLabel(saved ? "Remove \(channel.name) from favourites" : "Add \(channel.name) to favourites")
                 }
                 .id(channel.id)
                 .background {
@@ -843,7 +940,7 @@ struct Browse: View {
     private func schedule(_ channel: Channel) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             if let show = channel.current(at: now) {
-                Text("Now · \(show.start.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(
+                Text("Now · \(show.start.formatted(.dateTime.hour().minute().locale(locale)))").font(.caption).foregroundStyle(
                     detailColor)
                 Text(show.title)
             } else {
@@ -855,7 +952,7 @@ struct Browse: View {
     @ViewBuilder private func upcoming(_ channel: Channel) -> some View {
         if let show = channel.next(at: now) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Next · \(show.start.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(
+                Text("Next · \(show.start.formatted(.dateTime.hour().minute().locale(locale)))").font(.caption).foregroundStyle(
                     detailColor)
                 Text(show.title)
             }
@@ -878,6 +975,7 @@ struct Browse: View {
 }
 
 private struct SavedPosition: View {
+    @Environment(\.locale) private var locale
     @Environment(Library.self) private var library
     @State private var discard = false
     let position: PendingPosition
@@ -896,7 +994,7 @@ private struct SavedPosition: View {
     private var title: String {
         guard library.failures[position.accountID] != .rejected,
             let film = library.libraries[position.accountID]?.films.first(where: { $0.itemID == position.item }) else {
-            return "Jellyfin title"
+            return locale.label("Jellyfin title")
         }
         return film.episode.map { film.name + " · " + $0 } ?? film.name
     }
@@ -932,7 +1030,7 @@ private struct SavedPosition: View {
     }
 
     @ViewBuilder private func choices(_ remote: WatchState) -> some View {
-        Button("\(device) · \(position.local.timestamp)") {
+        Button("\(locale.label(device)) · \(position.local.timestamp)") {
             Task { await library.resolve(position, preferLocal: true) }
         }
         Button(remote.Played && remote.seconds == 0 ? "Jellyfin · Watched" : "Jellyfin · \(remote.seconds.timestamp)") {

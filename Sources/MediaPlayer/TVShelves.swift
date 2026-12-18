@@ -76,7 +76,7 @@
                 .buttonBorderShape(.roundedRectangle(radius: TVLayout.corner))
                 .contextMenu { FilmActions(film: title.suggested) }
                 .accessibilityLabel(title.name)
-                .accessibilityValue(locale.detail(title) + (title.finished ? ", watched" : ""))
+                .accessibilityValue(locale.detail(title) + (title.finished ? ", " + locale.label("Watched") : ""))
                 TVCaption(title: title.name, detail: locale.detail(title))
                 if library.servers.count > 1, let account = library.account(for: title.artwork) {
                     Text(account.label).font(.caption).foregroundStyle(.secondary)
@@ -86,6 +86,7 @@
     }
 
     struct TVFilmRail: View {
+        @Environment(\.locale) private var locale
         @Environment(Library.self) private var library
         let films: [Film]
         var season = false
@@ -118,7 +119,7 @@
                         if season {
                             TVCaption(
                                 title: film.title,
-                                detail: [film.episode, film.runningTime].compactMap { $0 }.joined(separator: " · "))
+                                detail: [film.episode, locale.runningTime(film)].compactMap { $0 }.joined(separator: " · "))
                             Text(film.overview).spoiler(for: film).font(.caption).foregroundStyle(.secondary).lineLimit(
                                 3, reservesSpace: true)
                         } else {
@@ -134,6 +135,7 @@
     }
 
     struct TVHome: View {
+        @Environment(\.locale) private var locale
         @Environment(Library.self) private var library
         @AppStorage("browse.rows") private var order = ""
         let channels: [Channel]
@@ -165,7 +167,7 @@
                                                 StationMark(channel: station)
                                                 Text(station.name).font(.headline).lineLimit(1)
                                             }
-                                            Text(station.current(at: now)?.title ?? "Watch live")
+                                            Text(station.current(at: now)?.title ?? locale.label("Watch live"))
                                                 .font(.callout).lineLimit(2, reservesSpace: true)
                                         }
                                         .frame(maxWidth: .infinity, alignment: .leading).padding(28)
@@ -193,6 +195,7 @@
     }
 
     struct TVPreferences: View {
+        @Environment(Playback.self) private var playback
         @Environment(Library.self) private var library
         let manage: (Source?) -> Void
 
@@ -217,6 +220,11 @@
                 }
                 TVShelf(title: "Preferences") {
                     NavigationLink {
+                        HouseholdView()
+                    } label: {
+                        Label("Profiles", systemImage: "person.2").frame(maxWidth: .infinity, alignment: .leading)
+                    }.disabled(playback.choice != nil)
+                    NavigationLink {
                         PlaybackSettings()
                     } label: {
                         Label("Playback", systemImage: "play.rectangle").frame(maxWidth: .infinity, alignment: .leading)
@@ -232,8 +240,12 @@
                     } label: {
                         Label("Language", systemImage: "globe").frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    NavigationLink {
+                        ServicesSettings()
+                    } label: {
+                        Label("Services & Privacy", systemImage: "hand.raised").frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     ReportButton()
-                    PrivacyButton()
                 }
             }.buttonBorderShape(.roundedRectangle(radius: 18))
         }

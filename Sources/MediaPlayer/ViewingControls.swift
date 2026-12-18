@@ -74,49 +74,81 @@ private struct QueueList: View {
     @Environment(Library.self) private var library
     @Environment(\.dismiss) private var dismiss
 
+    @State private var confirmingClear = false
+    @Environment(\.dynamicTypeSize) private var type
+
     var body: some View {
         let items = playback.queue.items
         List {
             if items.isEmpty {
-                Text("Use Play Next or Add to Queue on a movie or episode.").foregroundStyle(.secondary)
+                ContentUnavailableView("Queue Empty", systemImage: "list.bullet",
+                    description: Text("Use Play Next or Add to Queue on a movie or episode."))
             } else {
+                Section("Up Next") {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, film in
+                        HStack(spacing: 12) {
+                            Button { play(film) } label: {
+                                HStack(spacing: 12) {
+                                    Text(index + 1, format: .number)
+                                        .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                                        .accessibilityHidden(true)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(verbatim: film.name).font(.headline).lineLimit(type.isAccessibilitySize ? nil : 2)
+                                        Text(verbatim: film.subtitle).font(.subheadline).foregroundStyle(.secondary)
+                                    }
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .multilineTextAlignment(.leading)
+                                .frame(minHeight: 44).contentShape(Rectangle())
+                                .accessibilityElement(children: .combine)
+                            }
+                            #if !os(tvOS)
+                                .buttonStyle(.plain)
+                            #endif
+                            .accessibilityValue("Position \(index + 1) of \(items.count)")
+                            .accessibilityHint("Play Now")
+                            .disabled(library.account(for: film) == nil)
+                            Menu {
+                                Button("Play Now") { play(film) }.disabled(library.account(for: film) == nil)
+                                Button("Play Next") { playback.queue.add(film, next: true) }.disabled(index == 0)
+                                Button("Move Up") { playback.queue.move(film.id, by: -1) }.disabled(index == 0)
+                                Button("Move Down") { playback.queue.move(film.id, by: 1) }.disabled(index == items.count - 1)
+                                Button("Remove from Queue", role: .destructive) { playback.queue.remove(film.id) }
+                            } label: {
+                                Label("Queue options for \(film.name)", systemImage: "ellipsis.circle")
+                                    .labelStyle(.iconOnly).font(.title3).frame(minWidth: 44, minHeight: 44)
+                            }
+                            #if !os(tvOS)
+                                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                            #endif
+                        }.padding(.vertical, 4)
+                    }
+                }
                 Section {
                     Button { playback.queue.shuffle() } label: {
                         Label("Shuffle Queue", systemImage: "shuffle")
                     }.disabled(items.count < 2)
-                    Button("Clear Queue", role: .destructive) { dismiss(); playback.queue.clear() }
-                }
-                Section("Up Next") {
-                    ForEach(items) { film in
-                        Menu {
-                            Button("Play Now") {
-                                guard let account = library.account(for: film),
-                                    film.id.hasPrefix(account.id.uuidString + "/") else { return }
-                                dismiss()
-                                playback.play(.film(film, account))
-                            }
-                            Button("Play Next") { playback.queue.add(film, next: true) }
-                                .disabled(film.id == items.first?.id)
-                            Button("Move Up") { playback.queue.move(film.id, by: -1) }
-                                .disabled(film.id == items.first?.id)
-                            Button("Move Down") { playback.queue.move(film.id, by: 1) }
-                                .disabled(film.id == items.last?.id)
-                            Button("Remove from Queue", role: .destructive) { playback.queue.remove(film.id) }
-                        } label: {
-                            VStack(alignment: .leading) {
-                                Text(film.name).lineLimit(1)
-                                Text(film.subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-                            }
-                        }
-                    }
+                    Button("Clear Queue", role: .destructive) { confirmingClear = true }
+                        .confirmationDialog("Clear the play queue?", isPresented: $confirmingClear, titleVisibility: .visible) {
+                            Button("Clear Queue", role: .destructive) { playback.queue.clear() }
+                            Button("Cancel", role: .cancel) {}
+                        } message: { Text("The titles will stay in your library.") }
                 }
             }
         }
         .navigationTitle("Play Queue")
     }
+
+    private func play(_ film: Film) {
+        guard let account = library.account(for: film), film.id.hasPrefix(account.id.uuidString + "/") else { return }
+        dismiss()
+        playback.play(.film(film, account))
+    }
 }
 
 struct ViewingMenu: View {
+    @Environment(\.locale) private var locale
     @Environment(Playback.self) private var playback
     @Binding var panel: ViewingPanel?
 
@@ -127,7 +159,7 @@ struct ViewingMenu: View {
         }
         Menu {
             if let date = playback.sleepDeadline {
-                Text("Stops at \(date.formatted(date: .omitted, time: .shortened))")
+                Text("Stops at \(date.formatted(.dateTime.hour().minute().locale(locale)))")
             }
             Button("Off") { playback.setSleepTimer() }
             ForEach([15, 30, 60], id: \.self) { minutes in
@@ -147,6 +179,7 @@ struct ViewingMenu: View {
 }
 
 struct FinishTime: View {
+    @Environment(\.locale) private var locale
     @Environment(Playback.self) private var playback
 
     var body: some View {
@@ -154,11 +187,11 @@ struct FinishTime: View {
             if let item = playback.ticket?.item,
                 let left = ViewingRun.secondsLeft(duration: item.duration, position: playback.position, rate: playback.speed)
             {
-                let time = Date.now.addingTimeInterval(left).formatted(date: .omitted, time: .shortened)
+                let time = Date.now.addingTimeInterval(left).formatted(.dateTime.hour().minute().locale(locale))
                 Text("Finishes at \(time)").accessibilityIdentifier("playback.endTime")
             }
             if let date = playback.sleepDeadline {
-                Label(date.formatted(date: .omitted, time: .shortened), systemImage: "moon.fill")
+                Label(date.formatted(.dateTime.hour().minute().locale(locale)), systemImage: "moon.fill")
             } else if playback.sleepAtEnd {
                 Label("Sleep at end", systemImage: "moon.fill")
             }
@@ -169,6 +202,7 @@ struct FinishTime: View {
 }
 
 struct CaptionStyleSettings: View {
+    @Environment(\.locale) private var locale
     @AppStorage("caption.font") private var font = "system"
     @AppStorage("caption.size") private var size = "standard"
     @AppStorage("caption.color") private var color = "white"
@@ -177,7 +211,7 @@ struct CaptionStyleSettings: View {
 
     var body: some View {
         Section {
-            StyledCaption(text: String(localized: "Subtitle preview"))
+            StyledCaption(text: locale.label("Subtitle preview"))
                 .frame(maxWidth: .infinity, minHeight: 72)
                 .background(.indigo.gradient, in: RoundedRectangle(cornerRadius: 10))
             Picker("Font", selection: $font) {

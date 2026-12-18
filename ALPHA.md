@@ -12,7 +12,7 @@
 
 ## Where the alpha stands
 
-The current development version is **0.1.0 (40)**. [Build 39](docs/BUILD-39.md) covers channel lists, groups and search. The [follow-up on iPhone](design/FEATURE-JOURNEYS.md#iphone-hardware-follow-up) covers the film and episode menus, version choices and two live channels. The [release review](docs/LICENSE-REVIEW-39.md) distinguishes the local iPhone build from the unsigned AVPlayer and hybrid archives. The first public beta is pending.
+The current development version is **0.1.0 (41)**. [Build 39](docs/BUILD-39.md) covers channel lists, groups and search. The [follow-up on iPhone](design/FEATURE-JOURNEYS.md#iphone-hardware-follow-up) covers the film and episode menus, version choices and two live channels. The [release review](docs/LICENSE-REVIEW-39.md) distinguishes the local iPhone build from the unsigned AVPlayer and hybrid archives. The first public beta is pending.
 
 See [builds 32–39](docs/ROADMAP-DELIVERY.md) for earlier source, subtitle, profile and playback checks. The [build 31 playback check](docs/PLAYBACK.md#build-31-viewing-controls) covers cross-episode behaviour on Mac. Future work is listed under [player and library improvements](ROADMAP.md#player-and-library-improvements) and [live TV and discovery](ROADMAP.md#live-tv-and-discovery).
 

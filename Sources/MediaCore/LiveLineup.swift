@@ -31,6 +31,25 @@ public struct LivePreferences: Codable, Equatable, Sendable {
     public var original = false
     // Optional on disk so an encrypted build 38 profile decodes unchanged.
     private var custom: LiveOrganisation?
+    // Channel IDs already contain the source UUID and an opaque station key.
+    // Only the viewer's choice survives a tune, never renderer measurements.
+    private var audioDelays: [String: Int]?
+
+    public func audioDelay(for channelID: String) -> Int {
+        LiveTiming.manualDelay(audioDelays?[channelID] ?? 0)
+    }
+
+    public mutating func setAudioDelay(_ value: Int, for channelID: String) {
+        let delay = LiveTiming.manualDelay(value)
+        if delay == 0 {
+            audioDelays?[channelID] = nil
+            if audioDelays?.isEmpty == true { audioDelays = nil }
+        } else {
+            if audioDelays == nil { audioDelays = [:] }
+            audioDelays?[channelID] = delay
+        }
+    }
+
     public var organisation: LiveOrganisation {
         get { custom ?? .init() }
         set { custom = newValue == LiveOrganisation() ? nil : newValue }
@@ -70,6 +89,8 @@ public struct LivePreferences: Codable, Equatable, Sendable {
         result.positions = positions.filter { validScope($0.key) && allowed($0.value) }
         result.recentIDs = recentIDs.filter(allowed)
         result.visits = visits.filter { allowed($0.key) }
+        result.audioDelays = audioDelays?.filter { allowed($0.key) }
+        if result.audioDelays?.isEmpty == true { result.audioDelays = nil }
         if let lastChannel, !allowed(lastChannel) { result.lastChannel = nil }
         return result
     }

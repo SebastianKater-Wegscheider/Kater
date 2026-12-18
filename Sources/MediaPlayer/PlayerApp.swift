@@ -121,6 +121,10 @@ struct PlayerApp: App {
         playback.didChangeSpeed = { [weak library] film, rate in library?.rememberSpeed(film, rate: rate) }
         playback.savedAudioDelay = { [weak library] ticket in library?.shelf(for: ticket.item)?.audioDelay(for: ticket) ?? 0 }
         playback.didChangeAudioDelay = { [weak library] ticket, value in library?.rememberAudioDelay(ticket, value: value) }
+        playback.savedLiveDelay = { [weak library] id in library?.live.audioDelay(for: id) ?? 0 }
+        playback.didChangeLiveDelay = { [weak library] id, delay in
+            library?.updateLive { $0.setAudioDelay(delay, for: id) }
+        }
         playback.subtitleStorage = { [weak library] ticket in
             guard let library else { return nil }
             let persistent = library.account(for: ticket.item).map { !library.isTemporary($0.id) } ?? true

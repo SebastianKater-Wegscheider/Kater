@@ -95,7 +95,12 @@ struct VersionButtons: View {
 private struct TimingControl: View {
     let value: Int
     let step: Int
+    var limit = 10_000
+    var focusOnOpen = false
     let update: (Int) -> Void
+    #if os(tvOS)
+        @FocusState private var firstStep: Bool
+    #endif
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -117,14 +122,119 @@ private struct TimingControl: View {
     private var offset: some View {
         Text(verbatim: "\(value) ms").monospacedDigit()
             .accessibilityLabel("\(value) milliseconds")
+            .accessibilityIdentifier("timing.offset")
     }
 
     private var earlier: some View {
-        Button("Earlier") { update(value - step) }.disabled(value <= -10_000)
+        Button("Earlier") { update(value - step) }.disabled(value <= -limit)
+            .accessibilityIdentifier("timing.earlier")
+            .accessibilityValue("\(value) milliseconds")
+            #if os(tvOS)
+                .focused($firstStep)
+                .onAppear { if focusOnOpen && value > -limit { firstStep = true } }
+            #endif
     }
 
     private var later: some View {
-        Button("Later") { update(value + step) }.disabled(value >= 10_000)
+        Button("Later") { update(value + step) }.disabled(value >= limit)
+            .accessibilityIdentifier("timing.later")
+            .accessibilityValue("\(value) milliseconds")
+    }
+}
+
+struct LiveTimingAction: View {
+    @Environment(Playback.self) private var playback
+    @Binding var presented: Bool
+
+    var body: some View {
+        if playback.canAdjustLiveAudio {
+            Button { presented = true } label: { Label("Audio timing", systemImage: "waveform") }
+                .accessibilityIdentifier("live.timing")
+        }
+    }
+}
+
+/// Keep the action on the player so the viewer can compare the picture with
+/// the sound after each step without closing a full-screen tvOS sheet.
+struct LiveTimingPanel: View {
+    @Environment(Playback.self) private var playback
+    @Binding var presented: Bool
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            controls.fixedSize(horizontal: false, vertical: true)
+            ScrollView { controls }
+        }
+        #if os(tvOS)
+            .frame(maxWidth: 820)
+            .focusSection()
+        #else
+            .frame(maxWidth: 410)
+        #endif
+        // Leave focused button labels to tvOS so they darken on a light focus fill.
+        .environment(\.colorScheme, .dark)
+        .background(.black.opacity(0.94), in: RoundedRectangle(cornerRadius: 24))
+        .padding()
+        .accessibilityAction(.escape) { presented = false }
+    }
+
+    private var controls: some View {
+        VStack(spacing: 14) {
+            HStack {
+                VStack(alignment: .leading) {
+                    Text("Audio timing").font(.headline).accessibilityAddTraits(.isHeader)
+                    if case .channel(let channel, _) = playback.choice {
+                        Text(verbatim: channel.name).font(.subheadline).foregroundStyle(.white.opacity(0.8)).lineLimit(2)
+                    }
+                }
+                Spacer()
+                Button("Done") { presented = false }
+                    .accessibilityIdentifier("timing.done")
+            }
+            TimingControl(value: playback.audioDelayMS, step: LiveTiming.step, limit: LiveTiming.limit, focusOnOpen: true,
+                update: playback.setAudioDelay)
+            Text("Sound too early? Choose Later.").font(.footnote).foregroundStyle(.white.opacity(0.8))
+            Button("Reset") { playback.setAudioDelay(0) }
+                .disabled(playback.audioDelayMS == 0)
+                .accessibilityIdentifier("timing.reset")
+        }
+        .buttonStyle(.bordered)
+        .padding()
+    }
+}
+
+private struct LiveTimingInfo: View {
+    @Environment(Playback.self) private var playback
+
+    var body: some View {
+        Section("Audio timing") {
+            if let mpv = playback.mpv {
+                let timing = mpv.liveTiming
+                Group {
+                    LabeledContent("Channel offset", value: "\(playback.audioDelayMS) ms")
+                    LabeledContent("A/V drift", value: timing.driftMS.map { "\($0) ms" } ?? "—")
+                    LabeledContent("Presentation delay", value: timing.presentationDelayMS.map { "\($0) ms" } ?? "—")
+                    LabeledContent("Automatic compensation", value: "\(timing.automaticMS) ms")
+                    if let frames = timing.frames {
+                        LabeledContent("Displayed frames", value: String(frames.displayed))
+                        LabeledContent("Dropped frames", value: String(frames.dropped))
+                    } else {
+                        LabeledContent("Displayed frames") {
+                            if !playback.paused && playback.startedAt.duration(to: .now) < .seconds(2) {
+                                Text("Measuring…")
+                            } else {
+                                Text("Unavailable")
+                            }
+                        }
+                    }
+                }.monospacedDigit()
+                Text("These readings cover local playback. Use More → Audio timing to adjust for a TV or soundbar.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else {
+                Text("AVPlayer syncs audio and video automatically. Manual timing is unavailable for this stream.")
+                    .font(.callout)
+            }
+        }
     }
 }
 
@@ -134,6 +244,7 @@ struct PlaybackDetails: View {
     var body: some View {
         NavigationStack {
             List {
+                if playback.choice?.isLive == true { LiveTimingInfo() }
                 Section("Requested playback") {
                     if let ticket = playback.ticket {
                         LabeledContent("Player", value: ticket.engine.rawValue)

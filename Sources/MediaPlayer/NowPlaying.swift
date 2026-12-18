@@ -18,6 +18,7 @@ struct NowPlaying: View {
     @State private var visible = true
     @State private var languages = false
     @State private var info = false
+    @State private var timing = false
     @State private var browsing = false
     #if os(tvOS)
         @FocusState private var browserFocused: Bool
@@ -105,7 +106,7 @@ struct NowPlaying: View {
                             .onContinuousHover { event in if case .active = event { showControls() } }
                             .onTapGesture { playback.toggle(); showControls() }
                         #else
-                            .focusable(!showingControls)
+                            .focusable(!showingControls && !timing)
                             .onTapGesture { showControls() }
                         #endif
                 } else if playback.issue == nil, attachSurface {
@@ -196,7 +197,10 @@ struct NowPlaying: View {
                         .padding(.trailing, 24).padding(.bottom, captionInset + 54)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
-                if showingControls {
+                if timing && playback.canAdjustLiveAudio {
+                    LiveTimingPanel(presented: $timing)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                } else if showingControls {
                     if !solid {
                         LinearGradient(colors: [.black.opacity(0.75), .clear], startPoint: .top, endPoint: .bottom)
                             .frame(height: controlShadeHeight)
@@ -244,6 +248,7 @@ struct NowPlaying: View {
                                     browserButton("Episodes").labelStyle(.iconOnly)
                                 }
                                 Menu {
+                                    LiveTimingAction(presented: $timing)
                                     Button { info = true } label: { Label("Playback Info", systemImage: "info.circle") }
                                     LiveSeekButtons()
                                     ViewingMenu(panel: $panel)
@@ -340,6 +345,11 @@ struct NowPlaying: View {
             }
         }
         #if !os(iOS)
+            .onChange(of: timing) { _, open in
+                if open { timer?.cancel() } else { showControls() }
+            }
+            .onChange(of: playback.startedAt) { _, _ in timing = false }
+            .onChange(of: playback.ready) { _, ready in if !ready { timing = false } }
             .sheet(isPresented: $browsing) {
                 PlayerBrowser()
                     #if os(macOS)
@@ -363,12 +373,15 @@ struct NowPlaying: View {
             }
         #endif
         #if os(tvOS)
-            .onExitCommand { playback.stop() }
+            .onExitCommand {
+                if timing { timing = false } else { playback.stop() }
+            }
             .onPlayPauseCommand {
                 playback.toggle()
                 showControls()
             }
             .onMoveCommand { direction in
+                guard !timing else { return }
                 if playback.mpv != nil, !showingControls {
                     if direction == .left { playback.seek(-10) }
                     if direction == .right { playback.seek(10) }
@@ -395,6 +408,10 @@ struct NowPlaying: View {
                         event.window?.attachedSheet == nil,
                         event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
                     else { return event }
+                    if timing {
+                        if event.type == .keyDown, event.keyCode == 53 { timing = false; return nil }
+                        return event
+                    }
                     if event.type == .scrollWheel {
                         guard playback.ticket != nil, playback.ready, UserDefaults.standard.bool(forKey: "mac.scrollSeek"),
                             !browsing, !info, !languages, panel == nil else { return event }

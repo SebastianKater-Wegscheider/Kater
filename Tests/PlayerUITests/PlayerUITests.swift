@@ -949,6 +949,97 @@ final class PlayerUITests: XCTestCase {
         #endif
     }
 
+    #if targetEnvironment(simulator)
+        /// Requires the hybrid project and scripts/provider.py.
+        func testLiveAudioTiming() throws {
+            continueAfterFailure = false
+            let app = XCUIApplication()
+            app.launchArguments = ["--local-fixtures", "--muted", "-playback.avPlayerOnly", "NO"]
+            #if os(tvOS)
+                app.launchArguments += ["-AppleLanguages", "(de)", "-language.interface", "en"]
+                let field = app.buttons["featured.play"].firstMatch
+            #else
+                app.launchArguments += ["--live-tab", "-AppleLanguages", "(en)", "-language.interface", "de"]
+                let field = app.buttons["channel.Field One"].firstMatch
+            #endif
+            app.launch()
+            let options = app.buttons["playback.options"].firstMatch
+            let earlier = app.buttons["timing.earlier"].firstMatch
+            let later = app.buttons["timing.later"].firstMatch
+            let reset = app.buttons["timing.reset"].firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 45))
+            #if os(tvOS)
+                let remote = XCUIRemote.shared
+                if !field.hasFocus { remote.press(.right) }
+                XCTAssertTrue(field.hasFocus)
+                remote.press(.select)
+                XCTAssertTrue(options.waitForExistence(timeout: 40))
+                let browse = app.buttons["playback.browse"].firstMatch
+                // tvOS gives the native menu's inner view focus.
+                let menuFocus = options.otherElements.firstMatch
+                var onOptions: Bool { options.hasFocus || (menuFocus.exists && menuFocus.hasFocus) }
+                if !onOptions && !browse.hasFocus && !app.buttons["playback.close"].hasFocus {
+                    remote.press(.up)
+                }
+                if app.buttons["playback.close"].hasFocus { remote.press(.right) }
+                if browse.hasFocus { remote.press(.right) }
+                XCTAssertTrue(onOptions)
+                remote.press(.select)
+                record("TV live options")
+                remote.press(.select)
+                XCTAssertTrue(earlier.wait(for: \.hasFocus, toEqual: true, timeout: 8), app.debugDescription)
+                remote.press(.right)
+                XCTAssertTrue(later.hasFocus)
+                remote.press(.select)
+                XCTAssertTrue(reset.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+                record("TV audio timing")
+                remote.press(.left)
+                XCTAssertTrue(earlier.hasFocus)
+                remote.press(.select)
+                XCTAssertTrue(reset.wait(for: \.isEnabled, toEqual: false, timeout: 5))
+                remote.press(.menu)
+                XCTAssertTrue(options.waitForExistence(timeout: 5))
+                remote.press(.menu)
+                XCTAssertTrue(field.wait(for: \.hasFocus, toEqual: true, timeout: 8))
+            #else
+                func adjust() {
+                    XCTAssertTrue(options.wait(for: \.isHittable, toEqual: true, timeout: 40))
+                    options.tap()
+                    let menu = app.buttons["live.timing"].firstMatch
+                    XCTAssertTrue(menu.waitForExistence(timeout: 8))
+                    menu.tap()
+                    XCTAssertTrue(later.wait(for: \.isHittable, toEqual: true, timeout: 10))
+                    XCTAssertEqual(later.label, "Später")
+                }
+                field.tap()
+                adjust()
+                XCTAssertFalse(reset.isEnabled)
+                later.tap()
+                XCTAssertTrue(reset.isEnabled)
+                record("Live audio timing")
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    XCTAssertGreaterThan(later.frame.minY, app.windows.firstMatch.frame.midY)
+                }
+                earlier.tap()
+                XCTAssertFalse(reset.isEnabled)
+                later.tap()
+                app.buttons["timing.done"].firstMatch.tap()
+                app.buttons["playback.close"].firstMatch.tap()
+                XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 10))
+                field.tap()
+                adjust()
+                XCTAssertTrue(reset.isEnabled)
+                reset.tap()
+                XCTAssertFalse(reset.isEnabled)
+                app.buttons["timing.done"].firstMatch.tap()
+                options.tap()
+                app.buttons["playback.info"].firstMatch.tap()
+                XCTAssertTrue(app.staticTexts["Angezeigte Bilder"].firstMatch.waitForExistence(timeout: 8))
+                record("Live playback diagnostics")
+            #endif
+        }
+    #endif
+
     func testLiveTV() async throws {
         let app = try launch()
         let field = app.buttons["channel.Field One"]

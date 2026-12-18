@@ -24,6 +24,7 @@
         @State private var interaction = 0
         @State private var preview: Double?
         @State private var info = false
+        @State private var timing = false
         @State private var locked = false
         @State private var initialBrightness: CGFloat?
         @State private var screen: UIScreen?
@@ -50,7 +51,10 @@
             .sheet(isPresented: $info) { PlaybackDetails().preferredColorScheme(.dark) }
             .onChange(of: info) { _, _ in reveal() }
             .persistentSystemOverlays(shown || portrait ? .automatic : .hidden)
-            .accessibilityAction(.escape) { playback.stop() }
+            .accessibilityAction(.escape) {
+                if timing { timing = false } else { playback.stop() }
+            }
+            .onChange(of: timing) { _, _ in reveal() }
             .onChange(of: holding) { _, value in playback.holdForDoubleSpeed(value && !locked) }
             .onDisappear { playback.holdForDoubleSpeed(false) }
             .onChange(of: presented) { _, shown in if shown { reveal() } }
@@ -63,10 +67,12 @@
                 reveal()
             }
             .onChange(of: playback.startedAt) { _, _ in
+                timing = false
                 preview = nil
                 reveal()
             }
             .onChange(of: playback.ready, initial: true) { _, ready in
+                if !ready { timing = false }
                 if ready {
                     reveal()
                 }
@@ -96,11 +102,16 @@
             return VStack(spacing: 0) {
                 if portrait {
                     portraitHeader.frame(height: headerHeight)
+                        .allowsHitTesting(!timing).accessibilityHidden(timing)
                 }
                 pictureAndGestures
                     .frame(height: portrait ? videoHeight : nil)
                 if portrait {
-                    portraitControls
+                    if timing {
+                        LiveTimingPanel(presented: $timing).frame(maxHeight: .infinity)
+                    } else {
+                        portraitControls
+                    }
                 }
             }
             .frame(width: available.width, height: available.height)
@@ -140,7 +151,7 @@
                             screen.brightness = min(1, max(0.03, (initialBrightness ?? screen.brightness) - change))
                         }.onEnded { _ in initialBrightness = nil })
                         .accessibilityHidden(true)
-                    if !portrait && shown {
+                    if !portrait && shown && !timing {
                         let length = min(170, max(90, area.size.height - 185))
                         VolumeSlider().frame(width: length, height: 36)
                             .rotationEffect(.degrees(-90)).frame(width: 40, height: length)
@@ -148,7 +159,7 @@
                             .accessibilityLabel("Volume")
                     }
                 }
-                .allowsHitTesting(!locked)
+                .allowsHitTesting(!locked && !timing)
                 .ignoresSafeArea(edges: portrait ? [] : .all)
                 if portrait {
                     if let text = playback.displayedCaption, playback.ready {
@@ -158,6 +169,9 @@
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: captionPosition == "top" ? .top : .bottom)
                             .allowsHitTesting(false)
                     }
+                } else if timing {
+                    LiveTimingPanel(presented: $timing)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
                 } else {
                     overlayControls
                 }
@@ -274,6 +288,7 @@
 
         private var options: some View {
             Menu {
+                LiveTimingAction(presented: $timing)
                 Button { info = true } label: { Label("Playback Info", systemImage: "info.circle") }
                     .accessibilityIdentifier("playback.info")
                 LiveSeekButtons()

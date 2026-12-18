@@ -1,0 +1,33 @@
+# Live TV audio timing · build 41
+
+**Task.** During a match on Arena, the viewer hears the whistle before the referee blows it. Open More, choose Audio timing and press Later until the sound matches. The picture must stay visible and playback must continue. Done or Back closes the controls. Leave Arena, try another channel, return and reset the original offset.
+
+**Acceptance criteria.** Each step moves sound by 50 ms without a new stream request. Earlier reverses Later. Reset removes the channel preference. A saved source remembers the adjustment locally in this profile. Temporary sources keep it in memory. An automatic clock correction must never edit this preference. Diagnostics must distinguish video rendered by the local player from frame rate metadata, incoming packets and soundbar latency. Missing measurements stay unknown. AVPlayer must explain when a manual adjustment is unavailable. Reconnection closes stale controls.
+
+## Before implementation
+
+A Mac window with a synthetic local MPEG-TS channel showed the player, route, decoder and buffer in Playback Info. It had no live timing action. The existing film control required a file ticket.
+
+The editable local file `design/Live Audio Timing.figcraft` has four starting frames, **iPhone-00**, **iPad-00**, **Mac-00** and **TV-00**. Follow 01 → 02 → 03 to delay audio, 04 to advance it, then Done or Escape to return. Try 05 → 06 → 05 → 13 → 03 to review the saved value. Frames 07–10 simulate measurement, correction and missing data, 11 covers HLS, and 12 covers loss and retry. The review uses fictional channels. Click the pitch to simulate loss and the diagnostics to advance readings.
+
+FigCraft CLI opened all 64 frames in Present mode. The graph check found 224 valid interactions, reachable destinations and routes back on each platform. I reviewed the exported layouts and corrected the earlier-sound return path and the second visit to More. The prototype samples a single step each way. The app allows repeated taps. Use the existing native Earlier and Later buttons, retain the picture for comparison, show the channel name and separate measurements from the adjustment. Keep iPhone portrait controls below the picture. Use a compact panel on iPad and Mac, Escape on Mac, and keep remote focus on the active button on TV. Back must dismiss the panel before leaving playback. CarPlay adds no task while driving. Its existing controls and restrictions remain in place.
+
+## Local playback evidence
+
+| Step | FigCraft | Native comparison |
+| --- | --- | --- |
+| Check sync before opening a sheet | [TV, Later focused](previews/tv-live-timing.png) and [portrait on iPhone](previews/iphone-live-timing.png) | [German Mac panel](native/mac-live-timing.png) |
+| Inspect local video | [Playback Info](previews/mac-live-info.png) | [Mac before](native/mac-live-info-before.png), [direct playback](native/mac-live-info.png), [HLS](native/mac-live-hls.png) |
+
+The Mac harness mounted the SwiftUI player in a window and served a muted 50 fps transport stream on loopback. It changed Arena by +50 ms, paused and resumed, changed a second station by −100 ms, returned to each and verified the reset after another round trip. The request log showed one connection per tune. HLS stayed on AVPlayer and rejected manual changes. Separate German dark and English light captures showed native sizing, an additional presentation-delay row and the existing route details below the readings. The native panel keeps Done visible and can scroll when it is too tall.
+
+The playback clock and the video output have different jobs. mpv uses audio as master and synchronises the video timestamps. Its residual already reflects the requested offset. The additional correction uses the renderer’s accumulated presentation delay divided by displayed frames over each measurement interval. It needs three consistent intervals of at least 60 ms with a settled playback clock and few dropped frames. The absolute correction is capped at 200 ms. Three intervals at or below 30 ms release it. It never writes the channel preference. The local renderer count is total frames less drops on MPVUI’s video layer. This cannot measure subsequent HDMI processing, a soundbar or sync errors baked into the programme.
+
+The Mac run exercised real counters. The test video did not reproduce a sustained presentation delay. Deterministic tests supply that condition, noisy measurements, excessive drops, missing values, counter resets and latency recovery. Pausing during a sample exposed a race with queued transport commands. The revised player invalidates in-flight readings and waits one second after pausing or seeking before accepting a new sample. The Mac retune sequence passed again.
+
+## Verification and remaining review
+
+- On the Apple TV 4K simulator, the XCTest remote opened [More](native/tv-live-options.png), adjusted the [live picture](native/tv-live-timing.png) in both directions and pressed Back twice. The first press restored the controls, the second restored focus to Watch live. The first run exposed pale text on the focused button. Allowing tvOS to set the foreground and strengthening the hint fixed the contrast in the repeat capture. The TV run used English app copy with German system language arguments.
+- The storage-enabled Swift run reported 182 core tests, including nine skipped fixture cases. Both optional mpv tests were skipped in that run. A separate fixture run of `mpvLiveTransport` passed two HD feeds, unmarked transport and burst delivery, including the frame and clock assertions. The AVPlayer-only Mac build also compiled. See [the user guide](../docs/GUIDE.md#adjust-live-audio) for the controls and limits.
+- Debug builds cover Mac, tvOS Simulator and the universal iOS Simulator app. The string check covered 945 entries, including 766 compiler keys and 123 dynamic keys with overlap. A native Mac harness used German app copy with English language arguments and also rendered English. There is no physical Apple TV or soundbar result for this change. The simulator used a muted synthetic test pattern. No judgement of audible sync was made.
+- The iPhone simulator reported a data migration failure twice. Both attempts were stopped before a usable UI session. The iPad and iPhone interaction review remains open, including rotation, compact widths, large Dynamic Type, increased contrast, VoiceOver and reduced motion. Verify keyboard navigation and Escape in a real Mac window, try reconnect with the panel open, and check remote focus and perceived sync at viewing distance on hardware. No uncoached participant has tested this flow, so no first wrong turn has been recorded.

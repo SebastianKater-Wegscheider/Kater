@@ -386,6 +386,17 @@
         }
       }
     },
+    "A/V drift": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A/V-Abweichung"
+          }
+        }
+      }
+    },
     "AVPlayer could not open the original stream. Retried with mpv.": {
       "extractionState": "manual",
       "localizations": {
@@ -404,6 +415,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nur AVPlayer"
+          }
+        }
+      }
+    },
+    "AVPlayer syncs audio and video automatically. Manual timing is unavailable for this stream.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AVPlayer synchronisiert Bild und Ton automatisch. Bei diesem Stream lässt sich der Tonversatz nicht manuell einstellen."
           }
         }
       }
@@ -881,6 +903,17 @@
         }
       }
     },
+    "Automatic compensation": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatischer Ausgleich"
+          }
+        }
+      }
+    },
     "Automatic selects AVPlayer or MPV to suit the file.": {
       "extractionState": "manual",
       "localizations": {
@@ -1196,6 +1229,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sendergruppen"
+          }
+        }
+      }
+    },
+    "Channel offset": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tonversatz für diesen Sender"
           }
         }
       }
@@ -2494,6 +2538,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Schließen"
+          }
+        }
+      }
+    },
+    "Displayed frames": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angezeigte Bilder"
           }
         }
       }
@@ -4445,6 +4500,17 @@
         }
       }
     },
+    "Measuring…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messung läuft …"
+          }
+        }
+      }
+    },
     "Media Libraries": {
       "extractionState": "manual",
       "localizations": {
@@ -6205,6 +6271,17 @@
         }
       }
     },
+    "Presentation delay": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bildverzögerung"
+          }
+        }
+      }
+    },
     "Preview TV Guide": {
       "extractionState": "manual",
       "localizations": {
@@ -6993,6 +7070,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erneut einlesen"
+          }
+        }
+      }
+    },
+    "Reset": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurücksetzen"
           }
         }
       }
@@ -8174,6 +8262,17 @@
         }
       }
     },
+    "Sound too early? Choose Later.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton zu früh? Wähle „Später“."
+          }
+        }
+      }
+    },
     "Source": {
       "extractionState": "manual",
       "localizations": {
@@ -8918,6 +9017,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Angaben bleiben auf diesem Gerät. Es wird nichts automatisch gesendet."
+          }
+        }
+      }
+    },
+    "These readings cover local playback. Use More → Audio timing to adjust for a TV or soundbar.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Messwerte gelten für die lokale Wiedergabe. Unter „Mehr → Tonversatz“ kannst du die Verzögerung von Fernseher oder Soundbar ausgleichen."
           }
         }
       }

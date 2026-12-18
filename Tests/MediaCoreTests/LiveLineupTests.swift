@@ -59,6 +59,7 @@ func encryptedLiveSettingsSurviveRelaunchWithoutEmbeddingTheGuide() async throws
     var state = LivePreferences()
     state.pinned = ["Private station"]
     state.visited("sample")
+    state.setAudioDelay(150, for: "sample")
     try await vault.saveLivePreferences(state)
     let fresh = Vault(service: service)
     #expect(try await fresh.livePreferences() == state)
@@ -163,6 +164,7 @@ func encryptedLiveSettingsSurviveRelaunchWithoutEmbeddingTheGuide() async throws
     let restored = try JSONDecoder().decode(LivePreferences.self, from: data)
     #expect(restored.scope == LivePreferences.favourites)
     #expect(restored.recentIDs == ["sample"])
+    #expect(restored.audioDelay(for: "sample") == 0)
     #expect(restored.organisation == LiveOrganisation())
 }
 

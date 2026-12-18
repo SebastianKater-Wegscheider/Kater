@@ -17,6 +17,7 @@ import SwiftUI
     var duration: Double { get }
     var liveWindow: ClosedRange<Double>? { get }
     var liveIssue: PlaybackIssue? { get }
+    var liveTiming: LiveTiming { get }
     func waitForClose() async
     var rate: Double { get }
     var buffered: Double { get }
@@ -135,6 +136,8 @@ final class Playback {
     private(set) var captions: Captions?
     var savedAudioDelay: ((Ticket) -> Int)?
     var didChangeAudioDelay: ((Ticket, Int) -> Void)?
+    var savedLiveDelay: ((String) -> Int)?
+    var didChangeLiveDelay: ((String, Int) -> Void)?
     private(set) var sound: SoundPreset = .original
     func setSound(_ preset: SoundPreset) {
         guard let mpv else { return }
@@ -144,8 +147,21 @@ final class Playback {
 
     private(set) var audioDelayMS = 0
 
+    var canAdjustLiveAudio: Bool {
+        ready && mpv != nil && liveRoute == .transport && choice?.isLive == true
+    }
+
     func setAudioDelay(_ value: Int) {
-        guard let mpv, let ticket else { return }
+        guard let mpv else { return }
+        if canAdjustLiveAudio, case .channel(let channel, _) = choice {
+            let delay = LiveTiming.manualDelay(value)
+            guard delay != audioDelayMS else { return }
+            audioDelayMS = delay
+            mpv.setAudioDelay(delay)
+            didChangeLiveDelay?(channel.id, delay)
+            return
+        }
+        guard let ticket else { return }
         audioDelayMS = min(10_000, max(-10_000, value))
         mpv.setAudioDelay(audioDelayMS)
         didChangeAudioDelay?(ticket, audioDelayMS)
@@ -948,6 +964,11 @@ final class Playback {
                     extendedWindow: UserDefaults.standard.bool(forKey: ViewingPreferences.liveHistory))
                 mpv = session
                 try await session.openLive()
+                try Task.checkCancellation()
+                if case .channel(let channel, _) = choice {
+                    audioDelayMS = LiveTiming.manualDelay(savedLiveDelay?(channel.id) ?? 0)
+                    session.setAudioDelay(audioDelayMS)
+                }
             } else if let ticket {
                 session = try MPVSession(muted: player.isMuted, ticket: ticket)
                 mpv = session
@@ -1445,6 +1466,7 @@ final class Playback {
             controls.end()
         #endif
         stopMPV()
+        audioDelayMS = 0
         player.pause()
         player.replaceCurrentItem(with: nil)
         if issue == nil { endStream() }

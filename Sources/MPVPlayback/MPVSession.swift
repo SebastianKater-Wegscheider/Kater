@@ -1,3 +1,4 @@
+import AVFoundation
 import MediaCore
 import MPVUI
 import SwiftUI
@@ -29,6 +30,13 @@ public final class MPVSession {
 
     private let certificate: URL?
     private let input: LiveInput?
+    private let renderer = LiveRenderer()
+    @ObservationIgnored private var timingTask: Task<Void, Never>?
+    @ObservationIgnored private var manualDelayMS = 0
+    @ObservationIgnored private var timingGeneration = 0
+    @ObservationIgnored private var settlingUntil = ContinuousClock.now
+    @ObservationIgnored private weak var lastLayer: AVSampleBufferDisplayLayer?
+    public private(set) var liveTiming = LiveTiming()
     public var liveIssue: PlaybackIssue? {
         guard let input else { return nil }
         // Continuous responses can end cleanly at the HTTP layer. A paused
@@ -81,6 +89,11 @@ public final class MPVSession {
                 options["ao"] = "audiounit,avfoundation"
             #endif
             options["audio-buffer"] = "0.2"
+            // Keep the audio clock as master. mpv corrects timestamp drift
+            // continuously and can skip late pictures without discarding audio.
+            options["video-sync"] = "audio"
+            options["framedrop"] = "vo"
+            options["initial-audio-sync"] = "yes"
         }
         if let root {
             let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pem")
@@ -118,12 +131,18 @@ public final class MPVSession {
     }
 
     deinit {
+        timingTask?.cancel()
         if let certificate { try? FileManager.default.removeItem(at: certificate) }
     }
 
     public func surface(fill: Bool = false) -> some View {
         let aspect = player.mediaInformation.presentationDimensions?.aspectRatio
         return MPVVideoPlayer(player: player)
+            .background {
+                if input != nil {
+                    LiveRendererAnchor(renderer: renderer).allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
             .aspectRatio(aspect.map { CGFloat($0) }, contentMode: fill ? .fill : .fit)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
@@ -140,7 +159,10 @@ public final class MPVSession {
             try Task.checkCancellation()
             if let issue = input.issue { throw issue }
             if player.state.isTerminal { throw PlaybackIssue.unsupported }
-            if player.isPlaybackReady && player.hasVideoFrame { return }
+            if player.isPlaybackReady && player.hasVideoFrame {
+                monitorTiming()
+                return
+            }
             if ContinuousClock.now >= deadline { throw PlaybackIssue.startupTimeout }
             try await Task.sleep(for: .milliseconds(15))
         }
@@ -215,13 +237,74 @@ public final class MPVSession {
         player.setProperty("af", to: mode.filter)
     }
 
-    public func setAudioDelay(_ ms: Int) { player.setAudioDelay(.milliseconds(ms)) }
+    private func monitorTiming() {
+        player.setDiagnosticsEnabled(true)
+        timingTask?.cancel()
+        timingTask = Task { [weak self] in
+            var last = ContinuousClock.now
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                guard let self else { return }
+                let now = ContinuousClock.now
+                if now - last > .milliseconds(1500) { resetTiming() }
+                last = now
+                await sampleTiming()
+            }
+        }
+    }
+
+    private func sampleTiming() async {
+        guard ContinuousClock.now >= settlingUntil else { return }
+        guard player.state == .playing, !paused, rate == 1, player.hasVideoFrame else {
+            resetTiming()
+            return
+        }
+        let layer = renderer.layer(for: player)
+        if lastLayer !== layer {
+            resetTiming()
+            lastLayer = layer
+        }
+        let generation = timingGeneration
+        let metrics = await layer?.sampleBufferRenderer.videoPerformanceMetrics
+        guard !Task.isCancelled, generation == timingGeneration, player.state == .playing, !paused else { return }
+        let frames = metrics.flatMap {
+            LiveVideoFrames(total: $0.totalNumberOfFrames, dropped: $0.numberOfDroppedFrames,
+                accumulatedDelay: $0.totalAccumulatedFrameDelay)
+        }
+        let previous = liveTiming.automaticMS
+        liveTiming.sample(frames, drift: player.playbackDiagnostics.audioVideoDriftSeconds)
+        if previous != liveTiming.automaticMS { applyDelay() }
+    }
+
+    private func resetTiming(settling: Bool = false) {
+        guard input != nil else { return }
+        // MPVUI queues transport commands. Don't let a pre-pause or pre-seek
+        // reading repopulate the baseline before that command takes effect.
+        if settling { settlingUntil = .now + .seconds(1) }
+        timingGeneration &+= 1
+        let corrected = liveTiming.automaticMS != 0
+        liveTiming = LiveTiming()
+        if corrected { applyDelay() }
+    }
+
+    private func applyDelay() {
+        player.setAudioDelay(.milliseconds(manualDelayMS + liveTiming.automaticMS))
+    }
+
+    public func setAudioDelay(_ ms: Int) {
+        manualDelayMS = ms
+        applyDelay()
+    }
     public func setSubtitleDelay(_ ms: Int) { player.setSubtitleDelay(.milliseconds(ms)) }
     public func play() { player.play() }
-    public func pause() { player.pause() }
+    public func pause() {
+        resetTiming(settling: true)
+        player.pause()
+    }
     public func setRate(_ rate: Double) { player.setPlaybackRate(rate) }
 
     public func seek(to seconds: Double) async throws -> Double {
+        resetTiming(settling: true)
         let result = try await player.seekAndWait(to: .seconds(seconds))
         return result.position.time
     }
@@ -229,6 +312,8 @@ public final class MPVSession {
     public func waitForClose() async { await input?.waitForClose() }
 
     public func stop() {
+        timingTask?.cancel()
+        timingTask = nil
         input?.stop()
         subtitles?.cancel()
         subtitles = nil

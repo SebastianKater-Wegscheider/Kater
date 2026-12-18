@@ -2,7 +2,7 @@
 
 [About Kater](../README.md) · [Mac setup](#try-it-on-mac) · [Jellyfin](#jellyfin-quick-connect) · [Playback settings](#jellyfin-playback-on-a-low-power-server) · [Live TV](#live-tv-and-the-programme-guide) · [Builds](#building-and-testing)
 
-These instructions cover Kater **0.1.0 (40)** from source. The [AVPlayer-only project](TESTFLIGHT.md) omits mpv. The [hybrid project](LGPL-BUILD.md) builds its own copy of mpv and FFmpeg. Run all commands from the repository root.
+These instructions cover Kater **0.1.0 (41)** from source. The [AVPlayer-only project](TESTFLIGHT.md) omits mpv. The [hybrid project](LGPL-BUILD.md) builds its own copy of mpv and FFmpeg. Run all commands from the repository root.
 
 ## Try it on Mac
 
@@ -241,6 +241,14 @@ When an Xtream account allows one stream and offers both MPEG-TS and HLS, Kater 
 Quick channel steps update the pending station immediately and tune after 95 ms without further input while playback is running. Direct picks start immediately. **More** offers live seeking within the current stream’s seekable range, including the programme start when the guide and stream clock match. The optional extended MPEG-TS history keeps roughly one minute in memory, subject to segment size and bitrate. HLS history depends on the provider. Closing the stream discards the buffer.
 
 In the player, use **Last Channel** to return to the previously opened station. The guide offers **Restart** and past programmes for playlists with a supported catch-up template and an advertised replay window. Kater uses at most seven days of available XMLTV history. A replay link must stay on the stream’s origin. Providers can expire an item early.
+
+### Adjust live audio
+
+On a direct MPEG-TS channel playing through mpv, open **More (…) → Audio timing**. If the whistle sounds before you see it, press **Later**. If the sound follows the picture, press **Earlier**. Each press changes the sound by 50 ms, up to two seconds either way. The picture keeps playing. Choose **Done** or press Back on Apple TV or Escape on Mac to return. **Reset** clears this channel’s adjustment.
+
+The offset stays in the current profile on this device for saved sources. A temporary connection keeps it in memory. Different stream entries, including quality variants with distinct channel IDs, have separate adjustments. AVPlayer manages timing automatically for HLS and relay playback. Its controls omit manual timing.
+
+**More → Playback Info** shows the local clock difference and the sample-buffer renderer’s displayed and dropped frames where available. Presentation delay measures how late frames appeared relative to their scheduled time. The player compensates for sustained late presentation separately from your channel offset. Measurements and automatic compensation expire with the session. A dash means no usable measurement. A TV or soundbar can introduce additional delay that the player cannot measure.
 
 ### Watch two live channels
 

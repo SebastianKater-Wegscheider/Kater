@@ -1,5 +1,7 @@
 # mpv and FFmpeg in Kater
 
+See the [build 39 release licence review](LICENSE-REVIEW-39.md) for the archive checks, supporting libraries, service terms and separate decisions for GitHub and Apple distribution.
+
 14 December 2026 · Kater 0.1.0 · Technical review for TestFlight and the App Store
 
 The [hybrid build](LGPL-BUILD.md) implements option A with a separate LGPL profile. The [AVPlayer project](../testflight.yml) remains available without bundled native playback libraries. The GPL development build and the local distribution candidate use different components. Distribution still requires the evidence listed below. Kater’s original code uses the [MPL 2.0](KATER-LICENSE.md). This technical review does not replace legal advice.

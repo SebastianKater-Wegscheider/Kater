@@ -42,7 +42,7 @@ If a playing live channel loses its connection, Kater closes the old stream and 
 On iPhone and iPad, start with any supported source. A Jellyfin connection alone also allows access to the [sample guide](#live-tv-and-the-programme-guide).
 
 <p align="center">
-  <a href="images/iphone-welcome.jpg"><img src="images/iphone-welcome.jpg" width="30%" alt="Kater welcome screen with Jellyfin, M3U playlist and Xtream Codes options"></a>
+  <a href="images/iphone-welcome.jpg"><img src="images/iphone-welcome.jpg" width="30%" alt="Choose Jellyfin, Emby, Plex, Live TV or Files &amp; Folders on the first launch"></a>
   <a href="images/iphone-library.jpg"><img src="images/iphone-library.jpg" width="30%" alt="The Library tab after connecting a sample Jellyfin library"></a>
 </p>
 

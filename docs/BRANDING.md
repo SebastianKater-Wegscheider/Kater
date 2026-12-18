@@ -28,7 +28,7 @@ For a new set, use an isolated build with a fictional library. Keep the episode,
 
 <img src="../Config/Kater.png" width="100" alt="Kater app icon with a triangular play cutout">
 
-[Config/Kater.icon](../Config/Kater.icon) is the Icon Composer document for iPhone, iPad and Mac. Its [vector artwork](../Config/Kater.icon/Assets/Kater.svg) defines the silhouette, transparent play cutout and diagonal graphite gradient. Icon Composer applies a silver gradient in dark mode and controls the highlight and shadow in both appearances. Clear and tinted appearances use the system glass treatment. The welcome screen uses the SVG as a template image.
+[Config/Kater.icon](../Config/Kater.icon) is the Icon Composer document for iPhone, iPad and Mac. Its [vector artwork](../Config/Kater.icon/Assets/Kater.svg) defines the silhouette, transparent play cutout and diagonal graphite gradient. Icon Composer applies a silver gradient in dark mode and controls the highlight and shadow in both appearances. Clear and tinted appearances use the system glass treatment.
 
 After editing the SVG, run `swift scripts/icon.swift` from the repository root to regenerate the Apple TV Home and Store layers and both Top Shelf sizes. To refresh the icon preview and test image with the selected Xcode installation, run
 

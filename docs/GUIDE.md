@@ -179,14 +179,13 @@ In **Home & Search**, enable **Hide Spoilers** to blur unwatched episode stills 
 
 ### Online subtitles
 
-Open **Playback Info → OpenSubtitles** while a film or episode is playing. Enter an authorised application API key and choose a language. An optional account login uses the account’s allowance. **Save Settings** stores the key and session in this profile’s Keychain. The account password is used only during sign-in. No shared key ships with Kater. The [build 34 checks](BUILD-34.md) use simulated service replies.
+Build 40 disables OpenSubtitles searches and automatic downloads, including for previously configured profiles. You do not need an API key. Use **Audio & Subtitles** to choose a server or embedded track as usual.
 
-1. For a direct file, choose **Search by File**. Kater computes a fingerprint from its size and the first and last 64 KiB. The service receives the fingerprint and language. File paths, source addresses and media credentials stay out of the query. A file without byte-range support or a converted stream needs a manually entered title. Any title entered for search also goes to OpenSubtitles.
-2. Choose a release and confirm **Download Preview**. A preview can spend one download. Check the sample lines and timings before choosing **Use Subtitle**. Applying that preview uses the same data. The download balance appears when supplied by the service.
-3. Adjust **Playback Info → Subtitle timing** in 100 ms steps. **Return to Original Subtitles** restores the original track and its timing. **Use Saved Subtitle** switches back. Remembered sources keep the chosen text and offset encrypted on this device for the selected version. A temporary source keeps them for this playback session.
-4. **Remove Subtitle** deletes the saved text and timing and prevents the next play from downloading it again. **Allow Automatic Downloads Again for This File** lifts that restriction. **Sources → Services & Privacy → Forget OpenSubtitles Access** asks for confirmation before it clears the profile’s key, sign-in and automatic settings. Saved tracks can still be used or removed individually.
+If you saved a subtitle in an earlier build, open the same version of the film or episode and choose **Playback Info → Saved subtitle**. Select **Use Saved Subtitle** to check the file and use that copy. A direct file with a previously enabled matching track can still restore it automatically. A file check can read part of the media from your own server. No fingerprint goes to OpenSubtitles.
 
-**Automatically Download for This Source** starts off. Enable it only on a remembered source with a direct file. The selected language is stored independently for each enabled source. With no existing track selected, Kater looks for a single eligible match by fingerprint and language. Ambiguous results, incomplete result pages, machine translations and foreign-parts-only tracks require manual selection. A changed file requires a fresh match. A manually selected track without a fingerprint needs manual activation on replay.
+Adjust **Subtitle timing** in Playback Info in 100 ms steps. **Return to Original Subtitles** restores the original track. Confirm **Remove Subtitle** to delete that copy and its timing.
+
+When playback has stopped, **Sources → Services & Privacy → Forget OpenSubtitles Access** clears the current profile’s old key, sign-in and automatic settings after confirmation. The option only appears for profiles with stored access. This keeps the saved tracks on this device. Manage any remote sessions and keys directly with the provider.
 
 ## Jellyfin playback on a low-power server
 

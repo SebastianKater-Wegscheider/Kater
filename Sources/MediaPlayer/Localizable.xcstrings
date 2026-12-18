@@ -441,17 +441,6 @@
         }
       }
     },
-    "Account password": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Accountpasswort"
-          }
-        }
-      }
-    },
     "Add %@ to favourites": {
       "extractionState": "manual",
       "localizations": {
@@ -668,17 +657,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle Jahre"
-          }
-        }
-      }
-    },
-    "Allow Automatic Downloads Again for This File": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatische Downloads für diese Datei wieder erlauben"
           }
         }
       }
@@ -903,28 +881,6 @@
         }
       }
     },
-    "Automatic downloads require a remembered source and a direct file.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatische Downloads erfordern eine gesicherte Quelle und eine direkt abspielbare Datei."
-          }
-        }
-      }
-    },
-    "Automatic for this source": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatisch für diese Quelle"
-          }
-        }
-      }
-    },
     "Automatic selects AVPlayer or MPV to suit the file.": {
       "extractionState": "manual",
       "localizations": {
@@ -932,17 +888,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bei „Automatisch“ wählt Kater je nach Datei AVPlayer oder MPV."
-          }
-        }
-      }
-    },
-    "Automatically Download for This Source": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Für diese Quelle automatisch laden"
           }
         }
       }
@@ -976,17 +921,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Offline verfügbar"
-          }
-        }
-      }
-    },
-    "Available releases": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verfügbare Fassungen"
           }
         }
       }
@@ -1130,17 +1064,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Automatische Wiedergabe abbrechen"
-          }
-        }
-      }
-    },
-    "Cancel Changes": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Änderungen verwerfen"
           }
         }
       }
@@ -2509,17 +2432,6 @@
         }
       }
     },
-    "Discard Preview": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vorschau verwerfen"
-          }
-        }
-      }
-    },
     "Discard Transfers": {
       "extractionState": "manual",
       "localizations": {
@@ -2626,17 +2538,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Original laden"
-          }
-        }
-      }
-    },
-    "Download Preview": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vorschau laden"
           }
         }
       }
@@ -4082,17 +3983,6 @@
         }
       }
     },
-    "Language & Account": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sprache & Account"
-          }
-        }
-      }
-    },
     "Language (for example en-US)": {
       "extractionState": "manual",
       "localizations": {
@@ -4100,17 +3990,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sprache (z. B. de-DE)"
-          }
-        }
-      }
-    },
-    "Language code": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sprachcode"
           }
         }
       }
@@ -4830,17 +4709,6 @@
         }
       }
     },
-    "New API key (optional)": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neuer API-Schlüssel (optional)"
-          }
-        }
-      }
-    },
     "New Movies": {
       "extractionState": "manual",
       "localizations": {
@@ -5534,46 +5402,13 @@
         }
       }
     },
-    "OpenSubtitles": {
+    "Online search in OpenSubtitles is disabled. Previously saved subtitles stay encrypted on this device.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "OpenSubtitles"
-          }
-        }
-      }
-    },
-    "OpenSubtitles API key": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "API-Schlüssel für OpenSubtitles"
-          }
-        }
-      }
-    },
-    "OpenSubtitles access": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zugriff auf OpenSubtitles"
-          }
-        }
-      }
-    },
-    "OpenSubtitles can receive a file fingerprint, subtitle language and a title entered for manual search. Automatic lookup is opt-in per source. Keychain holds the saved API key and account session. Downloaded subtitles are encrypted on this device.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OpenSubtitles kann den Fingerabdruck einer Datei, die Untertitelsprache und einen manuell eingegebenen Titel erhalten. Die automatische Suche wird für jede Quelle einzeln aktiviert. API-Schlüssel und Sitzung liegen im Schlüsselbund. Geladene Untertitel werden auf diesem Gerät verschlüsselt."
+            "value": "Die Online-Suche bei OpenSubtitles ist deaktiviert. Gesicherte Untertitel bleiben auf diesem Gerät verschlüsselt."
           }
         }
       }
@@ -5651,17 +5486,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bei der optionalen Suche nach Sprungmarken werden Serien-ID und Folgennummern an den gewählten Dienst gesendet. TheIntroDB.org erhält zusätzlich die Laufzeit. Beim Öffnen von Medienlinks wird das angezeigte Ziel kontaktiert."
-          }
-        }
-      }
-    },
-    "Optional movie or episode title": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Film- oder Folgentitel (optional)"
           }
         }
       }
@@ -6392,17 +6216,6 @@
         }
       }
     },
-    "Preview using one download?": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Einen Download für die Vorschau verwenden?"
-          }
-        }
-      }
-    },
     "Previous Channel": {
       "extractionState": "manual",
       "localizations": {
@@ -7107,17 +6920,6 @@
         }
       }
     },
-    "Replace Saved Subtitle": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gesicherte Untertitel ersetzen"
-          }
-        }
-      }
-    },
     "Replace Source": {
       "extractionState": "manual",
       "localizations": {
@@ -7158,17 +6960,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erneut abspielen"
-          }
-        }
-      }
-    },
-    "Reported downloads remaining": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verbleibende Downloads laut Anbieter"
           }
         }
       }
@@ -7602,17 +7393,6 @@
         }
       }
     },
-    "Save Settings": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Einstellungen sichern"
-          }
-        }
-      }
-    },
     "Save a Copy…": {
       "extractionState": "manual",
       "localizations": {
@@ -7712,28 +7492,6 @@
         }
       }
     },
-    "Search by File": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nach Datei suchen"
-          }
-        }
-      }
-    },
-    "Search by File and Title": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nach Datei und Titel suchen"
-          }
-        }
-      }
-    },
     "Search files": {
       "extractionState": "manual",
       "localizations": {
@@ -7774,17 +7532,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Suchergebnis"
-          }
-        }
-      }
-    },
-    "Search sends a file fingerprint and language to OpenSubtitles. Only a title entered here is shared. Converted streams need a title. Previewing a result uses one download.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bei der Suche werden der Fingerabdruck der Datei und die Sprache an OpenSubtitles gesendet. Nur hier eingegebene Titel werden geteilt. Bei konvertierten Streams ist ein Titel erforderlich. Die Vorschau verbraucht einen Download."
           }
         }
       }
@@ -8658,17 +8405,6 @@
         }
       }
     },
-    "Subtitle preferences": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Untertiteleinstellungen"
-          }
-        }
-      }
-    },
     "Subtitle preview": {
       "extractionState": "manual",
       "localizations": {
@@ -9362,13 +9098,13 @@
         }
       }
     },
-    "This version could not be verified. Enter a title for a manual search.": {
+    "Could not match this subtitle to the file. Check the version and try again.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Version konnte nicht überprüft werden. Gib einen Titel für die manuelle Suche ein."
+            "value": "Der Untertitel ließ sich der Datei nicht zuordnen. Prüfe die Version und versuche es erneut."
           }
         }
       }
@@ -10000,17 +9736,6 @@
         }
       }
     },
-    "Use Subtitle": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Untertitel verwenden"
-          }
-        }
-      }
-    },
     "Use a registered public client ID and its redirect URI. Never enter a client secret or a Trakt password here.": {
       "extractionState": "manual",
       "localizations": {
@@ -10018,17 +9743,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verwende eine registrierte öffentliche Client-ID und ihre Weiterleitungs-URI. Gib hier nie ein Client-Geheimnis oder Trakt-Passwort ein."
-          }
-        }
-      }
-    },
-    "Use an authorised application key. Sign in to use an account allowance. Keychain stores the key and session for this profile. The password is used only for sign-in.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verwende einen autorisierten App-Schlüssel. Melde dich an, um das Kontingent deines Accounts zu nutzen. Der Schlüsselbund speichert Schlüssel und Sitzung für dieses Profil. Das Passwort wird nur zur Anmeldung verwendet."
           }
         }
       }
@@ -10073,17 +9787,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Benutzername"
-          }
-        }
-      }
-    },
-    "Username (optional)": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Benutzername (optional)"
           }
         }
       }
@@ -10348,17 +10051,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bei Bedarf"
-          }
-        }
-      }
-    },
-    "When no subtitle is selected, send a file fingerprint and language at playback start. A single matching release may use one download. No title or path is included.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wenn keine Untertitel ausgewählt sind, werden beim Start der Fingerabdruck der Datei und die Sprache gesendet. Ein eindeutiger Treffer kann einen Download verbrauchen. Titel und Pfad werden nicht übertragen."
           }
         }
       }

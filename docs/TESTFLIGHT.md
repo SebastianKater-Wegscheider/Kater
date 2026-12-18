@@ -59,7 +59,7 @@ Repeat the [local Nextcloud checks](BUILD-35.md#nextcloud) against an approved r
 
 ### Additional checks for build 34
 
-Verify [OpenSubtitles](BUILD-34.md) on each target using an authorised application key. Check privacy text, service attribution and permission for the intended distribution. Confirm that a fresh profile sends no lookup. Try a direct file, a converted stream, a different cut, a quota error and a failed download. Check that preview and apply together spend one download. Verify original tracks during a service outage. Remove the subtitle and the profile’s access, then reopen the file. Keep all service credentials out of the archive.
+For upgrades from [build 34](BUILD-34.md), verify [saved subtitles](GUIDE.md#online-subtitles) on each target. Start with a new profile and an isolated fixture that previously enabled automatic downloads. Neither should contact OpenSubtitles or request a key. Test a matching file, another edit, timing, switching back and cancelling removal. Forget legacy access, confirm that the saved track still works, then remove it and reopen the film. Keep credentials out of the test media and archives.
 
 ### Additional checks for build 33
 

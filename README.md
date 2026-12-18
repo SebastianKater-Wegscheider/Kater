@@ -44,7 +44,7 @@ These are app captures with fictional media and original artwork. The iPhone men
 
 AVPlayer handles compatible media. The development build also includes mpv for formats such as MKV. [Playback details](docs/BUILD-37.md) distinguish local playback, remuxing and server conversion. See [running a low-power server](docs/GUIDE.md#jellyfin-playback-on-a-low-power-server) for the trade-offs.
 
-Optional integrations include [TMDB identification](docs/GUIDE.md#optional-file-identification), [Trakt](docs/GUIDE.md#trakt) and [OpenSubtitles](docs/GUIDE.md#online-subtitles). They require separate access. [Service verification](docs/CANDIDATE.md) is in progress.
+Optional integrations include [TMDB identification](docs/GUIDE.md#optional-file-identification) and [Trakt](docs/GUIDE.md#trakt). They require separate access. [Service verification](docs/CANDIDATE.md) is in progress. Online subtitle search is disabled. Embedded tracks, local files and [previously saved subtitles](docs/GUIDE.md#online-subtitles) remain available.
 
 ## Building and testing
 

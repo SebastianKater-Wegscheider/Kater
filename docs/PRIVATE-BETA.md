@@ -4,7 +4,7 @@
 
 ## First test
 
-Use the [AVPlayer project](../testflight.yml). Test Jellyfin with an authorised account, MP4 with H.264 and AAC, subtitles, resume and one user-supplied IPTV service at a time. Start with the generated M3U and XMLTV samples. Repeat with an approved Xtream server if available. The [full product](CANDIDATE.md) includes more sources. SMB and direct playback through mpv are absent here. Some titles require server remuxing or transcoding. Exclude the development and hybrid packages from the test.
+Use the [AVPlayer project](../testflight.yml). Test Jellyfin with an authorised account, MP4 with H.264 and AAC, subtitles, resume and one user-supplied IPTV service at a time. Start with the generated M3U and XMLTV samples. Repeat with an approved Xtream server if available. The [full product](CANDIDATE.md) includes more sources. SMB and direct playback through mpv are absent here. OpenSubtitles has no live connection. Check [saved tracks after upgrading](GUIDE.md#online-subtitles) separately. Some titles require server remuxing or transcoding. Exclude the development and hybrid packages from the test.
 
 ## Before signing
 
@@ -12,7 +12,13 @@ Use the [AVPlayer project](../testflight.yml). Test Jellyfin with an authorised 
 - [x] Build unsigned iOS, tvOS and macOS device archives with a shared version and revision from a clean checkout. Compare their packaged notices, privacy declarations, playback dependencies, executable hashes and debug symbols. Preserve a matching source archive for the selected build.
 - [x] Prepare the [private demo](TESTFLIGHT.md#prepare-a-demo-for-apple) locally. The two 150-second episodes have English and German subtitles. Both finite HLS playlists have 38 segments. The guide contains 672 entries. Regenerate it before use. These samples cover the one-minute resume check. Use longer authorised material for the 18:42 handoff and a continuous feed for the endurance check.
 - [ ] Verify the account holder’s team, agreements, app record, bundle identifier, signing access and unused build number. Store private identifiers and credentials outside Git. No current distribution identity was found in the local signing check.
-- [ ] Resolve [service permissions and media rights](LICENSE-REVIEW-40.md#services-and-content) for shipped integrations and test accounts. Reconfirm export answers for the actual app. Check that recipients can obtain the correct MPL source and notices through an approved private channel.
+- [ ] Keep [evidence of permitted service use and media rights](LICENSE-REVIEW-40.md#services-and-content) for the actual integrations, test accounts and downloads. Check registered API clients, attribution and permitted use for each service. Exclude an integration if its terms remain unclear. Reconfirm export answers for the actual app. Check that recipients can obtain the correct MPL source and notices through an approved private channel.
+
+## Optional services
+
+- Test the core playback path with the generated content. No external subtitle, tracking or metadata account is needed.
+- If testing Trakt privately, verify the registered client and invited accounts against the [Development limit](https://developer.trakt.tv/docs/create-an-app). A TestFlight invitation does not enrol a person in Trakt. To prepare for Production, keep the app description, privacy link, app link, [credit](TESTFLIGHT.md), expected user count and use of other services ready. Request access for user sign-in when needed. Never ship a client secret.
+- Confirm the intended TMDB use and attribution before enabling lookups. Keep OpenSubtitles online access disabled. [Service notes](LICENSE-REVIEW-40.md#services-and-content) cover the other providers and content permissions.
 
 ## Before any delivery
 

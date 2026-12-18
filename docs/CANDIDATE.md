@@ -59,8 +59,8 @@ The following service checks are independent. Each needs a documented sign-in me
 - [ ] iCloud account changes, conflict resolution and fresh-device restoration (F1–F2)
 - [x] Trakt [profile sign-in, scrobbling, ratings and recovery](BUILD-35.md#trakt) with a simulated service (F3)
 - [ ] Registered Trakt application, live account, service terms, privacy review and device approval (I3)
-- [x] OpenSubtitles [search, preview and automatic downloads](BUILD-34.md) in fixtures, including AVPlayer and mpv playback on Mac (F4, P3)
-- [ ] Authorised OpenSubtitles account, service terms, attribution, limits and device playback (I3)
+- [x] [Build 34](BUILD-34.md) fixture coverage for OpenSubtitles. Build 40 disables all online requests and keeps [previously saved tracks](GUIDE.md#online-subtitles).
+- [ ] Before restoring online search, register Kater as an application, confirm [terms and limits](LICENSE-REVIEW-40.md#services-and-content) and test the registered client on devices (F4, P3, I3). This is separate from the offline beta.
 - [x] IntroDB.app lookup, ambiguous cut rejection and manual suggestions (F5)
 - [x] TheIntroDB.org lookup with duration filter and manual suggestions (F5)
 - [ ] IMDb display rights and attribution (F6)

@@ -1,5 +1,7 @@
 # Build 34 engineering checks
 
+> Historical report. [Build 40](GUIDE.md#online-subtitles) disables online search and automatic downloads. Do not generate a personal API key to configure the player.
+
 15 December 2026 · Kater 0.1.0 (34) · local development sources
 
 Build 34 adds [online subtitles](GUIDE.md#online-subtitles) for F4 and P3. The saved build 31 working tree had one checked entry. [Build 32](ROADMAP-DELIVERY.md) added 41 and [build 33](BUILD-33.md) added four. With two more in this build, the [roadmap](../ROADMAP.md) has **48 of 76 entries checked**. The count includes engineering checks and research. It does not imply service approval or release readiness.

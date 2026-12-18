@@ -551,9 +551,8 @@ extension Vault {
     public func hasSubtitleAccess() throws -> Bool { try subtitleAccess() != nil }
 
     public func disconnectSubtitles() async throws {
-        let old = try subtitleAccess()
+        // Clear legacy credentials locally without sending the old application key.
         try saveSubtitleAccess(nil)
-        if let old { try? await OpenSubtitles().logout(old) }
     }
 
     private func subtitleFolder(_ owner: UUID) -> URL {

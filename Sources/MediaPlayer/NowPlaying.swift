@@ -552,12 +552,10 @@ struct LanguageSheet: View {
                     }
                 }
                 Section("Subtitles") {
-                    if let session = playback.subtitles {
-                        NavigationLink("OpenSubtitles") { OnlineSubtitleView(session: session) }
-                        if let saved = session.saved {
-                            row("OpenSubtitles · " + saved.option.language.uppercased(), selected: session.active != nil) {
-                                session.enableSaved()
-                            }
+                    if let session = playback.subtitles, let saved = session.saved {
+                        NavigationLink("Saved subtitle") { SavedSubtitleView(session: session) }
+                        row("OpenSubtitles · " + saved.option.language.uppercased(), selected: session.active != nil) {
+                            session.enableSaved()
                         }
                     }
                     row("Off", selected: !playback.usingDownloadedSubtitles && ticket.captionIndex < 0) {

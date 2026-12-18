@@ -18,7 +18,7 @@ Kater works with your existing accounts. It has no separate Kater account, analy
 | Browse a network folder | The selected host sees the requested folders and files. Restrict access to the folders you intend to use. Read the [network folder notes](BUILD-36.md) before using a shared network. |
 | Identify a file | An explicit TMDB search sends the entered title, language, category and access token. The local path and folder permission stay on the device. |
 | Connect Trakt | Playback sharing starts off. If enabled, Kater can submit title IDs, episode numbers, playback percentages and times. Ratings are sent on request. Unlinking removes local access and pending transfers. Manage existing activity at Trakt. |
-| Search OpenSubtitles | Requests can include a file fingerprint, language and search title. Automatic lookup is optional per source. Saved credentials use Keychain and downloaded subtitles are encrypted locally. |
+| Use a previously saved subtitle | Search and automatic downloads are disabled. The player can read ranges from the selected media source to verify a file locally. It sends nothing to OpenSubtitles. [Clear old access](GUIDE.md#online-subtitles) in the current profile independently of the encrypted subtitle files. This does not revoke a remote session. |
 | Enable community markers | The selected service receives the series ID and episode coordinates. TheIntroDB also receives the running time. Opening an external media link contacts its destination. |
 
 The provider controls retention of requests and account records. Review the [user guide](GUIDE.md) for individual service settings and removal options.

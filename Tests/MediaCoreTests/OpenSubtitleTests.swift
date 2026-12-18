@@ -313,3 +313,53 @@ func subtitleAutomaticLanguageBelongsToOneSource() async throws {
         #expect(access?.automatic == [edition.owner: "en"])
     }
 }
+
+@Test(.enabled(if: storageEnabled)) @MainActor
+func subtitleUpgradeIgnoresLegacyAccessAndKeepsSavedTracks() async throws {
+    try await sessionTest { vault, provider, edition, _ in
+        let legacy = makeSession(vault, provider, edition)
+        legacy.configure(key: "synthetic-key", username: "profile", password: "fixture-secret", language: "en", automatic: true)
+        await legacy.waitForCompletion()
+        #expect(legacy.signedIn && legacy.automatic)
+
+        let url = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let ticket = fixtureSubtitleTicket(url, owner: edition.owner)
+        #expect(SubtitleEdition(ticket: ticket) == edition)
+        // The nonexistent file would fail even before the first network call.
+        let empty = try #require(SubtitleSession(ticket: ticket, vault: vault, persistent: true) { _ in })
+        empty.begin(hasSelectedTrack: false)
+        await empty.waitForCompletion()
+        #expect(!empty.configured && !empty.automatic && empty.saved == nil && empty.message == nil)
+        #expect(try await vault.hasSubtitleAccess())
+
+        legacy.begin(hasSelectedTrack: false)
+        await legacy.waitForCompletion()
+        legacy.setDelay(-300)
+        await legacy.waitForCompletion()
+        try #require(legacy.active != nil)
+        try await vault.disconnectSubtitles()
+        #expect(try await !vault.hasSubtitleAccess())
+        let media = Data((0..<(251 * 2048)).map { UInt8($0 % 251) })
+        try media.write(to: url)
+        let replay = try #require(SubtitleSession(ticket: ticket, vault: vault, persistent: true) { _ in })
+        replay.begin(hasSelectedTrack: false)
+        await replay.waitForCompletion()
+        #expect(replay.active?.text(at: 4) == "Private subtitle" && replay.delay == -300)
+        replay.useBuiltIn()
+        #expect(replay.active == nil && replay.saved != nil)
+        try Data(repeating: 0, count: 260000).write(to: url)
+        replay.enableSaved()
+        await replay.waitForCompletion()
+        #expect(replay.active == nil && replay.message == SubtitleIssue.edition.localizedDescription)
+        try media.write(to: url)
+        replay.enableSaved()
+        await replay.waitForCompletion()
+        #expect(replay.active != nil && replay.delay == -300)
+        replay.remove()
+        await replay.waitForCompletion()
+        #expect(try await vault.subtitle(edition)?.track == nil)
+        #expect(await provider.downloads == 1)
+        #expect(await provider.logouts == 0)
+    }
+}

@@ -9,7 +9,7 @@ public enum SubtitleIssue: Error, LocalizedError, Equatable, Sendable {
         case .limit: "OpenSubtitles is limiting requests. Wait before trying again."
         case .unavailable: "OpenSubtitles is unavailable. Local subtitles are still available."
         case .invalid: "The subtitle file or server response could not be read."
-        case .edition: "This version could not be verified. Enter a title for a manual search."
+        case .edition: "Could not match this subtitle to the file. Check the version and try again."
         case .language: "Choose a subtitle language or enter its OpenSubtitles language code."
         case .empty: "No subtitles found in this language. Try a different title or language."
         }
@@ -69,37 +69,9 @@ public struct SubtitleDownload: Codable, Sendable, Equatable {
 struct OpenSubtitles: Sendable {
     typealias Send = @Sendable (URLRequest) async throws -> Data
     let send: Send
-    init(send: @escaping Send = Self.fetch) { self.send = send }
 
     private static let agent = "Kater v" + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0")
     private static let limit = 4 * 1024 * 1024
-
-    static func fetch(_ request: URLRequest) async throws -> Data {
-        do {
-            let (bytes, result) = try await HTTP.session.bytes(for: request)
-            defer { bytes.task.cancel() }
-            guard let response = result as? HTTPURLResponse else { throw SubtitleIssue.invalid }
-            switch response.statusCode {
-            case 200...299: break
-            case 401, 403: throw SubtitleIssue.credentials
-            case 406: throw SubtitleIssue.quota
-            case 429: throw SubtitleIssue.limit
-            default: throw SubtitleIssue.unavailable
-            }
-            guard response.expectedContentLength <= limit else { throw SubtitleIssue.invalid }
-            var data = Data()
-            for try await byte in bytes {
-                guard data.count < limit else { throw SubtitleIssue.invalid }
-                data.append(byte)
-            }
-            try Task.checkCancellation()
-            return data
-        } catch let problem as SubtitleIssue { throw problem }
-        catch {
-            try Task.checkCancellation()
-            throw SubtitleIssue.unavailable
-        }
-    }
 
     private func api(_ path: String, _ access: SubtitleAccess, query: [String: String] = [:], body: Data? = nil,
                      delete: Bool = false) async throws -> Data {

@@ -759,7 +759,7 @@ struct PrivacyButton: View {
             #endif
             Text("Trakt is optional for each profile. Sharing can send public movie or series identifiers, episode numbers, playback percentages and watch times. Ratings are sent on request. Unlinking clears local access and pending transfers. Manage past activity on Trakt.")
                 .privacyReadingRow()
-            Text("OpenSubtitles can receive a file fingerprint, subtitle language and a title entered for manual search. Automatic lookup is opt-in per source. Keychain holds the saved API key and account session. Downloaded subtitles are encrypted on this device.")
+            Text("Online search in OpenSubtitles is disabled. Previously saved subtitles stay encrypted on this device.")
                 .privacyReadingRow()
             Text("Optional community skip lookups send a series ID and episode numbers to the selected service. TheIntroDB.org also receives the runtime. Opening media links contacts the destination shown.")
                 .privacyReadingRow()

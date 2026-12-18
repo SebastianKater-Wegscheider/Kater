@@ -249,10 +249,10 @@ struct PlaybackDetails: View {
                         session.statusText?.font(.footnote)
                     }
                 }
-                if let session = playback.subtitles {
+                if let session = playback.subtitles, session.saved != nil {
                     Section("Subtitles") {
-                        NavigationLink("OpenSubtitles") { OnlineSubtitleView(session: session) }
-                            .accessibilityIdentifier("playback.opensubtitles")
+                        NavigationLink("Saved subtitle") { SavedSubtitleView(session: session) }
+                            .accessibilityIdentifier("playback.savedSubtitle")
                         if session.active != nil { Button("Return to Original Subtitles") { session.useBuiltIn() } }
                     }
                 }
@@ -437,19 +437,10 @@ struct LiveSeekButtons: View {
     }
 #endif
 
-/// The preview is the quota-consuming download. Applying a preview never
-/// requests the same link a second time.
-struct OnlineSubtitleView: View {
+struct SavedSubtitleView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.dismiss) private var dismiss
     let session: SubtitleSession
-    @State private var language = ""
-    @State private var automatic = false
-    @State private var key = ""
-    @State private var username = ""
-    @State private var password = ""
-    @State private var title = ""
-    @State private var candidate: SubtitleOption?
-    @State private var editing = false
     @State private var confirmRemoval = false
 
     var body: some View {
@@ -462,7 +453,7 @@ struct OnlineSubtitleView: View {
             }
             if let message = session.message { Text(LocalizedStringKey(message)).font(.footnote) }
             if let saved = session.saved {
-                Section("Saved subtitle") {
+                Section {
                     description(saved.option)
                     if session.active != nil {
                         Button("Return to Original Subtitles") { session.useBuiltIn() }
@@ -472,131 +463,26 @@ struct OnlineSubtitleView: View {
                     }
                     Button("Remove Subtitle", role: .destructive) { confirmRemoval = true }
                 }.disabled(session.working)
-            } else if session.removed && session.automatic {
-                Button("Allow Automatic Downloads Again for This File") { session.permitAgain() }
-            }
-            if let file = session.preview {
-                Section("Subtitle preview") {
-                    description(file.option)
-                    ForEach(Array(file.preview.enumerated()), id: \.offset) { _, cue in
-                        VStack(alignment: .leading) {
-                            Text(verbatim: cue.start.timestamp).font(.caption.monospacedDigit())
-                            Text(verbatim: String(cue.text.prefix(300))).lineLimit(4)
-                        }
-                    }
-                    Button(session.saved == nil ? "Use Subtitle" : "Replace Saved Subtitle") { session.applyPreview() }
-                    Button("Discard Preview") { session.dismissPreview() }
-                }.disabled(session.working)
-            }
-            if session.configured && !editing {
-                Section {
-                    LabeledContent("Language", value: session.language.uppercased())
-                    LabeledContent("Automatic for this source", value: session.automatic ? "On" : "Off")
-                    TextField("Optional movie or episode title", text: $title).autocorrectionDisabled()
-                    Button(title.isEmpty ? "Search by File" : "Search by File and Title") {
-                        session.search(title: title)
-                    }.disabled(title.isEmpty && !session.direct)
-                    Button("Language & Account") { resetForm(); editing = true }
-                } footer: {
-                    Text("Search sends a file fingerprint and language to OpenSubtitles. Only a title entered here is shared. Converted streams need a title. Previewing a result uses one download.")
-                }.disabled(session.working)
-                if let remaining = session.remaining {
-                    LabeledContent("Reported downloads remaining", value: String(remaining))
-                }
-                if !session.results.isEmpty {
-                    Section("Available releases") {
-                        ForEach(session.results) { option in
-                            Button {
-                                if session.saved?.option == option { session.enableSaved() }
-                                else if session.preview?.option != option { candidate = option }
-                            } label: { description(option) }
-                        }
-                    }.disabled(session.working)
-                }
-            } else {
-                configuration
             }
         }
         #if !os(tvOS)
         .formStyle(.grouped)
         #endif
-        .navigationTitle("OpenSubtitles")
-        .onAppear { resetForm() }
-        .onDisappear { key = ""; password = ""; username = "" }
-        .onChange(of: session.configured) { resetForm() }
-        .onChange(of: session.settingsRevision) { resetForm(); editing = false }
-        .confirmationDialog("Preview using one download?", isPresented: Binding(
-            get: { candidate != nil }, set: { if !$0 { candidate = nil } }), presenting: candidate) { item in
-            Button("Download Preview") { session.preview(item) }
-            Button("Cancel", role: .cancel) {}
-        } message: { item in
-            Text(verbatim: item.release)
-        }
-        .confirmationDialog("Remove this subtitle and its timing?", isPresented: $confirmRemoval) {
-            Button("Remove Subtitle", role: .destructive) { session.remove() }
+        .navigationTitle("Saved subtitle")
+        .confirmationDialog("Remove this subtitle and its timing?", isPresented: $confirmRemoval, titleVisibility: .visible) {
+            Button("Remove Subtitle", role: .destructive) {
+                session.remove()
+                dismiss()
+            }
             Button("Cancel", role: .cancel) {}
         }
-    }
-
-    private let languages = ["en","es","fr","it","de","pt","pt-br","nl","sv","pl","ja","ko","zh-cn","ar"]
-
-    private var configuration: some View {
-        Group {
-            Section("OpenSubtitles access") {
-                SecureField(session.configured ? "New API key (optional)" : "OpenSubtitles API key", text: $key)
-                    .autocorrectionDisabled()
-                TextField("Username (optional)", text: $username).autocorrectionDisabled()
-                    #if !os(macOS)
-                    .textInputAutocapitalization(.never)
-                    #endif
-                SecureField("Account password", text: $password)
-                Text("Use an authorised application key. Sign in to use an account allowance. Keychain stores the key and session for this profile. The password is used only for sign-in.").font(.footnote)
-            }
-            Section("Subtitle preferences") {
-                Picker("Language", selection: $language) {
-                    ForEach(languages, id: \.self) { code in
-                        Text(verbatim: locale.localizedString(forIdentifier: code) ?? code).tag(code)
-                    }
-                    if !languages.contains(language) {
-                        Text(verbatim: language.uppercased()).tag(language)
-                    }
-                }
-                ConnectionField("Language code", text: $language).autocorrectionDisabled()
-                    #if !os(macOS)
-                        .textInputAutocapitalization(.never)
-                    #endif
-                if session.persistent && session.direct {
-                    Toggle("Automatically Download for This Source", isOn: $automatic)
-                    Text("When no subtitle is selected, send a file fingerprint and language at playback start. A single matching release may use one download. No title or path is included.").font(.footnote)
-                } else {
-                    Text("Automatic downloads require a remembered source and a direct file.").font(.footnote)
-                }
-                Button("Save Settings") {
-                    session.configure(key: key, username: username, password: password, language: language, automatic: automatic)
-                    key = ""
-                    username = ""
-                    password = ""
-                }.disabled((!session.configured && key.isEmpty) || language.isEmpty || username.isEmpty != password.isEmpty)
-                if session.configured {
-                    Button("Cancel Changes") { editing = false; resetForm() }
-                    ForgetSubtitleAccessButton { session.unlink() }
-                }
-            }
-        }.disabled(session.working)
-    }
-
-    private func resetForm() {
-        language = session.language
-        automatic = session.automatic
-        key = ""
-        username = ""
-        password = ""
     }
 
     private func description(_ option: SubtitleOption) -> some View {
         VStack(alignment: .leading) {
             Text(verbatim: option.release).lineLimit(3)
-            let flags = [option.language.uppercased(), locale.label(option.exact ? "File match" : "Title only"),
+            let match = session.message == nil ? locale.label(option.exact ? "File match" : "Title only") : nil
+            let flags = [option.language.uppercased(), match,
                          option.hearingImpaired ? "SDH" : nil, option.foreignOnly ? locale.label("Foreign dialogue") : nil,
                          option.translated ? locale.label("Machine translation") : nil].compactMap { $0 }
             Text(verbatim: flags.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)

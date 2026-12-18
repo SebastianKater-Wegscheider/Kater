@@ -8,7 +8,7 @@ import Observation
 public final class SubtitleSession {
     private let edition: SubtitleEdition
     private let vault: Vault
-    private let client: OpenSubtitles
+    private let client: OpenSubtitles?
     private let fingerprint: @Sendable () async throws -> String
     private let change: @MainActor (Bool) -> Void
     public let persistent: Bool
@@ -36,11 +36,11 @@ public final class SubtitleSession {
 
     public convenience init?(ticket: Ticket, vault: Vault, persistent: Bool, change: @escaping @MainActor (Bool) -> Void) {
         guard let edition = SubtitleEdition(ticket: ticket) else { return nil }
-        self.init(edition: edition, vault: vault, persistent: persistent, direct: ticket.direct, client: OpenSubtitles(),
+        self.init(edition: edition, vault: vault, persistent: persistent, direct: ticket.direct, client: nil,
                   fingerprint: { try await SubtitleEdition.fingerprint(for: ticket) }, change: change)
     }
 
-    init(edition: SubtitleEdition, vault: Vault, persistent: Bool, direct: Bool, client: OpenSubtitles,
+    init(edition: SubtitleEdition, vault: Vault, persistent: Bool, direct: Bool, client: OpenSubtitles?,
          fingerprint: @escaping @Sendable () async throws -> String, change: @escaping @MainActor (Bool) -> Void) {
         self.edition = edition
         self.vault = vault
@@ -53,7 +53,9 @@ public final class SubtitleSession {
 
     public func begin(hasSelectedTrack: Bool) {
         perform {
-            let credentials = try await self.vault.subtitleAccess()
+            // Until Kater has a registered client, ignore even a previously enabled
+            // automatic lookup. Only provider fixtures inject a client.
+            let credentials = self.client == nil ? nil : try await self.vault.subtitleAccess()
             try Task.checkCancellation()
             self.access = credentials
             if self.direct, self.persistent, let language = credentials?.automatic[self.edition.owner] {
@@ -72,9 +74,9 @@ public final class SubtitleSession {
                 self.activate(saved, persist: false)
                 return
             }
-            guard let access = self.access, self.automatic else { return }
+            guard let client = self.client, let access = self.access, self.automatic else { return }
             let hash = try await self.readHash()
-            let matches = try await self.client.search(access, hash: hash, title: "", automatic: true)
+            let matches = try await client.search(access, hash: hash, title: "", automatic: true)
             try Task.checkCancellation()
             self.results = matches
             guard let option = OpenSubtitles.automatic(matches, language: access.language, hash: hash) else {
@@ -83,7 +85,7 @@ public final class SubtitleSession {
             }
             // The account may have been unlinked during the search.
             guard try await self.vault.subtitleAccess() == credentials else { return }
-            let (file, remaining) = try await self.client.download(option, using: access)
+            let (file, remaining) = try await client.download(option, using: access)
             guard try await self.readHash() == hash, try await self.vault.subtitleAccess() == credentials else {
                 throw SubtitleIssue.edition
             }
@@ -105,7 +107,8 @@ public final class SubtitleSession {
         }
     }
 
-    public func configure(key: String, username: String, password: String, language: String, automatic: Bool) {
+    func configure(key: String, username: String, password: String, language: String, automatic: Bool) {
+        guard let client else { return }
         perform {
             var next: SubtitleAccess
             let code = try SubtitleAccess.code(language)
@@ -116,7 +119,7 @@ public final class SubtitleSession {
                 next = try SubtitleAccess(key: key.trimmingCharacters(in: .whitespacesAndNewlines), language: code)
             }
             if !username.isEmpty || !password.isEmpty {
-                next = try await self.client.login(next, username: username, password: password)
+                next = try await client.login(next, username: username, password: password)
             }
             try Task.checkCancellation()
             if self.persistent && self.direct {
@@ -141,11 +144,12 @@ public final class SubtitleSession {
             self.results = []
             self.preview = nil
             self.remaining = nil
-            if let previous { try? await self.client.logout(previous) }
+            if let previous, let client = self.client { try? await client.logout(previous) }
         }
     }
 
-    public func search(title: String) {
+    func search(title: String) {
+        guard let client else { return }
         perform {
             guard let access = self.access else { throw SubtitleIssue.credentials }
             self.results = []
@@ -153,15 +157,15 @@ public final class SubtitleSession {
             self.hash = nil
             if self.direct { _ = try? await self.readHash() }
             try Task.checkCancellation()
-            let matches = try await self.client.search(access, hash: self.hash, title: title, automatic: false)
+            let matches = try await client.search(access, hash: self.hash, title: title, automatic: false)
             try Task.checkCancellation()
             guard !matches.isEmpty else { throw SubtitleIssue.empty }
             self.results = matches
         }
     }
 
-    public func preview(_ option: SubtitleOption) {
-        guard results.contains(option), let access else { return }
+    func preview(_ option: SubtitleOption) {
+        guard let client, results.contains(option), let access else { return }
         if let saved, option.id == saved.option.id, option.fingerprint == saved.option.fingerprint {
             preview = saved
             return
@@ -170,7 +174,7 @@ public final class SubtitleSession {
         perform {
             self.preview = nil
             guard self.remaining != 0 else { throw SubtitleIssue.quota }
-            let (file, remaining) = try await self.client.download(option, using: access)
+            let (file, remaining) = try await client.download(option, using: access)
             try Task.checkCancellation()
             self.remaining = remaining
             self.preview = file

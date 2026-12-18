@@ -29,6 +29,14 @@ To keep a known build, run `python3 scripts/snapshot-mac.py` from a clean Git ch
 5. During playback, use **Audio & Subtitles** for Jellyfin track changes. New episodes can reuse the series’ last explicit track choice by language and role. A resumed item uses the server selection.
 6. In **Manage Sources**, select a connection to refresh, replace or remove it. Removal clears local access and cached listings for that source. The app attempts to revoke the Jellyfin session when online. An offline server may still list the old session.
 
+After you remove the last connection, choose **Profiles & Settings** below the list of providers on iPhone, iPad or Apple TV. You can also choose **Files & Folders** on iPhone or iPad, or **Network Folders** on Apple TV. The Mac sidebar remains available.
+
+In **Search**, choose a category and, with multiple connections, a source. Choosing a source that cannot contain the current category clears the category. Choosing an incompatible category clears the source. **Reset Filters** keeps your search text and leaves your saved default unchanged.
+
+On Apple TV, use **Settings** for profiles, playback, language, Home and Search, services and privacy.
+
+Under **Sources → Language**, choose the language for Kater and, separately, the language to request for library titles and descriptions. Provider names and programme listings keep their supplied text. Audio and subtitle preferences are independent.
+
 If a playing live channel loses its connection, Kater closes the old stream and tries once to reconnect. Use **Close** on iPhone or iPad, or **Cancel** on Mac or Apple TV, to stop that attempt. If the provider is busy, refuses access or no longer has the channel, Kater waits for a new selection. Switching channels closes the previous stream first.
 
 On iPhone and iPad, start with any supported source. A Jellyfin connection alone also allows access to the [sample guide](#live-tv-and-the-programme-guide).
@@ -42,11 +50,11 @@ On iPhone and iPad, start with any supported source. A Jellyfin connection alone
 
 Each local household profile has its own saved connections, lists, hidden titles and viewing preferences. Stop playback before changing profiles. Switching profiles clears the session queue. An optional PIN guards the profile picker. Five failed attempts delay further tries for a minute. A PIN does not change server permissions. Use separate server accounts for separate server histories.
 
-Matching provider IDs can combine entries from different libraries. Check the source and version in details before starting a different cut. Movies with the same name alone remain separate. A local correction takes precedence over an automatic match. For series, episode numbers must agree. Each server keeps its own playback record.
+Matching provider IDs can combine entries from different libraries. On the title page, open **More (…) → Sources & Versions** beside Play to compare the files for each server. Check the duration, format and playback method. For a different cut with a saved position, you can start over or carry the position across if it fits the new runtime. Movies with the same name alone remain separate. A local correction takes precedence over an automatic match. For series, episode numbers must agree. Each server keeps its own playback record.
 
 ## Trakt
 
-Open **Sources → Trakt** in the active household profile. Enter the public client ID and registered redirect URI of an authorised [Trakt application](https://developer.trakt.tv/docs/create-an-app). Select **Get Trakt Code**, visit the displayed Trakt address on a trusted device and approve the code. The password belongs on Trakt’s sign-in page. Kater never needs a Trakt password or client secret. A separate approval is needed for each profile.
+Open **Sources → Services & Privacy → Trakt** in the active household profile. Enter the public client ID and registered redirect URI of an authorised [Trakt application](https://developer.trakt.tv/docs/create-an-app). Select **Get Trakt Code**, visit the displayed Trakt address on a trusted device and approve the code. The password belongs on Trakt’s sign-in page. Kater never needs a Trakt password or client secret. A separate approval is needed for each profile.
 
 **History**, **Progress** and **Ratings** load a page of Trakt activity on request. These views leave each media server’s watched flags, progress and track choices intact. Choose **Rate on Trakt** from an identified title’s menu or **Playback Info** to send a personal rating from 1 to 10 or remove it. Check the episode label before rating a series entry.
 
@@ -75,9 +83,13 @@ A first scan reads parts of each video and looks for matching metadata, artwork 
 
 Playback requires an online provider. The player reads the selected video through a temporary address on this device. That address expires when playback closes. Network link files are excluded from indexing. [Mac checks with Nextcloud 35.0.4](BUILD-35.md#nextcloud) covered folder indexing, password renewal, transfer recovery and seeking on both players.
 
-Choose **Download Original** on an eligible Jellyfin title. Keep Kater open during transfer. **Pause** preserves the partial file. **Resume Download** checks whether the server still offers the same version. **Files → Downloads** lists the local copies. The original file determines which audio and subtitle tracks travel with it. Separate online tracks may be unavailable. A cached listing alone cannot play offline.
+### Jellyfin downloads
 
-Use **Delete Download** to free space. The original video is stored in the app’s private directory and excluded from backup. The encrypted index and the profile PIN do not add a separate encryption layer to the video. A saved connection keeps pending positions until it can reach the same server again. Reconcile conflicting positions before removing a connection. Local folders and downloads are unavailable on Apple TV.
+Open **More (…) → Download Original** beside Play on the movie or series page. Check the episode name and confirm. To download a different episode on iPhone, iPad or Mac, open that episode’s context menu. Return to **More (…) → Download Options** to check progress or play a saved copy. This requires a saved Jellyfin connection, download permission and a directly playable original. Keep Kater open during transfer. **Pause** preserves the partial file. The progress bar and byte count show the last saved block. **Resume** checks whether the server still offers the same version.
+
+Once a transfer is listed, open **Library → Downloads** to see transfers and verified copies separately. Downloads are also available under **Files**. Choose **Play** under **Available Offline** or **Play Offline** on the title to open a verified copy. The original file determines which audio and subtitle tracks travel with it. Separate online tracks may be unavailable. A cached listing alone cannot play offline.
+
+Open the download’s **…** menu and confirm **Delete Download** to free space. The original video is stored in the app’s private directory and excluded from backup. The encrypted index and the profile PIN do not add a separate encryption layer to the video. A saved connection keeps pending positions until it can reach the same server again. Reconcile conflicting positions before removing a connection. Local folders and downloads are unavailable on Apple TV.
 
 ### Optional file identification
 
@@ -121,11 +133,11 @@ Under **Sources → Home & Search**, reorder the rows or turn off highlight rota
 
 Home puts the most recent unfinished title first. Tap **Resume** to continue or the information button for details. Continue Watching keeps one entry per show. Up Next follows Jellyfin’s order, with a fallback based on watched episodes. Recently Added groups new episodes by series. Only shelves with content appear.
 
-Open a movie or series for its backdrop, synopsis, rating, genres, cast and similar titles where Jellyfin supplies them. The **+** and checkmark on this page add and remove Jellyfin favourites for the current user. Saved movies and series appear under Watchlist on Home. Live channel stars remain local.
+Open a movie or series for its backdrop, synopsis, rating, genres, cast and similar titles where Jellyfin supplies them. Choose **More (…)** beside Play to add or remove a title from the current user’s watchlist. For Jellyfin, this updates favourites. Saved movies and series appear under Watchlist on Home. Live channel stars remain local.
 
 ## Episode playback
 
-Open **More (…) → Playback Settings** in the player, **Sources → Playback** in the library or **Settings → Playback** on Apple TV. On iPhone and iPad, use the inline player for these controls.
+Open **More (…) → Playback Settings** in the player, **Sources → Playback** in the library or **Settings → Playback** on Apple TV. On iPhone and iPad, use the inline player for these controls. **Autoplay** contains the countdown, viewing limit and check-in interval. **Audio & Subtitles** contains track defaults, subtitles on skip back and caption appearance. **Player & Streaming** contains conversion, quality and the live buffer.
 
 **Autoplay Next Episode** starts the next episode or queued item unless disabled. The countdown defaults to ten seconds and can run for 5, 10, 15 or 30 seconds. **Cancel Autoplay** stops it for this transition. **Play Next** starts the next item immediately. The timer pauses in the background. VoiceOver users can start the next item manually.
 
@@ -157,13 +169,13 @@ When a scene follows the credits, **Automatic** skips only to the end of the mar
 
 ### Play queue
 
-Use a movie or episode’s context menu to choose **Play Next** or **Add to Queue**. Each title appears once. The queue takes priority over the usual episode order and ends after the last queued item. Open **Play Queue** on Home or in the player’s **More** menu to play an item, move it up or down, remove it, shuffle the list or clear the queue. Closing the player preserves pending items. The queue is temporary and clears when the Jellyfin account changes or the app quits.
+Use a movie or episode’s context menu to choose **Play Next** or **Add to Queue**. Each title appears once. The queue takes priority over the usual episode order and ends after the last queued item. Open **Play Queue** on Home or in the player’s **More** menu to play an item, move it up or down, remove it, shuffle the list or clear the queue. Select the title to play it now. The adjacent menu contains its move and remove actions. **Clear Queue** asks for confirmation and leaves the library intact. Closing the player preserves pending items. The queue is temporary and clears when the Jellyfin account changes or the app quits.
 
 ### Home and subtitles
 
 In **Home & Search**, enable **Hide Spoilers** to blur unwatched episode stills and descriptions. The context menu’s **Remove from Continue Watching** hides a movie or series on this device. The saved position stays on Jellyfin. Use **Restore to Continue Watching** in the library or play the title again to restore it.
 
-**Playback → Subtitle Appearance** previews the font, size, text colour and background. Choose a bottom, raised or top position. This style applies to text rendered by Kater. Bitmap subtitles and tracks rendered by a native player retain their own styling. Use **More → Playback Info → Subtitle timing** to adjust supported tracks in 100 ms steps. Each file version and track has its own offset. **Reset timing** clears that adjustment. Temporary connections keep these choices in memory for the session.
+**Playback → Audio & Subtitles → Subtitle Appearance** previews the font, size, text colour and background. Choose a bottom, raised or top position. This style applies to text rendered by Kater. Bitmap subtitles and tracks rendered by a native player retain their own styling. Use **More → Playback Info → Subtitle timing** to adjust supported tracks in 100 ms steps. Each file version and track has its own offset. **Reset timing** clears that adjustment. Temporary connections keep these choices in memory for the session.
 
 ### Online subtitles
 
@@ -172,17 +184,17 @@ Open **Playback Info → OpenSubtitles** while a film or episode is playing. Ent
 1. For a direct file, choose **Search by File**. Kater computes a fingerprint from its size and the first and last 64 KiB. The service receives the fingerprint and language. File paths, source addresses and media credentials stay out of the query. A file without byte-range support or a converted stream needs a manually entered title. Any title entered for search also goes to OpenSubtitles.
 2. Choose a release and confirm **Download Preview**. A preview can spend one download. Check the sample lines and timings before choosing **Use Subtitle**. Applying that preview uses the same data. The download balance appears when supplied by the service.
 3. Adjust **Playback Info → Subtitle timing** in 100 ms steps. **Return to Original Subtitles** restores the original track and its timing. **Use Saved Subtitle** switches back. Remembered sources keep the chosen text and offset encrypted on this device for the selected version. A temporary source keeps them for this playback session.
-4. **Remove Subtitle** deletes the saved text and timing and prevents the next play from downloading it again. **Allow Automatic Downloads Again for This File** lifts that restriction. **Sources → Forget OpenSubtitles Access** clears the profile’s key, sign-in and automatic settings. Saved tracks can still be used or removed individually.
+4. **Remove Subtitle** deletes the saved text and timing and prevents the next play from downloading it again. **Allow Automatic Downloads Again for This File** lifts that restriction. **Sources → Services & Privacy → Forget OpenSubtitles Access** asks for confirmation before it clears the profile’s key, sign-in and automatic settings. Saved tracks can still be used or removed individually.
 
 **Automatically Download for This Source** starts off. Enable it only on a remembered source with a direct file. The selected language is stored independently for each enabled source. With no existing track selected, Kater looks for a single eligible match by fingerprint and language. Ambiguous results, incomplete result pages, machine translations and foreign-parts-only tracks require manual selection. A changed file requires a fresh match. A manually selected track without a fingerprint needs manual activation on replay.
 
 ## Jellyfin playback on a low-power server
 
-**Playback** also includes language, subtitle and bitrate preferences for this device. Explicit series choices and saved Jellyfin tracks take precedence over language defaults.
+In **Playback**, choose languages under **Audio & Subtitles** and a bitrate under **Player & Streaming**. Explicit series choices and saved Jellyfin tracks take precedence over language defaults.
 
-**Sources → Playback → Player** defaults to **Automatic (AVPlayer + MPV)**. Compatible MP4, M4V and MOV files use AVPlayer first. MPV opens supported MKV and WebM files directly and handles tracks such as DTS, TrueHD and embedded PGS subtitles. Jellyfin must allow Direct Play for that file. MPV requests VideoToolbox hardware decoding when available. Decoding still consumes device resources, especially if a codec requires software decoding. HLS uses AVPlayer. Continuous MPEG-TS uses MPV in automatic mode. Choose **AVPlayer only** to disable MPV on this device.
+**Sources → Playback → Player & Streaming → Player** defaults to **Automatic**. Compatible MP4, M4V and MOV files use AVPlayer first. MPV opens supported MKV and WebM files directly and handles tracks such as DTS, TrueHD and embedded PGS subtitles. Jellyfin must allow Direct Play for that file. MPV requests VideoToolbox hardware decoding when available. Decoding still consumes device resources, especially if a codec requires software decoding. HLS uses AVPlayer. Continuous MPEG-TS uses MPV in automatic mode. Choose **AVPlayer only** to disable MPV on this device.
 
-Under **Sources → Playback → Server Transcoding**, choose how much work this device can ask Jellyfin to do.
+Under **Sources → Playback → Player & Streaming → Server Transcoding**, choose how much work this device can ask Jellyfin to do.
 
 | Setting | What Kater requests |
 | --- | --- |
@@ -207,7 +219,7 @@ The sample schedule supports time navigation and search without a live provider.
 
 ### Find a channel
 
-Open **Live TV** and select the group name above the channels. Wider windows and Apple TV show groups beside the list. Use the pin beside a group for quick access on iPhone, iPad and Mac. The star saves an individual channel. **Recent** lists successfully opened stations. Selecting a station starts playback. Browsing groups or moving focus opens no video streams.
+Open **Live TV** and select the group name above the channels. Wider windows and Apple TV show groups beside the list. Use the pin beside a group for quick access on iPhone, iPad and Mac. The star saves an individual channel. A compact row shows the current programme and end time. With enough space, the next programme appears alongside the current one. **Recent** lists successfully opened stations. Selecting a station starts playback. Browsing groups or moving focus opens no video streams.
 
 Use the magnifying glass to search all groups, channels and current or upcoming programmes. Select **This group** to narrow a search. A query such as `de league 3 uhd` matches a numbered channel even when the provider uses superscript lettering. Search results can include a matching group. The guide and channel controls use the selected list for stepping.
 
@@ -247,7 +259,7 @@ Tap a programme for its details. **Watch live** is available while it airs. Tapp
 
 With only Jellyfin connected, open **Live TV → Preview TV Guide** for a read-only sample schedule. Its stations have no streams, make no network requests and never enter the library.
 
-Open **Search** to find both channels and titles. With larger accessibility text, Home puts the play button ahead of the episode details. In Live TV select **Favourites** in the group list to narrow the guide. The current page stays visible as the stream opens. A small progress indicator with a cancel button appears for slower starts. Tap the picture to show or hide all controls together. Use the speech bubble to change audio or subtitles directly over the video. A checkmark shows the active track. Double-tap or pinch to change the video fit. The More menu offers speed and Picture in Picture when available. Closing playback returns to the previous page.
+Open **Search** to find both channels and titles. With larger accessibility text, Home puts the play button ahead of the episode details. In Live TV select **Favourites** in the group list to narrow the guide. The current page stays visible as the stream opens. A small progress indicator with a cancel button appears for slower starts. On an upright iPhone, the title and current programme appear above the picture. Playback, seeking and volume stay visible below it unless the controls are locked. In landscape and on iPad, tap the picture to show or hide the controls. Use the speech bubble to change audio or subtitles directly over the video. A checkmark shows the active track. Double-tap or pinch to change the video fit. The More menu offers speed and Picture in Picture when available. Closing playback returns to the previous page.
 
 Leaving the app during playback can keep the sound going. Pausing an episode keeps it paused. Use **Close** to end playback and release the live stream. The system media controls can show the title and programme or episode on the Lock Screen or another display. Episode controls support ten-second skips and scrubbing. Live TV controls step through the original channel list.
 

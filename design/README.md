@@ -1,5 +1,9 @@
 # The first design review
 
+See the [full feature walkthroughs](FEATURE-JOURNEYS.md) for the platform review, linked FigCraft flows and native checks.
+
+For downloads, versions, language, filters and IPTV, see the [design review for builds 20–39](REVIEW-20-39.md). Its separate FigCraft file continues with frames 64–87.
+
 These early prototypes set the tasks for [Kater’s private alpha](../ALPHA.md). Compare them with the [running app](../README.md#screenshots) and [Kater’s visual identity](../docs/BRANDING.md).
 
 **Find out whether the next thing to watch is where people expect it.** Start on the phone, pause an episode, then pick up the remote. Finally, try watching a match when the library goes offline.

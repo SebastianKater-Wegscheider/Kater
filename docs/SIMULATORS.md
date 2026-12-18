@@ -63,6 +63,16 @@ The runner chooses the newest installed compatible runtime. It builds for testin
 - Both roles tune two continuous MPEG-TS channels through the local relay and an Xtream HLS stream. The runner verifies the number of continuous requests, single-stream limit and teardown. HLS uses a separate rolling playlist.
 - The recovery check saves and removes a playlist using a disposable Keychain service. It revokes the fixture session, plays a starred channel with no guide data, checks the local report for accidental disclosure and signs back in. The favourite and the episode position must still be there.
 
+## Settings and synthetic live TV
+
+These cases can run without a server or a fixture password. The settings case skips initial setup, restores the local profile and launches the app in German with English as the system language. It opens playback preferences, profiles, Trakt and Files without a connected source, then checks the return path. The lineup cases use synthetic channels. The tvOS case moves focus down and up and checks the original channel.
+
+```sh
+python3 scripts/check-simulator.py pad --only testGermanPreferences
+python3 scripts/check-simulator.py pad --only testLiveLineup
+python3 scripts/check-simulator.py tv --only testLiveLineup
+```
+
 ## Discovery, playback and scale
 
 Start the local Jellyfin and IPTV fixtures described above. Seed the episode via the origin playback check before the track and episode UI tests. Each simulator run creates and removes its own device.
@@ -70,6 +80,7 @@ Start the local Jellyfin and IPTV fixtures described above. Seed the episode via
 ```sh
 python3 scripts/check-simulator.py phone --only testDiscovery
 python3 scripts/check-simulator.py phone --only testGlassPlayer
+python3 scripts/check-simulator.py phone --only testGermanLiveControls
 python3 scripts/check-simulator.py tv --only testRemoteGuide
 python3 scripts/check-simulator.py tv --only testRemoteEpisodes
 ```

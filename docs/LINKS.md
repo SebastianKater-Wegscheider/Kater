@@ -15,7 +15,7 @@ The [Infuse third-party API](https://support.firecore.com/hc/en-us/articles/2150
 
 ## Reading the current title
 
-On Mac, iPhone and iPad, the **Get Current Kater Title** Shortcuts action is read-only. Enable **Allow Shortcuts to Read the Current Title** in Sources for an unprotected profile. The intent requires local device authentication. It returns an empty string when disabled, locked, switching profiles, idle, starting playback or running without the active player in memory. Turning the setting off revokes subsequent reads. Nothing listens on a network port. No action exposes a path, server, token, position, queue or history. A shortcut that receives a title can save or forward it. Enable access only for trusted shortcuts.
+On Mac, iPhone and iPad, the **Get Current Kater Title** Shortcuts action is read-only. Enable **Allow Shortcuts to Read the Current Title** under **Sources → Services & Privacy** for an unprotected profile. The intent requires local device authentication. It returns an empty string when disabled, locked, switching profiles, idle, starting playback or running without the active player in memory. Turning the setting off revokes subsequent reads. Nothing listens on a network port. No action exposes a path, server, token, position, queue or history. A shortcut that receives a title can save or forward it. Enable access only for trusted shortcuts.
 
 ## Files that contain links
 

@@ -1,0 +1,36 @@
+# Private TestFlight preparation · 0.1.0 (40)
+
+18 December 2026 · Keep Git, all archives, sample servers and reports private. No Apple upload, public link, tester invitation or release is authorised by this checklist. **Distribution is on hold.**
+
+## First test
+
+Use the [AVPlayer project](../testflight.yml). Test Jellyfin with an authorised account, MP4 with H.264 and AAC, subtitles, resume and one user-supplied IPTV service at a time. Start with the generated M3U and XMLTV samples. Repeat with an approved Xtream server if available. The [full product](CANDIDATE.md) includes more sources. SMB and direct playback through mpv are absent here. Some titles require server remuxing or transcoding. Exclude the development and hybrid packages from the test.
+
+## Before signing
+
+- [x] Record the [licence and attribution review](LICENSE-REVIEW-40.md) and [design scope](../design/CREDITS.md). Keep the editable boards and kit assets out of Git.
+- [x] Build unsigned iOS, tvOS and macOS device archives with a shared version and revision from a clean checkout. Compare their packaged notices, privacy declarations, playback dependencies, executable hashes and debug symbols. Preserve a matching source archive for the selected build.
+- [x] Prepare the [private demo](TESTFLIGHT.md#prepare-a-demo-for-apple) locally. The two 150-second episodes have English and German subtitles. Both finite HLS playlists have 38 segments. The guide contains 672 entries. Regenerate it before use. These samples cover the one-minute resume check. Use longer authorised material for the 18:42 handoff and a continuous feed for the endurance check.
+- [ ] Verify the account holder’s team, agreements, app record, bundle identifier, signing access and unused build number. Store private identifiers and credentials outside Git. No current distribution identity was found in the local signing check.
+- [ ] Resolve [service permissions and media rights](LICENSE-REVIEW-40.md#services-and-content) for shipped integrations and test accounts. Reconfirm export answers for the actual app. Check that recipients can obtain the correct MPL source and notices through an approved private channel.
+
+## Before any delivery
+
+1. **I4 · Reproduce.** Use a clean checkout of the selected commit. Follow the [signed build steps](TESTFLIGHT.md#once-an-apple-team-is-available) and verify all three packages. Archive logs, reports, source, dSYMs and signatures privately. Exercise the local internal-only export before a separately authorised validation. A green unsigned build alone does not pass this step.
+2. **I2 · Install and update.** Test an empty profile on each signed platform. Where a previous installation exists, also keep a separate populated test profile and install over it. Verify remembered and temporary accounts, aliases, pins, recent channels, progress, language, tracks, downloaded copies and permission denial. Check that a clean Mac sandbox stays independent of the development app. Repeat on the first TestFlight update when one exists.
+3. **A3 · Watch.** Follow the [field test](FIELD-TEST.md) on iPhone, Apple TV, Mac and two iPad sizes. Use five warm starts, an acknowledged pause at 18:42 in each direction and ten channel changes. Record the worst result. Check audio sync for 30 minutes, subtitles, focus, interruption recovery, layout and accessibility. Confirm that More on a title leaves the description, episodes and cast uninterrupted and portrait controls stay clear of the picture.
+4. **I3 · Verify privacy.** Compare Xcode’s combined privacy report with the [disclosure](PRIVACY.md). On a controlled test network, record destinations and request categories at launch, on sign-in, during playback, after opt-in and after unlinking. Check local network denial, background playback and a server outage. Exclude tokens, titles and endpoint details from shared notes. Check for unexpected provider traffic. Repeat on signed physical devices.
+5. **I4 · Recover.** Keep the previous verified build and a separate test account. Interrupt a migration on a disposable copy. Relaunch and verify pending updates are applied once. Check restart, sign-out and reconnection without exposing personal data. Stop a faulty rollout. Preserve the affected data for private diagnosis with consent. Reinstall an earlier compatible build only after checking storage compatibility. Server history can be resynchronised. Local preferences and downloads may need to be recreated. Never promise that a downgrade restores data.
+6. **A5 and I5 · Observe.** Only after explicit delivery approval, verify internal group membership and use [internal-only testing](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/). Have a second authorised person follow the [short test](TESTFLIGHT.md#what-to-test) without coaching. Capture their first wrong turn and sanitised report. Repeat after any correction. Public launch, external invitations and App Review are separate decisions.
+
+## Engineering evidence
+
+- [Clean checkout of `597ba86`](https://github.com/SebastianKater-Wegscheider/Kater/actions/runs/50322491498) passed the private repository, Swift and archive jobs. The three unsigned archives matched their debug symbols, report and source. CI uploads no build artifact. Generate and retain a fresh local set for the selected signing revision.
+- The storage and report run passed 17 tests. It included fresh installation, build 31 and 35 legacy data, interrupted migration at four points, an unreadable copy, restarting a partial configuration import, temporary sources and report filtering. Tests used isolated random services and synthetic data.
+- The [offline credit walkthrough](../design/CREDITS.md) records prototype, simulator and outstanding hardware checks. The [playback observations](FIELD-TEST.md#build-40-engineering-observations) record the local Mac run separately from device acceptance.
+
+To repeat the targeted recovery check on macOS, use full Xcode and run the following in a clean checkout.
+
+```sh
+PLAYER_STORAGE_FIXTURES=1 scripts/test.sh --filter 'freshInstallAndBuild35FileUpgrade|restoreBuild31Storage|temporaryConnectionLeavesNoStorage|migrationResumes|unreadableMigrationCopyRecovers|scopedConnectionsSurviveRestart|ConfigurationTests|reportContainsOnlySelectedMetadata|playbackReportsOnlyDescribeTheChosen'
+```

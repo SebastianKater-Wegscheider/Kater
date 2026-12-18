@@ -21,6 +21,12 @@ Each dependency keeps its own terms. The components depend on the selected build
 
 The [distribution review](docs/PLAYER-LICENSES.md) records the remaining work for binary releases. This file is a source notice. Each distributed build needs the notices and corresponding source materials for the components it actually contains.
 
+## Design templates and service marks
+
+Apple template elements in these previews may only be used within UI mock-ups for eligible Apple platforms. Do not extract, reuse or redistribute individual elements. Keep this restriction with the previews and inform every recipient. See the [Apple Design Resources licence, section 2](https://developer.apple.com/support/downloads/terms/apple-design-resources/Apple-Design-Resources-License-20230621-English.pdf#page=2).
+
+The [TMDB logo](Config/Brand.xcassets/TMDB.imageset/TMDB.svg) is a third-party service mark subject to its [attribution rules](https://www.themoviedb.org/about/logos-attribution). The app shows provider credits in Privacy in Kater. The [review for build 40](docs/LICENSE-REVIEW-40.md) records the source evidence, attributions and remaining distribution questions.
+
 ## Name, artwork and media
 
 The source notice above covers code and configuration. It grants no rights to the Kater name or logo as trademarks. See [Kater’s visual identity](docs/BRANDING.md) for the icon, illustrations and screenshots. Artwork, design resources, third-party marks and media are outside the scope of this code notice. Kater supplies no media catalogue, channel subscription or access to a provider.

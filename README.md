@@ -60,7 +60,7 @@ The first build downloads pinned dependencies. For iPhone, iPad and Apple TV, ru
 
 - **Try it without a server** using the [AVPlayer sample setup](CONTRIBUTING.md#explore-the-app-without-an-account). This project omits mpv and SMB.
 - **Develop locally** with the standard project for mpv and SMB. It includes a GPL build of libmpv. Keep compiled development builds local.
-- **Review release progress** in the [alpha plan](ALPHA.md), [hybrid build guide](docs/LGPL-BUILD.md) and [licence review](docs/LICENSE-REVIEW-39.md). Signing, third-party notices and hardware checks remain open.
+- **Review release progress** in the [alpha plan](ALPHA.md), [hybrid build guide](docs/LGPL-BUILD.md) and [licence review](docs/LICENSE-REVIEW-40.md). The [internal beta plan](docs/TESTFLIGHT.md) uses AVPlayer. Signing, service permissions and hardware checks remain open.
 
 ## Feedback and contributions
 

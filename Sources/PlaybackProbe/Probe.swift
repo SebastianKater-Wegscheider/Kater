@@ -5,6 +5,12 @@ import MediaCore
 /// Instrument local fixtures only. Never accept or log credentials on the command line.
 @main @MainActor
 struct Probe {
+    enum Failure: String, Error {
+        case startup = "No first frame before the startup timeout."
+        case stalled = "No new video frame within the playback timeout."
+        case timing = "Media time or frame sampling missed the endurance target."
+    }
+
     static let root = URL(string: "http://127.0.0.1:18791")!
     static let first = "live/demo/demo/0.ts"
     static let second = "live/demo/demo/1.ts"
@@ -56,6 +62,9 @@ struct Probe {
                 (after["opens"] ?? 0) - (before["opens"] ?? 0) == plan.filter({ $0.hasSuffix(".ts") }).count
             else { throw PlaybackIssue.busy }
             print("Passed, provider stats", after)
+        } catch let failure as Failure {
+            print("Failed", failure.rawValue)
+            exit(1)
         } catch {
             print("Failed", (error as? PlaybackIssue ?? .offline).localizedDescription)
             exit(1)
@@ -94,12 +103,20 @@ struct Probe {
         var lastFrame = start
         var count = 0
         var maxGap = Duration.zero
+        var maxPollGap = Duration.zero
+        var previousPoll: ContinuousClock.Instant?
+        var completed = false
         var firstTime = 0.0
         var report = 60
         var success = false
         var peakFootprint = UInt64(0)
         while lastFrame.duration(to: .now) < .seconds(firstFrame == nil ? 15 : 6) {
             if item.status == .failed { break }
+            let poll = ContinuousClock.now
+            if let previousPoll, firstFrame != nil {
+                maxPollGap = max(maxPollGap, previousPoll.duration(to: poll))
+            }
+            previousPoll = poll
             if CommandLine.arguments.contains("--trace"), player.timeControlStatus.rawValue != lastStatus {
                 lastStatus = player.timeControlStatus.rawValue
                 print(
@@ -125,7 +142,9 @@ struct Probe {
                     if firstFrame.duration(to: lastFrame) >= .seconds(hold) {
                         if hold > 0 {
                             let advanced = time.seconds - firstTime
-                            print("Media advanced", advanced, "seconds, longest sample gap", maxGap)
+                            print("Media advanced", advanced, "seconds, longest sample gap", maxGap,
+                                  "longest polling interval", maxPollGap)
+                            completed = true
                             success = advanced >= Double(hold) - 1 && maxGap < .seconds(1)
                         } else {
                             success = true
@@ -138,7 +157,8 @@ struct Probe {
                         peakFootprint = max(peakFootprint, UInt64(usage.ru_maxrss))
                         print(
                             report, "s in, frames sampled", count, "media time", time.seconds,
-                            "largest gap", maxGap, "peak resident MiB", peakFootprint / (1024 * 1024))
+                            "largest gap", maxGap, "longest polling interval", maxPollGap,
+                            "peak resident MiB", peakFootprint / (1024 * 1024))
                         fflush(stdout)
                         report += 60
                     }
@@ -153,9 +173,14 @@ struct Probe {
                 "relay", await relay.issue?.localizedDescription ?? "available",
                 "player code", (item.error as NSError?)?.code ?? 0)
         }
+        let failed = item.status == .failed
         player.pause()
         player.replaceCurrentItem(with: nil)
         await relay.stop()
-        guard success else { throw PlaybackIssue.unsupported }
+        guard !failed else { throw PlaybackIssue.unsupported }
+        if !success {
+            if completed { throw Failure.timing }
+            throw firstFrame == nil ? Failure.startup : Failure.stalled
+        }
     }
 }

@@ -23,6 +23,12 @@ Kater works with your existing accounts. It has no separate Kater account, analy
 
 The provider controls retention of requests and account records. Review the [user guide](GUIDE.md) for individual service settings and removal options.
 
+## Trakt access and deletion
+
+Kater uses Trakt credentials to authorise requests for the active profile. It keeps saved access in Keychain until you unlink the account or remove the profile. The activity list is held in memory. Pending updates can remain in encrypted storage across restarts until acknowledged or cancelled. No separate Kater server holds this activity.
+
+Open **Sources → Services & Privacy → Trakt** for the relevant profile. Cancel pending transfers to stop a queued update, or use **Unlink Trakt** to clear local access, activity and pending transfers. Kater requests revocation. If the service is unreachable, withdraw access through Trakt’s connected apps. Repeat on other devices with saved access. Remove existing watches or ratings at Trakt and direct requests concerning retained account data to [Trakt](https://trakt.tv/privacy). Read the [Trakt instructions](GUIDE.md#trakt) for controls and recovery.
+
 ## Sharing a report
 
 The [playback report](../Sources/MediaCore/PlaybackReport.swift) uses a fixed set of fields. These include the app build, OS version, playback state and route, engine, recovery, connection types and issue categories. It omits watched titles, stream links, account identifiers and raw error logs. You choose whether to copy or share it. Read the text first. Pasting it into a public issue makes those details public.

@@ -1,5 +1,7 @@
 # Library and Live TV · design review of builds 20–39
 
+> Keep Apple template content inside eligible Apple UI mock-ups. Do not extract it. See the [preview restrictions](previews/README.md) before sharing.
+
 See the [current title walkthrough](FEATURE-JOURNEYS.md#title-detail-revision) for the later move of versions, watchlist and downloads into More beside Play. Frames 64–87 preserve this earlier comparison.
 
 The two earlier local FigCraft files cover 63 frames. [Alpha](README.md) includes a sample search, the guide and continuation across devices. First Run covers setup and recovery. Neither file walks through saving a copy, choosing an edit, clearing a search filter or navigating the large channel list. There may be other design work outside this checkout.

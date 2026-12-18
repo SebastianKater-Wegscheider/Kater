@@ -16,7 +16,7 @@ Give the viewer the tasks below without pointing out controls. Ask them to say w
 
 On iPhone, try a movie or episode with distinct German and English soundtracks. Compare the audible language with the checkmark in Audio & Subtitles at the start, after a seek, on return from the background and after resuming. Change just the subtitles, then just the audio. Check that the other choice and the playback position stay put. Try an episode with the tracks in a different order. Note the title, timestamp, language labels, playback method and audio route privately if a mismatch occurs. Keep signed stream URLs out of reports.
 
-In portrait and landscape, tap the video once. Check that Close, the track picker and transport controls appear and disappear as a group. With captions on, try Picture in Picture and AirPlay on supported devices. Confirm the picture, audio and user controls return when leaving either mode.
+On iPhone in portrait, check that the title and controls remain outside the picture during playback. Rotate to landscape and tap the video once. Check that Close, the track picker and transport controls appear and disappear as a group. With captions on, try Picture in Picture and AirPlay on supported devices. Confirm the picture, audio and user controls return when leaving either mode.
 
 Use the Mac keyboard, the TV remote and touch. Try two iPad window widths and write down both sizes. Enable VoiceOver, Reduce Motion and Reduce Transparency one at a time. Confirm that names, progress, selected tracks, control focus and error recovery are understandable. Note any clipping, incorrect focus return, accidental playback or unreachable controls.
 
@@ -74,3 +74,15 @@ Use a saved test playlist that contains a repeated group prefix, a decorative he
 4. Save an alias, hide another group, reorder two groups, refresh and check the result. Toggle Original playlist and back. Verify the hidden rows reappear only in the expected views. Confirm a decorative separator is excluded from normal stepping.
 5. Combine quality variants, change the preferred quality, choose a manual alternative and refresh after removing the preferred stream. Check the provider connection count during browsing and playback. Compare the badge against playback details.
 6. Measure first usable rows, search response, memory during fast scrolling and a refresh with a large real schedule. Repeat after a network interruption. Record device type, OS, channel count and group count.
+
+## Build 40 engineering observations
+
+18 December 2026 · The [Mac probe](../Sources/PlaybackProbe/) used AVPlayer with the local synthetic [IPTV provider](../scripts/provider.py). Seconds to the first decoded frame in each of five consecutive rounds are below. The first round is included. This measures a local decoder path. The field target concerns the first visible frame on a real device.
+
+| Input | Samples (s) | Median (s) | Worst (s) |
+| --- | --- | --- | --- |
+| MP4 | 1.310, 0.124, 0.110, 0.107, 0.249 | 0.124 | 1.310 |
+| HLS | 0.076, 0.031, 0.028, 0.044, 0.056 | 0.044 | 0.076 |
+| MPEG-TS | 2.353, 2.238, 2.667, 2.532, 2.304 | 2.353 | 2.667 |
+
+A separate first attempt at the endurance test stopped with a format error on the initial tune. Its cause is unresolved. The repeat used a fresh local provider. The initial tune and ten channel changes took 3.050, 2.123, 2.056, 2.054, 2.063, 2.224, 2.063, 2.064, 2.077, 2.036 and 2.062 seconds to decode a frame. Median 2.063 seconds, worst 3.050 seconds.

@@ -1,5 +1,7 @@
 # Release licence review for Kater 0.1.0 (39)
 
+Historical findings. See [build 40](LICENSE-REVIEW-40.md) for updated design rights, attributions, native source records and the private beta decision.
+
 18 December 2026 · Technical assessment for a free, public source release and an Apple beta. This review covers the files and builds below. It provides no legal clearance.
 
 **Keep MPL 2.0 for Kater’s original code.** Prepare the public repository first. Withhold compiled downloads, TestFlight invitations and App Store submission until the relevant checks below pass.

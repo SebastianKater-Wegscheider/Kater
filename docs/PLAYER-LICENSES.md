@@ -1,6 +1,6 @@
 # mpv and FFmpeg in Kater
 
-See the [build 39 release licence review](LICENSE-REVIEW-39.md) for the archive checks, supporting libraries, service terms and separate decisions for GitHub and Apple distribution.
+See the [build 40 release licence review](LICENSE-REVIEW-40.md) and [input inventory](LICENSE-REVIEW-39.md#the-19-prebuilt-inputs) for the archive checks, supporting libraries, service terms and separate decisions for GitHub and Apple distribution.
 
 14 December 2026 · Kater 0.1.0 · Technical review for TestFlight and the App Store
 

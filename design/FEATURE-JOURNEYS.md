@@ -1,5 +1,7 @@
 # Feature walkthroughs for builds 20–39
 
+> Keep Apple template content inside eligible Apple UI mock-ups. Do not extract it. See the [preview restrictions](previews/README.md) before sharing.
+
 This follow-up to the [first audit](REVIEW-20-39.md) uses the [delivery inventory](../docs/ROADMAP-DELIVERY.md), the [roadmap](../ROADMAP.md), Git history and the working copy of build 39 at the start of the review. Builds 27–29 and 30–35 include grouped commits. The comparisons use the starting app with the first audit's edits. The historical review relied on the inventory and Git history.
 
 ## Before editing the product

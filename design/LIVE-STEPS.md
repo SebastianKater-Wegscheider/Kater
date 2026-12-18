@@ -22,3 +22,11 @@ The first review kept Earlier and Later in place. Put the new one-second buttons
 The Apple TV simulator used English controls with German language arguments. XCTest moved down from Later, pressed +1 s ten times, read 10,000 ms, went up for 10,050 ms, moved left and down to reach 9,050 ms, reset and pressed Back twice. Focus returned to Watch live. The active button stays legible at the original panel height. The Mac panel showed 10,00 s in German and 10.00 s in English. Its narrow layout also kept the three actions visible.
 
 During a muted local transport test on Mac, resetting ten seconds held the picture long enough to trigger the eight-second stall check. The new check allows the time needed to settle a manual change. The allowance expires and has a cap. Explicit network and decoder failures still take the normal recovery path. With the change, +10 s, reset, −10 s and +10 s ran on one connection. The request log showed one connection per tune, including the return to a saved ten-second offset. The second channel kept its own value. HLS stayed on AVPlayer. These checks cover playback progress, local clock readings and preferences. Perceived sync on a provider’s 4K feed needs a viewer at the TV.
+
+## Device and coverage notes
+
+The signed tvOS build installed over build 41 on a physical Apple TV 4K. The device reported build 42 and a running process from the new bundle. The viewer’s provider stream was left for the viewer to select and judge. Hardware focus, VoiceOver, increased contrast, reduced motion and Mac keyboard navigation remain open.
+
+The core test run reported 185 tests with nine fixture skips. The two optional mpv tests were skipped in that run. The separate Mac transport exercise above used the running player. The language check covered 947 entries, 768 compiler keys and 123 dynamic keys with overlap.
+
+The universal mobile target compiled. The phone simulator reached its Home Screen, but the test runner did not reach the interaction test. The runs were stopped under heavy host load. iPhone portrait, rotation and iPad interaction still need native checks, including Dynamic Type. The viewer’s first reported obstacle was the old two-second limit. No uncoached walkthrough of the revised controls has taken place.

@@ -1,10 +1,12 @@
 # ![Kater](docs/images/kater.png)
 
-**Kater is a free, open-source player for Jellyfin and live TV, built natively for iPhone, iPad, Mac and Apple TV.**
+**Kater is a free, open-source player for personal media, Jellyfin and authorised live TV, built natively for iPhone, iPad, Mac and Apple TV.**
 
-Start an episode on your iPhone and finish it on Apple TV. Save a film for your next flight or watch live TV while your media server is offline. Kater connects directly to your sources, with no ads, analytics or Kater account.
+Start an episode on your iPhone and finish it on Apple TV. Take a film you may copy on your next flight, or watch live TV independently of your media server. Kater connects directly to your sources, with no ads, analytics or Kater account.
 
-**0.1.0 (40) · Source preview.** Build it on a Mac with Xcode. TestFlight and App Store downloads are still pending. Bring your own server, files or authorised playlist. Kater includes no media catalogue or subscription.
+**0.1.0 (40) · Source preview.** Build it on a Mac with Xcode. TestFlight and App Store downloads are still pending. Connect your own files or a lawful source that permits third-party players. Kater supplies no movies, playable TV channels, subscriptions or credentials. The guide preview uses fictional listings.
+
+Check permission for replay, simultaneous streams and offline copies separately. A server setting alone cannot establish those rights. We do not recommend sellers or host shared playlists.
 
 ## Get involved early
 
@@ -14,7 +16,7 @@ Start an episode on your iPhone and finish it on Apple TV. Save a film for your 
 
 We're preparing a private beta. Select **Watch → Custom → Releases** on GitHub to get notified when we publish a release.
 
-[User guide](docs/GUIDE.md) · [Privacy](docs/PRIVACY.md) · [Roadmap](ROADMAP.md) · [Design principles](MANIFESTO.md)
+[User guide](docs/GUIDE.md) · [App privacy](https://player.kater.cloud/app-privacy.html) · [Data flows](docs/PRIVACY.md) · [Support and rights reports](https://player.kater.cloud/support.html) · [Roadmap](ROADMAP.md) · [Design principles](MANIFESTO.md)
 
 ## Screenshots
 
@@ -54,7 +56,9 @@ These are app captures with fictional media and original artwork. The iPhone men
 
 AVPlayer handles compatible media. The development build also includes mpv for formats such as MKV. [Playback details](docs/BUILD-37.md) distinguish local playback, remuxing and server conversion. See [running a low-power server](docs/GUIDE.md#jellyfin-playback-on-a-low-power-server) for the trade-offs.
 
-Optional integrations include [TMDB identification](docs/GUIDE.md#optional-file-identification) and [Trakt](docs/GUIDE.md#trakt). They require separate access. [Service verification](docs/CANDIDATE.md) is in progress. Online subtitle search is disabled. Embedded tracks, local files and [previously saved subtitles](docs/GUIDE.md#online-subtitles) remain available.
+Optional integrations include [TMDB identification](docs/GUIDE.md#optional-file-identification) and [Trakt](docs/GUIDE.md#trakt). Use only authorised service access. [Service verification](docs/CANDIDATE.md) is in progress. Online subtitle search is disabled. Embedded tracks, local files and [previously saved subtitles](docs/GUIDE.md#online-subtitles) remain available.
+
+Kater uses Trakt but is not endorsed or certified by Trakt. This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
 
 ## Building and testing
 
@@ -80,4 +84,4 @@ Describe what you tried, the device and the result. Review the [playback report]
 
 ## Licence
 
-Kater’s original code uses the [Mozilla Public License 2.0](LICENSE). Dependencies, artwork and marks have [separate terms](NOTICE.md).
+Kater’s original code uses the [Mozilla Public License 2.0](LICENSE). Dependencies, artwork and marks have [separate terms](NOTICE.md). For a distributed build, use the matching source supplied with the release or invitation. [Request a missing copy](https://player.kater.cloud/support.html) with the version, build and platform.

@@ -10,7 +10,11 @@ The banner centres the cat and wordmark in off-white (`#FAFAFA`) on graphite (`#
 
 ## Sharing Kater
 
-Use the [1280 × 640 social preview](images/kater-social.png) when sharing the project. It pairs the [Apple TV](images/apple-tv-home.jpg) and [iPhone](images/iphone-home.jpg) screens so viewers can see the same episode ready to resume on both devices.
+Describe Kater as an independent open-source player for personal media and authorised live TV. It supplies no playable channels, films, accounts or subscriptions. Name the build shown. Identify sample titles as fictional and distinguish source availability from a TestFlight invitation or store release. Avoid claims of partner endorsement, free access to paid programming or unrestricted copying.
+
+Share the project link. For separate publication of artwork or screenshots, [contact the publisher](https://player.kater.cloud/support.html) with the image and proposed use. Keep the [mock-up restrictions](../design/previews/README.md) with any permitted previews. The source licence does not grant trademark, artwork or programme rights.
+
+The project’s [1280 × 640 social preview](images/kater-social.png) illustrates playback continuity. It pairs the [Apple TV](images/apple-tv-home.jpg) and [iPhone](images/iphone-home.jpg) screens so viewers can see the same episode ready to resume on both devices.
 
 ## Using the artwork
 

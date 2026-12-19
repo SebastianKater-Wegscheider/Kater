@@ -4,6 +4,7 @@ body:
   - type: markdown
     attributes:
       value: |
+        Keep playlists, provider referrals and stream links out of issues. Report rights concerns [privately](https://player.kater.cloud/support.html).
         Describe a real task using fictional examples. Keep credentials, private libraries and editable Apple design resources out of the issue. No design tool is needed to propose a change.
   - type: textarea
     id: task

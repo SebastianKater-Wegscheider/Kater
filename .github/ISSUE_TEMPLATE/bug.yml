@@ -4,6 +4,7 @@ body:
   - type: markdown
     attributes:
       value: |
+        Keep playlists, provider referrals and stream links out of issues. Report rights concerns [privately](https://player.kater.cloud/support.html).
         Anyone with repository access can read this issue. Report security or privacy problems privately as described in SECURITY.md.
         Use fictional media. Omit credentials, server and channel addresses, account names, pairing codes and raw logs.
   - type: input

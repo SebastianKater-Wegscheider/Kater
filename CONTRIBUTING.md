@@ -4,6 +4,10 @@ A useful first contribution can be a failing test, a more precise translation or
 
 For sensitive findings, follow [Security](SECURITY.md). For a public issue, use fictional titles and remove account information, server addresses, playlist links and identifiers. Describe the starting screen, the action, the result and the expected behaviour. Include the device family, OS, Kater version and playback engine where relevant.
 
+## Media and rights
+
+Use generated or independently cleared test material. For new assets, record the creator, source, permission, scope and required notices. Keep private evidence outside Git. Only propose integrations that respect provider access, copy permissions, regional controls and concurrent stream limits. Leave working playlists, seller referrals and access credentials out of issues and patches. [Report rights concerns privately](https://player.kater.cloud/support.html).
+
 ## First build
 
 Use a Mac with full Xcode. The verified toolchain is Xcode 27.2, Swift 6.4.2, XcodeGen 2.49 and Python 3. If necessary, point the current shell at Xcode with `export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. Run commands from the root of your checkout.

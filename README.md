@@ -1,10 +1,20 @@
 # ![Kater](docs/images/kater.png)
 
-**A native Jellyfin and live TV player for iPhone, iPad, Mac and Apple TV.** Start an episode on your phone, resume it on the TV, or switch to a live channel while your media server is offline. Kater connects directly to your sources. No Kater account, ads or analytics.
+**Kater is a free, open-source player for Jellyfin and live TV, built natively for iPhone, iPad, Mac and Apple TV.**
+
+Start an episode on your iPhone and finish it on Apple TV. Save a film for your next flight or watch live TV while your media server is offline. Kater connects directly to your sources, with no ads, analytics or Kater account.
 
 **0.1.0 (40) · Source preview.** Build it on a Mac with Xcode. TestFlight and App Store downloads are still pending. Bring your own server, files or authorised playlist. Kater includes no media catalogue or subscription.
 
-[Website](https://player.kater.cloud/) · [Build Kater](#building-and-testing) · [User guide](docs/GUIDE.md) · [Privacy](docs/PRIVACY.md) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md)
+## Get involved early
+
+- **[Explore Kater](https://player.kater.cloud/)** and choose **Take the tour** to see the app without installing it.
+- **[Build from source](#building-and-testing)** or [try two demo channels](CONTRIBUTING.md#play-two-demo-channels-locally) on a Mac or simulator without a server account.
+- **[Help develop Kater](CONTRIBUTING.md)** with tests, translations or code. [Tell us where you got stuck](https://github.com/SebastianKater-Wegscheider/Kater/issues/new/choose).
+
+We're preparing a private beta. Select **Watch → Custom → Releases** on GitHub to get notified when we publish a release.
+
+[User guide](docs/GUIDE.md) · [Privacy](docs/PRIVACY.md) · [Roadmap](ROADMAP.md) · [Design principles](MANIFESTO.md)
 
 ## Screenshots
 

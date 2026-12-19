@@ -8,6 +8,10 @@
 
 The banner centres the cat and wordmark in off-white (`#FAFAFA`) on graphite (`#111111`). Keep the space around them clear of imagery, captions and playback controls.
 
+## Sharing Kater
+
+Use the [1280 × 640 social preview](images/kater-social.png) when sharing the project. It pairs the [Apple TV](images/apple-tv-home.jpg) and [iPhone](images/iphone-home.jpg) screens so viewers can see the same episode ready to resume on both devices.
+
 ## Using the artwork
 
 - Write **Kater** in running text. Keep the cat and its play cutout together. Use the icon in square spaces and the full banner where the name fits.

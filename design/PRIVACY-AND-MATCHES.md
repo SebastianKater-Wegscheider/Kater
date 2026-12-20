@@ -1,0 +1,19 @@
+# Privacy, source access and saved matches
+
+Review started 19 December 2026. Compare the earlier [native credits](CREDITS.md), the Files form and identification sheet, and the [preview restrictions](previews/README.md). Keep the editable file and Apple libraries local.
+
+In `design/Privacy and matches.figcraft`, open T0 on each device. Read T1, follow the two links on iPhone, iPad and Mac, simulate an offline browser and return to the same form. On TV read both addresses with the remote. Scroll to T7, open the licence at T8, return to its row and close. No automatic fetch, sign-in or playback change. P2–P4 represent the system handoff. The TV form keeps focusable text. CarPlay has no settings flow.
+
+Start at F0 on each device. Review FB, then remove all matches with and without a remembered token. Cancel at FD or FC and verify the movie still shows 18:42. Confirm and check FS falls back to local metadata without resetting progress, edits or favourites. FE represents failure to persist. Retry from Files. Warn that queued transfers using these matches are also removed. Forgetting the token and disabling searches remain separate decisions. The existing single-match action and search approval stay in place. Correction after tracing TVWelcome → Network Folders → FilesBrowser → IdentifyFile. TV can reach identification via network folders even though it has no local importer. Added eight TV frames and the missing TV credit before implementation.
+
+Before implementation the headless FigCraft Present run opened all 57 frames across the four pages. The link check covered 203 connections, same-page destinations, reachability and return paths. Both Apple libraries resolved. Reviewed the compact form, destructive confirmation, TV addresses and credits alongside the earlier captures. Keep system links, alerts, sheet controls and navigation. The prototype condenses scrolling and uses labels for the provider mark. Reload the local summary offline if a browser is unavailable. Test keyboard, VoiceOver, long text and physical remote separately.
+
+[Privacy](previews/privacy-information.png) · [Deletion](previews/privacy-clear.png) · [TV](previews/privacy-tv.png)
+
+## Verification and remaining checks
+
+The [iPhone 17 Pro simulator entry](native/iphone-privacy-entry.png) shows Privacy in Kater before sign-in with English app text over a German language preference. Compare T0 and the earlier [native credits and reader](CREDITS.md). The simulator uses the welcome route instead of the prototype’s signed-in settings route. The next steps in T1, T7, T8, FB, FD and FC still need new native captures. No conclusions about tap targets, truncation or return focus follow from this entry capture.
+
+All three unsigned AVPlayer archives passed inspection with separate TV and extension manifests. The TMDB credit string was present in the three main executables. Swift tests covered the expiry boundary, undated entries, NFO and server precedence, preservation of personal choices, queue cleanup and a previously captured playback ID. The iOS simulator build with SWIFT_EMIT_LOC_STRINGS=YES produced 730 distinct compiler keys. The catalogue and dynamic-key checks passed.
+
+The first iPhone UI test failed to launch. On iPad the UI test runner aborted before the test. The TV simulator rejected changing its appearance via simctl. A separate iPhone installation launched and produced the capture above. The repeated UI run was stopped under sustained host load and its disposable device was shut down. These are incomplete checks. Keep this review open. Repeat the two language combinations on a rested host, including large text and contrast, light and dark where available, keyboard, VoiceOver, reduced motion, link handoff and offline return, profile changes, failed writes, remote focus and return, physical TV viewing distance and a first-time viewer. No participant or hardware result was recorded. No CarPlay screen changed.

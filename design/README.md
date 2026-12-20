@@ -2,9 +2,39 @@
 
 > Apple template elements in these previews may only be used within UI mock-ups for eligible Apple platforms. Do not extract, reuse or redistribute individual elements. Keep this restriction with the previews and inform every recipient. See the [Apple Design Resources licence, section 2](https://developer.apple.com/support/downloads/terms/apple-design-resources/Apple-Design-Resources-License-20230621-English.pdf#page=2).
 
+See [episode controls on Apple TV](TV-EPISODE-ACTIONS.md) for the original controls, both FigCraft options and the implementation review of the single-button design.
+
+See [recognising Kater Test and adding the first source on iPhone](IPHONE-FIRST-SOURCE.md) for the Home Screen icons, welcome screen and provider choices.
+
+See [optional audiobooks](AUDIOBOOKS.md) for the selected iPhone design, the [comparison with the running app](AUDIOBOOKS.md#iphone-simulator-comparison), the [live Audiobookshelf test on iPhone 16](AUDIOBOOKS.md#iphone-16-and-a-live-audiobookshelf-server) and [listening with a locked iPhone](AUDIOBOOKS.md#listening-with-a-locked-iphone). The note also covers the proposed Jellyfin handoff. The review remains open.
+
+See [collections and empty results](COLLECTIONS-AND-EMPTY-STATES.md) for Mac sidebar selection and the placement of messages below filters.
+
+See [automatic Jellyfin refresh](AUTOMATIC-REFRESH.md) for new arrivals while Kater is open and when returning to the app.
+
+See [recent additions](RECENT-ADDITIONS.md) for the order of films, series and episodes on Home and in Library.
+
+See [switching live channels](CHANNEL-SURFING.md) for rapid steps, remote focus and recovery during playback.
+
+See [favourite channels on Home](HOME-FAVOURITES.md) for the live highlight, row and last-star behaviour.
+
+See [choosing a first connection on Apple TV](TV-FIRST-RUN.md) for the tvOS setup screen, source choices and remote focus.
+
+See [Live TV when the guide cannot refresh](GUIDE-NOTICE.md) for saved listings, retry and empty favourites.
+
+See [opening Kater](STARTUP.md) for the launch animation and handoff to the library.
+
+See [library matches before Live TV](SEARCH-ORDER.md) for the order of mixed search results.
+
+See [switching tabs on iPhone and iPad](IOS-ENTRY.md) for the shared layout of Home, Library and Live TV.
+
+See [the Apple TV review](TV-43.md) for the Home Screen, focus and viewing distance.
+
 See [large live offsets](LIVE-STEPS.md) for the build 42 controls and [live TV audio timing](LIVE-TIMING.md) for the original design and diagnostics.
 
 See [previously saved subtitles](SAVED-SUBTITLES.md) for the build 40 upgrade path.
+
+See [privacy, source access and saved matches](PRIVACY-AND-MATCHES.md) for the updated notices and TMDB controls.
 
 See [offline credits and licensing](CREDITS.md) for the disclosure and source-licence flow.
 

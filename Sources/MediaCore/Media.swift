@@ -1,6 +1,19 @@
 import CryptoKit
 import Foundation
 
+// These strings are persistent identifiers. Encode both digits of each
+// byte directly instead of formatting millions of individual strings.
+func lowercaseHex(_ bytes: some Sequence<UInt8>) -> String {
+    let digits = Array("0123456789abcdef".utf8)
+    var result = [UInt8]()
+    result.reserveCapacity(2 * bytes.underestimatedCount)
+    for byte in bytes {
+        result.append(digits[Int(byte >> 4)])
+        result.append(digits[Int(byte & 15)])
+    }
+    return String(decoding: result, as: UTF8.self)
+}
+
 public enum Source: String, Codable, Identifiable, CaseIterable, Sendable {
     case jellyfin = "Jellyfin"
     case emby = "Emby"
@@ -173,7 +186,9 @@ public struct Channel: Codable, Identifiable, Hashable, Sendable {
     public func logoData() async throws -> Data {
         guard let logo, logo != url, !["ts", "m3u8", "m2ts"].contains(logo.pathExtension.lowercased())
         else { throw PlaybackIssue.invalidAddress }
-        return try await HTTP.image(logo)
+        return try await CatalogueReads.$accountID.withValue(UUID(uuidString: String(id.prefix(36)))) {
+            try await HTTP.image(logo)
+        }
     }
     public var requiresRelay: Bool {
         let path = url.path.lowercased()
@@ -268,6 +283,8 @@ public struct Shelf: Codable, Sendable {
     public var seriesSpeeds: [String: Double]?
     public var languages: [String: TrackPreference]?
     public var guideFailed = false
+    // Part of the encrypted shelf only. An M3U can supply a signed guide URL.
+    var playlistGuide: URL?
     public internal(set) var guideRefreshAfter: Date?
     public internal(set) var guideLastUpdated: Date?
     public var updated = Date()

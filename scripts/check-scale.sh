@@ -11,4 +11,4 @@ else
 fi
 swiftc -parse-as-library -O -swift-version 6 -target "$(uname -m)-apple-macos26.0" \
   "${inputs[@]}" -I .build/checkouts/SwiftSMB/Sources/libsmb2/include -L "$bin" -llibsmb2 -Xlinker -rpath -Xlinker "$bin" scripts/check-scale.swift -o .local/CheckScale
-.local/CheckScale
+.local/CheckScale "$@"

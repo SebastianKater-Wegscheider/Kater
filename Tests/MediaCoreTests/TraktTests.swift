@@ -126,6 +126,17 @@ private actor TraktFixture {
     }
 }
 
+@Test func traktRetryDelayHandlesExtremeDates() {
+    let now = Date(timeIntervalSinceReferenceDate: 0)
+    var record = TraktRecord(account: fixtureAccount)
+    #expect(record.retryDelay(at: now) == nil)
+    record.retryAfter = now.addingTimeInterval(0.25)
+    #expect(record.retryDelay(at: now) == 1)
+    #expect(record.retryDelay(at: now.addingTimeInterval(1)) == nil)
+    record.retryAfter = now.addingTimeInterval(Double(Int.max))
+    #expect(record.retryDelay(at: now) == Int.max)
+}
+
 @Test func traktDeviceFlowRespectsPollingAndRotatesPublicClientTokens() async throws {
     let fixture = TraktFixture()
     let client = fixture.client
@@ -355,5 +366,46 @@ func traktOfflineCompletionRetainsOriginalDateAndRespectsRateLimit() async throw
         #expect(await fixture.count("/scrobble/start") == 1)
         #expect(restored.pending == 1)
         await restored.suspend()
+    }
+}
+
+@Test func tmdbExpiryAlsoAppliesToPendingLocalTransfers() throws {
+    let now = Date()
+    let hit = TMDB.Match(id: 11, kind: .movie, title: "Film", year: nil, overview: nil,
+                         language: "en", rating: nil, fetchedAt: now)
+    let cached = try #require(TraktTitle(film: film(), providers: [:], local: true, match: hit))
+    let nfo = try #require(TraktTitle(film: film(), providers: ["tmdb": "11"], local: true))
+    let server = try #require(TraktTitle(film: film(), providers: ["tmdb": "11"]))
+    let account = TraktAccount(client: "test", redirect: "test", token: "test", refresh: "test", expires: now)
+    var record = TraktRecord(account: account)
+    record.queue = [cached, nfo, server].map { TraktTransfer(title: $0, action: .rate(8)) }
+    var restored = try PropertyListDecoder().decode(TraktRecord.self, from: PropertyListEncoder().encode(record))
+    let early = restored.removeTMDBMatches(at: now)
+    #expect(!early)
+    let expired = restored.removeTMDBMatches(at: now.addingTimeInterval(180 * 86400))
+    #expect(expired)
+    #expect(restored.queue.map(\.title) == [nfo, server])
+    let cleared = record.removeTMDBMatches(all: true)
+    #expect(cleared)
+    #expect(record.queue.map(\.title) == [nfo, server])
+}
+
+@Test(.enabled(if: storage)) @MainActor
+func tmdbClearAlsoInvalidatesAnAlreadyPlayingTitle() async throws {
+    try await withTrakt { _, vault, session, _, _ in
+        try await vault.saveTrakt(TraktRecord(account: fixtureAccount, playback: true, localFiles: true))
+        await session.restore()
+        let hit = TMDB.Match(id: 11, kind: .movie, title: "Test", year: nil, overview: nil,
+                             language: "en", rating: nil, fetchedAt: .now)
+        let item = try #require(TraktTitle(film: film(), providers: [:], local: true, match: hit))
+        let id = UUID()
+        session.observe(.play, id: id, title: item, seconds: 5, duration: 100, paused: false)
+        #expect(session.pending == 1)
+        session.removeTMDBMatches(all: true)
+        session.observe(.stop, id: id, title: item, seconds: 91, duration: 100, paused: false)
+        session.rate(item, value: 8)
+        #expect(session.pending == 0)
+        await session.settle()
+        #expect(try await vault.traktRecord()?.queue.isEmpty == true)
     }
 }

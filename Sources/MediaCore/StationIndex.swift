@@ -46,6 +46,7 @@ public struct StationIndex: Sendable {
         var pending = [String: String]()
         var sections = [String: String]()
         var seen = Set<String>()
+        seen.reserveCapacity(input.count)
         for channel in input {
             guard seen.insert(channel.id).inserted else { continue }
             let key = LiveGroup.key(channel)
@@ -100,6 +101,9 @@ public struct StationIndex: Sendable {
         var buckets = [String: [Int]]()
         var names = [String]()
         var listings = [[String]]()
+        rows.reserveCapacity(stations.count)
+        names.reserveCapacity(stations.count)
+        listings.reserveCapacity(stations.count)
         var titles = [String: String]()
         var last: Date?
         for (i, station) in stations.enumerated() {

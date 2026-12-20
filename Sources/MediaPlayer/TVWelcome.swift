@@ -5,10 +5,108 @@
     /// Leave space above and between buttons for the native focus animation.
     struct TVWelcome: View {
         let manage: (Source?) -> Void
+        var firstSetup = false
         @Environment(Library.self) private var library
         @Environment(\.dynamicTypeSize) private var typeSize
 
         var body: some View {
+            if firstSetup {
+                GeometryReader { space in
+                    ScrollView {
+                        HStack(spacing: 100) {
+                            introduction
+                            connections
+                        }
+                        .padding(.vertical, 40)
+                        .frame(maxWidth: 1610, minHeight: space.size.height)
+                        .frame(maxWidth: .infinity)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                }
+                .background {
+                    LinearGradient(colors: [Color(white: 0.09), Color(white: 0.03)],
+                        startPoint: .top, endPoint: .bottom)
+                        .ignoresSafeArea()
+                }
+            } else {
+                existingSetup
+            }
+        }
+
+        private var introduction: some View {
+            VStack(spacing: 24) {
+                Image("KaterMark").renderingMode(.template).resizable().scaledToFit()
+                    .frame(width: 224, height: 224)
+                    .accessibilityHidden(true)
+                Text("Welcome to Kater")
+                    .font(.title2.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Text("Choose your media server or set up live TV.")
+                    .font(.callout)
+                    .foregroundStyle(.primary.opacity(0.8))
+                    .frame(maxWidth: 460)
+                    .accessibilityIdentifier("welcome.introduction")
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
+        }
+
+        private var connections: some View {
+            VStack(spacing: 40) {
+                sourceGroup("Library") {
+                    sourceButton(.jellyfin, hint: "Server address")
+                    sourceButton(.emby, hint: "Server address or code")
+                    sourceButton(.plex, hint: "Sign in with a code")
+                }
+                sourceGroup("Live TV") {
+                    sourceButton(.playlist, hint: "Playlist URL")
+                    sourceButton(.xtream, hint: "Sign-in details")
+                }
+                PrivacyButton(title: "Privacy")
+            }
+            .frame(maxWidth: .infinity)
+        }
+
+        private func sourceGroup(_ heading: LocalizedStringKey, @ViewBuilder rows: () -> some View) -> some View {
+            VStack(alignment: .leading, spacing: 18) {
+                Text(heading)
+                    .font(.headline)
+                    .foregroundStyle(.primary.opacity(0.8))
+                    .padding(.leading, 30)
+                    .accessibilityAddTraits(.isHeader)
+                rows()
+            }
+            .buttonStyle(TVRowStyle(inset: 30))
+        }
+
+        private func sourceButton(_ source: Source, hint: LocalizedStringKey) -> some View {
+            let name = (source == .playlist ? Text("M3U playlist") : Text(verbatim: source.rawValue))
+                .font(.headline.weight(.semibold))
+            let detail = Text(hint).font(.body).foregroundStyle(.primary.opacity(0.74))
+            return Button { manage(source) } label: {
+                HStack(spacing: 20) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 16) {
+                            name.fixedSize()
+                            Spacer(minLength: 0)
+                            detail.fixedSize()
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            name
+                            detail
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Image(systemName: "chevron.right").font(.caption.bold()).accessibilityHidden(true)
+                }
+                .frame(minHeight: 58)
+            }
+            .accessibilityIdentifier("welcome." + source.rawValue)
+        }
+
+        private var existingSetup: some View {
             GeometryReader { available in
                 ScrollView {
                     VStack(spacing: 60) {
@@ -41,7 +139,7 @@
                                 } label: {
                                     row(source)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(TVRowStyle())
                                 .accessibilityIdentifier("welcome." + source.rawValue)
                             }
                             Button { library.showFiles = true } label: {
@@ -90,7 +188,6 @@
             .padding(.horizontal, 36)
             .padding(.vertical, 20)
             .frame(minHeight: 128)
-            .background(.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 24))
             .contentShape(RoundedRectangle(cornerRadius: 24))
         }
     }

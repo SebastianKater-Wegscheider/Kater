@@ -42,6 +42,7 @@ extension FileSource {
             let data = try await read(path, from: cursor, count: chunkSize)
             if data.isEmpty { break }
             try Task.checkCancellation()
+            guard data.count <= chunkSize, cursor <= Int64.max - Int64(data.count) else { throw PlaybackIssue.invalidData }
             cursor += Int64(data.count)
             try await receive(data, cursor)
             if data.count < chunkSize { break }
@@ -123,6 +124,25 @@ public struct LocalFileSource: FileSource {
 public struct HTTPFileSource: FileSource {
     let url: URL
 
+    // Validate the entire 206 span before handing bytes to a decoder or a
+    // resumable writer. Return the exclusive end so cursor checks stay safe.
+    static func partialEnd(_ response: HTTPURLResponse, offset: Int64, count: Int? = nil) throws -> Int64 {
+        guard let range = response.value(forHTTPHeaderField: "Content-Range"),
+            range.hasPrefix("bytes \(offset)-"), offset >= 0 else { throw PlaybackIssue.invalidData }
+        let parts = range.dropFirst("bytes \(offset)-".count).split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 2, parts[0].allSatisfy(\.isNumber), let last = Int64(parts[0]),
+            last >= offset, last < Int64.max else { throw PlaybackIssue.invalidData }
+        let end = last + 1
+        let length = end - offset
+        guard response.expectedContentLength < 0 || response.expectedContentLength == length,
+            count.map({ length <= $0 }) ?? true else { throw PlaybackIssue.invalidData }
+        if parts[1] != "*" {
+            guard parts[1].allSatisfy(\.isNumber), let total = Int64(parts[1]), total >= end,
+                count != nil || end == total else { throw PlaybackIssue.invalidData }
+        }
+        return end
+    }
+
     private var authorization: String?
     private var plexHeaders: [String: String]?
     init(plex request: URLRequest) throws {
@@ -156,17 +176,15 @@ public struct HTTPFileSource: FileSource {
         if let authorization { request.setValue(authorization, forHTTPHeaderField: "Authorization") }
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         if offset > 0 { request.setValue("bytes=\(offset)-", forHTTPHeaderField: "Range") }
-        let (bytes, result) = try await HTTP.session.bytes(for: request)
+        let (bytes, result) = try await HTTP.transferSession.bytes(for: request)
         defer { bytes.task.cancel() }
         guard let response = result as? HTTPURLResponse else { throw PlaybackIssue.invalidData }
         let range = response.value(forHTTPHeaderField: "Content-Range") ?? ""
         if response.statusCode == 416, range == "bytes */\(offset)" { return offset }
         try PlaybackIssue.check(response)
-        var skip = offset
-        if response.statusCode == 206 {
-            guard range.hasPrefix("bytes \(offset)-") else { throw PlaybackIssue.invalidData }
-            skip = 0
-        } else if response.statusCode != 200 { throw PlaybackIssue.invalidData }
+        guard response.statusCode == 200 || response.statusCode == 206 else { throw PlaybackIssue.invalidData }
+        let end = response.statusCode == 206 ? try Self.partialEnd(response, offset: offset) : nil
+        var skip = end == nil ? offset : 0
         var cursor = offset
         var block = Data()
         block.reserveCapacity(chunkSize)
@@ -175,19 +193,19 @@ public struct HTTPFileSource: FileSource {
             block.append(byte)
             if block.count == chunkSize {
                 try Task.checkCancellation()
+                guard Int64(block.count) <= (end ?? Int64.max) - cursor else { throw PlaybackIssue.invalidData }
                 cursor += Int64(block.count)
                 try await receive(block, cursor)
                 block.removeAll(keepingCapacity: true)
             }
         }
         try Task.checkCancellation()
-        guard skip == 0 else { throw PlaybackIssue.invalidData }
+        guard skip == 0, Int64(block.count) <= Int64.max - cursor,
+            end == nil || cursor + Int64(block.count) == end else { throw PlaybackIssue.invalidData }
         if !block.isEmpty {
             cursor += Int64(block.count)
             try await receive(block, cursor)
         }
-        if response.statusCode == 206, let length = range.split(separator: "/").last.flatMap({ Int64($0) }),
-            cursor != length { throw PlaybackIssue.invalidData }
         return cursor
     }
 
@@ -216,16 +234,12 @@ public struct HTTPFileSource: FileSource {
         guard let response = result as? HTTPURLResponse else { throw PlaybackIssue.invalidData }
         let range = response.value(forHTTPHeaderField: "Content-Range") ?? ""
         if response.statusCode == 416, range.hasPrefix("bytes */"),
-            let length = Int64(range.dropFirst(8)), offset >= length { return Data() }
+            let length = Int64(range.dropFirst(8)), length >= 0, offset >= length { return Data() }
         try PlaybackIssue.check(response)
         var skip = offset
         var expected = count
         if response.statusCode == 206 {
-            guard range.hasPrefix("bytes \(offset)-"),
-                let span = range.dropFirst(6).split(separator: "/").first,
-                let end = span.split(separator: "-").last.flatMap({ Int64($0) }),
-                end >= offset, end < offset + Int64(count) else { throw PlaybackIssue.invalidData }
-            expected = Int(end - offset) + 1
+            expected = Int(try Self.partialEnd(response, offset: offset, count: count) - offset)
             skip = 0
         } else if response.statusCode != 200 { throw PlaybackIssue.invalidData }
         var block = Data()

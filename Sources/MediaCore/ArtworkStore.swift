@@ -19,7 +19,7 @@ public struct ArtworkKey: Codable, Hashable, Sendable {
         self.logo = logo ? true : nil
     }
 
-    var cacheKey: NSString { "\(logo == true)/\(backdrop)/\(width)/\(id)/\(tag ?? "")" as NSString }
+    var cacheKey: NSString { "\(logo == true)/\(backdrop)/\(width)/\(id.utf8.count):\(id)/\(tag ?? "")" as NSString }
 
     public static func images(
         for film: Film, still: Bool = false, cinematic: Bool = false, hideSpoilers: Bool = false
@@ -61,14 +61,14 @@ public final class ArtworkStore {
         }
 
         init?(_ bytes: Data, width: Int) {
-            guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+            guard width > 0, let source = CGImageSourceCreateWithData(bytes as CFData, nil),
                 let decoded = CGImageSourceCreateThumbnailAtIndex(
                     source, 0,
                     [
                         kCGImageSourceCreateThumbnailFromImageAlways: true,
                         kCGImageSourceCreateThumbnailWithTransform: true,
                         kCGImageSourceShouldCacheImmediately: true,
-                        kCGImageSourceThumbnailMaxPixelSize: min(1920, width * 3 / 2),
+                        kCGImageSourceThumbnailMaxPixelSize: min(1280, width) * 3 / 2,
                     ] as CFDictionary)
             else { return nil }
             // Only cinematic requests use the full-width backing layer. Prepare it
@@ -105,10 +105,21 @@ public final class ArtworkStore {
     }
 
     private let cache = NSCache<NSString, Entry>()
-    private var pending = [ArtworkKey: Task<Entry?, Never>]()
+    private struct Pending {
+        let task: Task<Entry?, Never>
+        var readers = 1
+    }
+
+    private var pending = [ArtworkKey: Pending]()
     private var unavailable = [ArtworkKey: Date]()
     private let fetch: @Sendable (ArtworkKey) async throws -> Data
-    private let restore: Task<[ArtworkKey: Data], Never>?
+    private var disk: (account: Account, vault: Vault)?
+    private var prefetch: Task<Void, Never>?
+    private var restore: Task<[ArtworkKey: Data], Never>?
+    private var budget = MediaBudget.normal
+    // Local counters only. No account IDs, titles, URLs or image contents.
+    private(set) var joined = 0
+    private(set) var abandoned = 0
     private var warming: Task<Void, Never>?
     private var queue = [[ArtworkKey]]()
     private var closed = false
@@ -120,12 +131,15 @@ public final class ArtworkStore {
                 Task { (try? await vault.artwork(account.id)) ?? [:] }
             }
         ) { key in
-            if account.source == .plex {
-                guard key.logo != true else { throw PlaybackIssue.missing }
-                return try await PlexServer(account).image(key.id, backdrop: key.backdrop, width: key.width)
+            try await CatalogueReads.$accountID.withValue(account.id) {
+                if account.source == .plex {
+                    guard key.logo != true else { throw PlaybackIssue.missing }
+                    return try await PlexServer(account).image(key.id, backdrop: key.backdrop, width: key.width)
+                }
+                return try await client.image(key.id, backdrop: key.backdrop, width: key.width, logo: key.logo == true)
             }
-            return try await client.image(key.id, backdrop: key.backdrop, width: key.width, logo: key.logo == true)
         }
+        if account.source == .jellyfin, let vault { disk = (account, vault) }
     }
 
     init(
@@ -134,8 +148,22 @@ public final class ArtworkStore {
     ) {
         self.restore = restore
         self.fetch = fetch
-        cache.totalCostLimit = 48 * 1024 * 1024
+        cache.totalCostLimit = budget.artworkBytes
         cache.countLimit = 140
+    }
+
+    func adapt(to newBudget: MediaBudget) {
+        guard budget != newBudget else { return }
+        budget = newBudget
+        cache.totalCostLimit = budget.artworkBytes
+        if budget != .normal {
+            pausePreload()
+            warming?.cancel()
+            queue.removeAll()
+            restore?.cancel()
+            restore = nil
+        }
+        if budget == .critical { cache.removeAllObjects() }
     }
 
     public func cached(_ key: ArtworkKey) -> CGImage? {
@@ -151,38 +179,79 @@ public final class ArtworkStore {
     }
 
     public func bitmap(_ keys: [ArtworkKey]) async -> Bitmap? {
+        adapt(to: .current)
         for key in keys {
             guard !closed, !Task.isCancelled else { return nil }
             if let hit = cachedBitmap(key) { return hit }
             if let until = unavailable[key], until > .now { continue }
-            if let task = pending[key] {
-                if let entry = await task.value, !closed { return entry.bitmap }
+            let task: Task<Entry?, Never>
+            if let existing = pending[key] {
+                joined += 1
+                pending[key]?.readers += 1
+                task = existing.task
+            } else {
+                task = Task.detached(priority: Task.currentPriority) { [restore, fetch, disk] () -> Entry? in
+                    if let data = await restore?.value[key], !Task.isCancelled,
+                        let entry = Entry(data, width: key.width) { return entry }
+                    if let disk, let data = try? await disk.vault.cachedImage(key, for: disk.account),
+                        !Task.isCancelled, let entry = Entry(data, width: key.width) { return entry }
+                    guard !Task.isCancelled, let data = try? await fetch(key), !Task.isCancelled,
+                        let entry = Entry(data, width: key.width) else { return nil }
+                    if let disk { try? await disk.vault.saveImage(data, key: key, for: disk.account) }
+                    return entry
+                }
+                pending[key] = Pending(task: task)
+            }
+            let entry = await withTaskCancellationHandler {
+                await task.value
+            } onCancel: {
+                Task { @MainActor [weak self] in self?.releaseReader(key, task: task) }
+            }
+            guard !closed else { return nil }
+            // Only the first returning reader publishes the result. A late
+            // cancellation must not clear a replacement or cache a false miss.
+            guard pending[key]?.task == task else {
+                if let entry, !Task.isCancelled { return entry.bitmap }
                 continue
             }
-            let task = Task.detached(priority: Task.currentPriority) { [restore, fetch] () -> Entry? in
-                if let data = await restore?.value[key], let entry = Entry(data, width: key.width) { return entry }
-                guard !Task.isCancelled, let data = try? await fetch(key), !Task.isCancelled else { return nil }
-                return Entry(data, width: key.width)
-            }
-            pending[key] = task
-            let entry = await task.value
             pending[key] = nil
-            guard !closed else { return nil }
             if let entry {
                 cache.setObject(entry, forKey: key.cacheKey, cost: entry.cost)
-                return entry.bitmap
+                return Task.isCancelled ? nil : entry.bitmap
             }
-            if unavailable.count >= 256 { unavailable = unavailable.filter { $0.value > .now } }
+            // Bound misses even when a whole library is offline. Rebuilding
+            // a still-full dictionary on every failure stalls the main actor.
+            if unavailable.count >= 256 {
+                let oldest = unavailable.sorted { $0.value < $1.value }.prefix(128)
+                for (key, _) in oldest { unavailable[key] = nil }
+            }
             unavailable[key] = Date().addingTimeInterval(30)
         }
         return nil
     }
 
+    private func releaseReader(_ key: ArtworkKey, task: Task<Entry?, Never>) {
+        guard let load = pending[key], load.task == task else { return }
+        if load.readers > 1 {
+            pending[key]?.readers -= 1
+        } else {
+            abandoned += 1
+            pending[key] = nil
+            task.cancel()
+        }
+    }
+
     /// The first screen gets a small encrypted cache. Temporary sessions never
     /// write artwork. Visible views join these requests instead of starting more.
     public func preload(_ requests: [[ArtworkKey]], account: Account, vault: Vault?) {
+        adapt(to: .current)
+        guard budget == .normal, !closed else { return }
         var seen = Set<[ArtworkKey]>()
-        let rows = Array(requests.filter { !$0.isEmpty && seen.insert($0).inserted }.prefix(14))
+        var rows = [[ArtworkKey]]()
+        for row in requests where !row.isEmpty && seen.insert(row).inserted {
+            rows.append(row)
+            if rows.count == 14 { break }
+        }
         guard queue != rows else { return }
         queue = rows
         warming?.cancel()
@@ -206,11 +275,47 @@ public final class ArtworkStore {
         }
     }
 
+    /// Stage compressed images one at a time after the first screen. Avoid
+    /// displacing visible decoded bitmaps or using a metered connection.
+    public func preloadLibrary(_ keys: [ArtworkKey]) {
+        guard let disk, !closed, MediaBudget.current == .normal else { return }
+        pausePreload()
+        prefetch = Task.detached(priority: .background) { [warming] in
+            await warming?.value
+            var seen = Set<ArtworkKey>()
+            let client = Jellyfin(disk.account)
+            for key in keys where seen.insert(key).inserted {
+                guard !Task.isCancelled, MediaBudget.current == .normal,
+                    !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
+                do {
+                    guard try await disk.vault.needsImage(key, for: disk.account) else { continue }
+                    try await Task.sleep(for: .milliseconds(150))
+                    let data = try await CatalogueReads.$accountID.withValue(disk.account.id) {
+                        try await client.image(key.id, backdrop: key.backdrop, width: key.width,
+                            logo: key.logo == true, preload: true)
+                    }
+                    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                        CGImageSourceGetCount(source) > 0 else { continue }
+                    try await disk.vault.saveImage(data, key: key, for: disk.account)
+                } catch PlaybackIssue.missing { continue }
+                catch PlaybackIssue.invalidData { continue }
+                catch { return }
+            }
+        }
+    }
+
+    public func pausePreload() {
+        prefetch?.cancel()
+        prefetch = nil
+    }
+
     public func close() {
         closed = true
+        pausePreload()
         warming?.cancel()
         restore?.cancel()
-        pending.values.forEach { $0.cancel() }
+        restore = nil
+        pending.values.forEach { $0.task.cancel() }
         pending.removeAll()
         cache.removeAllObjects()
         unavailable.removeAll()

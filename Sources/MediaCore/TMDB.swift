@@ -12,22 +12,27 @@ public struct TMDB: Sendable {
         public let overview: String?
         public let language: String
         public let rating: LibraryScore?
+        // Nil is reserved for old archives. Re-saving a selection must never reset its age.
+        public let fetchedAt: Date?
+
+        public func valid(at now: Date = .now) -> Bool {
+            TMDB.isCurrent(fetchedAt, at: now)
+        }
+    }
+
+    /// Shorter than any six calendar months. An unknown age or clock rollback
+    /// cannot grant extra offline time.
+    static func isCurrent(_ fetchedAt: Date?, at now: Date) -> Bool {
+        guard let fetchedAt else { return false }
+        let age = now.timeIntervalSince(fetchedAt)
+        return age >= 0 && age < 180 * 86400
     }
 
     private let token: String
     private let send: @Sendable (URLRequest) async throws -> Data
     public init(token: String) throws {
         try self.init(token: token) { request in
-            do {
-                let (data, response) = try await HTTP.session.data(for: request)
-                try PlaybackIssue.check(response)
-                guard data.count <= 4 * 1024 * 1024 else { throw PlaybackIssue.invalidData }
-                return data
-            } catch let issue as PlaybackIssue { throw issue }
-            catch {
-                try Task.checkCancellation()
-                throw PlaybackIssue.offline
-            }
+            try await HTTP.fetch(request, limit: 4 * 1024 * 1024)
         }
     }
 
@@ -60,6 +65,7 @@ public struct TMDB: Sendable {
         var request = URLRequest(url: url)
         request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let fetchedAt = Date()
         let data = try await send(request)
         try Task.checkCancellation()
         let hits = try JSONDecoder().decode(Search.self, from: data).results
@@ -71,7 +77,7 @@ public struct TMDB: Sendable {
             let year = date.flatMap { Int($0.prefix(4)) }
             let rating = (hit.vote_count ?? 0) > 0 ? LibraryScore(.tmdb, value: hit.vote_average, scale: 10) : nil
             return Match(id: hit.id, kind: kind, title: name, year: year, overview: MediaLanguage.first(hit.overview),
-                         language: tag, rating: rating)
+                         language: tag, rating: rating, fetchedAt: fetchedAt)
         }
     }
 }

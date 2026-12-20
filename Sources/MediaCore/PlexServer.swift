@@ -26,9 +26,11 @@ public struct PlexServer: CatalogueProvider, ProgressServer {
 
     private struct Reply: Decodable {
         struct Section: Decodable { let key, title, type: String }
+        struct Hub: Decodable { let hubIdentifier: String?; let Metadata: [Item]? }
         struct Page: Decodable {
             let size, totalSize, offset: Int?
             let Directory: [Section]?
+            let Hub: [Hub]?
             let Metadata: [Item]?
         }
         let MediaContainer: Page
@@ -169,9 +171,58 @@ public struct PlexServer: CatalogueProvider, ProgressServer {
         shelf.folders = folders
         shelf.membership = membership
         shelf.metadata = metadata
-        shelf.resumeIDs = shelf.films.filter(\.hasProgress)
-            .sorted { ($0.lastPlayed ?? "") > ($1.lastPlayed ?? "") }.map(\.id)
+        shelf.sortPlexResume()
         return shelf
+    }
+
+    /// nil requests a full sync. The result uses scoped IDs so two Plex Home
+    /// users with the same rating keys cannot update each other's shelves.
+    public func resumeChanges(for shelf: Shelf, stopped: String? = nil, now: Date = .now) async throws
+        -> [String: WatchState]?
+    {
+        guard account.source == .plex, shelf.accessRevoked != true, !shelf.films.isEmpty else { return nil }
+        if let stopped {
+            guard Self.valid(stopped) else { return nil }
+            let id = account.mediaID(stopped)
+            guard shelf.films.contains(where: { $0.id == id }) else { return nil }
+            do { return [id: try await watchState(stopped)] }
+            catch PlaybackIssue.missing { return nil }
+        }
+
+        guard (0..<14_400).contains(now.timeIntervalSince(shelf.updated)) else { return nil }
+        let hubs: [Reply.Hub]
+        do {
+            let response = try await page("hubs", ["identifier": "home.continue,home.ondeck", "count": "50"])
+            guard let all = response.Hub else { return nil }
+            hubs = all.filter { ["home.continue", "home.ondeck"].contains($0.hubIdentifier ?? "") }
+            guard !hubs.isEmpty else { return nil }
+        } catch PlaybackIssue.missing { return nil }
+        catch is DecodingError { return nil }
+
+        var changes = [String: WatchState]()
+        for hub in hubs.prefix(2) {
+            for row in (hub.Metadata ?? []).prefix(50) where row.type == "movie" || row.type == "episode" {
+                guard Self.valid(row.ratingKey) else { throw PlaybackIssue.invalidData }
+                // A next-up suggestion without progress is not a watch-state record.
+                guard row.viewOffset != nil || row.viewCount != nil else { continue }
+                let id = account.mediaID(row.ratingKey)
+                let state = try row.watchState()
+                if changes[id] == nil || state.seconds > 0 { changes[id] = state }
+            }
+        }
+        // A missing entry may have finished, or simply fallen off a short
+        // server feed. Verify only a bounded number and leave the rest intact.
+        var checked = 0
+        for id in shelf.resumeIDs where changes[id] == nil && account.owns(id) {
+            let item = String(id.dropFirst(account.id.uuidString.count + 1))
+            guard Self.valid(item) else { continue }
+            try Task.checkCancellation()
+            do { changes[id] = try await watchState(item) }
+            catch PlaybackIssue.missing { return nil }
+            checked += 1
+            if checked == 3 { break }
+        }
+        return changes
     }
 
     func image(_ id: String, backdrop: Bool, width: Int) async throws -> Data {
@@ -321,5 +372,46 @@ extension PlexServer {
         ticket.lease = FileAccess(streaming: ticket.url, relay: relay)
         try Task.checkCancellation()
         return ticket
+    }
+}
+
+extension Shelf {
+    /// Full sync can be the fallback for an unsupported progress feed.
+    /// Keep pending edits only for titles the server still lists for this user.
+    public mutating func keepPlexProgress(from previous: Shelf, protecting pending: Set<String>) {
+        guard !pending.isEmpty else { return }
+        var local = [String: Film]()
+        for film in previous.films where pending.contains(film.itemID) { local[film.id] = film }
+        guard !local.isEmpty else { return }
+        for index in films.indices {
+            guard let film = local[films[index].id] else { continue }
+            films[index].position = film.position
+            films[index].played = film.played
+            films[index].lastPlayed = film.lastPlayed
+        }
+        sortPlexResume()
+    }
+
+    fileprivate mutating func sortPlexResume() {
+        resumeIDs = films.filter(\.hasProgress)
+            .sorted { ($0.lastPlayed ?? "") > ($1.lastPlayed ?? "") }.map(\.id)
+    }
+
+    /// Merge into the current shelf after the account revision check, keeping
+    /// any progress still being reported or awaiting conflict resolution.
+    public mutating func applyPlexResume(_ changes: [String: WatchState], protecting pending: Set<String>) -> Bool {
+        var changed = false
+        for index in films.indices {
+            let film = films[index]
+            guard let state = changes[film.id], !pending.contains(film.itemID),
+                film.position != state.seconds || film.played != state.Played || film.lastPlayed != state.LastPlayedDate
+            else { continue }
+            films[index].position = state.seconds
+            films[index].played = state.Played
+            films[index].lastPlayed = state.LastPlayedDate
+            changed = true
+        }
+        if changed { sortPlexResume() }
+        return changed
     }
 }

@@ -18,13 +18,18 @@ struct LibraryGrid: View {
     @Environment(Library.self) private var library
     @Environment(\.dynamicTypeSize) private var type
     @State private var shows: Bool?
+    @State private var listening = false
+    private var showingBooks: Bool { library.hasListening && listening }
     @State private var randomSelection = false
     @State private var selectedSource: UUID?
     @State private var newest = false
     @State private var filter = LibraryFilter()
     private var collections: [Jellyfin.Collection] { library.folders + library.boxSets }
-    init(initialFolder: String = "") { _folder = State(initialValue: initialFolder) }
-    @State private var folder = ""
+    #if os(macOS)
+        @Binding var folder: String
+    #else
+        @State private var folder = ""
+    #endif
     @State private var loadedFolder = ""
     @State private var members: Set<String>?
     @State private var failed = false
@@ -48,148 +53,176 @@ struct LibraryGrid: View {
             let gap: CGFloat = 18
         #endif
         VStack(alignment: .leading, spacing: gap) {
-            let header = type.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout())
-            header {
-                if library.visibleServers.count > 1 {
-                    Picker("Source", selection: $selectedSource) {
-                        Text("All Sources").tag(nil as UUID?)
-                        ForEach(library.visibleServers) { account in Text(account.label).tag(Optional(account.id)) }
-                    }.pickerStyle(.menu)
+            #if !os(iOS)
+                let header = type.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout())
+                header {
+                    sourcePicker
+                    if !type.isAccessibilitySize { Spacer(minLength: 4) }
+                    libraryActions(series: isTV)
                 }
-                if !type.isAccessibilitySize { Spacer(minLength: 4) }
-                NavigationLink {
-                    CollectionList(series: isTV, rule: filter, source: selectedSource)
-                } label: { Label("Collections", systemImage: "square.stack") }
-                    .labelStyle(.iconOnly).accessibilityLabel("Collections")
-                Button { randomSelection = true } label: {
-                    Label("Surprise Me", systemImage: "dice")
-                        #if os(iOS)
-                            .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
-                        #endif
+            #endif
+            if library.hasListening {
+                #if os(iOS)
+                    let picker = Picker("Library", selection: Binding(
+                        get: { showingBooks ? 2 : (isTV ? 1 : 0) },
+                        set: { value in
+                            listening = value == 2
+                            if !listening { shows = value == 1 }
+                        })
+                    ) {
+                        Text("Movies").tag(0)
+                        Text("TV Shows").tag(1)
+                        Text("Audiobooks").tag(2)
+                    }
+                    if type.isAccessibilitySize {
+                        picker.pickerStyle(.menu)
+                    } else {
+                        picker.pickerStyle(.segmented).labelsHidden()
+                    }
+                    if showingBooks { ListeningShelf(audio: library.listening) }
+                #endif
+            } else {
+                Picker("Library", selection: Binding(get: { isTV }, set: { shows = $0 })) {
+                    Text("Movies").tag(false)
+                    Text("TV Shows").tag(true)
                 }
-                    .accessibilityIdentifier("library.surprise")
+                .pickerStyle(.segmented).labelsHidden()
             }
-            .sheet(isPresented: $randomSelection) {
-                SurpriseView(films: titles.map(\.suggested))
-            }
-            .onChange(of: selectedSource) { _, _ in folder = "" }
-            .onChange(of: library.visibleServers.map(\.id)) { _, ids in
-                if let selectedSource, !ids.contains(selectedSource) { self.selectedSource = nil; folder = "" }
-            }
-            Picker("Library", selection: Binding(get: { isTV }, set: { shows = $0 })) {
-                Text("Movies").tag(false)
-                Text("TV Shows").tag(true)
-            }
-            .pickerStyle(.segmented).labelsHidden()
-            let controls =
-                type.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-                : AnyLayout(HStackLayout(spacing: 10))
-            controls {
-                if !collections.isEmpty {
-                    Menu {
-                        Picker("Jellyfin library", selection: $folder) {
-                            Text("All Libraries").tag("")
-                            Section("Libraries") {
-                                ForEach(library.folders) { item in Text(item.name).tag(item.id) }
-                            }
-                            if !library.boxSets.isEmpty {
-                                Section("Collections") {
-                                    ForEach(library.boxSets) { item in Text(item.name).tag(item.id) }
+            if !showingBooks {
+                #if os(iOS)
+                    sourcePicker
+                #endif
+                let controls =
+                    type.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                    : AnyLayout(HStackLayout(spacing: 10))
+                controls {
+                    if !collections.isEmpty {
+                        Menu {
+                            Picker("Jellyfin library", selection: $folder) {
+                                Text("All Libraries").tag("")
+                                Section("Libraries") {
+                                    ForEach(library.folders) { item in Text(item.name).tag(item.id) }
+                                }
+                                if !library.boxSets.isEmpty {
+                                    Section("Collections") {
+                                        ForEach(library.boxSets) { item in Text(item.name).tag(item.id) }
+                                    }
                                 }
                             }
-                        }
-                    } label: {
-                        Label(active?.name ?? locale.label("All Libraries"), systemImage: "books.vertical")
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                    }.tint(.primary).accessibilityIdentifier("library.folders")
-                }
-                HStack(spacing: 8) {
-                    if !type.isAccessibilitySize { Spacer(minLength: 0) }
-                    if members != nil || folder.isEmpty {
-                        let count = titles.count
-                        let noun = isTV ? (count == 1 ? "show" : "shows") : (count == 1 ? "movie" : "movies")
-                        Text("\(count) \(locale.label(noun))").font(.subheadline).monospacedDigit()
-                            .foregroundStyle(.primary.opacity(0.75)).fixedSize(horizontal: false, vertical: true)
+                        } label: {
+                            Label(active?.name ?? locale.label("All Libraries"), systemImage: "books.vertical")
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                        }.tint(.primary).accessibilityIdentifier("library.folders")
                     }
-                    Menu {
-                        Picker("Sort by", selection: $newest) {
-                            Text("Title").tag(false)
-                            Text("Release year").tag(true)
+                    HStack(spacing: 8) {
+                        if !type.isAccessibilitySize { Spacer(minLength: 0) }
+                        if members != nil || folder.isEmpty {
+                            let count = titles.count
+                            let noun = isTV ? (count == 1 ? "show" : "shows") : (count == 1 ? "movie" : "movies")
+                            Text("\(count) \(locale.label(noun))").font(.subheadline).monospacedDigit()
+                                .foregroundStyle(.primary.opacity(0.75)).fixedSize(horizontal: false, vertical: true)
                         }
-                        Divider()
-                        Menu("Genre") {
-                            Picker("Genre", selection: $filter.genre) {
-                                Text("All genres").tag("")
-                                ForEach(library.discovery.genres, id: \.self) { Text($0).tag($0) }
+                        Menu {
+                            Picker("Sort by", selection: $newest) {
+                                Text("Title").tag(false)
+                                Text("Release year").tag(true)
                             }
-                        }
-                        Menu("Year") {
-                            Picker("Release year", selection: $filter.year) {
-                                Text("All years").tag(0)
-                                ForEach(library.discovery.years, id: \.self) { Text(String($0)).tag($0) }
+                            Divider()
+                            Menu("Genre") {
+                                Picker("Genre", selection: $filter.genre) {
+                                    Text("All genres").tag("")
+                                    ForEach(library.discovery.genres, id: \.self) { Text($0).tag($0) }
+                                }
                             }
-                        }
-                        Menu("Minimum rating") {
-                            Picker("Minimum rating", selection: $filter.rating) {
-                                Text("All ratings").tag(0)
-                                ForEach(1...9, id: \.self) { Text("\($0)+ / 10").tag($0) }
+                            Menu("Year") {
+                                Picker("Release year", selection: $filter.year) {
+                                    Text("All years").tag(0)
+                                    ForEach(library.discovery.years, id: \.self) { Text(String($0)).tag($0) }
+                                }
                             }
-                        }
-                        Menu("Watched") {
-                            Picker("Watched", selection: $filter.status) {
-                                ForEach(WatchedFilter.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
+                            Menu("Minimum rating") {
+                                Picker("Minimum rating", selection: $filter.rating) {
+                                    Text("All ratings").tag(0)
+                                    ForEach(1...9, id: \.self) { Text("\($0)+ / 10").tag($0) }
+                                }
                             }
-                        }
-                        Divider()
-                        Button("Clear filters") {
-                            filter = LibraryFilter()
-                            newest = false
-                        }
-                    } label: {
-                        Label(
-                            "Sort and Filter",
-                            systemImage: filter != LibraryFilter() || newest
-                                ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle"
-                        )
-                        .labelStyle(.iconOnly).font(.title2).frame(minWidth: 44, minHeight: 44)
-                    }.accessibilityIdentifier("library.sort")
+                            Menu("Watched") {
+                                Picker("Watched", selection: $filter.status) {
+                                    ForEach(WatchedFilter.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
+                                }
+                            }
+                            Divider()
+                            Button("Clear filters") {
+                                filter = LibraryFilter()
+                                newest = false
+                            }
+                        } label: {
+                            Label(
+                                "Sort and Filter",
+                                systemImage: filter != LibraryFilter() || newest
+                                    ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle"
+                            )
+                            .labelStyle(.iconOnly).font(.title2).frame(minWidth: 44, minHeight: 44)
+                        }.accessibilityIdentifier("library.sort")
+                    }
+                }
+                #if os(tvOS)
+                    .focusSection()
+                #endif
+                if filter != LibraryFilter() || newest {
+                    HStack {
+                        Text([filter.genre, filter.year > 0 ? String(filter.year) : "",
+                              filter.rating > 0 ? "\(filter.rating)+ / 10" : "",
+                              filter.status == .any ? "" : locale.label(filter.status.rawValue),
+                              newest ? locale.label("Release year") : ""]
+                            .filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.subheadline.weight(.medium))
+                        Spacer(minLength: 4)
+                        Button { filter = LibraryFilter(); newest = false } label: {
+                            Label("Clear filters", systemImage: "xmark.circle.fill")
+                                .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
+                        }.accessibilityIdentifier("library.clear")
+                    }
+                }
+                if failed {
+                    ContentUnavailableView {
+                        Label("Couldn’t open this library", systemImage: "books.vertical")
+                    } actions: {
+                        Button("Show All Libraries") { folder = "" }
+                    }.centeredResult()
+                } else if active != nil && members == nil {
+                    ProgressView().centeredResult()
+                } else if titles.isEmpty {
+                    ContentUnavailableView(
+                        isTV ? "No TV shows" : "No movies", systemImage: isTV ? "tv" : "film",
+                        description: Text(
+                            filter != LibraryFilter() ? "Try clearing the filters." : "Try another library or category."))
+                        .centeredResult()
+                } else {
+                    PosterGrid(titles: titles)
                 }
             }
-            if filter != LibraryFilter() || newest {
-                HStack {
-                    Text([filter.genre, filter.year > 0 ? String(filter.year) : "",
-                          filter.rating > 0 ? "\(filter.rating)+ / 10" : "",
-                          filter.status == .any ? "" : locale.label(filter.status.rawValue),
-                          newest ? locale.label("Release year") : ""]
-                        .filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.subheadline.weight(.medium))
-                    Spacer(minLength: 4)
-                    Button { filter = LibraryFilter(); newest = false } label: {
-                        Label("Clear filters", systemImage: "xmark.circle.fill")
-                            .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
-                    }.accessibilityIdentifier("library.clear")
+        }
+        #if os(iOS)
+            .onChange(of: library.hasListening) { _, available in
+                if !available { listening = false }
+            }
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if !showingBooks { libraryActions(series: isTV) }
                 }
             }
-            if failed {
-                ContentUnavailableView {
-                    Label("Couldn’t open this library", systemImage: "books.vertical")
-                } actions: {
-                    Button("Show All Libraries") { folder = "" }
-                }
-            } else if active != nil && members == nil {
-                ProgressView().frame(maxWidth: .infinity)
-            } else if titles.isEmpty {
-                ContentUnavailableView(
-                    isTV ? "No TV shows" : "No movies", systemImage: isTV ? "tv" : "film",
-                    description: Text(
-                        filter != LibraryFilter() ? "Try clearing the filters." : "Try another library or category."))
-            } else {
-                PosterGrid(titles: titles)
-            }
+        #endif
+        .sheet(isPresented: $randomSelection) {
+            SurpriseView(films: titles.map(\.suggested))
+        }
+        .onChange(of: selectedSource) { _, _ in folder = "" }
+        .onChange(of: library.visibleServers.map(\.id)) { _, ids in
+            if let selectedSource, !ids.contains(selectedSource) { self.selectedSource = nil; folder = "" }
         }
         .task(id: folder) {
             if folder == loadedFolder && !failed { return }
@@ -209,6 +242,26 @@ struct LibraryGrid: View {
                 if !Task.isCancelled { failed = true }
             }
         }
+    }
+
+    @ViewBuilder private var sourcePicker: some View {
+        if library.visibleServers.count > 1 {
+            Picker("Source", selection: $selectedSource) {
+                Text("All Sources").tag(nil as UUID?)
+                ForEach(library.visibleServers) { account in Text(account.label).tag(Optional(account.id)) }
+            }.pickerStyle(.menu)
+        }
+    }
+
+    @ViewBuilder private func libraryActions(series: Bool) -> some View {
+        NavigationLink {
+            CollectionList(series: series, rule: filter, source: selectedSource)
+        } label: { Label("Collections", systemImage: "square.stack") }
+            .labelStyle(.iconOnly).accessibilityLabel("Collections")
+        Button { randomSelection = true } label: {
+            Label("Surprise Me", systemImage: "dice")
+        }
+        .accessibilityIdentifier("library.surprise")
     }
 
     private func sorted(_ titles: [Catalogue.Title]) -> [Catalogue.Title] {
@@ -299,7 +352,7 @@ private struct GroupContents: View {
         let current = saved ?? group
         let titles = current.series ? library.catalogue.shows : library.catalogue.movies
         let items = current.members(in: titles.filter { account.owns($0.artwork.id) }, metadata: library.discovery.metadata)
-        ScrollView {
+        CatalogueScrollView {
             VStack(alignment: .leading) {
                 if suggested && saved == nil {
                     Text("Suggested from film names. Saving a copy keeps this order.").font(.caption)
@@ -307,7 +360,7 @@ private struct GroupContents: View {
                 NavigationLink(saved == nil ? "Save a Copy…" : "Edit Collection…") {
                     GroupEditor(account: account, group: current)
                 }
-                if items.isEmpty { Text("No matching titles") }
+                if items.isEmpty { Text("No matching titles").centeredResult() }
                 else { PosterGrid(titles: items) }
             }.padding()
         }.navigationTitle(current.name)
@@ -436,10 +489,7 @@ private struct SurpriseView: View {
                             Button(action: choose) { Label("Pick Again", systemImage: "shuffle") }
                         }
                     }
-                } else if !hasLibraryTitles {
-                    ContentUnavailableView("No titles available", systemImage: "film",
-                        description: Text("Check the connection to your library or choose another source."))
-                } else {
+                } else if hasLibraryTitles {
                     Section {
                         Text("No available titles match. Try a longer runtime, another genre or include watched titles.")
                         Button("Reset Filters") { filter = SurpriseFilter(); filter.unwatched = false }
@@ -466,6 +516,13 @@ private struct SurpriseView: View {
                 .formStyle(.grouped)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
             #endif
+            .overlay {
+                if !hasLibraryTitles {
+                    ContentUnavailableView("No titles available", systemImage: "film",
+                        description: Text("Check the connection to your library or choose another source."))
+                        .allowsHitTesting(false)
+                }
+            }
             .navigationTitle("Surprise Me")
             .onChange(of: filter, initial: true) { _, _ in choose() }
             .onChange(of: library.failures) { _, _ in choose() }
@@ -670,15 +727,31 @@ struct TitleDetail: View {
     @State private var similar: [String] = []
     @State private var expanded = false
 
+    private func ratingLabel(_ score: LibraryScore) -> String {
+        #if os(tvOS)
+            let source: String
+            switch score.source {
+            case .imdb, .tmdb: source = score.source.rawValue
+            case .library: source = locale.label("Library")
+            case .critics: source = locale.label("Rotten Tomatoes · Critics")
+            case .audience: source = locale.label("Rotten Tomatoes · Audience")
+            }
+            let value = score.value.formatted(.number.precision(.fractionLength(0...1)).locale(locale))
+            return source + " " + value + "/" + String(score.scale)
+        #else
+            return score.label
+        #endif
+    }
+
     private var metadata: String {
         var labels = [String]()
         if title.series, let year = info?.year { labels.append(String(year)) }
         if !title.detail.isEmpty { labels.append(locale.detail(title)) }
         if let rating = info?.rating, !rating.isEmpty { labels.append(rating) }
         if let ratings = info?.ratings, !ratings.isEmpty {
-            labels.append(contentsOf: ratings.map(\.label))
+            labels.append(contentsOf: ratings.map { ratingLabel($0) })
         } else if let score = LibraryScore.library(info?.score ?? library.discovery.metadata[title.artwork.scopedTitleID]?.rating) {
-            labels.append(score.label)
+            labels.append(ratingLabel(score))
         }
         return labels.joined(separator: "  ·  ")
     }
@@ -818,7 +891,7 @@ struct TitleDetail: View {
     #if os(tvOS)
         private var television: some View {
             ScrollView {
-                VStack(alignment: .leading, spacing: 48) {
+                VStack(alignment: .leading, spacing: 40) {
                     TVStage(film: title.suggested, title: title, detail: true, info: info,
                         images: bannerImages, play: play) { EmptyView() }
 
@@ -881,7 +954,7 @@ struct TitleDetail: View {
                     }
                     TVShelf(title: "About") {
                         VStack(alignment: .leading, spacing: 18) {
-                            Text(title.name).font(.title3.bold())
+                            Text(title.name).font(.headline)
                             if !metadata.isEmpty { Text(metadata).font(.callout).foregroundStyle(.secondary) }
                             synopsis
                         }
@@ -1186,20 +1259,11 @@ struct TitleOptions: ViewModifier {
 
     private func matchPicker(_ copy: Catalogue.Title) -> some View {
         NavigationStack {
+            let matches = potentialMatches
             List {
                 #if os(tvOS)
                     Button("Cancel") { changing = nil }
                 #endif
-                let matches = potentialMatches
-                if matches.isEmpty {
-                    ContentUnavailableView {
-                        Label("No matching titles", systemImage: "magnifyingglass")
-                    } description: {
-                        Text("Try a different title or check the connected libraries.")
-                    } actions: {
-                        if !query.isEmpty { Button("Clear Search") { query = "" } }
-                    }
-                }
                 ForEach(matches) { candidate in
                     Button {
                         library.link(copy, to: candidate)
@@ -1210,6 +1274,17 @@ struct TitleOptions: ViewModifier {
                             Text([candidate.year.map(String.init), library.account(for: candidate.artwork)?.label]
                                 .compactMap { $0 }.joined(separator: " · ")).font(.caption)
                         }
+                    }
+                }
+            }
+            .overlay {
+                if matches.isEmpty {
+                    ContentUnavailableView {
+                        Label("No matching titles", systemImage: "magnifyingglass")
+                    } description: {
+                        Text("Try a different title or check the connected libraries.")
+                    } actions: {
+                        if !query.isEmpty { Button("Clear Search") { query = "" } }
                     }
                 }
             }

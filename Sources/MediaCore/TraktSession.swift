@@ -8,6 +8,19 @@ struct TraktRecord: Codable, Sendable {
     var queue = [TraktTransfer]()
     var finished = [UUID]()
     var retryAfter: Date?
+
+    @discardableResult
+    mutating func removeTMDBMatches(all: Bool = false, at now: Date = .now) -> Bool {
+        let count = queue.count
+        queue.removeAll { $0.title.discardMatch(all: all, at: now) }
+        return count != queue.count
+    }
+
+    func retryDelay(at now: Date) -> Int? {
+        guard let retryAfter, retryAfter > now else { return nil }
+        // A server-provided Retry-After can round past Int.max in a Date.
+        return Int(exactly: ceil(retryAfter.timeIntervalSince(now))) ?? Int.max
+    }
 }
 
 /// A session lives in exactly one household profile. Remote reads are display
@@ -23,6 +36,8 @@ public final class TraktSession {
     private var worker: Task<Void, Never>?
     private var writes: Task<Void, Error>?
     private var resolved = [TraktTitle: Int]()
+    // Playback and a rating sheet can outlive a manual clear in Files.
+    private var clearedThrough: Date?
     private var lastWrite: ContinuousClock.Instant?
     private var lastPlayback: (id: UUID, paused: Bool, percent: Double)?
     public private(set) var code: TraktCode?
@@ -109,7 +124,7 @@ public final class TraktSession {
     }
 
     public func observe(_ event: ProgressEvent, id: UUID, title: TraktTitle, seconds: Double, duration: Double, paused: Bool) {
-        guard sharing, !stopped, !disconnecting, !title.local || includesLocal,
+        guard sharing, !title.discardMatch(clearedThrough: clearedThrough), !stopped, !disconnecting, !title.local || includesLocal,
               seconds.isFinite, seconds >= 0, duration.isFinite, duration > 0,
               record?.finished.contains(id) == false else { return }
         let percent = (min(seconds / duration, 1) * 10000).rounded() / 100
@@ -142,7 +157,7 @@ public final class TraktSession {
     }
 
     public func rate(_ title: TraktTitle, value: Int?) {
-        guard linked, !stopped, !disconnecting, value.map({ (1...10).contains($0) }) ?? true else { return }
+        guard linked, !title.discardMatch(clearedThrough: clearedThrough), !stopped, !disconnecting, value.map({ (1...10).contains($0) }) ?? true else { return }
         let action: TraktTransfer.Action = value.map(TraktTransfer.Action.rate) ?? .removeRating
         if record?.queue.last(where: { $0.title == title && $0.action.rating })?.action == action { return }
         record?.queue.removeAll { $0.title == title && $0.action.rating && $0.attempted == nil }
@@ -169,7 +184,22 @@ public final class TraktSession {
         }
     }
 
+    public var hasTMDBTransfers: Bool {
+        record?.queue.contains { $0.title.discardMatch(all: true) } == true
+    }
+
+    public func removeTMDBMatches(all: Bool = false) {
+        let now = Date()
+        if all { clearedThrough = now }
+        resolved = resolved.filter { !$0.key.discardMatch(all: all, at: now) }
+        let active = record?.queue.first?.title.discardMatch(all: all, at: now) == true
+        guard record?.removeTMDBMatches(all: all, at: now) == true else { return }
+        if active && working && !disconnecting { interrupt() }
+        save()
+    }
+
     public func retry(review: Bool = false) {
+        removeTMDBMatches()
         guard linked, pending > 0, !working, !stopped else { return }
         if review {
             for index in 0..<pending { record?.queue[index].needsReview = nil }
@@ -188,8 +218,8 @@ public final class TraktSession {
 
     private func currentAccount() async throws -> TraktAccount {
         guard var account = record?.account else { throw CancellationError() }
-        if let until = record?.retryAfter, until > Date() {
-            throw TraktIssue.throttled(Int(ceil(until.timeIntervalSinceNow)))
+        if let delay = record?.retryDelay(at: .now) {
+            throw TraktIssue.throttled(delay)
         }
         if account.expires.timeIntervalSinceNow < 60 {
             account = try await client.renew(account)
@@ -233,6 +263,7 @@ public final class TraktSession {
     private func deliver(_ transfer: TraktTransfer) async throws {
         var item = transfer
         let account = try await currentAccount()
+        guard !item.title.discardMatch() else { return }
         if item.attempted != nil {
             if item.action != .start {
                 guard try await client.confirmed(item, account: account) else { throw TraktIssue.uncertain }
@@ -259,6 +290,7 @@ public final class TraktSession {
             record?.queue[0] = item
             try await save().value
             try Task.checkCancellation()
+            guard !item.title.discardMatch() else { return }
             lastWrite = .now
             do { try await client.publish(item, account: account) }
             catch {

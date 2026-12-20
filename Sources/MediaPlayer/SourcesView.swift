@@ -118,6 +118,15 @@ struct SourcesView: View {
                 } else {
                     Section("Media Libraries") {
                         providers(media: true)
+                        #if os(iOS)
+                            if UIDevice.current.userInterfaceIdiom == .phone {
+                                NavigationLink {
+                                    ListeningConnection(audio: library.listening) { dismiss() }
+                                } label: {
+                                    Label("Audiobookshelf", systemImage: "headphones")
+                                }.accessibilityIdentifier("listening.source")
+                            }
+                        #endif
                     }
                     Section("Live TV") {
                         providers(media: false)
@@ -154,7 +163,9 @@ struct SourcesView: View {
                     if quickStep == nil {
                         Button(firstSetup ? "Back" : "Done") {
                             if firstSetup { goBack() } else { dismiss() }
-                        }.disabled(working != nil)
+                        }
+                        .tvFormAction()
+                        .disabled(working != nil)
                     }
                 #endif
             }
@@ -249,6 +260,7 @@ struct SourcesView: View {
             if address.lowercased().hasPrefix("http:") { httpWarning }
             if let message { Text(LocalizedStringKey(message)).foregroundStyle(.red) }
             Button("Continue") { continueToSignIn() }
+                .tvFormAction()
                 .accessibilityIdentifier("setup.continue")
                 .disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } header: {
@@ -393,7 +405,9 @@ struct SourcesView: View {
     @ViewBuilder private func connection(_ source: Source) -> some View {
         Section(current == nil ? "Connect" : "Edit Connection") {
             if source == .emby && current == nil {
-                Button("Use Emby Connect") { startPairing() }.disabled(working != nil)
+                Button("Use Emby Connect") { startPairing() }
+                    .tvFormAction()
+                    .disabled(working != nil)
                 Text("Pair through emby.media with a code, or enter the server address and local credentials below.")
                     .font(.subheadline)
             }
@@ -415,6 +429,7 @@ struct SourcesView: View {
                         storageOptions(source)
                         if current == nil {
                             Button("Use Quick Connect") { startQuickConnect() }
+                                .tvFormAction()
                                 .disabled(address.isEmpty || working != nil)
                                 .accessibilityIdentifier("quickConnect.start")
                             Text("Or sign in with a password").font(.subheadline).foregroundStyle(.secondary)
@@ -434,9 +449,10 @@ struct SourcesView: View {
             if let message { Text(LocalizedStringKey(message)).foregroundStyle(.red) }
             if working != nil {
                 ProgressView("Connecting…")
-                Button("Cancel") { working?.cancel() }
+                Button("Cancel") { working?.cancel() }.tvFormAction()
             } else {
                 Button(current == nil ? "Connect" : "Save Changes") { connect(source) }
+                    .tvFormAction()
                     .disabled(address.isEmpty || (source != .playlist && username.isEmpty))
             }
         }
@@ -452,6 +468,7 @@ struct SourcesView: View {
 
     @ViewBuilder private func storageOptions(_ source: Source) -> some View {
         Toggle("Remember on this device", isOn: $remember)
+            .tvFormAction()
         if source.isMediaServer && !remember {
             Text("Positions waiting to sync are kept only until you quit.").foregroundStyle(.secondary)
         }
@@ -486,6 +503,7 @@ struct SourcesView: View {
                 ProgressView("Signing in…")
             }
             Button("Cancel", role: .cancel) { working?.cancel() }
+                .tvFormAction()
                 .accessibilityIdentifier("quickConnect.cancel")
         }
     }
@@ -523,7 +541,9 @@ struct SourcesView: View {
                             Text(verbatim: server.name)
                             Text(verbatim: server.url.absoluteString).font(.footnote).privacySensitive()
                         }
-                    }.disabled(working != nil)
+                    }
+                    .tvFormAction()
+                    .disabled(working != nil)
                 }
                 if working != nil { ProgressView("Connecting…") }
             }
@@ -535,6 +555,7 @@ struct SourcesView: View {
                 embyCode = nil
                 message = nil
             }
+            .tvFormAction()
         }
     }
 
@@ -706,13 +727,15 @@ private struct QuickConnectApproval: View {
 
 /// Available offline, including before the first connection.
 struct PrivacyButton: View {
+    var title: LocalizedStringKey = "Privacy in Kater"
+    @Environment(\.locale) private var privacyLocale
     @State private var showingPrivacy = false
 
     var body: some View {
         Button {
             showingPrivacy = true
         } label: {
-            Label("Privacy in Kater", systemImage: "hand.raised")
+            Label(title, systemImage: "hand.raised")
                 .frame(minHeight: 44)
         }
         .accessibilityIdentifier("privacy.open")
@@ -747,6 +770,24 @@ struct PrivacyButton: View {
     }
 
     @ViewBuilder private var sections: some View {
+        Section {
+            #if os(tvOS)
+                VStack(alignment: .leading) {
+                    Text("Privacy policy")
+                    Text(verbatim: "player.kater.cloud/app-privacy.html")
+                }.privacyReadingRow()
+                VStack(alignment: .leading) {
+                    Text("Support and source code")
+                    Text(verbatim: "player.kater.cloud/support.html")
+                }.privacyReadingRow()
+            #else
+                let anchor = privacyLocale.language.languageCode?.identifier == "de" ? "#de" : ""
+                Link("Privacy policy", destination: URL(string: "https://player.kater.cloud/app-privacy.html" + anchor)!)
+                    .accessibilityIdentifier("privacy.policy")
+                Link("Support and source code", destination: URL(string: "https://player.kater.cloud/support.html" + anchor)!)
+                    .accessibilityIdentifier("privacy.source")
+            #endif
+        }
         Section("Your connections") {
             Text("Kater connects to the servers you choose. Your provider and the hosts of streams, images and guides can see your IP address and requests. Use trusted sources and HTTPS.")
                 .privacyReadingRow()
@@ -754,9 +795,8 @@ struct PrivacyButton: View {
                 .privacyReadingRow()
             Text("Plex receives the pairing request and selected profile. The chosen media server receives a device identifier, media requests, playback progress and watched status. Plex saved titles stay local.")
                 .privacyReadingRow()
-            #if !os(tvOS)
-                Text("Optional TMDB searches send the entered title, language and search category to TMDB with a read token. Folder permissions, selected matches and file locations stay on this device.")
-            #endif
+            Text("A TMDB search sends the title, category, language and read token to TMDB. Matches expire after 180 days. Sharing local playback or rating a file can send its matched ID to Trakt.")
+                .privacyReadingRow()
             Text("Trakt is optional for each profile. Sharing can send public movie or series identifiers, episode numbers, playback percentages and watch times. Ratings are sent on request. Unlinking clears local access and pending transfers. Manage past activity on Trakt.")
                 .privacyReadingRow()
             Text("Online search in OpenSubtitles is disabled. Previously saved subtitles stay encrypted on this device.")
@@ -768,7 +808,11 @@ struct PrivacyButton: View {
             Text("If you remember a source, Kater stores access details in Keychain and encrypts local listings and pending playback updates. You can also connect for this session only.")
                 .privacyReadingRow()
             #if !os(tvOS)
-                Text("A download saves a copy of the original media in the app’s storage. Removing the download leaves the server file intact. If enabled, Shortcuts can read the current title.")
+                Text("Only save media you have permission to copy. Downloads stay in app storage without extra encryption. Deleting a copy leaves the original on the server.")
+                Text("Now Playing and notifications can show titles. If you allow it, Shortcuts can read the current title.")
+            #else
+                Text("If you enable Top Shelf, other people can see titles, artwork and progress on the Apple TV Home Screen. Turn it off in Kater to stop sharing.")
+                    .privacyReadingRow()
             #endif
             Text("Remove a source to clear its saved access and cached listings. Your settings stay on the device. Removing a source leaves your account and history on the server.")
                 .privacyReadingRow()
@@ -781,21 +825,20 @@ struct PrivacyButton: View {
             Text(verbatim: "Kater uses Trakt but is not endorsed or certified by Trakt.")
                 .accessibilityIdentifier("credits.trakt")
                 .privacyReadingRow()
-            #if !os(tvOS)
-                VStack(alignment: .leading, spacing: 10) {
-                    Image("TMDB").resizable().scaledToFit().frame(width: 100).accessibilityLabel("TMDB")
-                    Text(verbatim: "This product uses the TMDB API but is not endorsed or certified by TMDB.")
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("credits.tmdb")
-            #endif
+            VStack(alignment: .leading, spacing: 10) {
+                Image("TMDB").resizable().scaledToFit().frame(width: 100).accessibilityLabel("TMDB")
+                Text(verbatim: "This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.")
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("credits.tmdb")
+            .privacyReadingRow()
         }
         Section("Open-source licenses") {
             NavigationLink {
                 LicenseDocument(resource: "LICENSE", title: "Kater · MPL 2.0")
             } label: {
                 Text(verbatim: "Kater · MPL 2.0")
-                    .privacyActionLabel()
+                    .tvFormAction()
             }
             .accessibilityIdentifier("credits.kater")
             #if !KATER_AV_ONLY
@@ -806,23 +849,23 @@ struct PrivacyButton: View {
                         LicenseDocument(resource: "DevelopmentNotices.txt", title: "Playback components")
                     #endif
                 } label: {
-                    Text("Playback components").privacyActionLabel()
+                    Text("Playback components").tvFormAction()
                 }
                 .accessibilityIdentifier("credits.player")
             #endif
         }
         #if os(tvOS)
             Button { showingPrivacy = false } label: {
-                Text("Done").privacyActionLabel()
+                Text("Done").tvFormAction()
             }
         #endif
     }
 }
 
 private extension View {
-    @ViewBuilder func privacyActionLabel() -> some View {
+    @ViewBuilder func tvFormAction() -> some View {
         #if os(tvOS)
-            modifier(PrivacyActionFocus())
+            modifier(TVFormActionFocus())
         #else
             self
         #endif
@@ -862,11 +905,12 @@ private extension View {
         }
     }
 
-    private struct PrivacyActionFocus: ViewModifier {
+    // A native tvOS form can highlight the row in white without inverting its label.
+    private struct TVFormActionFocus: ViewModifier {
         @Environment(\.isFocused) private var focused
 
         func body(content: Content) -> some View {
-            content.foregroundStyle(focused ? Color.black : Color.white)
+            content.foregroundStyle(focused ? Color.black : Color.primary)
         }
     }
 
@@ -1172,7 +1216,9 @@ private struct PlexSetup: View {
                 }
                 Text(verbatim: account.username).privacySensitive()
             } else {
-                Toggle("Remember on this device", isOn: $remember).disabled(working != nil)
+                Toggle("Remember on this device", isOn: $remember)
+                    .tvFormAction()
+                    .disabled(working != nil)
                 if !remember { Text("Unsent positions are lost when this session ends.") }
             }
             if let code {
@@ -1196,9 +1242,12 @@ private struct PlexSetup: View {
                                 locale.label(server.relay ? "Relay" : server.local ? "Local" : "Remote"))
                             Text(verbatim: server.url.absoluteString).font(.footnote).privacySensitive()
                         }
-                    }.disabled(working != nil)
+                    }
+                    .tvFormAction()
+                    .disabled(working != nil)
                 }
                 Button("Choose Another Profile") { servers = []; selected = nil; message = nil }
+                    .tvFormAction()
                     .disabled(working != nil)
             } else if let selected {
                 Text(verbatim: selected.name)
@@ -1206,8 +1255,12 @@ private struct PlexSetup: View {
                     #if !os(macOS)
                     .keyboardType(.numberPad)
                     #endif
-                Button("Continue") { discover(selected) }.disabled(pin.count != 4 || working != nil)
-                Button("Choose Another Profile") { self.selected = nil; pin = ""; message = nil }.disabled(working != nil)
+                Button("Continue") { discover(selected) }
+                    .tvFormAction()
+                    .disabled(pin.count != 4 || working != nil)
+                Button("Choose Another Profile") { self.selected = nil; pin = ""; message = nil }
+                    .tvFormAction()
+                    .disabled(working != nil)
             } else if !profiles.isEmpty {
                 Text("Choose a Plex profile")
                 ForEach(profiles) { profile in
@@ -1215,17 +1268,19 @@ private struct PlexSetup: View {
                         if profile.protected { selected = profile } else { discover(profile) }
                     } label: {
                         Label(profile.name, systemImage: profile.protected ? "lock" : "person")
-                    }.disabled(working != nil)
+                    }
+                    .tvFormAction()
+                    .disabled(working != nil)
                 }
             } else if working == nil {
                 Text("Pair with Plex to list available servers. Only the selected server access is saved when remembering a connection.")
-                Button("Get Plex Code") { pair() }
+                Button("Get Plex Code") { pair() }.tvFormAction()
             }
             if working != nil {
                 ProgressView()
-                Button("Cancel", role: .cancel) { working?.cancel() }
+                Button("Cancel", role: .cancel) { working?.cancel() }.tvFormAction()
             } else if !profiles.isEmpty {
-                Button("Start Over") { reset() }
+                Button("Start Over") { reset() }.tvFormAction()
             }
             if let message { Text(LocalizedStringKey(message)).foregroundStyle(.red) }
         }

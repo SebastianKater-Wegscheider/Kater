@@ -25,6 +25,9 @@ struct LiveGroups: View {
     @State private var expanded = Set<String>()
     @State private var managing = false
     @State private var editing: LiveGroup?
+    #if os(tvOS)
+        @FocusState private var searchingGroups: Bool
+    #endif
 
     var body: some View {
         let index = library.stations
@@ -38,9 +41,21 @@ struct LiveGroups: View {
         let sections = LiveGroup.sections(filtered, folders: query.isEmpty && live.organisation.folders && !live.original)
         VStack(spacing: 0) {
             LiveSearchField(prompt: "Search groups", text: $search, identifier: "live.groupSearch")
+                #if os(tvOS)
+                    .focused($searchingGroups)
+                    .overlay {
+                        if search.isEmpty {
+                            Label("Search groups", systemImage: "magnifyingglass")
+                                .font(.body).foregroundStyle(searchingGroups ? Color.black : Color.white)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(searchingGroups ? Color.white : Color(white: 0.145), in: Capsule())
+                                .allowsHitTesting(false).accessibilityHidden(true)
+                        }
+                    }
+                #endif
                 .padding(12)
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 5) {
+                LazyVStack(alignment: .leading, spacing: rowGap) {
                     if query.isEmpty {
                         shortcut("Favourites", "star", LivePreferences.favourites, library.favourites.count)
                         shortcut("Recent", "clock", LivePreferences.recent, live.recentIDs.filter { index[$0] != nil }.count)
@@ -78,11 +93,18 @@ struct LiveGroups: View {
                             row(group, pinned: false)
                         }
                     }
-                    if filtered.isEmpty && !query.isEmpty { Text("No matching groups").padding() }
                 }.padding(.horizontal, 12)
                 #if os(tvOS)
-                    .padding(.vertical, 30)
+                    .padding(.vertical, 14)
+                    .buttonStyle(TVRowStyle(inset: 20))
+                    .font(.body)
+                    .foregroundStyle(.primary)
                 #endif
+            }
+            .overlay {
+                if filtered.isEmpty && !query.isEmpty {
+                    Text("No matching groups").multilineTextAlignment(.center).padding()
+                }
             }
             Divider()
             Button { managing = true } label: {
@@ -111,6 +133,14 @@ struct LiveGroups: View {
         }
         #if os(tvOS)
             .padding(.horizontal, 15)
+        #endif
+    }
+
+    private var rowGap: CGFloat {
+        #if os(tvOS)
+            14
+        #else
+            5
         #endif
     }
 
@@ -160,8 +190,14 @@ struct LiveGroups: View {
                             Text(account.label).font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    Spacer(minLength: 4)
-                    Text(group.count, format: .number).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    #if os(tvOS)
+                        Spacer(minLength: 16)
+                        Text(group.count, format: .number).font(.caption.monospacedDigit())
+                            .foregroundStyle(.primary.opacity(0.80)).fixedSize()
+                    #else
+                        Spacer(minLength: 4)
+                        Text(group.count, format: .number).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    #endif
                     if active { Image(systemName: "checkmark") }
                 }.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
             }

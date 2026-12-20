@@ -55,6 +55,12 @@ public struct MediaSegment: Decodable, Equatable, Sendable {
         valid(duration: duration) && seconds >= Double(startTicks) / 10_000_000 && seconds < end
     }
 
+    /// Some providers truncate the runtime to whole milliseconds when closing an open-ended outro.
+    public func isFinalCredits(duration: Double) -> Bool {
+        guard kind == "Outro", startTicks > 0, valid(duration: duration) else { return false }
+        return end >= duration || (endTicks.isMultiple(of: 10_000) && duration - end < 0.001)
+    }
+
     /// Jellyfin segments take precedence over chapters, including when a recap overlaps an intro.
     public static func playbackMarkers(_ segments: [Self], scenes: Scenes?, duration: Double) -> [Self] {
         var valid = segments.filter { $0.valid(duration: duration) }

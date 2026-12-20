@@ -197,3 +197,70 @@ func plexDirectPlaybackAndTimeline() async throws {
     }
     #expect(identities.count == 2)
 }
+
+private actor PlexResumeFixture {
+    var paths = [String]()
+    func respond(_ request: URLRequest) throws -> Data {
+        guard let url = request.url else { throw PlaybackIssue.invalidAddress }
+        paths.append(url.path)
+        switch url.path {
+        case "/library/metadata/42":
+            return Data(#"{"MediaContainer":{"Metadata":[{"ratingKey":"42","type":"episode","title":"One","viewCount":1,"lastViewedAt":1710000000}]}}"#.utf8)
+        case "/hubs":
+            #expect(url.query?.contains("count=50") == true)
+            return Data(#"{"MediaContainer":{"Hub":[{"hubIdentifier":"home.continue","Metadata":[{"ratingKey":"43","title":"Two","type":"episode","viewOffset":34567}]},{"hubIdentifier":"home.ondeck","Metadata":[{"ratingKey":"43","title":"Two","type":"episode","viewOffset":0}]}]}}"#.utf8)
+        default: throw PlaybackIssue.invalidAddress
+        }
+    }
+}
+
+@Test func plexProgressIsBoundedAndScoped() async throws {
+    let source = try plexAccount(url: "https://example.invalid")
+    let fixture = PlexResumeFixture()
+    let server = PlexServer(source) { try await fixture.respond($0) }
+    var shelf = Shelf()
+    shelf.films = (42...43).map { number in
+        Film(id: source.mediaID(String(number)), itemID: String(number), title: "Test", series: "Series",
+             seriesID: "8", episode: "S1 E\(number - 41)", overview: "", position: number == 42 ? 6 : 0,
+             duration: 1800, imageID: nil, year: nil, seasonNumber: 1, episodeNumber: number - 41)
+    }
+    shelf.resumeIDs = [shelf.films[0].id]
+    var before = shelf
+    let stopped = try #require(try await server.resumeChanges(for: shelf, stopped: "42"))
+    #expect(await fixture.paths == ["/library/metadata/42"])
+    let overwritten = shelf.applyPlexResume(stopped, protecting: ["42"])
+    #expect(!overwritten)
+    #expect(shelf.films[0].position == 6)
+    let updated = shelf.applyPlexResume(stopped, protecting: [])
+    #expect(updated)
+    var full = shelf
+    full.keepPlexProgress(from: before, protecting: ["42"])
+    #expect(full.films[0].position == 6 && full.resumeIDs == before.resumeIDs)
+    full.films.removeFirst()
+    full.keepPlexProgress(from: before, protecting: ["42"])
+    #expect(full.films.count == 1 && full.resumeIDs.isEmpty)
+    #expect(shelf.resumeIDs.isEmpty && shelf.films[0].played == true)
+    let repeated = shelf.applyPlexResume(stopped, protecting: [])
+    #expect(!repeated)
+    let catalogue = Catalogue(shelf.films)
+    #expect(catalogue.title(for: shelf.films[0])?.suggested.itemID == "43")
+    let updates = try #require(try await server.resumeChanges(for: before))
+    #expect(await fixture.paths == ["/library/metadata/42", "/hubs", "/library/metadata/42"])
+    let synced = before.applyPlexResume(updates, protecting: [])
+    #expect(synced)
+    #expect(before.resumeIDs == [source.mediaID("43")])
+    #expect(before.films[1].position == 34.567)
+    let other = try plexAccount(url: "https://example.invalid")
+    var isolated = shelf
+    isolated.films[0] = Film(id: other.mediaID("42"), itemID: "42", title: "Test", series: nil, seriesID: nil,
+                             episode: nil, overview: "", position: 0, duration: 1800, imageID: nil, year: nil)
+    isolated.keepPlexProgress(from: before, protecting: ["42"])
+    #expect(isolated.films[0].position == 0)
+    let foreign = PlexServer(other) { _ in throw PlaybackIssue.invalidData }
+    #expect(try await foreign.resumeChanges(for: shelf, stopped: "42") == nil)
+    #expect(try await server.resumeChanges(for: shelf, now: shelf.updated.addingTimeInterval(14400)) == nil)
+    let unsupported = PlexServer(source) { _ in throw PlaybackIssue.missing }
+    #expect(try await unsupported.resumeChanges(for: shelf) == nil)
+    let denied = PlexServer(source) { _ in throw PlaybackIssue.rejected }
+    await #expect(throws: PlaybackIssue.rejected) { try await denied.resumeChanges(for: shelf) }
+}

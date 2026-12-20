@@ -144,7 +144,11 @@ struct PlayerApp: App {
     }
 
     var screen: some View {
-        Root().modifier(LanguageContext()).environment(library).environment(playback)
+        Root()
+            #if os(tvOS)
+                .modifier(TVTopShelf())
+            #endif
+            .modifier(LanguageContext()).environment(library).environment(playback)
             .task {
                 #if os(macOS)
                     lifecycle.playback = playback
@@ -174,6 +178,7 @@ struct PlayerApp: App {
             .task(id: phase) {
                 guard phase == .active else { return }
                 while !Task.isCancelled {
+                    if library.restored { library.removeTMDBMatches() }
                     do { try await Task.sleep(for: .seconds(30)) } catch { return }
                     if library.restored, playback.choice == nil {
                         library.trakt.retry()
@@ -186,9 +191,16 @@ struct PlayerApp: App {
                     }
                 }
             }
-            .onChange(of: phase) { _, state in
-                if state == .active, library.restored, playback.choice == nil {
-                    Task { await library.refreshServers(resumeOnly: true) }
+            .onChange(of: phase, initial: true) { previous, state in
+                if state == .background {
+                    library.setServerForeground(false)
+                    #if os(iOS)
+                        library.listening.checkpoint()
+                    #endif
+                }
+                if state == .active { library.setServerForeground(true) }
+                if state == .active, previous != state, library.restored {
+                    library.refreshOnReturn(resumeOtherServers: playback.choice == nil)
                 }
             }
     }

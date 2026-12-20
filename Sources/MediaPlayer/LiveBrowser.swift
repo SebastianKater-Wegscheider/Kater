@@ -2,6 +2,9 @@ import MediaCore
 import SwiftUI
 
 struct LiveBrowser: View {
+    #if os(iOS)
+        private var margins = BrowseLayout()
+    #endif
     @Environment(Library.self) private var library
     @Environment(Playback.self) private var playback
     @Environment(\.dynamicTypeSize) private var type
@@ -9,7 +12,12 @@ struct LiveBrowser: View {
     @Environment(\.scenePhase) private var phase
     let selection: GuideSelection
     let now: Date
-    @State private var guide = false
+    #if os(tvOS)
+        @Environment(TVGuideRoute.self) private var route
+        private var guide: Bool { route.selection != nil }
+    #else
+        @State private var guide = false
+    #endif
     @State private var groups = false
     @State private var searching = false
     @State private var query = ""
@@ -90,9 +98,10 @@ struct LiveBrowser: View {
     @ViewBuilder private var layout: some View {
         #if os(tvOS)
             HStack(alignment: .top, spacing: 54) {
-                rail.frame(width: 495).focusSection()
+                rail.frame(width: 484).focusSection()
                 browser(sidebar: true).focusSection()
-            }.padding(.top, 16)
+            }
+            .padding(.top, 16).background(Color.black.ignoresSafeArea())
         #else
             if wide && !type.isAccessibilitySize {
                 #if os(macOS)
@@ -140,23 +149,27 @@ struct LiveBrowser: View {
     private func browser(sidebar: Bool) -> some View {
         VStack(spacing: 0) {
             controls(sidebar: sidebar)
-            Divider()
-            if guide {
-                #if os(tvOS)
-                    RemoteGuide(selection: selection)
-                        .padding(.top, 20)
-                        .onExitCommand { guide = false }
-                #else
-                    TVGuide(selection: selection, embedded: true)
-                #endif
-            } else {
-                results
-                #if os(tvOS)
-                    .onExitCommand {
-                        railFocus = library.live.pinned.contains(scope) ? "pin/" + scope : scope
+            #if os(tvOS)
+                if !guide && !searching && !type.isAccessibilitySize {
+                    HStack(spacing: 20) {
+                        Text("Channel").frame(width: TVLayout.station, alignment: .leading)
+                        Text("Now").frame(maxWidth: .infinity, alignment: .leading)
+                        Text("Next").frame(maxWidth: .infinity, alignment: .leading)
                     }
-                #endif
-            }
+                    .font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.82))
+                    .padding(.leading, 42).padding(.trailing, 148).padding(.bottom, 8)
+                    .accessibilityHidden(true)
+                }
+            #else
+                Divider()
+            #endif
+            #if os(tvOS)
+                results.onExitCommand {
+                    railFocus = library.live.pinned.contains(scope) ? "pin/" + scope : scope
+                }
+            #else
+                if guide { TVGuide(selection: selection, embedded: true) } else { results }
+            #endif
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onGeometryChange(for: Bool.self) { $0.size.width >= 635 } action: { columns = $0 }
@@ -177,7 +190,13 @@ struct LiveBrowser: View {
             let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
             layout {
                 if sidebar {
-                    Text(title).font(.headline).lineLimit(2)
+                    Text(title)
+                        #if os(tvOS)
+                            .font(.title3.bold())
+                        #else
+                            .font(.headline)
+                        #endif
+                        .lineLimit(2)
                 } else {
                     Button { groups = true } label: {
                         HStack(spacing: 7) {
@@ -205,7 +224,12 @@ struct LiveBrowser: View {
                     }
                     Button {
                         if !guide { remember() }
-                        guide.toggle()
+                        #if os(tvOS)
+                            route.group = title
+                            route.selection = selection
+                        #else
+                            guide.toggle()
+                        #endif
                         searching = false
                         query = ""
                     } label: {
@@ -217,6 +241,9 @@ struct LiveBrowser: View {
                         .accessibilityIdentifier(guide ? "guide.close" : "guide.open")
                 }.layoutPriority(1)
             }
+            #if os(iOS)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            #endif
             if searching {
                 LiveSearchField(prompt: "Channels, groups and programmes", text: $query, identifier: "live.query")
                     .focused($searchFocus)
@@ -233,6 +260,10 @@ struct LiveBrowser: View {
         }
         #if os(tvOS)
             .padding(.bottom, 28)
+        #elseif os(iOS)
+            .padding(.horizontal, margins.inset)
+            .padding(.top, margins.top)
+            .padding(.bottom, searching ? 9 : 8)
         #else
             .padding(.horizontal, 14).padding(.vertical, searching ? 9 : 4)
         #endif
@@ -283,15 +314,21 @@ struct LiveBrowser: View {
             #endif
             #if os(tvOS)
                 .scrollClipDisabled()
-                .contentMargins(.horizontal, 24)
+                .contentMargins(.horizontal, 20)
             #endif
             .overlay {
                 if !request.term.isEmpty && complete != request {
                     ProgressView()
                 } else if channels.isEmpty && (request.term.isEmpty || matches.groups.isEmpty) {
-                    if request.term.isEmpty {
-                        ContentUnavailableView(scope == LivePreferences.favourites ? "Star a channel to see it here" :
-                            scope == LivePreferences.recent ? "No recent channels" : "No channels", systemImage: "tv")
+                    if request.term.isEmpty && scope == LivePreferences.favourites {
+                        ContentUnavailableView {
+                            Label("No favourites yet", systemImage: "star")
+                        } description: {
+                            Text("Use the star next to a channel to add it here.")
+                        }
+                    } else if request.term.isEmpty {
+                        ContentUnavailableView(scope == LivePreferences.recent ? "No recent channels" : "No channels",
+                            systemImage: "tv")
                     } else { ContentUnavailableView.search(text: request.term) }
                 }
             }
@@ -329,18 +366,33 @@ struct LiveBrowser: View {
                     } catch {}
                 }
             }
-            .onChange(of: playback.choice != nil) { _, playing in
-                guard !playing, selection.lastChannel != nil, let id = playback.selectedChannelID,
-                    channels.contains(where: { $0.id == id }) else { return }
-                if selection.lastChannel != id { reader.scrollTo(id, anchor: .center) }
-                selection.lastChannel = id
-                focused = id
-            }
+            #if os(tvOS)
+                .task(id: guide || playback.choice != nil) {
+                    guard playback.choice == nil, !guide, let last = selection.lastChannel else { return }
+                    let id = playback.selectedChannelID ?? last
+                    guard channels.contains(where: { $0.id == id }) else { return }
+                    reader.scrollTo(id, anchor: .center)
+                    selection.lastChannel = id
+                    try? await Task.sleep(for: .milliseconds(260))
+                    if !Task.isCancelled, !guide, playback.choice == nil { focused = id }
+                }
+            #else
+                .onChange(of: playback.choice != nil) { _, playing in
+                    guard !playing, selection.lastChannel != nil, let id = playback.selectedChannelID,
+                        channels.contains(where: { $0.id == id }) else { return }
+                    if selection.lastChannel != id { reader.scrollTo(id, anchor: .center) }
+                    selection.lastChannel = id
+                    focused = id
+                }
+            #endif
         }
     }
 }
 
 private struct LiveStationRow: View {
+    #if os(iOS)
+        private var margins = BrowseLayout()
+    #endif
     @Environment(Library.self) private var library
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.colorSchemeContrast) private var contrast
@@ -444,6 +496,61 @@ private struct LiveStationRow: View {
         }.multilineTextAlignment(.leading)
     }
 
+    #if os(tvOS)
+        private func tvStation(_ current: Programme?) -> some View {
+            let label = library.live.original ? nil : library.stations.label(for: channel)
+            let group = context
+            let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                : AnyLayout(HStackLayout(spacing: 20))
+            return layout {
+                HStack(spacing: 14) {
+                    if !large { StationMark(channel: channel) }
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) {
+                            if selected { Image(systemName: "checkmark.circle.fill").font(.caption) }
+                            Text(verbatim: label?.title ?? channel.name)
+                                .font(.body.weight(.semibold)).lineLimit(large ? nil : 2)
+                            if let quality = label?.quality {
+                                Text(verbatim: quality.rawValue).font(.caption2.bold()).fixedSize()
+                                    .padding(.horizontal, 7).padding(.vertical, 3)
+                                    .background(.primary.opacity(0.12), in: .rect(cornerRadius: 6))
+                            }
+                        }
+                        if !group.isEmpty {
+                            Text(verbatim: group).font(.caption).foregroundStyle(detailColor).lineLimit(1)
+                        }
+                    }
+                }
+                .frame(width: large ? nil : TVLayout.station, alignment: .leading)
+                if let future {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(future.start.formatted(.dateTime.weekday().hour().minute().locale(locale)))
+                            .font(.caption.monospacedDigit()).foregroundStyle(detailColor)
+                        Text(verbatim: future.title).font(.body).lineLimit(large ? nil : 2)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let current {
+                            Text(verbatim: current.title).lineLimit(large ? nil : 2)
+                            ProgressView(value: current.fraction(at: now)).progressViewStyle(.linear)
+                                .tint(.primary).frame(maxWidth: 196).accessibilityLabel("Programme progress")
+                        } else { Text("Guide unavailable").foregroundStyle(detailColor) }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let next = channel.next(at: now) {
+                            Text(next.start, style: .time).font(.caption.monospacedDigit()).foregroundStyle(detailColor)
+                            Text(verbatim: next.title).lineLimit(large ? nil : 2)
+                        } else if !large {
+                            Color.clear.frame(height: 1).accessibilityHidden(true)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .font(.body).frame(maxWidth: .infinity, minHeight: 80, alignment: .leading)
+            .multilineTextAlignment(.leading)
+        }
+    #endif
+
     var body: some View {
         let saved = library.isFavourite(channel)
         let current = channel.current(at: now)
@@ -455,12 +562,13 @@ private struct LiveStationRow: View {
             }
             HStack(spacing: 6) {
                 Button { tune(channel) } label: {
-                    station(current)
-                    .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
                     #if os(tvOS)
-                        .padding(.horizontal, 22)
+                        tvStation(current).padding(.horizontal, 22).padding(.vertical, 10)
+                    #else
+                        station(current)
+                            .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                            .padding(.vertical, 9).contentShape(Rectangle())
                     #endif
-                    .padding(.vertical, 9).contentShape(Rectangle())
                 }
                 .focused(focus, equals: channel.id)
                 .accessibilityIdentifier("channel." + channel.name)
@@ -468,7 +576,7 @@ private struct LiveStationRow: View {
                 .accessibilityAction(named: "Programme details", details)
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 #if os(tvOS)
-                    .buttonStyle(.card)
+                    .buttonStyle(TVRowStyle())
                 #else
                     .buttonStyle(.plain)
                 #endif
@@ -491,15 +599,20 @@ private struct LiveStationRow: View {
                     #endif
                 }
                 #if os(tvOS)
-                    Spacer().frame(width: 54)
+                    Spacer().frame(width: 14)
                 #elseif os(macOS)
                     Button(action: details) { Label("Programme details", systemImage: "info.circle").labelStyle(.iconOnly) }
                         .buttonStyle(.plain)
                 #endif
                 Button { Task { await library.toggle(channel) } } label: {
                     Image(systemName: saved ? "star.fill" : "star")
-                        .foregroundStyle(saved ? Color.accentColor : detailColor)
-                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                        #if os(tvOS)
+                            .font(.body)
+                        #else
+                            .foregroundStyle(saved ? Color.accentColor : detailColor)
+                            .frame(minWidth: 44, minHeight: 44)
+                        #endif
+                        .contentShape(Rectangle())
                 }.accessibilityLabel(saved ? "Remove \(channel.name) from favourites" : "Add \(channel.name) to favourites")
                 #if !os(tvOS)
                     .buttonStyle(.plain)
@@ -509,11 +622,16 @@ private struct LiveStationRow: View {
                 Divider().padding(.leading, type.isAccessibilitySize ? 0 : 54)
             #endif
         }
-        .padding(.horizontal, 14)
         #if os(tvOS)
-            .padding(.vertical, 17)
+            .padding(.vertical, 10)
+        #else
+            #if os(iOS)
+                .padding(.horizontal, margins.inset)
+            #else
+                .padding(.horizontal, 14)
+            #endif
+            .background(selected ? Color.primary.opacity(0.06) : Color.clear)
         #endif
-        .background(selected ? Color.primary.opacity(0.06) : Color.clear)
     }
 }
 

@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 
 public enum DownloadError: LocalizedError {
@@ -143,10 +144,16 @@ public actor DownloadWriter {
 
     private func write(_ data: Data, to handle: FileHandle, end: Int64) throws {
         try Task.checkCancellation()
-        guard end <= size, cursor + Int64(data.count) == end else { throw DownloadError.damaged }
+        guard end > cursor, end <= size, end - cursor == Int64(data.count) else { throw DownloadError.damaged }
         try handle.write(contentsOf: data)
         hash.update(data: data)
         cursor = end
+        // The source can still reject the final response after delivering
+        // the last chunk. Keep the prior checkpoint until verification.
+        if cursor < size { try saveCheckpoint() }
+    }
+
+    private func saveCheckpoint() throws {
         let state = Checkpoint(bytes: cursor, digest: Data(hash.finalize()))
         try JSONEncoder().encode(state).write(to: checkpoint, options: .atomic)
     }
@@ -160,13 +167,24 @@ public actor DownloadWriter {
         var flags = URLResourceValues()
         flags.isExcludedFromBackup = true
         try root.setResourceValues(flags)
-        guard size > 0 else { throw DownloadError.damaged }
-        if !fm.fileExists(atPath: file.path) {
-            guard fm.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600])
-            else { throw DownloadError.space }
+        guard size > 0, file.isFileURL else { throw DownloadError.damaged }
+        // Actor isolation alone cannot keep another writer out during an
+        // await. Open and lock atomically, without truncating an existing file.
+        let descriptor = try file.withUnsafeFileSystemRepresentation { path -> Int32 in
+            guard let path else { throw DownloadError.damaged }
+            let fd = open(path, O_RDWR | O_CREAT | O_EXLOCK | O_NONBLOCK | O_NOFOLLOW, 0o600)
+            guard fd >= 0 else {
+                let code = POSIXErrorCode(rawValue: errno) ?? .EIO
+                if code == .ENOSPC { throw DownloadError.space }
+                throw POSIXError(code)
+            }
+            return fd
         }
-        let handle = try FileHandle(forUpdating: file)
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         defer { try? handle.close() }
+        var attributes = stat()
+        guard fstat(descriptor, &attributes) == 0, attributes.st_mode & S_IFMT == S_IFREG,
+            attributes.st_nlink == 1 else { throw DownloadError.damaged }
         cursor = 0
         hash = SHA256()
         if fm.fileExists(atPath: checkpoint.path) {
@@ -184,16 +202,18 @@ public actor DownloadWriter {
         }
         await progress(cursor)
         if cursor < size {
-            _ = try await source.stream(path, from: cursor, chunkSize: 2 * 1024 * 1024) { data, end in
+            let delivered = try await source.stream(path, from: cursor, chunkSize: 2 * 1024 * 1024) { data, end in
                 try await self.write(data, to: handle, end: end)
                 await progress(end)
             }
+            guard delivered == size else { throw DownloadError.damaged }
         }
         try Task.checkCancellation()
         guard cursor == size else { throw DownloadError.damaged }
         try handle.synchronize()
         let expected = Data(hash.finalize())
         guard try Data(scan(handle, length: size).finalize()) == expected else { throw DownloadError.damaged }
+        try saveCheckpoint()
         return expected
     }
 }

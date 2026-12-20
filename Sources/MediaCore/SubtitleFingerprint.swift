@@ -12,7 +12,7 @@ public struct SubtitleEdition: Sendable, Equatable {
               let owner = UUID(uuidString: String(prefix)), !ticket.mediaSource.isEmpty else { return nil }
         self.owner = owner
         let parts = [ticket.item.id, ticket.mediaSource].map { String($0.utf8.count) + "#" + $0 }.joined()
-        key = SHA256.hash(data: Data(parts.utf8)).map { String(format: "%02x", $0) }.joined()
+        key = lowercaseHex(SHA256.hash(data: Data(parts.utf8)))
     }
 
     static let block = 65_536

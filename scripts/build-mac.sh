@@ -17,7 +17,7 @@ swift build -c "$mode" --product Kater
 bin="$(swift build -c "$mode" --show-bin-path)"
 bundle="$PWD/.local/Kater.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
-cp LICENSE Config/DevelopmentNotices.txt "$bundle/Contents/Resources/"
+cp LICENSE Config/PrivacyInfo.xcprivacy Config/DevelopmentNotices.txt "$bundle/Contents/Resources/"
 cp "$bin/Kater" "$bundle/Contents/MacOS/Kater.new"
 mv "$bundle/Contents/MacOS/Kater.new" "$bundle/Contents/MacOS/Kater"
 # SwiftPM leaves the dynamic media framework next to its executable.

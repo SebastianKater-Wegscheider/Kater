@@ -40,6 +40,9 @@
         enum Action: Sendable { case play, pause, toggle, stop, next, previous, skip, back, scrub }
         private var targets: [(MPRemoteCommand, Any)] = []
         private var labels: DisplayLabels?
+        private var artwork: MPMediaItemArtwork?
+        private var artworkRequest: Task<Void, Never>?
+        private(set) var listeningRate: Float?
 
         func prepare(_ item: AVPlayerItem, for choice: Playback.Choice) {
             let display = DisplayLabels(choice)
@@ -126,8 +129,68 @@
             MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         }
 
+        func startListening(_ audio: Listening) {
+            let center = MPRemoteCommandCenter.shared()
+            let generation = audio.generation
+            func register(_ command: MPRemoteCommand, _ action: Action) {
+                let token = command.addTarget { @Sendable [weak audio] event in
+                    let seconds = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime
+                    Task { @MainActor in
+                        guard let audio, audio.generation == generation else { return }
+                        audio.perform(action, seconds: seconds)
+                    }
+                    return .success
+                }
+                command.isEnabled = true
+                targets.append((command, token))
+            }
+            center.skipBackwardCommand.preferredIntervals = [15]
+            center.skipForwardCommand.preferredIntervals = [30]
+            register(center.playCommand, .play)
+            register(center.pauseCommand, .pause)
+            register(center.togglePlayPauseCommand, .toggle)
+            register(center.stopCommand, .stop)
+            register(center.skipBackwardCommand, .back)
+            register(center.skipForwardCommand, .skip)
+            register(center.changePlaybackPositionCommand, .scrub)
+            guard let book = audio.current, book.hasCover else { return }
+            artworkRequest = Task { [weak self, weak audio] in
+                guard let audio, let image = await audio.cover(book),
+                      !Task.isCancelled, audio.generation == generation, let self else { return }
+                artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+                updateListening(audio)
+            }
+        }
+
+        func updateListening(_ audio: Listening) {
+            guard let book = audio.current, !targets.isEmpty else { return }
+            let rate = audio.effectiveRate
+            listeningRate = rate
+            var info: [String: Any] = [
+                MPMediaItemPropertyTitle: DisplayLabels.label(book.title, fallback: Languages.current.label("Audiobook")),
+                MPMediaItemPropertyArtist: DisplayLabels.label(book.author, fallback: ""),
+                MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+                MPNowPlayingInfoPropertyIsLiveStream: false,
+                MPNowPlayingInfoPropertyPlaybackRate: rate,
+                MPNowPlayingInfoPropertyDefaultPlaybackRate: audio.speed,
+                MPNowPlayingInfoPropertyElapsedPlaybackTime: audio.position,
+                MPMediaItemPropertyPlaybackDuration: audio.duration,
+            ]
+            if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
+            if let chapter = audio.chapter, let chapters = audio.session?.chapters,
+               let index = chapters.firstIndex(where: { $0.id == chapter.id }) {
+                info[MPNowPlayingInfoPropertyChapterNumber] = index
+                info[MPNowPlayingInfoPropertyChapterCount] = chapters.count
+            }
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        }
+
         func end() {
             labels = nil
+            artworkRequest?.cancel()
+            artworkRequest = nil
+            artwork = nil
+            listeningRate = nil
             guard !targets.isEmpty else { return }
             for (command, token) in targets {
                 command.removeTarget(token)

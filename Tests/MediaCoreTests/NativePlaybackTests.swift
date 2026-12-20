@@ -286,6 +286,34 @@ private func select(
     #expect(throws: PlaybackIssue.directRequired) { try select([source], policy: .directOnly, enableMPV: true) }
 }
 
+@Test func externalBitmapAndDTSRespectServerDirectPlayDecision() throws {
+    // A server can refuse the entire original when it selects a separate
+    // bitmap subtitle, even though the client can decode both audio tracks.
+    var file = version("cut", container: "mkv", audio: "dts", index: 3)
+    file["DefaultAudioStreamIndex"] = 3
+    file["DefaultSubtitleStreamIndex"] = 0
+    file["MediaStreams"] = [
+        ["Type": "Subtitle", "Index": 0, "Codec": "dvdsub", "IsExternal": true, "IsTextSubtitleStream": false],
+        ["Type": "Subtitle", "Index": 1, "Codec": "dvdsub", "IsExternal": true, "IsTextSubtitleStream": false],
+        ["Type": "Video", "Index": 2, "Codec": "h264"],
+        ["Type": "Audio", "Index": 3, "Codec": "dts", "Profile": "DTS-HD MA", "Language": "deu"],
+        ["Type": "Audio", "Index": 4, "Codec": "dts", "Profile": "DTS-HD MA", "Language": "eng"],
+    ] as [[String: Any]]
+    for index in [3, 4] {
+        #expect(throws: PlaybackIssue.directRequired) {
+            try select([file], policy: .directOnly, audio: index, enableMPV: true)
+        }
+        #expect(throws: PlaybackIssue.audioConversionRequired) {
+            try select([file], policy: .never, audio: index, enableMPV: true)
+        }
+    }
+    file["SupportsDirectPlay"] = true
+    file["DefaultSubtitleStreamIndex"] = -1
+    let allowed = try select([file], policy: .directOnly, audio: 4, enableMPV: true)
+    #expect(allowed.engine == .mpv && allowed.direct)
+    #expect(allowed.audioIndex == 4 && allowed.captionIndex == -1)
+}
+
 @Test func hybridNegotiatesEmbeddedSubtitlesOnlyWithMPV() throws {
     for enabled in [false, true] {
         let data = try JSONSerialization.jsonObject(with: Jellyfin.profile(enableMPV: enabled)) as? [String: Any]

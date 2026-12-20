@@ -8,7 +8,7 @@
 
         var body: some View {
             VStack(alignment: .leading, spacing: 26) {
-                Text(LocalizedStringKey(title)).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text(LocalizedStringKey(title)).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
                 content()
             }.focusSection()
         }
@@ -54,7 +54,7 @@
         var body: some View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.callout.weight(.semibold))
-                Text(detail).font(.caption).foregroundStyle(.secondary)
+                Text(detail).font(.caption).foregroundStyle(.white.opacity(0.82))
             }
             .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityHidden(true)
@@ -137,8 +137,8 @@
     struct TVHome: View {
         @Environment(\.locale) private var locale
         @Environment(Library.self) private var library
+        @Environment(Playback.self) private var playback
         @AppStorage("browse.rows") private var order = ""
-        let channels: [Channel]
         let now: Date
         let tune: (Channel, [Channel]) -> Void
         let play: (Film) -> Void
@@ -155,8 +155,9 @@
                 case .movies: posters(row, library.discovery.movies)
                 case .shows: posters(row, library.discovery.shows)
                 case .live:
+                    let channels = library.favourites
                     if !channels.isEmpty {
-                        TVShelf(title: library.favourites.isEmpty ? "Live Now" : "Favourite Channels") {
+                        TVShelf(title: row.title) {
                             TVRail {
                                 ForEach(channels) { station in
                                     Button {
@@ -165,17 +166,26 @@
                                         VStack(alignment: .leading, spacing: 14) {
                                             HStack {
                                                 StationMark(channel: station)
-                                                Text(station.name).font(.headline).lineLimit(1)
+                                                Text(station.name).font(.callout.bold()).lineLimit(1)
                                             }
                                             Text(station.current(at: now)?.title ?? locale.label("Watch live"))
                                                 .font(.callout).lineLimit(2, reservesSpace: true)
                                         }
                                         .frame(maxWidth: .infinity, alignment: .leading).padding(28)
                                         .shelfTile(preferred: TVLayout.tile, spacing: TVLayout.gap)
-                                    }.buttonStyle(.card).id(station.id)
+                                    }.buttonStyle(TVRowStyle()).id(station.id)
                                 }
                             }
                         }
+                    } else if library.films.isEmpty, playback.queue.items.isEmpty, !library.channels.isEmpty,
+                        library.failures.isEmpty {
+                        ContentUnavailableView {
+                            Label("No favourites yet", systemImage: "star")
+                        } description: {
+                            Text("Use the star next to a channel to add it here.")
+                        }
+                        .frame(maxWidth: .infinity)
+                        .containerRelativeFrame(.vertical)
                     }
                 }
             }
@@ -235,6 +245,7 @@
                         Label("Home & Search", systemImage: "slider.horizontal.3").frame(
                             maxWidth: .infinity, alignment: .leading)
                     }
+                    .accessibilityIdentifier("tv.homeSettings")
                     NavigationLink {
                         LanguageSettings()
                     } label: {
@@ -247,7 +258,7 @@
                     }
                     ReportButton()
                 }
-            }.buttonBorderShape(.roundedRectangle(radius: 18))
+            }.buttonStyle(TVRowStyle(inset: 24)).font(.body)
         }
     }
 #endif

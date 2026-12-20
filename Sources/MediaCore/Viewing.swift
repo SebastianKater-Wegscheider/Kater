@@ -17,6 +17,26 @@ public enum SkipMode: String, Sendable, CaseIterable {
     }
 }
 
+/// A manual action on the TV picture is independent of the autoplay clock.
+public enum TVEpisodeAction: Equatable, Sendable {
+    case skip(MediaSegment)
+    case next(MediaSegment?)
+
+    public static func resolve(
+        marker: MediaSegment?, position: Double, duration: Double, hasNext: Bool, controls: Bool
+    ) -> Self? {
+        guard duration.isFinite, position >= 0, position < duration else { return nil }
+        if let marker, marker.contains(position, duration: duration) {
+            if marker.isFinalCredits(duration: duration) {
+                return hasNext ? .next(marker) : nil
+            }
+            if marker.kind == "Outro", marker.end >= duration { return nil }
+            return .skip(marker)
+        }
+        return hasNext && controls && duration > 30 && position >= duration - 30 ? .next(nil) : nil
+    }
+}
+
 public struct ViewingRun: Sendable {
     public private(set) var items = 1
     public private(set) var unattended = 1
@@ -47,8 +67,8 @@ public struct ViewingRun: Sendable {
     public static func countsDuringCredits(
         _ marker: MediaSegment, mode: SkipMode, duration: Double, position: Double, rate: Double, seconds: Int
     ) -> Bool {
-        guard marker.kind == "Outro", marker.startTicks > 0, mode != .off, marker.contains(position, duration: duration),
-            marker.end >= duration else { return false }
+        guard mode != .off, marker.isFinalCredits(duration: duration), marker.contains(position, duration: duration)
+        else { return false }
         return mode == .automatic || (duration - position) / max(rate, 0.1) <= Double(seconds)
     }
 
@@ -180,6 +200,19 @@ extension Shelf {
         versions[source] = tracks.isEmpty ? nil : tracks
         offsets[item] = versions.isEmpty ? nil : versions
         subtitleOffsets = offsets.isEmpty ? nil : offsets
+    }
+}
+
+/// A completed vertical stroke in the middle of the picture advances one row.
+/// Reserve the edges for brightness and volume, even if the drag crosses inwards.
+public enum ChannelSwipe: Sendable {
+    case previous, next
+
+    public init?(startX: Double, width: Double, horizontal: Double, vertical: Double) {
+        guard width > 0, (0.2...0.8).contains(startX / width),
+            abs(vertical) >= 48, abs(vertical) > 1.5 * abs(horizontal)
+        else { return nil }
+        self = vertical < 0 ? .next : .previous
     }
 }
 

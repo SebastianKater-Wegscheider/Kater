@@ -113,3 +113,45 @@ func tmdbDeviceCredentialCanBeRemoved() async throws {
     try await vault.saveTMDBToken(nil)
     #expect(try await vault.tmdbToken() == nil)
 }
+
+@Test func tmdbCacheAgeSurvivesEditsAndRoundTrips() throws {
+    let now = Date()
+    let end = now.addingTimeInterval(180 * 86400)
+    let hit = TMDB.Match(id: 1, kind: .movie, title: "Test", year: nil, overview: nil,
+                         language: "en", rating: nil, fetchedAt: now)
+    #expect(hit.valid(at: end.addingTimeInterval(-1)))
+    #expect(!hit.valid(at: end))
+    #expect(!hit.valid(at: now.addingTimeInterval(-1)))
+    var index = FileIndex()
+    index.choices["id", default: .init()].match = hit
+    index.choices["id"]?.seconds = 87
+    index.choices["id"]?.favourite = true
+    index.choices["id"]?.correctedTitle = "My edit"
+    let bytes = try PropertyListEncoder().encode(index)
+    var copy = try PropertyListDecoder().decode(FileIndex.self, from: bytes)
+    #expect(copy.choices["id"]?.match?.fetchedAt == now)
+    let expired = copy.removeTMDBMatches(at: end)
+    #expect(expired)
+    #expect(!copy.hasTMDBMatches)
+    let repeated = copy.removeTMDBMatches(at: now)
+    #expect(!repeated)
+    #expect(copy.choices["id"]?.correctedTitle == "My edit")
+    #expect(copy.choices["id"]?.seconds == 87 && copy.choices["id"]?.favourite == true)
+    let cleared = index.removeTMDBMatches(all: true)
+    #expect(cleared)
+    #expect(!index.hasTMDBMatches)
+}
+
+@Test func tmdbLegacyMatchesAreNotRenewedOnUpgrade() throws {
+    let data = Data(#"{"favourite":true,"seconds":84,"match":{"id":12,"title":"Legacy","kind":"movie","language":"en"}}"#.utf8)
+    let choice = try JSONDecoder().decode(FileIndex.Choices.self, from: data)
+    #expect(choice.match == nil && choice.favourite && choice.seconds == 84)
+    let encoded = try JSONEncoder().encode(choice)
+    #expect(!String(decoding: encoded, as: UTF8.self).contains("Legacy"))
+    var index = FileIndex()
+    index.choices["old"] = choice
+    let removedLegacy = index.removeTMDBMatches()
+    #expect(removedLegacy)
+    let removedAgain = index.removeTMDBMatches()
+    #expect(!removedAgain)
+}

@@ -80,10 +80,7 @@ private struct QueueList: View {
     var body: some View {
         let items = playback.queue.items
         List {
-            if items.isEmpty {
-                ContentUnavailableView("Queue Empty", systemImage: "list.bullet",
-                    description: Text("Use Play Next or Add to Queue on a movie or episode."))
-            } else {
+            if !items.isEmpty {
                 Section("Up Next") {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, film in
                         HStack(spacing: 12) {
@@ -135,6 +132,12 @@ private struct QueueList: View {
                             Button("Cancel", role: .cancel) {}
                         } message: { Text("The titles will stay in your library.") }
                 }
+            }
+        }
+        .overlay {
+            if items.isEmpty {
+                ContentUnavailableView("Queue Empty", systemImage: "list.bullet",
+                    description: Text("Use Play Next or Add to Queue on a movie or episode."))
             }
         }
         .navigationTitle("Play Queue")
@@ -197,6 +200,15 @@ struct FinishTime: View {
             }
         }
         .font(.subheadline.monospacedDigit()).foregroundStyle(.white).shadow(radius: 3)
+        #if os(tvOS)
+            .background {
+                GeometryReader { bounds in
+                    if bounds.size.width > 0 {
+                        Capsule().fill(.black.opacity(0.82)).padding(.horizontal, -20).padding(.vertical, -6)
+                    }
+                }
+            }
+        #endif
         .allowsHitTesting(false)
     }
 }

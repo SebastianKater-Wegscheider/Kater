@@ -118,7 +118,8 @@ public struct Jellyfin: Sendable, ProgressServer {
         return account.userID.isEmpty ? base : base + ", Token=\"\(account.secret)\""
     }
 
-    func request(_ path: String, _ query: [String: String] = [:], post: Data? = nil, delete: Bool = false) async throws
+    func request(_ path: String, _ query: [String: String] = [:], post: Data? = nil, delete: Bool = false,
+        limit: Int = HTTP.pageLimit) async throws
         -> Data
     {
         guard account.source == .jellyfin || account.source == .emby else { throw PlaybackIssue.unsupported }
@@ -126,7 +127,8 @@ public struct Jellyfin: Sendable, ProgressServer {
         let base = account.address.appending(path: resource)
         let url = query.isEmpty ? base : try HTTP.query(base, query)
         let language = (post == nil && !delete) ? metadataLanguage : nil
-        return try await HTTP.data(url, authorization: authorization, post: post, delete: delete, language: language, embyToken: embyToken)
+        return try await HTTP.data(url, authorization: authorization, post: post, delete: delete,
+            language: language, embyToken: embyToken, limit: limit)
     }
 
     public func login() async throws -> Account {
@@ -286,6 +288,13 @@ public struct Jellyfin: Sendable, ProgressServer {
         } while true
         try await refreshResume(&shelf)
         shelf.metadata = await metadata
+        // The metadata page also describes the movie itself. For episodes
+        // that page describes the series, so it cannot supply their dates.
+        if let titles = shelf.metadata {
+            for i in shelf.films.indices where shelf.films[i].added == nil && !shelf.films[i].isEpisode {
+                shelf.films[i].added = titles[shelf.films[i].itemID]?.added
+            }
+        }
         shelf.folders = await folders
         shelf.boxSets = await sets
         return shelf
@@ -302,7 +311,14 @@ public struct Jellyfin: Sendable, ProgressServer {
         if account.source == .emby && page.Items.contains(where: { !Emby.validID($0.Id) }) {
             throw PlaybackIssue.invalidData
         }
-        let updates = page.Items.filter { $0.ExtraType == nil && $0.Type != "Trailer" }.map { $0.film(account) }
+        var updates = page.Items.filter { $0.ExtraType == nil && $0.Type != "Trailer" }.map { $0.film(account) }
+        // A partial Resume response must not erase the import date from Items.
+        let missing = Set(updates.lazy.filter { $0.added == nil }.map(\.id))
+        if !missing.isEmpty {
+            var dates = [String: String]()
+            for film in shelf.films where missing.contains(film.id) { dates[film.id] = film.added }
+            for i in updates.indices where updates[i].added == nil { updates[i].added = dates[updates[i].id] }
+        }
         let ids = Set(updates.map(\.id))
         if page.Items.count < 50 {
             let removed = Set(shelf.resumeIDs).subtracting(ids)
@@ -360,16 +376,29 @@ public struct Jellyfin: Sendable, ProgressServer {
         return ids
     }
 
-    public func image(_ id: String, backdrop: Bool = false, width: Int = 640, logo: Bool = false) async throws -> Data {
-        if logo { return try await request("Items/\(id)/Images/Logo", ["maxWidth": String(width), "format": "Png"]) }
-        let path = backdrop ? "Backdrop/0" : "Primary"
-        return try await request("Items/\(id)/Images/\(path)", ["maxWidth": String(width), "quality": "85"])
+    public func image(_ id: String, backdrop: Bool = false, width: Int = 640, logo: Bool = false,
+        preload: Bool = false) async throws -> Data {
+        let path = logo ? "Logo" : (backdrop ? "Backdrop/0" : "Primary")
+        var query = logo ? ["format": "Png"] : ["quality": "85"]
+        query["maxWidth"] = String(width)
+        if preload {
+            guard account.source == .jellyfin else { throw PlaybackIssue.unsupported }
+            let url = try HTTP.query(account.address.appending(path: "Items/\(id)/Images/\(path)"), query)
+            var request = URLRequest(url: url)
+            request.setValue(authorization, forHTTPHeaderField: "Authorization")
+            request.allowsCellularAccess = false
+            request.allowsExpensiveNetworkAccess = false
+            request.allowsConstrainedNetworkAccess = false
+            request.networkServiceType = .background
+            return try await HTTP.fetch(request, limit: HTTP.artworkLimit, image: true)
+        }
+        return try await request("Items/\(id)/Images/\(path)", query, limit: HTTP.artworkLimit)
     }
 
     func previewImage(_ path: String, query: [String: String]) async throws -> Data {
         guard account.source != .plex else { throw PlaybackIssue.unsupported }
         let url = try HTTP.query(account.address.appending(path: path), query)
-        return try await HTTP.image(url, authorization: authorization, embyToken: embyToken, limit: 8 * 1024 * 1024)
+        return try await HTTP.image(url, authorization: authorization, embyToken: embyToken, limit: HTTP.artworkLimit)
     }
 
     public func setFavourite(_ id: String, saved: Bool) async throws {

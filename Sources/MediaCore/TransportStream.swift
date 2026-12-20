@@ -252,7 +252,7 @@ struct TransportStream {
         discontinuity = false
         // Preserve the first decodable frame of each remaining segment. Keep
         // the live cushion even when a provider sends unusually large GOPs.
-        let byteLimit = (extendedWindow ? 96 : 48) * 1024 * 1024
+        let byteLimit = MediaBudget.current.relayBytes(extended: extendedWindow)
         var bytes = segments.reduce(0) { $0 + $1.bytes.count }
         var span = segments.reduce(0.0) { $0 + $1.duration }
         while segments.count > 3 && (bytes > byteLimit || segments.count > (extendedWindow ? 120 : 8)

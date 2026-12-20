@@ -21,9 +21,42 @@
     /// The content column respects the TV safe area. Only the image extends into overscan.
     enum TVLayout {
         static let margin: CGFloat = 90
+        static let station: CGFloat = 380
         static let gap: CGFloat = 38
         static let tile: CGFloat = 392
         static let corner: CGFloat = 16
+    }
+
+    /// Text rows need one contrast change across titles, counts, progress and
+    /// logos. tvOS supplies focus movement, the remote click and accessibility.
+    struct TVRowStyle: ButtonStyle {
+        var inset: CGFloat = 0
+
+        func makeBody(configuration: Configuration) -> some View {
+            Row(configuration: configuration, inset: inset)
+        }
+
+        private struct Row: View {
+            @Environment(\.isFocused) private var focused
+            @Environment(\.accessibilityReduceMotion) private var reduceMotion
+            @Environment(\.colorSchemeContrast) private var contrast
+            let configuration: Configuration
+            let inset: CGFloat
+
+            var body: some View {
+                let shape = RoundedRectangle(cornerRadius: TVLayout.corner, style: .continuous)
+                configuration.label
+                    .padding(.horizontal, inset)
+                    .padding(.vertical, inset == 0 ? 0 : 14)
+                    .foregroundStyle(focused ? Color.black : Color.white)
+                    .environment(\.colorScheme, focused ? .light : .dark)
+                    .background(focused ? Color.white : Color(white: 0.145), in: shape)
+                    .overlay { if contrast == .increased { shape.strokeBorder(.white.opacity(0.7), lineWidth: 2) } }
+                    .contentShape(shape)
+                    .scaleEffect(reduceMotion ? 1 : configuration.isPressed ? 0.985 : focused ? 1.018 : 1)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: focused)
+            }
+        }
     }
 
     private struct StageHeight: PreferenceKey {
@@ -87,6 +120,7 @@
     }
 
     struct TVStage<Pages: View>: View {
+        @Environment(\.colorSchemeContrast) private var contrast
         @Environment(\.locale) private var locale
         @Environment(Library.self) private var library
         @Environment(\.stagePage) private var page
@@ -117,7 +151,7 @@
         }
 
         var body: some View {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 20) {
                 Spacer(minLength: 80)
                 VStack(alignment: .leading, spacing: 14) {
                     HeroTitle(text: film.name)
@@ -127,7 +161,7 @@
                             .foregroundStyle(.white.opacity(0.85)).lineLimit(1)
                     }
                     if film.isEpisode && !detail {
-                        Text(film.subtitle).font(.headline).lineLimit(1)
+                        Text(film.subtitle).font(.body.weight(.medium)).lineLimit(2)
                     } else if let summary = info?.overview ?? (film.isEpisode ? nil : film.overview), !summary.isEmpty {
                         Text(summary).font(.body).lineLimit(2).lineSpacing(2)
                     }
@@ -184,7 +218,7 @@
             .defaultFocus($playFocused, true)
             .focusedValue(\.stageFocus, page.map { StageFocus(page: $0, inHero: true) })
             .padding(.bottom, 10)
-            .frame(maxWidth: .infinity, minHeight: 620, alignment: .bottomLeading)
+            .frame(maxWidth: .infinity, minHeight: 566, alignment: .bottomLeading)
             .background {
                 GeometryReader { geo in
                     Color.clear.preference(key: StageHeight.self, value: geo.size.height)
@@ -199,9 +233,9 @@
                 .overlay {
                     LinearGradient(
                         stops: [
-                            .init(color: .black.opacity(0.78), location: 0),
-                            .init(color: .black.opacity(0.44), location: 0.41),
-                            .init(color: .clear, location: 0.64),
+                            .init(color: .black.opacity(contrast == .increased ? 0.98 : 0.86), location: 0),
+                            .init(color: .black.opacity(contrast == .increased ? 0.9 : 0.60), location: 0.48),
+                            .init(color: .clear, location: 0.77),
                         ], startPoint: .leading, endPoint: .trailing)
                 }
                 .overlay {

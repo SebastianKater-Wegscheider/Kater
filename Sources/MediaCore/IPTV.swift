@@ -5,14 +5,18 @@ public struct IPTV: Sendable {
     public let account: Account
     public init(_ account: Account) { self.account = account }
 
+    // A provider can return the entire lineup in a single M3U or JSON body.
+    private static let lineupLimit = 96 * 1024 * 1024
+
     public func load() async throws -> Shelf {
         var shelf = Shelf()
         var guide = account.guide
         switch account.source {
         case .playlist:
-            let data = try await HTTP.data(account.address)
+            let data = try await HTTP.data(account.address, limit: Self.lineupLimit)
             let playlist = try parse(data)
             shelf.channels = playlist.channels
+            if guide == nil { shelf.playlistGuide = playlist.guide }
             guide = guide ?? playlist.guide
         case .xtream:
             let result = try await xtream()
@@ -25,28 +29,65 @@ public struct IPTV: Sendable {
         guard !shelf.channels.isEmpty else { throw PlaybackIssue.invalidData }
         if let guide {
             do {
-                let ids = Set(shelf.channels.map(\.guideID)).subtracting([""])
-                var history = [String: TimeInterval]()
-                for channel in shelf.channels {
-                    if let archive = channel.catchUp { history[channel.guideID] = archive.history }
+                let schedule = try await schedule(guide, channels: shelf.channels)
+                if schedule.programmes.isEmpty {
+                    // A valid but empty reply must not replace a saved schedule.
+                    shelf.recordGuideFailure(now: .now)
+                } else {
+                    shelf.applyGuide(schedule.programmes, now: .now)
                 }
-                let schedule = try await HTTP.guide(guide, ids: ids, history: history)
-                shelf.applyGuide(schedule.programmes, now: Date())
                 for i in shelf.channels.indices where shelf.channels[i].logo == nil {
                     shelf.channels[i].logo = schedule.logos[shelf.channels[i].guideID]
                 }
             } catch {
                 try Task.checkCancellation()
-                shelf.guideFailed = true
+                shelf.recordGuideFailure(now: .now)
             }
         }
         return shelf
     }
 
+    private func schedule(_ url: URL, channels: [Channel]) async throws -> Guide.Schedule {
+        var ids = Set<String>()
+        var history = [String: TimeInterval]()
+        for channel in channels where !channel.guideID.isEmpty {
+            ids.insert(channel.guideID)
+            if let archive = channel.catchUp {
+                history[channel.guideID] = max(history[channel.guideID] ?? 0, archive.history)
+            }
+        }
+        return try await HTTP.guide(url, ids: ids, history: history)
+    }
+
+    /// nil means the lineup itself needs refreshing. Never use an inferred
+    /// URL after a change of account, source or sign-in.
+    public func refreshGuide(_ previous: Shelf, now: Date = .now) async throws -> (shelf: Shelf, changed: Bool)? {
+        guard !account.source.isMediaServer, previous.canRefreshGuide(for: account, now: now) else { return nil }
+        var address = account.guide
+        if address == nil {
+            address = account.source == .xtream ? try endpoint("xmltv.php") : previous.playlistGuide
+        }
+        guard let address else { return nil }
+        var shelf = previous
+        do {
+            let result = try await schedule(address, channels: previous.channels)
+            try Task.checkCancellation()
+            let changed = try shelf.mergeGuide(result, now: now)
+            return (shelf, changed)
+        } catch {
+            try Task.checkCancellation()
+            // The guide may use an independent provider. Its failure must
+            // never revoke a working playlist or discard catch-up history.
+            shelf = previous
+            shelf.recordGuideFailure(now: now)
+            return (shelf, !previous.guideFailed)
+        }
+    }
+
     private func channel(
         _ name: String, _ group: String, _ guideID: String, _ url: URL, _ key: String, logo: String? = nil
     ) -> Channel {
-        let hash = SHA256.hash(data: Data(key.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+        let hash = lowercaseHex(SHA256.hash(data: Data(key.utf8)).prefix(16))
         return Channel(
             id: account.mediaID(hash), name: name, group: group, guideID: guideID, url: url,
             logo: Self.logo(logo, relativeTo: account.address))
@@ -61,7 +102,31 @@ public struct IPTV: Sendable {
         return address
     }
 
+    // Read each quoted value once. A comma in a value belongs to that
+    // attribute, and everything after the first unquoted comma is the title.
+    private static func metadata(_ line: String) -> (fields: [String: String], title: String) {
+        var fields = [String: String]()
+        var rest = line[...]
+        while let delimiter = rest.firstIndex(where: { $0 == "\"" || $0 == "," }) {
+            let prefix = rest[..<delimiter]
+            rest = rest[rest.index(after: delimiter)...]
+            if line[delimiter] == "," {
+                return (fields, rest.trimmingCharacters(in: .whitespaces))
+            }
+            let end = rest.firstIndex(of: "\"") ?? rest.endIndex
+            if prefix.last == "=" {
+                let part = prefix.dropLast()
+                let start = part.lastIndex(where: \.isWhitespace).map { part.index(after: $0) } ?? part.startIndex
+                let key = part[start...].lowercased()
+                if fields[key] == nil { fields[key] = String(rest[..<end]) }
+            }
+            rest = rest[end...].dropFirst()
+        }
+        return (fields, "")
+    }
+
     func parse(_ data: Data) throws -> (channels: [Channel], guide: URL?) {
+        try Task.checkCancellation()
         guard let input = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1)
         else { throw PlaybackIssue.invalidData }
         var channels: [Channel] = []
@@ -71,15 +136,17 @@ public struct IPTV: Sendable {
         var group = ""
         var logo = ""
         var archive: CatchUp?
-        func field(_ line: String, _ attribute: String) -> String {
-            guard let start = line.range(of: attribute + "=\"", options: .caseInsensitive) else { return "" }
-            return String(line[start.upperBound...].prefix(while: { $0 != "\"" }))
-        }
-        for row in input.split(whereSeparator: \.isNewline) {
-            let line = row.trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "\u{FEFF}")))
+        let trim = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\u{FEFF}"))
+        var remaining = input[...]
+        while !remaining.isEmpty {
+            try Task.checkCancellation()
+            let end = remaining.firstIndex(where: \.isNewline) ?? remaining.endIndex
+            let line = remaining[..<end].trimmingCharacters(in: trim)
+            remaining = remaining[end...].dropFirst()
             if line.hasPrefix("#EXTM3U") {
+                let fields = Self.metadata(line).fields
                 for key in ["x-tvg-url", "url-tvg", "tvg-url"] {
-                    if let first = field(line, key).split(separator: ",").first,
+                    if let first = fields[key]?.split(separator: ",").first,
                         let link = URL(
                             string: first.trimmingCharacters(in: .whitespaces),
                             relativeTo: account.address)?.absoluteURL,
@@ -90,21 +157,13 @@ public struct IPTV: Sendable {
                     }
                 }
             } else if line.hasPrefix("#EXTINF:") {
-                var inQuote = false
-                name = field(line, "tvg-name")
-                for i in line.indices {
-                    if line[i] == "\"" { inQuote.toggle() }
-                    if line[i] == "," && !inQuote {
-                        let title = line[line.index(after: i)...].trimmingCharacters(in: .whitespaces)
-                        if !title.isEmpty { name = title }
-                        break
-                    }
-                }
-                id = field(line, "tvg-id")
-                logo = field(line, "tvg-logo")
-                group = field(line, "group-title")
-                archive = CatchUp(mode: field(line, "catchup"), days: field(line, "catchup-days"),
-                    template: field(line, "catchup-source"))
+                let (fields, title) = Self.metadata(line)
+                name = title.isEmpty ? fields["tvg-name"] ?? "" : title
+                id = fields["tvg-id"] ?? ""
+                logo = fields["tvg-logo"] ?? ""
+                group = fields["group-title"] ?? ""
+                archive = CatchUp(mode: fields["catchup"] ?? "", days: fields["catchup-days"] ?? "",
+                    template: fields["catchup-source"] ?? "")
             } else if line.hasPrefix("#EXTGRP:") {
                 group = String(line.dropFirst(8))
             } else if !line.hasPrefix("#"), !line.isEmpty {
@@ -133,7 +192,8 @@ public struct IPTV: Sendable {
     }
 
     private func api(_ action: String? = nil) async throws -> Data {
-        try await HTTP.data(endpoint("player_api.php", action: action))
+        try await HTTP.data(endpoint("player_api.php", action: action),
+            limit: action == "get_live_streams" ? Self.lineupLimit : HTTP.pageLimit)
     }
 
     private func info() async throws -> [String: Any] {
@@ -229,7 +289,8 @@ public struct IPTV: Sendable {
         guard let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
             throw PlaybackIssue.invalidData
         }
-        return rows.compactMap { row in
+        return try rows.compactMap { row in
+            try Task.checkCancellation()
             guard let name = row["name"] as? String, let rawID = row["stream_id"],
                 let id = Int("\(rawID)")
             else { return nil }
@@ -277,16 +338,31 @@ final class Guide: NSObject, XMLParserDelegate {
         guard let size, size > 0, size <= downloadLimit else { throw PlaybackIssue.invalidData }
         let handle = try FileHandle(forReadingFrom: file)
         defer { try? handle.close() }
-        if try handle.read(upToCount: 2) == Data([0x1f, 0x8b]) {
-            // Raw gzip files still use the separate cap on expanded bytes.
-            return try schedule(Data(contentsOf: file, options: .mappedIfSafe), ids: ids, source: source, now: now, history: history)
-        }
         guard let stream = InputStream(url: file) else { throw PlaybackIssue.invalidData }
+        if try handle.read(upToCount: 2) == Data([0x1f, 0x8b]) {
+            guard size <= expandedLimit else { throw PlaybackIssue.invalidData }
+            return try compressed(stream, ids: ids, source: source, now: now, history: history)
+        }
         return try parse(XMLParser(stream: stream), ids: ids, source: source, now: now, history: history)
     }
 
     static func schedule(_ data: Data, ids: Set<String>, source: URL?, now: Date = Date(), history: [String: TimeInterval] = [:]) throws -> Schedule {
-        try parse(XMLParser(data: uncompressed(data)), ids: ids, source: source, now: now, history: history)
+        guard data.count <= expandedLimit else { throw PlaybackIssue.invalidData }
+        if data.starts(with: [0x1f, 0x8b]) {
+            return try compressed(InputStream(data: data), ids: ids, source: source, now: now, history: history)
+        }
+        return try parse(XMLParser(data: data), ids: ids, source: source, now: now, history: history)
+    }
+
+    static let expandedLimit = 128 * 1024 * 1024
+
+    private static func compressed(_ input: InputStream, ids: Set<String>, source: URL?, now: Date,
+        history: [String: TimeInterval]) throws -> Schedule {
+        let stream = GzipGuideStream(source: input, limit: expandedLimit)
+        defer { stream.close() }
+        let schedule = try parse(XMLParser(stream: stream), ids: ids, source: source, now: now, history: history)
+        guard stream.verified else { throw PlaybackIssue.invalidData }
+        return schedule
     }
 
     private static func parse(_ parser: XMLParser, ids: Set<String>, source: URL?, now: Date, history: [String: TimeInterval]) throws -> Schedule {
@@ -299,7 +375,13 @@ final class Guide: NSObject, XMLParserDelegate {
         let parsed = parser.parse()
         try Task.checkCancellation()
         guard parsed, guide.root == "tv" else { throw PlaybackIssue.invalidData }
-        return (guide.shows.mapValues { $0.sorted { $0.start < $1.start } }, guide.logos)
+        // Keep only the keys while sorting. A second dictionary of sorted
+        // arrays would retain two copies of every programme at once.
+        for id in Array(guide.shows.keys) {
+            try Task.checkCancellation()
+            guide.shows[id]?.sort { $0.start < $1.start }
+        }
+        return (guide.shows, guide.logos)
     }
 
     private func date(_ string: String) -> Date? {

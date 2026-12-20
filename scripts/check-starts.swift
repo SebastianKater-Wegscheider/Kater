@@ -101,6 +101,11 @@ struct CheckStarts {
         playback.player.isMuted = true
         playback.history = { _ in library.history }
         await library.restore()
+        if CommandLine.arguments.contains("--live-only") {
+            mountPlayer()
+            try await checkLive()
+            return
+        }
         let password = try String(contentsOfFile: ".local/jf/test-password", encoding: .utf8)
         let input = try Account(
             source: .jellyfin, address: "http://127.0.0.1:18792", username: "Fixture", secret: password)
@@ -108,12 +113,7 @@ struct CheckStarts {
         guard let account = library.accounts[.jellyfin],
             let film = library.films.first(where: { $0.series == nil })
         else { throw Check.fixture }
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(
-            rootView: Root().environment(library).environment(playback).environment(navigation)
-                .frame(width: 900, height: 600))
-        window.orderBack(nil)
-        window.displayIfNeeded()
+        mountPlayer()
         var direct: [Double] = []
         for _ in 0...5 {
             direct.append(try await measure { playback.play(.film(film, account), at: 0) })
@@ -138,8 +138,19 @@ struct CheckStarts {
             try await Task.sleep(for: .milliseconds(120))
         }
         try report("Jellyfin MP4", direct, target: 3)
-        if CommandLine.arguments.contains("--direct-only") { return }
+        if !CommandLine.arguments.contains("--direct-only") { try await checkLive() }
+    }
 
+    func mountPlayer() {
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(
+            rootView: Root().environment(library).environment(playback).environment(navigation)
+                .frame(width: 900, height: 600))
+        window.orderBack(nil)
+        window.displayIfNeeded()
+    }
+
+    func checkLive() async throws {
         let base = "http://127.0.0.1:18791"
         let initial = try await Stats.read()
         guard initial.active == 0 else { throw Check.overlap }
@@ -167,10 +178,13 @@ struct CheckStarts {
             if i == 1 {
                 let current = playback.player.currentItem
                 playback.step(forward: true, in: library)
-                guard playback.pendingChannel?.id == channels[1].id else { throw Check.selection }
+                guard playback.displayedChannel?.id == channels[1].id,
+                    playback.selectedChannelID == channels[0].id else { throw Check.selection }
+                try await Task.sleep(for: .milliseconds(120))
                 playback.step(forward: false, in: library)
                 try await Task.sleep(for: .milliseconds(300))
-                guard playback.pendingChannel == nil, current === playback.player.currentItem else { throw Check.stalePlayer }
+                guard playback.pendingChannel == nil, playback.displayedChannel?.id == channels[0].id,
+                    current === playback.player.currentItem else { throw Check.stalePlayer }
             }
             let time = try await measure {
                 if i == 0 {

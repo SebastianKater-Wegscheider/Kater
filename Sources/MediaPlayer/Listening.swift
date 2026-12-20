@@ -1,0 +1,461 @@
+// SPDX-License-Identifier: MPL-2.0
+#if os(iOS)
+import AVFoundation
+import MediaCore
+import SwiftUI
+
+/// Owned by one household profile. No player or server work before opt-in.
+@MainActor @Observable
+final class Listening {
+    private(set) var connection: Vault.ListeningState?
+    private(set) var enabled = false
+    private(set) var books: [Audiobook] = []
+    private(set) var refreshing = false
+    private(set) var catalogueIssue: PlaybackIssue?
+    private(set) var saveIssue = false
+    private var checkpoints: [String: ListeningCheckpoint] = [:]
+    private var provider: (any AudiobookProvider)? { connection?.client }
+    private var vault: Vault?
+    private var defaults: UserDefaults?
+    private var refreshed: Date?
+    private var revision = UUID()
+    private var writes: Task<Void, Never>?
+    private var journal: Task<Void, Never>?
+
+    func restore(vault: Vault, defaults: UserDefaults) async {
+        self.vault = vault
+        self.defaults = defaults
+        guard defaults.bool(forKey: "browse.listening.connected") else { return }
+        do {
+            let visible = defaults.bool(forKey: "browse.listening.visible")
+            connection = try await vault.listeningState(includeBooks: visible)
+            enabled = visible && connection != nil
+            checkpoints = connection?.checkpoints ?? [:]
+            apply(connection?.books ?? [], cached: true)
+        } catch { catalogueIssue = .keychain }
+    }
+
+    func suspend() async {
+        stop()
+        await journal?.value
+    }
+
+    func connect(_ client: Audiobookshelf, catalogue: [Audiobook]) async throws {
+        guard let vault, let defaults else { throw PlaybackIssue.keychain }
+        let previous = connection
+        stop()
+        await writes?.value
+        _ = try await client.save(in: vault, books: catalogue, replacing: previous?.connection)
+        revision = UUID()
+        defaults.set(true, forKey: "browse.listening.connected")
+        defaults.set(true, forKey: "browse.listening.visible")
+        try await reload()
+        refreshed = .now
+        if let previous { Task { await previous.client.logout() } }
+    }
+
+    private func reload() async throws {
+        connection = try await vault?.listeningState(includeBooks: true)
+        guard let connection else { throw PlaybackIssue.keychain }
+        checkpoints = connection.checkpoints
+        enabled = true
+        catalogueIssue = nil
+        apply(connection.books, cached: true)
+    }
+
+    func setVisible(_ active: Bool) async throws {
+        guard connection != nil else { return }
+        revision = UUID()
+        refreshed = nil
+        if active {
+            await writes?.value
+            try await reload()
+        } else {
+            stop()
+            enabled = false
+            books = []
+            catalogueIssue = nil
+        }
+        defaults?.set(active, forKey: "browse.listening.visible")
+    }
+
+    func remove() async throws {
+        guard let connection, let vault else { return }
+        revision = UUID()
+        stop()
+        await writes?.value
+        try await vault.disconnectListening(connection.connection)
+        Task { await connection.client.logout() }
+        self.connection = nil
+        enabled = false
+        books = []
+        checkpoints = [:]
+        catalogueIssue = nil
+        saveIssue = false
+        defaults?.removeObject(forKey: "browse.listening.connected")
+        defaults?.removeObject(forKey: "browse.listening.visible")
+    }
+
+    private func apply(_ catalogue: [Audiobook], cached: Bool = false) {
+        books = catalogue.map { original in
+            var book = original
+            if let local = checkpoints[book.id],
+               abs(local.duration - book.duration) < 2,
+               local.choice(remote: book.progress, duration: book.duration) != .server || current?.id == book.id ||
+               (cached && local.position.updated > (book.progress?.updated ?? .distantPast)) {
+                book.progress = local.position
+            }
+            return book
+        }
+    }
+
+    func refresh(force: Bool = false) async {
+        guard enabled, !refreshing, let connection, let provider, let vault,
+            force || refreshed.map({ $0.timeIntervalSinceNow < -120 }) != false else { return }
+        let request = revision
+        refreshing = true
+        defer { refreshing = false }
+        do {
+            let updated = try await provider.catalogue()
+            try Task.checkCancellation()
+            guard request == revision else { return }
+            try await vault.saveBooks(updated, connection: connection.connection)
+            guard request == revision else { return }
+            apply(updated)
+            refreshed = .now
+            catalogueIssue = nil
+        } catch {
+            if !Task.isCancelled, request == revision { catalogueIssue = error as? PlaybackIssue ?? .offline }
+        }
+    }
+
+    func cover(_ book: Audiobook) async -> UIImage? {
+        guard enabled, book.hasCover, let bytes = try? await provider?.cover(book) else { return nil }
+        return UIImage(data: bytes)
+    }
+
+    private(set) var current: Audiobook?
+    var expanded = false
+    private(set) var session: ListeningSession?
+    private(set) var conflict: ListeningCheckpoint?
+    private(set) var position = 0.0
+    private(set) var playing = false
+    private(set) var loading = false
+    private(set) var issue: PlaybackIssue?
+    private(set) var speed: Float = 1
+    private(set) var timerEnd: Date?
+    private(set) var chapterEnd: Double?
+    var chapter: ListeningSession.Chapter? { session?.chapter(at: position) }
+    var duration: Double { session?.duration ?? current?.duration ?? 0 }
+
+    private var baseline: ListeningPosition?
+    private var queue: ListeningQueue?
+    private var chapterRead: Task<Void, Never>?
+    private var listened = 0.0
+    private var started = false
+    private(set) var generation = UUID()
+    private var operation: Task<Void, Never>?
+    private var ticker: Task<Void, Never>?
+    private var sleep: Task<Void, Never>?
+    private var observers: [NSObjectProtocol] = []
+    private let controls = SystemPlayback()
+    private var player: AVQueuePlayer? { queue?.player }
+    var effectiveRate: Float {
+        guard playing, !loading, player?.timeControlStatus == .playing else { return 0 }
+        return player?.rate ?? 0
+    }
+
+    func start(_ book: Audiobook) {
+        guard enabled, let provider else { return }
+        if current?.id == book.id, issue == nil {
+            expanded = true
+            if !playing, conflict == nil { play() }
+            return
+        }
+        stop()
+        current = book
+        expanded = true
+        loading = true
+        let request = generation
+        operation = Task {
+            await writes?.value
+            guard request == generation else { return }
+            do {
+                let opened = try await provider.open(book)
+                guard request == generation else {
+                    Task { try? await provider.report(opened, position: nil, listened: 0, close: true) }
+                    return
+                }
+                session = opened
+                baseline = opened.progress
+                let local = checkpoints[book.id]
+                let choice = local?.choice(remote: opened.progress, duration: opened.duration) ?? .server
+                if choice == .ask {
+                    conflict = local
+                    loading = false
+                } else {
+                    begin(at: choice == .local ? local?.position.resume : opened.progress?.resume)
+                }
+            } catch {
+                if request == generation { fail(error) }
+            }
+        }
+    }
+
+    func begin(at seconds: Double?) {
+        guard let session else { return }
+        conflict = nil
+        let audio = AVAudioSession.sharedInstance()
+        do {
+            try audio.setCategory(.playback, mode: .spokenAudio)
+            try audio.setActive(true)
+        } catch { fail(error); return }
+        queue = ListeningQueue(session: session)
+        player?.defaultRate = speed
+        controls.startListening(self)
+        observe(audio)
+        playing = true
+        let value = seconds ?? 0
+        seek(value < session.duration ? value : 0)
+    }
+
+    private func observe(_ audio: AVAudioSession) {
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: audio, queue: .main) {
+            [weak self] note in
+            if note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {
+                Task { @MainActor in self?.pause() }
+            }
+        })
+        observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: audio, queue: .main) {
+            [weak self] note in
+            if note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+                Task { @MainActor in self?.pause() }
+            }
+        })
+    }
+
+    func seek(_ seconds: Double) {
+        guard let session, let queue, issue == nil, seconds.isFinite else { return }
+        let target = min(max(seconds, 0), session.duration)
+        if let chapterEnd, session.chapter(at: target)?.end != chapterEnd { cancelTimer() }
+        position = target
+        if target == session.duration {
+            operation?.cancel()
+            ticker?.cancel()
+            loading = false
+            pause()
+            return
+        }
+        operation?.cancel()
+        ticker?.cancel()
+        queue.player.pause()
+        loading = true
+        controls.updateListening(self)
+        operation = Task {
+            do {
+                try await queue.seek(to: target, stoppingAt: chapterEnd)
+                try Task.checkCancellation()
+                loading = false
+                started = true
+                if playing { queue.player.playImmediately(atRate: speed) }
+                controls.updateListening(self)
+                tick(queue)
+                if session.chapters.isEmpty, chapterRead == nil, let asset = queue.player.currentItem?.asset as? AVURLAsset {
+                    chapterRead = Task {
+                        let updated = await session.readingChapters(from: asset.url)
+                        guard !Task.isCancelled, self.queue === queue, !updated.chapters.isEmpty else { return }
+                        self.session = updated
+                        controls.updateListening(self)
+                    }
+                }
+            } catch {
+                if !Task.isCancelled { fail(error) }
+            }
+        }
+    }
+
+    private func tick(_ queue: ListeningQueue) {
+        ticker = Task {
+            var stalled = 0
+            var lastChapter = chapter?.id
+            var lastPosition = position
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+                guard playing else { continue }
+                let sample: ListeningQueue.Sample
+                do { sample = try queue.sample() }
+                catch { fail(error); return }
+                let next: Double
+                switch sample {
+                case .playing(let time): next = time
+                case .boundary(let end): next = end
+                case .finished: next = duration
+                case .retry(let offset): seek(offset); return
+                }
+                let delta = next - position
+                listened += min(1, max(0, delta / Double(speed)))
+                position = next
+                switch sample {
+                case .boundary, .finished:
+                    ticker = nil
+                    queue.player.pause()
+                    cancelTimer()
+                    pause()
+                    return
+                default: break
+                }
+                stalled = delta < 0.001 ? stalled + 1 : 0
+                if stalled > 100 { fail(PlaybackIssue.offline); return }
+                if controls.listeningRate != effectiveRate || lastChapter != chapter?.id || abs(position - lastPosition) >= 10 {
+                    controls.updateListening(self)
+                    lastChapter = chapter?.id
+                    lastPosition = position
+                }
+                if listened >= 10 { checkpoint() }
+            }
+        }
+    }
+
+    func play() {
+        guard let player, issue == nil else { return }
+        do { try AVAudioSession.sharedInstance().setActive(true) }
+        catch { fail(error); return }
+        playing = true
+        guard !loading else { return }
+        if position >= duration { seek(0) }
+        else if ticker?.isCancelled != false || player.currentItem?.status != .readyToPlay { seek(position) }
+        else { player.playImmediately(atRate: speed) }
+        controls.updateListening(self)
+    }
+
+    func pause() {
+        playing = false
+        player?.pause()
+        checkpoint()
+        controls.updateListening(self)
+    }
+
+    /// Both the lock screen and Control Center seek on the whole-book timeline.
+    func perform(_ action: SystemPlayback.Action, seconds: Double? = nil) {
+        guard session != nil, conflict == nil, issue == nil else { return }
+        switch action {
+        case .play: play()
+        case .pause: pause()
+        case .toggle: toggle()
+        case .stop: stop()
+        case .skip: seek(position + 30)
+        case .back: seek(position - 15)
+        case .scrub: if let seconds { seek(seconds) }
+        case .next, .previous: break
+        }
+    }
+
+    func toggle() { playing ? pause() : play() }
+
+    func changeSpeed(_ value: Float) {
+        speed = value
+        player?.defaultRate = value
+        if playing, !loading { player?.rate = speed }
+        controls.updateListening(self)
+    }
+
+    func cancelTimer() {
+        sleep?.cancel()
+        sleep = nil
+        timerEnd = nil
+        chapterEnd = nil
+        queue?.stopAt(chapterEnd)
+    }
+
+    func sleepAtChapterEnd() {
+        cancelTimer()
+        chapterEnd = chapter?.end
+        queue?.stopAt(chapterEnd)
+    }
+
+    func sleepAfter(_ minutes: Int) {
+        cancelTimer()
+        timerEnd = .now.addingTimeInterval(Double(minutes * 60))
+        sleep = Task {
+            do { try await Task.sleep(for: .seconds(minutes * 60)) } catch { return }
+            timerEnd = nil
+            pause()
+        }
+    }
+
+    func checkpoint(close: Bool = false) {
+        guard let session, let current, let provider, let id = connection?.connection, let vault else { return }
+        guard started else {
+            if close { Task { try? await provider.report(session, position: nil, listened: 0, close: true) } }
+            return
+        }
+        let saved = ListeningPosition(seconds: position, finished: position >= session.duration)
+        let seconds = listened
+        listened = 0
+        let key = current.id
+        checkpoints[key] = ListeningCheckpoint(position: saved, baseline: baseline, duration: session.duration, pending: true)
+        if let index = books.firstIndex(where: { $0.id == key }) { books[index].progress = saved }
+        // A slow server must never hold up a later local pause or profile switch.
+        let priorSave = journal
+        let local = Task {
+            await priorSave?.value
+            do { try await vault.saveCheckpoints(checkpoints, connection: id) }
+            catch { saveIssue = true }
+        }
+        journal = local
+        let previous = writes
+        writes = Task {
+            await previous?.value
+            await local.value
+            do {
+                try await provider.report(session, position: saved.seconds, listened: seconds, close: close)
+                if self.session?.id == session.id { self.baseline = saved }
+                if checkpoints[key]?.position == saved { checkpoints[key]?.pending = false }
+                checkpoints[key]?.baseline = saved
+                try await vault.saveCheckpoints(checkpoints, connection: id)
+                saveIssue = false
+            } catch { saveIssue = true }
+        }
+    }
+
+    private func fail(_ error: Error) {
+        pause()
+        loading = false
+        issue = error as? PlaybackIssue ?? .offline
+        controls.end()
+    }
+
+    func stop() {
+        guard current != nil else { return }
+        generation = UUID()
+        operation?.cancel()
+        ticker?.cancel()
+        ticker = nil
+        chapterRead?.cancel()
+        chapterRead = nil
+        player?.pause()
+        cancelTimer()
+        checkpoint(close: true)
+        for token in observers { NotificationCenter.default.removeObserver(token) }
+        observers.removeAll()
+        controls.end()
+        if let queue {
+            queue.stop()
+            self.queue = nil
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+        current = nil
+        session = nil
+        issue = nil
+        conflict = nil
+        baseline = nil
+        expanded = false
+        playing = false
+        loading = false
+        started = false
+        position = 0
+        listened = 0
+    }
+}
+#endif

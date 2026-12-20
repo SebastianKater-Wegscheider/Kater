@@ -105,12 +105,13 @@ public final class MPVSession {
         } else {
             certificate = nil
         }
+        let budget = MediaBudget.current.playbackBytes(live: live, extended: extendedWindow)
         let config = MPVPlayerConfiguration(
             additionalOptions: options,
             audio: .init(audioSession: .hostManaged),
             automaticallyPlays: false,
-            cache: .init(mode: live ? .enabled : .automatic, maximumBytes: (live ? 16 : 64) * 1024 * 1024,
-                maximumBackBytes: (live && extendedWindow ? 80 : 12) * 1024 * 1024),
+            cache: .init(mode: live ? .enabled : .automatic, maximumBytes: Int64(budget.ahead),
+                maximumBackBytes: Int64(budget.behind)),
             displayMatching: live ? .disabled : .automatic, hardwareDecoding: .automatic,
             initialBufferDuration: live ? .milliseconds(120) : MPVPlayerConfiguration.defaultInitialBufferDuration,
             logLevel: .none,
@@ -181,13 +182,40 @@ public final class MPVSession {
             try await Task.sleep(for: .milliseconds(40))
         }
         try await selectAudio(ticket)
-        #if os(tvOS)
-            _ = await player.prepareDisplayMatching(timeout: .seconds(3))
-        #endif
         try Task.checkCancellation()
         if seconds > 0, abs(position - seconds) > 1 {
             _ = try await seek(to: seconds)
         }
+        #if os(tvOS)
+            // A resume seek can change the video parameters. Hand off only
+            // after the selected tracks and the requested frame are ready.
+            try await Self.prepareDisplay(
+                isSwitching: { self.player.isDisplayModeSwitchInProgress },
+                prepare: { await self.player.prepareDisplayMatching(timeout: $0) }
+            )
+        #endif
+    }
+
+    /// A stalled HDMI transition says nothing about the file or its codecs.
+    public struct DisplaySwitchTimeout: Error {}
+
+    // MPVUI holds the native clock independently of the user's pause intent.
+    // A timed-out preparation can leave that hold set after AVKit retires.
+    // Re-entering preparation re-reads the owning window's display manager
+    // even if the mode-switch-end notification was missed. Each retry allows
+    // MPVUI's 500 ms settling period to complete on the same paused surface.
+    static func prepareDisplay(
+        isSwitching: () -> Bool,
+        prepare: (Duration) async -> MPVDisplayMatchingPreparationResult
+    ) async throws {
+        for attempt in 0...9 {
+            try Task.checkCancellation()
+            let result = await prepare(attempt == 0 ? .seconds(3) : .seconds(1))
+            try Task.checkCancellation()
+            guard isSwitching() else { return }
+            guard result == .timedOut else { break }
+        }
+        throw DisplaySwitchTimeout()
     }
 
     /// Jellyfin uses the container stream index. mpv numbers audio and

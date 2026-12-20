@@ -25,14 +25,45 @@ public struct FileIndex: Codable, Sendable {
         public var favourite = false
         public var seconds = 0.0
         public var correctedTitle: String?
-        public var match: TMDB.Match?
+        private var cached: TMDB.Match?
+        private enum CodingKeys: String, CodingKey {
+            case favourite, seconds, correctedTitle, cached = "match"
+        }
+
+        public var match: TMDB.Match? {
+            get { cached?.valid() == true ? cached : nil }
+            set { cached = newValue?.valid() == true ? newValue : nil }
+        }
+
         public init() {}
+
+        public func encode(to encoder: Encoder) throws {
+            var values = encoder.container(keyedBy: CodingKeys.self)
+            try values.encode(favourite, forKey: .favourite)
+            try values.encode(seconds, forKey: .seconds)
+            try values.encodeIfPresent(correctedTitle, forKey: .correctedTitle)
+            try values.encodeIfPresent(match, forKey: .cached)
+        }
+
+        fileprivate func needsRemoval(all: Bool, at now: Date) -> Bool {
+            guard let cached else { return false }
+            return all || !cached.valid(at: now)
+        }
     }
 
     public private(set) var videos: [Video] = []
     public var choices = [String: Choices]()
     public internal(set) var lookupFolders: Set<String>?
     public init() {}
+
+    public var hasTMDBMatches: Bool { choices.values.contains { $0.match != nil } }
+
+    @discardableResult
+    public mutating func removeTMDBMatches(all: Bool = false, at now: Date = .now) -> Bool {
+        let keys = choices.compactMap { $0.value.needsRemoval(all: all, at: now) ? $0.key : nil }
+        for key in keys { choices[key]?.match = nil }
+        return !keys.isEmpty
+    }
 
     /// Keep a full-library search available when folder browsing is disabled.
     public func results(search: String = "", favourites: Bool = false, folder: String? = nil) -> [Video] {
@@ -167,7 +198,7 @@ public struct FileIndex: Codable, Sendable {
             guard bytes.count == count else { throw PlaybackIssue.invalidData }
             hash.update(data: bytes)
         }
-        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+        return lowercaseHex(hash.finalize())
     }
 
     private static func parse(_ stem: String) -> (title: String, series: String?, season: Int?, episode: Int?) {

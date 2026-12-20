@@ -54,6 +54,21 @@ import Foundation
         print("Channel search", start.duration(to: .now))
         let all = try await index.search("News 21", now: now)
         precondition(all.count == count && all.allSatisfy { $0.shows.count == 1 })
+        if CommandLine.arguments.contains("--guide-refresh") {
+            // Reparse independently so equality cannot rely on shared array storage.
+            let repeated = try Guide.read(Data(guide.utf8), ids: Set(shelf.channels.map(\.guideID)), now: now)
+            let size = try Vault.seal(shelf, key: Data(repeating: 71, count: 32)).count
+            var refreshed = shelf
+            start = .now
+            let changed = try refreshed.mergeGuide((repeated, [:]), now: now.addingTimeInterval(60))
+            let merged = ContinuousClock.now
+            precondition(!changed)
+            shelf.adoptGuideTiming(from: refreshed)
+            let published = ContinuousClock.now
+            precondition(shelf.guideLastUpdated == now.addingTimeInterval(60))
+            print("Unchanged XMLTV", start.duration(to: merged), "timing update", merged.duration(to: published),
+                  "encrypted bytes avoided", size)
+        }
     }
 }
 

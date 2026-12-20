@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
+"""Loopback-only Audiobookshelf subset. Silent by default. Use --media for audible playback checks."""
+import argparse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
+import json
+import math
+from pathlib import Path
+import re
+import struct
+import subprocess
+import time
+from urllib.parse import urlsplit
+import uuid
+import wave
+
+
+def recording(seconds, tone=False):
+    data = io.BytesIO()
+    with wave.open(data, "wb") as file:
+        file.setparams((1, 2, 8000, 0, "NONE", "NONE"))
+        # A continuous, quiet waveform with an integer number of cycles per cut.
+        second = b"".join(struct.pack("<h", round(900 * math.sin(2 * math.pi * 440 * i / 8000)))
+                          for i in range(8000)) if tone else bytes(16000)
+        file.writeframes(second * seconds)
+    return data.getvalue()
+
+
+def audiobook():
+    # Local test data only. FFmpeg never ships with the app.
+    chapters = ";FFMETADATA1\n" + "".join(
+        f"[CHAPTER]\nTIMEBASE=1/1000\nSTART={start * 1000}\nEND={end * 1000}\ntitle={title}\n"
+        for start, end, title in [(0, 90, "Am Kai"), (90, 150, "Nebelbank"), (150, 240, "Land in Sicht")])
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        output = Path(folder) / "recording.m4b"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=f=330:r=24000:d=240",
+                        "-f", "ffmetadata", "-i", "pipe:0", "-map_chapters", "1", "-af", "volume=0.15",
+                        "-c:a", "aac", "-b:a", "40k", "-f", "mp4", str(output)],
+                       input=chapters.encode(), check=True)
+        return output.read_bytes()
+
+
+BOOKS = [
+    ("ferry", "Die letzte Fähre", "Mira Falk", "Jona Lind"),
+    ("glass", "Tage aus Glas", "Lea Simon", None),
+    ("salt", "Salz im Wind", "Noah Lenz", None),
+    ("train", "Nachtzug", None, None),
+    ("sea", "Auf hoher See", None, None),
+]
+sessions = {}
+positions = {}
+expired = False
+
+
+def progress(book, at):
+    positions[book] = dict(libraryItemId=book, currentTime=at, isFinished=at >= 240,
+                           lastUpdate=int(time.time() * 1000))
+
+
+class Handler(BaseHTTPRequestHandler):
+    def send(self, value, code=200, kind="application/json"):
+        data = value if isinstance(value, bytes) else json.dumps(value).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        if kind.startswith("audio/"):
+            self.send_header("Accept-Ranges", "bytes")
+            if code == 206:
+                self.send_header("Content-Range", self.span)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
+    def serve(self):
+        global expired
+        path = urlsplit(self.path).path
+        data = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        if path == "/login":
+            if data != {"username": "Alex", "password": "listen"} or self.headers.get("x-return-tokens") != "true":
+                return self.send({}, 401)
+            return self.send(dict(user=dict(id="reader", username="Alex", accessToken="initial", refreshToken="refresh")))
+        if path == "/auth/refresh" and self.headers.get("x-refresh-token") == "refresh":
+            return self.send(dict(user=dict(id="reader", username="Alex", accessToken="renewed", refreshToken="second")))
+        token = self.headers.get("Authorization")
+        if token != "Bearer renewed" and (token != "Bearer initial" or expired):
+            return self.send({}, 401)
+        if path == "/logout":
+            return self.send({})
+        if path == "/api/libraries":
+            return self.send(dict(libraries=[dict(id="books", mediaType="book"), dict(id="pod", mediaType="podcast")]))
+        if path == "/api/libraries/books/items":
+            items = [dict(id="text", media=dict(metadata=dict(title="Ebook"), numAudioFiles=0))]
+            if not args.empty:
+                for key, title, author, narrator in BOOKS:
+                    metadata = dict(title=title, authorName=author, narratorName=narrator)
+                    cover = key if args.covers and (args.covers / f"{key}.png").exists() else None
+                    items.append(dict(id=key, mediaType="book", media=dict(
+                        metadata=metadata, coverPath=cover, duration=240, numAudioFiles=1 if key in singles else 2)))
+            return self.send(dict(results=items, total=len(items)))
+        if path == "/api/me/progress":
+            return self.send(dict(mediaProgress=list(positions.values())))
+        if path.startswith("/api/me/progress/"):
+            entry = positions.get(path.split("/")[-1])
+            return self.send(entry or {}, 200 if entry else 404)
+        if match := re.fullmatch(r"/api/items/(\w+)/cover", path):
+            if args.covers and match[1] in {row[0] for row in BOOKS}:
+                return self.send((args.covers / f"{match[1]}.png").read_bytes(), kind="image/png")
+        if match := re.fullmatch(r"/api/items/(\w+)/play", path):
+            if not data.get("forceDirectPlay") or not data.get("deviceInfo", {}).get("deviceId"):
+                return self.send({}, 400)
+            book = match[1]
+            session = str(uuid.uuid4())
+            sessions[session] = book
+            tracks = [dict(startOffset=i * 120, duration=120, contentUrl=f"/api/items/{book}/file/{i}",
+                           metadata=dict(filename=f"{i}.wav", size=len(TRACK), ext=".wav")) for i in range(2)]
+            if book in singles:
+                # Opaque URL, no server chapters. Read the actual QuickTime chapter track.
+                tracks = [dict(startOffset=0, duration=240, contentUrl=f"/api/items/{book}/file/0",
+                               mimeType="audio/x-m4b", metadata=dict(size=len(singles[book])))]
+            chapters = [dict(start=0, end=90, title="Am Kai"), dict(start=90, end=150, title="Nebelbank"),
+                        dict(start=150, end=240, title="Morgenrot")] if book == "ferry" else []
+            expired = args.rotate
+            return self.send(dict(id=session, playMethod=0, audioTracks=tracks, chapters=chapters))
+        if match := re.fullmatch(r"/api/items/(\w+)/file/[01]", path):
+            payload = singles.get(match[1], TRACK)
+            kind = "audio/mp4" if match[1] in singles else "audio/wav"
+            span = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
+            if not span:
+                return self.send(payload, kind=kind)
+            start = int(span[1])
+            end = min(len(payload) - 1, int(span[2] or len(payload) - 1))
+            if start > end:
+                return self.send({}, 416)
+            self.span = f"bytes {start}-{end}/{len(payload)}"
+            return self.send(payload[start:end + 1], 206, kind)
+        if match := re.fullmatch(r"/api/session/([\w-]+)/(sync|close)", path):
+            book = sessions.get(match[1])
+            if not book:
+                return self.send({}, 404)
+            if args.fail_sync:
+                return self.send({}, 503)
+            if "currentTime" in data:
+                progress(book, data["currentTime"])
+                print(book, match[2], round(data["currentTime"], 2), round(data["timeListened"], 2), flush=True)
+            if match[2] == "close":
+                sessions.pop(match[1], None)
+            return self.send({})
+        self.send({}, 404)
+
+    do_GET = do_POST = do_HEAD = serve
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--covers", type=Path)
+    parser.add_argument("--rotate", action="store_true")
+    parser.add_argument("--media", action="store_true", help="Generate quiet test tones and an M4B with ffmpeg")
+    parser.add_argument("--empty", action="store_true")
+    parser.add_argument("--fail-sync", action="store_true")
+    parser.add_argument("--at", type=float, default=97)
+    args = parser.parse_args()
+    TRACK = recording(120, args.media)
+    singles = {"glass": audiobook()} if args.media else {}
+    progress("ferry", args.at)
+    ThreadingHTTPServer(("127.0.0.1", 18796), Handler).serve_forever()

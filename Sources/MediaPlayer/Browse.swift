@@ -17,6 +17,49 @@ final class GuideSelection {
     }
 }
 
+#if os(iOS)
+    /// Keep the first content edge aligned with the native navigation title.
+    struct BrowseLayout: DynamicProperty {
+        @Environment(\.horizontalSizeClass) private var width
+        @Environment(\.verticalSizeClass) private var height
+        var inset: CGFloat { width == .regular ? 20 : 16 }
+        var noticeBottom: CGFloat { width == .regular ? 12 : 0 }
+        var titleMode: ToolbarTitleDisplayMode {
+            width == .compact && height != .compact ? .large : .inlineLarge
+        }
+        var top: CGFloat {
+            if height == .compact { return 12 }
+            return width == .regular ? 24 : 18
+        }
+    }
+#endif
+
+/// Give short results the visible height below the navigation bars. Longer pages
+/// still grow past the viewport, including when a filter or a notice wraps.
+struct CatalogueScrollView<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        GeometryReader { viewport in
+            ScrollView {
+                content().frame(minHeight: viewport.size.height, alignment: .top)
+            }
+        }
+    }
+}
+
+extension View {
+    func centeredResult() -> some View {
+        multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            #if os(tvOS)
+                // Allow Down from either edge of the filter row to reach a centred action.
+                .focusSection()
+            #endif
+    }
+}
+
 struct Browse: View {
     @Environment(\.locale) private var locale
     @Environment(Library.self) private var library
@@ -39,13 +82,20 @@ struct Browse: View {
         let stations: UUID
         let minute: Int
     }
-    var initialFolder = ""
+    #if os(macOS)
+        @Environment(MacNavigation.self) private var mac
+    #endif
     @State var selection = GuideSelection()
     @Environment(\.dynamicTypeSize) private var typeSize
     private var largeText: Bool { typeSize.isAccessibilitySize }
     #if os(iOS)
         @Environment(\.colorSchemeContrast) private var contrast
         @Environment(\.accessibilityReduceTransparency) private var solid
+        private var layout = BrowseLayout()
+        private var titleMode: ToolbarTitleDisplayMode {
+            if destination == .search { return largeText ? .inline : .automatic }
+            return layout.titleMode
+        }
     #endif
 
     private var detailColor: Color {
@@ -69,9 +119,7 @@ struct Browse: View {
 
     var body: some View {
         Group {
-            if !library.restored {
-                ProgressView()
-            } else if library.accounts.isEmpty && library.issues.isEmpty {
+            if library.accounts.isEmpty && library.issues.isEmpty && !library.hasListening {
                 #if os(tvOS)
                     TVWelcome(manage: manage)
                 #else
@@ -94,18 +142,17 @@ struct Browse: View {
                 #endif
             } else if destination == .live && (!library.stations.liveGroups.isEmpty || !library.channels.isEmpty) {
                 VStack(spacing: 0) {
-                    notices
+                    liveNotices
                     LiveBrowser(selection: selection, now: now)
                 }
                 .id(library.profile.id)
-                #if os(iOS)
-                    .navigationBarTitleDisplayMode(.inline)
-                #endif
             } else {
                 content
             }
         }
-        #if os(macOS)
+        #if os(iOS)
+            .toolbarTitleDisplayMode(titleMode)
+        #elseif os(macOS)
             .onGeometryChange(for: Bool.self) {
                 $0.size.height < 630
             } action: {
@@ -183,14 +230,28 @@ struct Browse: View {
                         }.accessibilityIdentifier("live.refresh")
                     }
                 }
-                Button {
-                    manage(nil)
-                } label: {
-                    Label("Sources", systemImage: "externaldrive.connected.to.line.below")
-                }
+                #if os(macOS)
+                    sourcesButton
+                #endif
             }
+            #if os(iOS)
+                .toolbar {
+                    // Keep Sources on the outside of the tab-specific tools.
+                    ToolbarItem(placement: .primaryAction) { sourcesButton }
+                }
+            #endif
         #endif
     }
+
+    #if !os(tvOS)
+        private var sourcesButton: some View {
+            Button {
+                manage(nil)
+            } label: {
+                Label("Sources", systemImage: "externaldrive.connected.to.line.below")
+            }
+        }
+    #endif
 
     #if os(tvOS)
         private let setupWidth: CGFloat = 1120
@@ -291,7 +352,43 @@ struct Browse: View {
         }
     }
 
+    @ViewBuilder private var liveNotices: some View {
+        let count = library.connections.keys.filter {
+            library.failures[$0] != nil || library.libraries[$0]?.guideFailed == true
+        }.count
+        let keychainIssue = library.issues.values.contains(.keychain)
+        if count > 0 || keychainIssue {
+            let rows = VStack(alignment: .leading, spacing: 10) { notices }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Group {
+                if largeText || count > 1 || (keychainIssue && count > 0) {
+                    // Bound stacked notices so the group picker stays reachable.
+                    ScrollView { rows }
+                        .scrollBounceBehavior(.basedOnSize)
+                        #if os(tvOS)
+                            .frame(maxHeight: 320)
+                        #else
+                            .frame(maxHeight: 160)
+                        #endif
+                } else {
+                    rows
+                }
+            }
+            #if os(iOS)
+                .padding(.horizontal, layout.inset)
+                .padding(.top, layout.top)
+                .padding(.bottom, layout.noticeBottom)
+            #elseif os(macOS)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+            #else
+                .padding(.bottom, 16)
+            #endif
+        }
+    }
+
     @ViewBuilder private var notices: some View {
+        let showProvider = library.connections.values.filter { !$0.source.isMediaServer }.count > 1
         if library.issues.values.contains(.keychain) {
             Label(LocalizedStringKey(PlaybackIssue.keychain.localizedDescription), systemImage: "lock.trianglebadge.exclamationmark")
         }
@@ -318,20 +415,9 @@ struct Browse: View {
                     }
                 }
             } else if let shelf = library.libraries[account.id], shelf.guideFailed, destination == .live {
-                VStack(alignment: .leading, spacing: 6) {
-                    if let saved = shelf.guideLastUpdated {
-                        Label("Showing saved \(account.label) listings", systemImage: "clock")
-                            .font(.headline)
-                        Text(
-                            "Guide update failed. Last updated \(saved.formatted(.dateTime.day().month().year().hour().minute().locale(locale)))."
-                        )
-                        .foregroundStyle(detailColor)
-                    } else {
-                        Text("\(account.label) guide unavailable. Channels are still playable.")
-                            .foregroundStyle(detailColor)
-                    }
-                    Button("Retry guide") { Task { await library.refresh(connection: account.id) } }
-                        .disabled(library.busy.contains(account.id))
+                GuideNotice(provider: showProvider ? account.label : nil, saved: shelf.guideLastUpdated,
+                    updating: library.busy.contains(account.id)) {
+                    Task { await library.refresh(connection: account.id, guideOnly: true) }
                 }
             }
         }
@@ -349,26 +435,36 @@ struct Browse: View {
         }
     }
 
-    private var catalogueInset: CGFloat { compact ? 16 : 24 }
+    private var catalogueInset: CGFloat {
+        #if os(iOS)
+            destination == .search ? 24 : layout.inset
+        #else
+            compact ? 16 : 24
+        #endif
+    }
 
     private var catalogue: some View {
-        ScrollView {
+        #if os(tvOS)
+            // Only film artwork extends behind the system sidebar button.
+            let featuredFilm = destination == .home ? library.featuredFilm : nil
+        #endif
+        return CatalogueScrollView {
             #if os(tvOS)
-                television
+                television(featuredFilm: featuredFilm)
             #else
                 VStack(alignment: .leading, spacing: compact ? 15 : 22) {
                     pendingPositions
                     if destination == .home {
                         if let film = library.featuredFilm {
                             Highlights(first: film, compact: compact, play: play).id(film.id)
-                        } else if let channel = featured {
+                        } else if let channel = featuredFavourite {
                             Hero(
                                 title: channel.current(at: now)?.title ?? channel.name,
                                 detail: channel.current(at: now).map {
                                     "\(channel.name)  ·  \($0.start.formatted(.dateTime.hour().minute().locale(locale))) – \($0.end.formatted(.dateTime.hour().minute().locale(locale)))"
                                 } ?? locale.label("Live TV"),
                                 actionTitle: locale.label("Watch live"),
-                                action: { tune(channel, within: homeChannels) },
+                                action: { tune(channel, within: library.favourites) },
                                 live: true, compact: compact
                             ) { ArtworkPlaceholder(seed: channel.id) }
                         }
@@ -392,57 +488,72 @@ struct Browse: View {
                                 }.frame(minHeight: 44).contentShape(Rectangle())
                             }.buttonStyle(.plain).accessibilityIdentifier("library.downloads")
                         }
-                        if library.servers.isEmpty {
+                        if library.hasListening && library.films.isEmpty {
+                            #if os(iOS)
+                                ListeningShelf(audio: library.listening)
+                            #endif
+                        } else if library.servers.isEmpty {
                             add(.jellyfin)
                         } else if library.films.isEmpty {
                             empty("No films or episodes yet")
                         } else {
-                            LibraryGrid(initialFolder: initialFolder).id(library.servers.first?.id)
+                            #if os(macOS)
+                                @Bindable var mac = mac
+                                LibraryGrid(folder: $mac.folder).id(library.servers.first?.id)
+                            #else
+                                LibraryGrid().id(library.servers.first?.id)
+                            #endif
                         }
                     case .search: results
                     }
-                }.padding(catalogueInset).frame(maxWidth: 1320, alignment: .leading).frame(maxWidth: .infinity)
+                }
+                .padding([.horizontal, .bottom], catalogueInset)
+                #if os(iOS)
+                    .padding(.top, destination == .search ? catalogueInset : layout.top)
+                #else
+                    .padding(.top, catalogueInset)
+                #endif
+                .frame(maxWidth: 1320, alignment: .leading).frame(maxWidth: .infinity)
             #endif
         }
         #if os(tvOS)
             .modifier(TVStageScroll())
             .scrollIndicators(.hidden)
             .background(Color.black.ignoresSafeArea())
-            .ignoresSafeArea(.container, edges: destination == .home ? [.top, .horizontal] : [])
+            .ignoresSafeArea(.container, edges: featuredFilm == nil ? [] : [.top, .horizontal])
         #endif
         #if os(iOS)
             .scrollDismissesKeyboard(.immediately)
             .scrollEdgeEffectStyle(largeText || solid || contrast == .increased ? .hard : nil, for: .vertical)
-            .navigationBarTitleDisplayMode(largeText ? .inline : .automatic)
         #endif
         .id(destination)
     }
 
     #if os(tvOS)
-        @ViewBuilder private var television: some View {
-            VStack(alignment: .leading, spacing: 48) {
+        @ViewBuilder private func television(featuredFilm: Film?) -> some View {
+            VStack(alignment: .leading, spacing: 40) {
                 if destination == .home {
-                    if let film = library.featuredFilm {
+                    if let film = featuredFilm {
                         Highlights(first: film, compact: false, play: play).id(film.id)
-                    } else if let channel = featured {
+                    } else if let channel = featuredFavourite {
                         liveHeader(channel).padding(.top, 60)
                     }
                 } else if destination != .search {
-                    Text(LocalizedStringKey(destination.rawValue)).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                    Text(LocalizedStringKey(destination.rawValue)).font(.title.bold()).accessibilityAddTraits(.isHeader)
                 }
                 pendingPositions
                 if destination != .settings { notices }
                 switch destination {
                 case .home:
                     QueueButton()
-                    TVHome(channels: homeChannels, now: now, tune: tune, play: play)
+                    TVHome(now: now, tune: tune, play: play)
                 case .library:
                     if library.servers.isEmpty {
                         add(.jellyfin)
                     } else if library.films.isEmpty {
                         empty("No films or episodes yet")
                     } else {
-                        LibraryGrid(initialFolder: initialFolder).id(library.servers.first?.id)
+                        LibraryGrid().id(library.servers.first?.id)
                     }
                 case .watchlist:
                     if library.servers.isEmpty {
@@ -450,7 +561,7 @@ struct Browse: View {
                     } else if library.watchlist.isEmpty {
                         ContentUnavailableView("Your Watchlist is empty", systemImage: "bookmark",
                             description: Text("Use + on a movie or series to save it to your Jellyfin favourites."))
-                            .frame(minHeight: 540)
+                            .centeredResult()
                     } else {
                         PosterGrid(titles: library.watchlist)
                     }
@@ -460,7 +571,7 @@ struct Browse: View {
                     TVPreferences(manage: manage)
                 }
             }
-            .padding(.horizontal, destination == .home ? TVLayout.margin : 0)
+            .padding(.horizontal, featuredFilm == nil ? 0 : TVLayout.margin)
             .padding(.bottom, 80)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -476,10 +587,10 @@ struct Browse: View {
                     }
                 }
                 if let show = channel.current(at: now) {
-                    Text(show.title).font(.title.bold()).lineLimit(2)
+                    Text(show.title).font(.title.bold()).lineLimit(2).frame(maxWidth: 1250, alignment: .leading)
                 }
                 Button {
-                    tune(channel, within: homeChannels)
+                    tune(channel, within: library.favourites)
                 } label: {
                     Label("Watch live", systemImage: "play.fill")
                 }.buttonStyle(.glass).buttonBorderShape(.capsule).accessibilityIdentifier("featured.play")
@@ -487,15 +598,10 @@ struct Browse: View {
         }
     #endif
 
-    private var homeChannels: [Channel] {
+    private var featuredFavourite: Channel? {
         let favourites = library.favourites
-        return favourites.isEmpty ? Array(library.channels.prefix(3)) : favourites
-    }
-
-    private var featured: Channel? {
-        if let id = selection.lastChannel, let selected = library.stations[id],
-            homeChannels.contains(where: { $0.id == id }) { return selected }
-        return homeChannels.first
+        if let id = selection.lastChannel, let selected = favourites.first(where: { $0.id == id }) { return selected }
+        return favourites.first
     }
 
     private func rail(_ films: [Film]) -> some View {
@@ -536,9 +642,9 @@ struct Browse: View {
                     rail(upcoming)
                 }
             case .live:
-                let live = homeChannels
+                let live = library.favourites
                 if !live.isEmpty {
-                    heading(library.favourites.isEmpty ? "Live Now" : "Favourite Channels")
+                    heading(row.title)
                     channels(live)
                 }
             case .saved: posterRow(row, library.watchlist)
@@ -596,7 +702,7 @@ struct Browse: View {
                         add(.playlist)
                         add(.xtream)
                     }.buttonStyle(.glass)
-                }.frame(minHeight: 640)
+                }.centeredResult()
             #else
                 add(.playlist)
                 add(.xtream)
@@ -612,10 +718,13 @@ struct Browse: View {
                     .font(.subheadline).foregroundStyle(detailColor)
             #endif
         } else {
-            ContentUnavailableView("No channels", systemImage: "tv")
-            if !library.live.original {
-                Button("Show original playlist") { library.updateLive { $0.original = true } }
-            }
+            ContentUnavailableView {
+                Label("No channels", systemImage: "tv")
+            } actions: {
+                if !library.live.original {
+                    Button("Show original playlist") { library.updateLive { $0.original = true } }
+                }
+            }.centeredResult()
         }
     }
 
@@ -632,6 +741,9 @@ struct Browse: View {
             VStack(alignment: .leading, spacing: 8) { filterMenus }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        #if os(tvOS)
+            .focusSection()
+        #endif
     }
 
     @ViewBuilder private var filterMenus: some View {
@@ -713,30 +825,61 @@ struct Browse: View {
                 empty("Search your library and live channels")
             #endif
         } else if looking {
-            ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Searching…")
+            ProgressView().centeredResult().accessibilityLabel("Searching…")
         } else {
+            let books = filtered ? [] : library.matchingBooks(term)
             let stations = scope.includes(.channels) ? stationResults.filter(\.nameMatch).map(\.channel) : []
             let shows = scope.includes(.programmes) ? stationResults.filter { !$0.shows.isEmpty } : []
             if stations.isEmpty && shows.isEmpty && mediaResults.titles.isEmpty && mediaResults.episodes.isEmpty
-                && mediaResults.people.isEmpty
+                && mediaResults.people.isEmpty && books.isEmpty
             {
                 ContentUnavailableView {
                     Label("No results for “\(term)”", systemImage: "magnifyingglass")
                 } actions: {
                     if filtered { Button("Reset Filters", action: clearFilters) }
-                }
-            }
-            if !stations.isEmpty {
-                heading("Live TV")
-                channels(Array(stations.prefix(limit)))
+                }.centeredResult()
             }
             if !mediaResults.titles.isEmpty {
                 heading("Library")
                 PosterGrid(titles: Array(mediaResults.titles.prefix(limit)))
             }
+            if !mediaResults.episodes.isEmpty {
+                heading("Episodes")
+                #if os(tvOS)
+                    TVFilmRail(films: Array(mediaResults.episodes.prefix(limit)), play: play)
+                #else
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: posterWidth), spacing: 24)], alignment: .leading, spacing: 24
+                ) {
+                    ForEach(Array(mediaResults.episodes.prefix(limit))) { film in
+                        playable(film).contextMenu { FilmActions(film: film) }
+                    }
+                }
+                #endif
+            }
+            if !mediaResults.people.isEmpty {
+                heading("People")
+                ForEach(Array(mediaResults.people.prefix(limit))) { person in
+                    NavigationLink {
+                        ScrollView { PosterGrid(titles: person.titles).padding(24) }.navigationTitle(person.name)
+                    } label: {
+                        Label(person.name, systemImage: "person.crop.circle").frame(minHeight: 44)
+                    }
+                }
+            }
+            #if os(iOS)
+                if !books.isEmpty {
+                    heading("Audiobooks")
+                    BookRows(audio: library.listening, books: Array(books.prefix(limit)))
+                }
+            #endif
+            if !stations.isEmpty {
+                heading("Live TV")
+                channels(Array(stations.prefix(limit)))
+            }
             if !shows.isEmpty {
                 heading("Programmes")
-                LazyVStack(alignment: .leading, spacing: 14) {
+                stationRows(spacing: 14) {
                     ForEach(Array(shows.prefix(limit))) { row in
                         ForEach(row.shows, id: \.self) { show in
                             let live = show.start <= now && now < show.end
@@ -772,33 +915,9 @@ struct Browse: View {
                     }
                 }
             }
-            if !mediaResults.people.isEmpty {
-                heading("People")
-                ForEach(Array(mediaResults.people.prefix(limit))) { person in
-                    NavigationLink {
-                        ScrollView { PosterGrid(titles: person.titles).padding(24) }.navigationTitle(person.name)
-                    } label: {
-                        Label(person.name, systemImage: "person.crop.circle").frame(minHeight: 44)
-                    }
-                }
-            }
-            if !mediaResults.episodes.isEmpty {
-                heading("Episodes")
-                #if os(tvOS)
-                    TVFilmRail(films: Array(mediaResults.episodes.prefix(limit)), play: play)
-                #else
-                LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: posterWidth), spacing: 24)], alignment: .leading, spacing: 24
-                ) {
-                    ForEach(Array(mediaResults.episodes.prefix(limit))) { film in
-                        playable(film).contextMenu { FilmActions(film: film) }
-                    }
-                }
-                #endif
-            }
             if [
                 stations.count, shows.count, mediaResults.people.count, mediaResults.titles.count,
-                mediaResults.episodes.count,
+                mediaResults.episodes.count, books.count,
             ].contains(where: { $0 > limit }) {
                 Button("Show More") { limit += 60 }
             }
@@ -811,6 +930,7 @@ struct Browse: View {
 
     private func empty(_ title: String) -> some View {
         Text(LocalizedStringKey(title)).font(.headline).foregroundStyle(detailColor).padding(.vertical)
+            .centeredResult()
     }
 
     private func add(_ source: Source) -> some View {
@@ -872,8 +992,17 @@ struct Browse: View {
         }
     #endif
 
+    private func stationRows<Content: View>(spacing: CGFloat, @ViewBuilder content: () -> Content) -> some View {
+        #if os(tvOS)
+            // The focus engine needs a destination even when the first row is below the movie grid.
+            VStack(alignment: .leading, spacing: spacing, content: content)
+        #else
+            LazyVStack(alignment: .leading, spacing: spacing, content: content)
+        #endif
+    }
+
     @ViewBuilder private func channels(_ items: [Channel]) -> some View {
-        LazyVStack(alignment: .leading, spacing: 12) {
+        stationRows(spacing: 12) {
             ForEach(items) { channel in
                 HStack(spacing: stationGap) {
                     Button {
@@ -1036,5 +1165,75 @@ private struct SavedPosition: View {
         Button(remote.Played && remote.seconds == 0 ? "Jellyfin · Watched" : "Jellyfin · \(remote.seconds.timestamp)") {
             Task { await library.resolve(position, preferLocal: false) }
         }
+    }
+}
+
+private struct GuideNotice: View {
+    @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var type
+    let provider: String?
+    let saved: Date?
+    let updating: Bool
+    let reload: () -> Void
+
+    var body: some View {
+        let layout = type.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            HStack(alignment: .firstTextBaseline, spacing: 9) {
+                Image(systemName: saved == nil ? "calendar" : "clock")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    if let provider {
+                        Text(verbatim: provider).font(.footnote.weight(.medium))
+                    }
+                    Text(saved == nil ? "Guide unavailable" : "Guide out of date")
+                        .font(.subheadline.weight(.semibold))
+                    Group {
+                        if let saved {
+                            Text("As of \(saved.formatted(.dateTime.day().month().year().hour().minute().locale(locale)))")
+                        } else {
+                            Text("You can still watch live TV.")
+                        }
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(.primary.opacity(0.72))
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("guide.status")
+
+            Button(action: reload) {
+                Text("Reload").font(.subheadline.weight(.semibold))
+                    #if os(iOS)
+                        .frame(minHeight: 44)
+                    #endif
+                    .contentShape(Rectangle())
+                    .opacity(updating ? 0 : 1)
+                    .overlay { if updating { ProgressView() } }
+            }
+            #if os(iOS)
+                .buttonStyle(.borderless)
+            #endif
+            .fixedSize(horizontal: !type.isAccessibilitySize, vertical: true)
+            .disabled(updating)
+            .accessibilityLabel(updating ? "Updating guide…" : "Retry guide")
+            .accessibilityIdentifier("guide.retry")
+        }
+        #if os(tvOS)
+            .padding(.horizontal, 34).padding(.vertical, 22)
+            .background(.quaternary, in: .rect(cornerRadius: 28))
+        #else
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            #if os(iOS)
+                .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 16))
+            #else
+                .background(.quaternary, in: .rect(cornerRadius: 16))
+            #endif
+        #endif
     }
 }

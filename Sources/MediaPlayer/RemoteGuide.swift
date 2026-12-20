@@ -2,15 +2,42 @@
     import MediaCore
     import SwiftUI
 
-    /// Keep one focusable target per station. The timeline moves in two-hour
-    /// pages without losing the station when the remote moves left or right.
-    struct RemoteGuide: View {
+    /// The tab sidebar takes Left before a nested grid can page back.
+    /// Keep the browser mounted for the return trip, outside the focus tree.
+    @MainActor @Observable
+    final class TVGuideRoute {
+        var selection: GuideSelection?
+        var group = ""
+    }
+
+    struct TVGuideLayer: ViewModifier {
+        @State private var route = TVGuideRoute()
+
+        func body(content: Content) -> some View {
+            let open = route.selection != nil
+            ZStack {
+                content.environment(route)
+                    .disabled(open).accessibilityHidden(open).opacity(open ? 0 : 1)
+                if let selection = route.selection {
+                    RemoteGuide(selection: selection, group: route.group)
+                        .background(Color.black.ignoresSafeArea())
+                        .onExitCommand { route.selection = nil }
+                }
+            }
+        }
+    }
+
+    private struct RemoteGuide: View {
+        @State private var offset = 0
         @Environment(\.locale) private var locale
         @Environment(Library.self) private var library
         @Environment(Playback.self) private var playback
+        let selection: GuideSelection
+        let group: String
         @FocusState private var focused: String?
         @State private var now = Date()
-        @State private var offset = 0
+        @State private var searching = false
+        @FocusState private var searchFocus: Bool
         @State private var query = ""
         @State private var matches = [StationIndex.Match]()
         private struct SearchRequest: Equatable {
@@ -19,7 +46,6 @@
             let scope: String
             let minute: Int
         }
-        let selection: GuideSelection
 
         var body: some View {
             let options = selection.channels(in: library)
@@ -27,16 +53,29 @@
             let stations = query.isEmpty ? options : snapshot.map(\.channel)
             let window = GuideWindow(at: now.addingTimeInterval(Double(offset) * 7200), columns: 4)
             let later = (library.stations.end ?? now) > window.end
-            VStack(alignment: .leading, spacing: 32) {
+            VStack(alignment: .leading, spacing: 22) {
                 HStack(spacing: 36) {
-                    Text("TV Guide").font(.title2.bold())
-                    Spacer()
+                    Text("TV Guide").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                    Text(verbatim: group).font(.body).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Button {
+                        searching.toggle()
+                        query = ""
+                        searchFocus = searching
+                    } label: {
+                        Label(searching ? "Close search" : "Find a channel", systemImage: searching ? "xmark" : "magnifyingglass")
+                            .labelStyle(.iconOnly)
+                    }.accessibilityIdentifier("guide.search")
                     Button("Earlier") { offset -= 1 }.disabled(offset == 0)
                     Button("Now") {
                         offset = 0
                         query = ""
                     }.accessibilityIdentifier("guide.now")
                     Button("Later") { offset += 1 }.disabled(!later).accessibilityIdentifier("guide.later")
+                }
+                if searching {
+                    LiveSearchField(prompt: "Channels and programmes", text: $query, identifier: "guide.query")
+                        .focused($searchFocus)
                 }
                 if query.isEmpty {
                     HStack(spacing: 0) {
@@ -49,7 +88,7 @@
                 }
                 ScrollViewReader { reader in
                     ScrollView {
-                        LazyVStack(spacing: 30) {
+                        LazyVStack(spacing: 20) {
                             ForEach(stations.enumerated(), id: \.element.id) { index, station in
                                 Button {
                                     selection.tune(station, within: stations, library: library, playback: playback)
@@ -57,7 +96,7 @@
                                     HStack(spacing: 0) {
                                         HStack {
                                             StationMark(channel: station)
-                                            Text(station.name).font(.headline).lineLimit(2)
+                                            Text(station.name).font(.body.weight(.semibold)).lineLimit(2)
                                         }.frame(width: 350, alignment: .leading)
                                         if query.isEmpty {
                                             timeline(station, window: window)
@@ -71,7 +110,7 @@
                                         Spacer(minLength: 0)
                                     }.frame(maxWidth: .infinity, minHeight: 100).padding(.horizontal, 22)
                                 }
-                                .buttonStyle(.card)
+                                .buttonStyle(TVRowStyle())
                                 .accessibilityIdentifier("station." + station.name)
                                 .accessibilityHint("Watch this channel live")
                                 .focused($focused, equals: station.id)
@@ -86,9 +125,15 @@
                             }
                         }.padding(.vertical, 24)
                     }.scrollClipDisabled()
+                        .overlay {
+                            if stations.isEmpty {
+                                if query.isEmpty { ContentUnavailableView("No channels", systemImage: "tv") }
+                                else { ContentUnavailableView.search(text: query) }
+                            }
+                        }
                         .task(id: playback.choice != nil) {
-                            guard playback.choice == nil, let id = selection.lastChannel else { return }
-                            let target = playback.selectedChannelID ?? id
+                            guard playback.choice == nil, let first = stations.first else { return }
+                            let target = selection.lastChannel.map { playback.selectedChannelID ?? $0 } ?? first.id
                             guard stations.contains(where: { $0.id == target }) else { return }
                             selection.lastChannel = target
                             reader.scrollTo(target, anchor: .center)
@@ -99,10 +144,10 @@
                 }
                 if let id = focused, let station = library.stations[id] {
                     let current = station.current(at: now)?.title ?? locale.label("No listings")
-                    Text("Watch live · \(station.name) · \(current)").font(.callout).lineLimit(1)
+                    Text("Watch live · \(station.name) · \(current)").font(.callout).lineLimit(1).padding(.top, 14)
                 }
             }
-            .searchable(text: $query, prompt: "Channels and programmes")
+            .padding(.top, 52)
             .task(
                 id: SearchRequest(
                     query: query, revision: library.stations.revision, scope: library.live.scope, minute: Int(now.timeIntervalSince1970 / 60))
@@ -128,14 +173,14 @@
             let slots = window.slots(station.programmes)
             return GeometryReader { bounds in
                 ZStack(alignment: .leading) {
-                    if slots.isEmpty { Text("No listings").foregroundStyle(.secondary) }
+                    if slots.isEmpty { Text("No listings").foregroundStyle(.secondary).frame(height: 82) }
                     ForEach(slots) { slot in
                         let live = slot.show.start <= now && now < slot.show.end
                         let width = max(1, bounds.size.width * slot.width - 6)
-                        Text(slot.show.title).font(.callout).lineLimit(2).padding(.horizontal, 12)
-                            .frame(width: width, height: 96, alignment: .leading).clipped()
+                        Text(slot.show.title).font(.body).lineLimit(2).padding(.horizontal, min(12, width / 5))
+                            .frame(width: width, height: 82, alignment: .leading).clipped()
                             .background(
-                                live ? Color.blue.opacity(0.27) : .secondary.opacity(0.13), in: .rect(cornerRadius: 12)
+                                Color.primary.opacity(live ? 0.13 : 0.055), in: .rect(cornerRadius: 12)
                             )
                             .offset(x: slot.leading * bounds.size.width)
                     }

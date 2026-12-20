@@ -15,6 +15,8 @@ enum ShelfRow: String, CaseIterable, Identifiable {
     case episodes = "Recently Added Episodes"
     case history = "Recently Watched"
     var id: String { rawValue }
+    // Keep the original raw value in saved row orders.
+    var title: String { self == .live ? "Favourite Channels" : rawValue }
 
     static func ordered(_ setting: String) -> [Self] {
         var seen = Set<String>()
@@ -24,6 +26,10 @@ enum ShelfRow: String, CaseIterable, Identifiable {
 }
 
 struct BrowseSettings: View {
+    #if os(tvOS)
+        @AppStorage("browse.topShelf") private var showShelf = false
+        @Environment(Library.self) private var library
+    #endif
     @Environment(\.locale) private var locale
     @AppStorage("browse.hideSpoilers") private var hideSpoilers = false
     @AppStorage("browse.search") private var scope = SearchScope.all
@@ -31,6 +37,18 @@ struct BrowseSettings: View {
     @AppStorage("browse.rotate") private var rotate = true
     var body: some View {
         Form {
+            #if os(tvOS)
+                Section {
+                    Toggle("Show titles on the Home Screen", isOn: $showShelf)
+                        .accessibilityIdentifier("settings.topShelf")
+                        .disabled(!showShelf && (library.profiles.count != 1 || library.profile.protected))
+                } header: {
+                    Text("Apple TV")
+                } footer: {
+                    Text("Place Kater in the top row. Anyone can see your progress and suggestions. Requires a single profile without a PIN.")
+                        .foregroundStyle(.white.opacity(0.90)).font(.callout)
+                }
+            #endif
             Section("Search") {
                 Picker("Default Search Focus", selection: $scope) {
                     ForEach(SearchScope.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
@@ -47,20 +65,20 @@ struct BrowseSettings: View {
                 let rows = ShelfRow.ordered(order)
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     HStack {
-                        Text(LocalizedStringKey(row.rawValue))
+                        Text(LocalizedStringKey(row.title))
                         Spacer()
                         Button {
                             move(index, -1)
                         } label: {
                             Image(systemName: "chevron.up").frame(minWidth: 44, minHeight: 44)
                         }
-                        .disabled(index == 0).accessibilityLabel("Move \(locale.label(row.rawValue)) up")
+                        .disabled(index == 0).accessibilityLabel("Move \(locale.label(row.title)) up")
                         Button {
                             move(index, 1)
                         } label: {
                             Image(systemName: "chevron.down").frame(minWidth: 44, minHeight: 44)
                         }
-                        .disabled(index + 1 == rows.count).accessibilityLabel("Move \(locale.label(row.rawValue)) down")
+                        .disabled(index + 1 == rows.count).accessibilityLabel("Move \(locale.label(row.title)) down")
                     }
                     #if !os(tvOS)
                         .buttonStyle(.borderless)
@@ -153,7 +171,7 @@ struct HeroTitle: View {
     var body: some View {
         Text(verbatim: text)
             #if os(tvOS)
-                .font(type.isAccessibilitySize ? .largeTitle.bold() : .system(size: 84, weight: .bold))
+                .font(type.isAccessibilitySize ? .largeTitle.bold() : .system(size: 76, weight: .bold))
             #else
                 .font(type.isAccessibilitySize ? .headline : .largeTitle.bold())
             #endif

@@ -35,6 +35,8 @@ public struct Catalogue: Sendable {
     public let movies: [Title]
     public let shows: [Title]
     public let recentlyAdded: [Title]
+    let recentMovies: [Title]
+    let recentShows: [Title]
     public let nextUp: [Film]
     private let byID: [String: Title]
     public subscript(id: String) -> Title? { byID[id] }
@@ -97,23 +99,27 @@ public struct Catalogue: Sendable {
         shows = series.sorted(by: precedes)
         let titles = movies + shows
         byID = Dictionary(uniqueKeysWithValues: titles.map { ($0.id, $0) })
-        var added = [String: String]()
+        var added = [String: Date]()
         var lastPlayed = [String: String]()
         var byItem = [String: Film]()
         var continuing = Set<String>()
         for item in films {
             let key = item.isEpisode ? item.seriesKey : item.id
-            if let date = item.added { added[key] = max(added[key] ?? "", date) }
+            if let date = item.addedDate { added[key] = max(added[key] ?? date, date) }
             if item.isEpisode {
                 byItem[item.id] = item
                 if item.hasProgress { continuing.insert(key) }
                 if let date = item.lastPlayed { lastPlayed[key] = max(lastPlayed[key] ?? "", date) }
             }
         }
-        recentlyAdded = Array(
-            titles.filter { added[$0.id] != nil }.sorted {
-                (added[$0.id] ?? "") > (added[$1.id] ?? "")
-            }.prefix(24))
+        // Home and Library share the latest playable addition per title.
+        // Split the rows before applying the mixed Library limit.
+        let additions = titles.compactMap { title in
+            added[title.id].map { (title, $0) }
+        }.sorted { $0.1 > $1.1 }.map(\.0)
+        recentlyAdded = Array(additions.prefix(24))
+        recentMovies = Array(additions.lazy.filter { !$0.series }.prefix(18))
+        recentShows = Array(additions.lazy.filter(\.series).prefix(18))
         var next: [Film] = []
         // Use the server's viewing order first. Older servers and saved shelves
         // may lack Next Up, so also consider locally known watched episodes.
@@ -137,6 +143,16 @@ public struct Catalogue: Sendable {
 }
 
 extension Film {
+    // Providers vary in fractional precision and UTC offset. Older shelves
+    // can also contain a calendar date without a time.
+    var addedDate: Date? {
+        guard let added else { return nil }
+        if added.utf8.count == 10 {
+            return try? Date.ISO8601FormatStyle().year().month().day().parse(added)
+        }
+        return try? Date.ISO8601FormatStyle(includingFractionalSeconds: added.contains(".")).parse(added)
+    }
+
     public var runningTime: String? {
         guard duration.isFinite, duration > 0, duration < 1e10 else { return nil }
         let minutes = max(1, Int((duration / 60).rounded()))

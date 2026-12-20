@@ -1,0 +1,94 @@
+import CryptoKit
+import Foundation
+
+/// Accessed on the owning Vault actor. Only versioned images cross sessions.
+/// Keep the compressed bytes on disk, separate from the decoded bitmap budget.
+final class ArtworkFiles {
+    private struct File {
+        let size: Int
+        var used: Date
+    }
+
+    private let folder: URL
+    private let secret: SymmetricKey
+    private let capacity: Int
+    private var files = [String: File]()
+    private var bytes = 0
+
+    init(folder: URL, secret: Data, capacity: Int = 128 * 1024 * 1024) throws {
+        self.folder = folder
+        self.secret = SymmetricKey(data: secret)
+        self.capacity = capacity
+        let manager = FileManager.default
+        if manager.fileExists(atPath: folder.path) {
+            let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]
+            for url in try manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys)) {
+                guard let info = try? url.resourceValues(forKeys: keys), info.isRegularFile == true,
+                    let size = info.fileSize else { continue }
+                files[url.lastPathComponent] = File(size: size, used: info.contentModificationDate ?? .distantPast)
+                bytes += size
+            }
+            trim()
+        }
+    }
+
+    private func name(_ key: ArtworkKey) -> String {
+        let input = Data(("image/" + (key.cacheKey as String)).utf8)
+        return Data(HMAC<SHA256>.authenticationCode(for: input, using: secret))
+            .base64EncodedString().replacingOccurrences(of: "/", with: "_")
+    }
+
+    private func remove(_ name: String) {
+        if let file = files.removeValue(forKey: name) { bytes -= file.size }
+        try? FileManager.default.removeItem(at: folder.appending(component: name))
+    }
+
+    private func trim() {
+        guard bytes > capacity || files.count > 1500 else { return }
+        for (name, _) in files.sorted(by: { $0.value.used < $1.value.used }) {
+            remove(name)
+            if bytes <= capacity * 9 / 10 && files.count <= 1400 { break }
+        }
+    }
+
+    /// Leave space for demand reads. A preload must not evict the previous
+    /// preload and download the entire library again on each launch.
+    func shouldPreload(_ key: ArtworkKey) -> Bool {
+        guard key.tag?.isEmpty == false else { return false }
+        let id = name(key)
+        if files[id] != nil {
+            if FileManager.default.fileExists(atPath: folder.appending(component: id).path) { return false }
+            remove(id)
+        }
+        return bytes < capacity * 3 / 4 && files.count < 1100
+    }
+
+    func read(_ key: ArtworkKey) -> Data? {
+        guard key.tag?.isEmpty == false else { return nil }
+        let id = name(key)
+        guard let file = files[id] else { return nil }
+        let url = folder.appending(component: id)
+        guard file.size <= HTTP.artworkLimit + 28,
+            let encrypted = try? Data(contentsOf: url),
+            let box = try? AES.GCM.SealedBox(combined: encrypted),
+            let data = try? AES.GCM.open(box, using: secret, authenticating: Data(id.utf8))
+        else {
+            remove(id)
+            return nil
+        }
+        files[id]?.used = .now
+        return data
+    }
+
+    func write(_ data: Data, key: ArtworkKey) throws {
+        guard key.tag?.isEmpty == false, !data.isEmpty, data.count <= HTTP.artworkLimit else { return }
+        let id = name(key)
+        let box = try AES.GCM.seal(data, using: secret, authenticating: Data(id.utf8))
+        guard let encoded = box.combined, encoded.count <= capacity else { return }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try encoded.write(to: folder.appending(component: id), options: .atomic)
+        bytes += encoded.count - (files[id]?.size ?? 0)
+        files[id] = File(size: encoded.count, used: .now)
+        trim()
+    }
+}

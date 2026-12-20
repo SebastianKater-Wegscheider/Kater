@@ -17,7 +17,7 @@ final class LiveInput: Sendable {
     var finished: Bool { task.state == .completed }
 
     init(url: URL) throws {
-        guard ["http", "https"].contains(url.scheme?.lowercased()) else { throw PlaybackIssue.invalidAddress }
+        let redirects = try LiveRedirects(url)
         var descriptors: [Int32] = [-1, -1]
         guard socketpair(AF_UNIX, SOCK_STREAM, 0, &descriptors) == 0 else { throw PlaybackIssue.offline }
         let input = FileHandle(fileDescriptor: descriptors[0], closeOnDealloc: true)
@@ -28,9 +28,11 @@ final class LiveInput: Sendable {
         else { throw PlaybackIssue.unsupported }
         reader = input
         self.source = source
-        sink = Sink(output)
+        sink = Sink(output, redirects)
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
+        config.urlCredentialStorage = nil
+        config.httpCookieStorage = nil
         config.httpShouldSetCookies = false
         // Providers can send tens of seconds in one burst. Keep the network
         // idle limit separate from openLive's deadline and the playback clock.
@@ -66,7 +68,19 @@ final class LiveInput: Sendable {
         let issue = Mutex<PlaybackIssue?>(nil)
         let output: FileHandle
 
-        init(_ output: FileHandle) { self.output = output }
+        let redirects: LiveRedirects
+        init(_ output: FileHandle, _ redirects: LiveRedirects) {
+            self.output = output
+            self.redirects = redirects
+        }
+
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+        ) {
+            completionHandler(redirects.follow(request))
+        }
+
 
         func urlSession(
             _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,

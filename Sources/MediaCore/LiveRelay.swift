@@ -18,20 +18,17 @@ public actor LiveRelay {
     }
 
     public func start(url: URL) async throws -> URL {
-        guard !used, ["http", "https"].contains(url.scheme?.lowercased()) else {
-            throw PlaybackIssue.invalidAddress
-        }
+        guard !used else { throw PlaybackIssue.invalidAddress }
+        let redirects = try LiveRedirects(url)
         // Each session owns a unique route and upstream task, including during teardown.
         used = true
         running = true
-        let config = URLSessionConfiguration.ephemeral
-        config.urlCache = nil
-        config.httpShouldSetCookies = false
+        let config = HTTP.privateConfiguration()
         // Some providers deliver a burst followed by a long gap. Startup
         // and playback progress have their own shorter deadlines.
         config.timeoutIntervalForRequest = 60
         let (chunks, continuation) = AsyncThrowingStream<Data, Error>.makeStream(bufferingPolicy: .bufferingOldest(128))
-        let session = URLSession(configuration: config, delegate: StreamDelegate(continuation), delegateQueue: nil)
+        let session = URLSession(configuration: config, delegate: StreamDelegate(continuation, redirects), delegateQueue: nil)
         self.session = session
         reader = Task {
             do {
@@ -207,7 +204,19 @@ public actor LiveRelay {
 
 private final class StreamDelegate: NSObject, URLSessionDataDelegate {
     let sink: AsyncThrowingStream<Data, Error>.Continuation
-    init(_ sink: AsyncThrowingStream<Data, Error>.Continuation) { self.sink = sink }
+    let redirects: LiveRedirects
+    init(_ sink: AsyncThrowingStream<Data, Error>.Continuation, _ redirects: LiveRedirects) {
+        self.sink = sink
+        self.redirects = redirects
+    }
+
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        completionHandler(redirects.follow(request))
+    }
+
 
     func urlSession(
         _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,

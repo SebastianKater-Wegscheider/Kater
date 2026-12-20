@@ -15,8 +15,6 @@ targetTemplates:
         buildPhase: resources
       - path: Config/InfoPlist.xcstrings
         buildPhase: resources
-      - path: Config/PrivacyInfo.xcprivacy
-        buildPhase: resources
     settings:
       base:
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KATER_AV_ONLY"

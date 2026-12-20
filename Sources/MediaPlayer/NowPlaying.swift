@@ -22,6 +22,27 @@ struct NowPlaying: View {
     @State private var browsing = false
     #if os(tvOS)
         @FocusState private var browserFocused: Bool
+        @FocusState private var pictureFocused: Bool
+        @State private var quickChange = false
+        @State private var dismissedAction: TVEpisodeAction?
+
+        private var episodeAction: TVEpisodeAction? {
+            guard !opening, !timing, panel == nil, !browsing, !languages, !info,
+                let action = playback.episodeAction(controls: showingControls || playback.showsTimeline)
+            else { return nil }
+            return dismissedAction == action ? nil : action
+        }
+
+        private func dismissEpisodeAction(_ action: TVEpisodeAction) {
+            if case .next(let marker) = action, marker != nil { playback.cancelAutoplay() }
+            dismissedAction = action
+        }
+
+        private var remoteCanStep: Bool {
+            playback.canStep && !showingControls && (quickChange || !playback.showsTimeline) && !opening
+                && playback.issue == nil && !timing && !browsing && !info && !languages && panel == nil
+                && !voiceOver && playback.secondChannel == nil && playback.multiviewIssue == nil
+        }
     #endif
     #if os(macOS)
         @Environment(MacNavigation.self) private var mac
@@ -36,16 +57,37 @@ struct NowPlaying: View {
         @AppStorage("mac.above") private var above = false
     #endif
 
-    private var showingControls: Bool {
-        playback.ready && (visible || playback.paused || voiceOver)
+    private var tuning: Bool {
+        !opening && playback.choice?.isLive == true && !playback.ready && playback.issue == nil
     }
 
-    private var controlShadeHeight: CGFloat {
+    private var showingControls: Bool {
         #if os(tvOS)
-            265
-        #else
-            168
+            if quickChange && !voiceOver { return false }
         #endif
+        return tuning || playback.pendingChannel != nil || (playback.ready && (visible || playback.paused || voiceOver))
+    }
+
+    private var controlShade: some View {
+        #if os(tvOS)
+            let shade = LinearGradient(stops: [
+                .init(color: .black.opacity(0.88), location: 0),
+                .init(color: .black.opacity(0.70), location: 0.56),
+                .init(color: .clear, location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+            .frame(height: 265)
+        #else
+            let shade = LinearGradient(colors: [.black.opacity(0.75), .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: 168)
+        #endif
+        return shade.frame(maxHeight: .infinity, alignment: .top).ignoresSafeArea().allowsHitTesting(false)
+    }
+
+    private var topCaptionInset: CGFloat {
+        #if os(tvOS)
+            if quickChange || showingControls { return 214 }
+        #endif
+        return showingControls ? 148 : 34
     }
 
     #if os(iOS)
@@ -80,6 +122,14 @@ struct NowPlaying: View {
         #endif
     }
 
+    private var usesEpisodeControls: Bool {
+        #if os(tvOS)
+            playback.usesEpisodeControls
+        #else
+            false
+        #endif
+    }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
@@ -101,12 +151,11 @@ struct NowPlaying: View {
                     mpv.video(fill: false)
                         .ignoresSafeArea()
                         .accessibilityHidden(true)
-                        .onChange(of: playback.ready, initial: true) { _, ready in if ready { showControls() } }
                         #if os(macOS)
                             .onContinuousHover { event in if case .active = event { showControls() } }
                             .onTapGesture { playback.toggle(); showControls() }
                         #else
-                            .focusable(!showingControls && !timing)
+                            .focusable(!showingControls && !timing && !remoteCanStep)
                             .onTapGesture { showControls() }
                         #endif
                 } else if playback.issue == nil, attachSurface {
@@ -115,13 +164,35 @@ struct NowPlaying: View {
                         .ignoresSafeArea()
                         .allowsHitTesting(playback.ready)
                         .accessibilityHidden(!playback.ready)
-                        .onChange(of: playback.ready, initial: true) { _, ready in
-                            if ready { showControls() }
-                        }
                         #if os(macOS)
                             .onContinuousHover { event in if case .active = event { showControls() } }
+                        #elseif os(tvOS)
+                            .disabled(remoteCanStep)
                         #endif
                 }
+                #if os(tvOS)
+                    if remoteCanStep {
+                        // Keep directional input on the picture across AVKit and mpv
+                        // surface changes. Select hands focus back to the controls.
+                        Color.clear.contentShape(Rectangle()).focusable()
+                            .focusEffectDisabled()
+                            .focused($pictureFocused)
+                            .onAppear { pictureFocused = true }
+                            .onTapGesture { showControls() }
+                            .accessibilityIdentifier("live.picture")
+                    }
+                    if quickChange, playback.issue == nil, !voiceOver, let channel = playback.displayedChannel {
+                        if !solid { controlShade }
+                        LiveTitle(channel: channel)
+                            .frame(maxWidth: 950, alignment: .leading)
+                            .padding(22)
+                            .background {
+                                if solid { RoundedRectangle(cornerRadius: 24).fill(.black) }
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .allowsHitTesting(false)
+                    }
+                #endif
             #endif
             if !portraitControls, playback.secondChannel != nil || playback.multiviewIssue != nil {
                 MultiviewTile()
@@ -131,15 +202,20 @@ struct NowPlaying: View {
                     VStack(spacing: 20) {
                         Image(systemName: "exclamationmark.triangle").font(.largeTitle).accessibilityHidden(true)
                         Text(playback.choice?.title ?? locale.label("Playback")).font(.title2.bold())
-                        Text(locale.label(
-                            playback.audioChoice == nil
-                                ? error.localizedDescription
-                                : "The selected audio needs conversion. Choose another track to keep server transcoding off."
-                        ))
+                        Group {
+                            if playback.audioChoice != nil {
+                                Text("The selected audio needs conversion. Choose another track to keep server transcoding off.")
+                            } else if playback.choice?.isLive == true, error == .missing || error == .unsupported {
+                                // AVKit can report an unavailable playlist as an unsupported format.
+                                Text("This channel is unavailable.")
+                            } else {
+                                Text(locale.label(error.localizedDescription))
+                            }
+                        }
                         .multilineTextAlignment(.center)
-                        let layout = largeText ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout())
+                        let layout = largeText || playback.canStep ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout())
                         layout {
-                            Button("Back") { playback.stop() }
+                            Button("Back") { playback.leavePlayer() }
                             if let versions = playback.versionChoice?.versions {
                                 Menu("Versions") { VersionButtons(versions: versions) {} }
                                     .buttonStyle(.glassProminent)
@@ -155,6 +231,9 @@ struct NowPlaying: View {
                                 Button("Sign In Again", action: recover).buttonStyle(.glassProminent)
                             } else {
                                 Button("Try Again") { playback.retry() }.buttonStyle(.glassProminent)
+                                if playback.canStep {
+                                    Button("Next channel") { playback.step(forward: true, in: library) }
+                                }
                                 if let versions = playback.ticket?.versions, versions.count > 1 {
                                     Menu("Versions") { VersionButtons(versions: versions) {} }
                                 }
@@ -165,12 +244,12 @@ struct NowPlaying: View {
                         #endif
                     }.padding(28)
                 }
-            } else if !playback.ready {
+            } else if !playback.ready && !tuning {
                 VStack(spacing: 12) {
                     ProgressView()
                     if playback.reconnecting { Text("Reconnecting…") }
                     #if !os(iOS)
-                        Button("Cancel") { playback.stop() }
+                        Button("Cancel") { playback.leavePlayer() }
                     #endif
                 }
             }
@@ -186,12 +265,12 @@ struct NowPlaying: View {
                         if captionPosition != "top" { Spacer() }
                         StyledCaption(text: text)
                             .padding(.horizontal, 16)
-                            .padding(.top, captionPosition == "top" ? (showingControls ? 148 : 34) : 0)
+                            .padding(.top, captionPosition == "top" ? topCaptionInset : 0)
                             .padding(.bottom, captionPosition == "raised" ? captionInset + 70 : captionInset)
                         if captionPosition == "top" { Spacer() }
                     }.allowsHitTesting(false)
                 }
-                if !showingControls, let marker = playback.skipMarker {
+                if !usesEpisodeControls, !showingControls, let marker = playback.skipMarker {
                     skip(marker)
                         .buttonStyle(.glass).controlSize(.large)
                         .padding(.trailing, 24).padding(.bottom, captionInset + 54)
@@ -201,14 +280,7 @@ struct NowPlaying: View {
                     LiveTimingPanel(presented: $timing)
                         .frame(maxHeight: .infinity, alignment: .bottom)
                 } else if showingControls {
-                    if !solid {
-                        LinearGradient(colors: [.black.opacity(0.75), .clear], startPoint: .top, endPoint: .bottom)
-                            .frame(height: controlShadeHeight)
-                            .frame(maxHeight: .infinity, alignment: .top)
-                            .ignoresSafeArea()
-                            .allowsHitTesting(false)
-                            .transition(.opacity)
-                    }
+                    if !solid { controlShade.transition(.opacity) }
                     VStack {
                         HStack {
                             Button {
@@ -228,17 +300,20 @@ struct NowPlaying: View {
                                 }.help(mac.mini ? "Expand Player" : "Mini Player")
                             #endif
                             if !miniature {
-                                if !largeText, case .channel(let channel, _) = playback.choice {
+                                if !largeText, let channel = playback.displayedChannel {
                                     LiveTitle(channel: channel).allowsHitTesting(false)
                                 }
                                 Spacer(minLength: 0)
-                                if let marker = playback.skipMarker { skip(marker) }
-                                if playback.canPlayNext { playNextButton }
+                                if !usesEpisodeControls {
+                                    if let marker = playback.skipMarker { skip(marker) }
+                                    if playback.canPlayNext { playNextButton }
+                                }
                                 if playback.choice?.isLive == true, let previous = playback.previousChannelID,
                                     library.stations[previous] != nil {
                                     Button { playback.returnToPrevious(in: library) } label: {
                                         Label("Last Channel", systemImage: "arrow.uturn.backward.circle")
                                     }.labelStyle(.iconOnly).accessibilityIdentifier("live.previous")
+                                        .disabled(tuning)
                                 }
                                 if playback.choice?.isLive == true {
                                     browserButton("Channels").labelStyle(.iconOnly)
@@ -255,7 +330,7 @@ struct NowPlaying: View {
                                     if playback.ticket?.item.isEpisode == true { EpisodeOptions() }
                                 } label: {
                                     Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
-                                }.accessibilityIdentifier("playback.options")
+                                }.accessibilityIdentifier("playback.options").disabled(tuning)
                                 #if os(tvOS)
                                     if let ticket = playback.ticket {
                                         TVTransportButtons(ticket: ticket)
@@ -296,8 +371,9 @@ struct NowPlaying: View {
                                     RoundedRectangle(cornerRadius: 24).fill(.black)
                                 }
                             }
-                        if largeText, case .channel(let channel, _) = playback.choice {
-                            Text(channel.name).font(.subheadline.bold()).lineLimit(1)
+                        if largeText || miniature, let channel = playback.displayedChannel {
+                            LiveTitle(channel: channel)
+                                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                                 .padding(.horizontal, 12).padding(.vertical, 4)
                                 .background(.black.opacity(solid ? 1 : 0.88), in: RoundedRectangle(cornerRadius: 12))
                                 .allowsHitTesting(false)
@@ -308,29 +384,24 @@ struct NowPlaying: View {
                             Text("Progress hasn’t synced.").padding().background(.black.opacity(0.8))
                         }
                         Spacer()
-                        if playback.mpv != nil {
+                        if playback.mpv != nil && playback.ready {
                             FileTransport { showControls() }
                         }
                     }.padding(18).transition(.opacity)
                 }
             #endif
         }
-        .overlay(alignment: .top) {
-            if !portraitControls, let next = playback.pendingChannel {
-                HStack {
-                    StationMark(channel: next).id(next.id)
-                    VStack(alignment: .leading) {
-                        Text(next.name).font(.headline)
-                        if let title = next.current(at: .now)?.title { Text(title).font(.subheadline) }
-                    }
-                }
-                .foregroundStyle(.white).lineLimit(1).padding(12)
-                .background(.black.opacity(0.88), in: RoundedRectangle(cornerRadius: 14))
-                .padding(.top, 86).allowsHitTesting(false)
-            }
-        }
         .overlay(alignment: .bottomTrailing) {
-            if !portraitControls, let next = playback.creditsNext, !opening, panel == nil, !browsing, !languages, !info {
+            #if os(tvOS)
+                if let action = episodeAction {
+                    TVEpisodePrompt(action: action, controls: showingControls || playback.showsTimeline) {
+                        dismissEpisodeAction(action)
+                    }
+                    .padding(.trailing, 32)
+                    .padding(.bottom, episodeInset)
+                }
+            #endif
+            if !usesEpisodeControls, !portraitControls, let next = playback.creditsNext, !opening, panel == nil, !browsing, !languages, !info {
                 NextActions(film: next, credits: true)
                     .id(next.id)
                     .padding(.horizontal, 16)
@@ -349,9 +420,21 @@ struct NowPlaying: View {
                 if open { timer?.cancel() } else { showControls() }
             }
             .onChange(of: playback.startedAt) { _, _ in timing = false }
-            .onChange(of: playback.ready) { _, ready in if !ready { timing = false } }
+            .onChange(of: playback.ready, initial: true) { _, ready in
+                if ready {
+                    restartTimer()
+                } else {
+                    timer?.cancel()
+                    timing = false
+                }
+            }
+            .onChange(of: playback.displayedChannel?.id) { _, _ in restartTimer() }
             .sheet(isPresented: $browsing) {
                 PlayerBrowser()
+                    #if os(tvOS)
+                        .presentationBackground(Color(white: 0.08))
+                        .preferredColorScheme(.dark)
+                    #endif
                     #if os(macOS)
                         .frame(minWidth: 470, minHeight: 440)
                     #endif
@@ -373,8 +456,19 @@ struct NowPlaying: View {
             }
         #endif
         #if os(tvOS)
+            .onChange(of: playback.episodeAction(controls: true)) { _, action in
+                if action != dismissedAction { dismissedAction = nil }
+            }
+            .onChange(of: showingControls || playback.showsTimeline) { _, shown in
+                if shown { dismissedAction = nil }
+            }
+            .onChange(of: playback.issue) { _, issue in
+                if issue != nil { quickChange = false }
+            }
             .onExitCommand {
-                if timing { timing = false } else { playback.stop() }
+                if timing { timing = false }
+                else if let action = episodeAction { dismissEpisodeAction(action) }
+                else { playback.leavePlayer() }
             }
             .onPlayPauseCommand {
                 playback.toggle()
@@ -382,6 +476,12 @@ struct NowPlaying: View {
             }
             .onMoveCommand { direction in
                 guard !timing else { return }
+                if remoteCanStep, direction == .up || direction == .down {
+                    quickChange = true
+                    playback.step(forward: direction == .down, in: library)
+                    restartTimer()
+                    return
+                }
                 if playback.mpv != nil, !showingControls {
                     if direction == .left { playback.seek(-10) }
                     if direction == .right { playback.seek(10) }
@@ -446,7 +546,7 @@ struct NowPlaying: View {
                     case .forward: playback.seek(10)
                     case .previous, .next:
                         guard playback.canStep else { return event }
-                        if !event.isARepeat { playback.step(forward: action == .next, in: library) }
+                        playback.step(forward: action == .next, in: library)
                     case .last:
                         if !event.isARepeat { playback.returnToPrevious(in: library) }
                     case .full: event.window?.toggleFullScreen(nil)
@@ -477,6 +577,14 @@ struct NowPlaying: View {
             #endif
     }
 
+    #if os(tvOS)
+        private var episodeInset: CGFloat {
+            let captions = playback.captions != nil || playback.usingDownloadedSubtitles || (playback.ticket?.captionIndex ?? -1) >= 0
+            let lift: CGFloat = captions && captionPosition != "top" ? (captionPosition == "raised" ? 178 : 108) : 0
+            return captionInset + 40 + lift
+        }
+    #endif
+
     private var playNextButton: some View {
         Button {
             playback.playNextNow()
@@ -504,47 +612,88 @@ struct NowPlaying: View {
     }
 
     private func showControls() {
+        #if os(tvOS)
+            quickChange = false
+        #endif
+        restartTimer()
+    }
+
+    private func restartTimer() {
         timer?.cancel()
         visible = true
+        guard playback.ready else { return }
         timer = Task {
             try? await Task.sleep(for: .seconds(4))
             if !Task.isCancelled {
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { visible = false }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+                    visible = false
+                    #if os(tvOS)
+                        quickChange = false
+                    #endif
+                }
             }
         }
     }
 
 }
 
+/// One title follows the viewer's selection from the first press through playback.
+/// Keep the programme clock separate from the state of the video connection.
 struct LiveTitle: View {
     @Environment(\.locale) private var locale
+    @Environment(Playback.self) private var playback
     let channel: Channel
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { tick in
-            VStack(alignment: .leading, spacing: 2) {
-                Text(channel.name).font(.headline)
-                if let show = channel.current(at: tick.date) {
-                    ViewThatFits(in: .horizontal) {
-                        Text("\(show.title) · until \(show.end.formatted(.dateTime.hour().minute().locale(locale)))")
-                        Text(show.title)
-                    }.font(.subheadline)
+            HStack(spacing: 12) {
+                StationMark(channel: channel).id(channel.id)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 8) {
+                        Text(channel.name).font(.headline)
+                        if playback.reconnecting && playback.pendingChannel == nil {
+                            Text("Reconnecting…").font(.caption).layoutPriority(1)
+                        } else if !playback.ready || playback.pendingChannel != nil {
+                            Text("Tuning…").font(.caption).layoutPriority(1)
+                        }
+                    }
+                    if let replay = channel.replayTitle {
+                        Text(replay).font(.subheadline)
+                    } else {
+                        schedule(at: tick.date)
+                    }
                 }
             }
             .foregroundStyle(.white).lineLimit(1).truncationMode(.tail)
             .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("live.title")
         }
     }
-}
 
-extension Playback {
-    var canStep: Bool { choice?.isLive == true && channelOrder.canStep }
-
-    func step(forward: Bool, in library: Library) {
-        guard case .channel(let channel, _) = choice else { return }
-        guard let nextID = channelOrder.neighbour(of: pendingChannel?.id ?? channel.id, forward: forward),
-            let target = library.stations[nextID]
-        else { return }
-        if let account = library.account(for: target) { queueChannel(target, account: account) }
+    @ViewBuilder private func schedule(at date: Date) -> some View {
+        let show = channel.current(at: date)
+        let next = channel.next(at: date)
+        if let show {
+            ViewThatFits(in: .horizontal) {
+                Text("\(show.title) · until \(show.end.formatted(.dateTime.hour().minute().locale(locale)))")
+                Text(show.title)
+            }.font(.subheadline)
+        }
+        if show != nil || next != nil {
+            HStack(spacing: 10) {
+                if let show {
+                    ProgressView(value: show.fraction(at: date))
+                        .progressViewStyle(.linear).tint(.white)
+                        .accessibilityLabel("Programme progress")
+                        #if os(tvOS)
+                            .frame(width: 128)
+                        #else
+                            .frame(width: 62)
+                        #endif
+                }
+                if let next { Text("Next · \(next.title)").font(.caption) }
+            }
+        }
     }
 }
 
@@ -715,6 +864,9 @@ struct LanguageSheet: View {
             return view
         }
         func updateUIViewController(_ view: AVPlayerViewController, context: Context) {
+            // A new AVKit controller can otherwise take focus from the live
+            // picture mid-switch, consuming the next directional press.
+            view.view.isUserInteractionEnabled = context.environment.isEnabled
             if view.player !== player { view.player = player }
         }
         static func dismantleUIViewController(_ view: AVPlayerViewController, coordinator: Coordinator) {
@@ -898,6 +1050,8 @@ struct MultiviewTile: View {
                 }
             }
         }
-        .foregroundStyle(.white)
+        #if !os(tvOS)
+            .foregroundStyle(.white)
+        #endif
     }
 }

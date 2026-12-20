@@ -12,7 +12,9 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    CURRENT_PROJECT_VERSION: 42
+    CURRENT_PROJECT_VERSION: 43
+    KATER_TV_BUNDLE_ID: cloud.kater.player
+    KATER_SHELF_GROUP: "group.$(KATER_TV_BUNDLE_ID).topshelf"
     MARKETING_VERSION: "0.1.0"
     CODE_SIGN_STYLE: Automatic
     GENERATE_INFOPLIST_FILE: YES
@@ -43,6 +45,8 @@ targets:
     templates: [App]
     platform: macOS
     sources:
+      - path: Config/PrivacyInfo.xcprivacy
+        buildPhase: resources
       - path: Config/Kater.icon
         type: file
         buildPhase: resources
@@ -58,6 +62,8 @@ targets:
     templates: [App]
     platform: iOS
     sources:
+      - path: Config/PrivacyInfo.xcprivacy
+        buildPhase: resources
       - path: Config/Kater.icon
         type: file
         buildPhase: resources
@@ -66,20 +72,41 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: cloud.kater.player
         ASSETCATALOG_COMPILER_APPICON_NAME: Kater
         TARGETED_DEVICE_FAMILY: "1,2"
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_FILE: Config/Mobile.plist
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
     scheme:
       testTargets: [MobileUITests]
+  KaterTopShelf:
+    type: app-extension
+    platform: tvOS
+    sources:
+      - Sources/TopShelf
+      - Sources/MediaCore/HomeShelf.swift
+      - path: Config/TopShelf/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(KATER_TV_BUNDLE_ID).topshelf"
+        INFOPLIST_FILE: Config/TopShelf.plist
+        CODE_SIGN_ENTITLEMENTS: Config/TV.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        TARGETED_DEVICE_FAMILY: "3"
+        SKIP_INSTALL: YES
   KaterTV:
+    dependencies:
+      - target: KaterTopShelf
+        embed: true
     templates: [App]
     platform: tvOS
     sources:
+      - path: Config/TV/PrivacyInfo.xcprivacy
+        buildPhase: resources
       - path: Config/TV.xcassets
         buildPhase: resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: cloud.kater.player
+        PRODUCT_BUNDLE_IDENTIFIER: "$(KATER_TV_BUNDLE_ID)"
+        CODE_SIGN_ENTITLEMENTS: Config/TV.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: TVIcon
         TARGETED_DEVICE_FAMILY: "3"
     scheme:

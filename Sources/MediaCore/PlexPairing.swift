@@ -16,16 +16,12 @@ public struct PlexPairing: Sendable {
     init(send: @escaping Send) { self.send = send }
 
     static func fetch(_ request: URLRequest) async throws -> Data {
-        do {
-            let (data, response) = try await HTTP.session.data(for: request)
-            try PlaybackIssue.check(response)
-            try Task.checkCancellation()
-            return data
-        } catch let error as PlaybackIssue { throw error }
-        catch {
-            try Task.checkCancellation()
-            throw PlaybackIssue.offline
+        let limit = switch request.value(forHTTPHeaderField: "Accept") {
+        case "application/xml": 1_048_576
+        case "image/*": HTTP.artworkLimit
+        default: HTTP.pageLimit
         }
+        return try await HTTP.fetch(request, limit: limit)
     }
 
     public struct Code: Sendable {

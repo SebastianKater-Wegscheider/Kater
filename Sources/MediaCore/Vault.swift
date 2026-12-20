@@ -10,6 +10,7 @@ public actor Vault {
     }
     private let service: String
     private let directory: URL
+    private var artworkFiles = [UUID: (Account, ArtworkFiles)]()
 
     public init(service: String = "cloud.kater.player.sources") {
         self.service = service
@@ -96,6 +97,7 @@ public actor Vault {
             try checkpoint(.retired)
         }
         migrated = true
+        retryDownloadRemoval()
     }
 
     public func connectionIDs() throws -> [UUID] {
@@ -151,7 +153,7 @@ public actor Vault {
     /// Changing one star must not re-encode or re-encrypt an entire guide.
     public func saveFavourites(_ ids: Set<String>, for account: Account) throws {
         guard !account.source.isMediaServer else { throw PlaybackIssue.invalidData }
-        let secret = try key(account.source, account.id)
+        let secret = try key(for: account)
         let box = try AES.GCM.seal(
             JSONEncoder().encode(ids), using: SymmetricKey(data: secret),
             authenticating: Data("stars".utf8))
@@ -168,17 +170,76 @@ public actor Vault {
         return cache(id).appendingPathExtension("downloads")
     }
 
+    // An original file or interrupted transfer can outlive a failed directory
+    // removal. Journal only an opaque ID, never the media name or credentials.
+    private func removalMarker(_ id: UUID) -> URL {
+        cache(id).appendingPathExtension("pending-removal")
+    }
+
+    private func discardDownloads(_ id: UUID) {
+        let files = FileManager.default
+        do {
+            try files.removeItem(at: cache(id).appendingPathExtension("downloads"))
+        } catch CocoaError.fileNoSuchFile {
+            // A previous attempt may already have removed the folder.
+        } catch {
+            try? store(Data(), at: removalMarker(id))
+            return
+        }
+        try? files.removeItem(at: removalMarker(id))
+    }
+
+    private func retryDownloadRemoval() {
+        guard let paths = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        else { return }
+        for marker in paths where marker.pathExtension == "pending-removal" {
+            guard let id = UUID(uuidString: marker.deletingPathExtension().lastPathComponent) else { continue }
+            do {
+                // Never infer that a connection is gone from a failed Keychain read.
+                if try data(slot(id)) == nil {
+                    discardDownloads(id)
+                } else {
+                    try? FileManager.default.removeItem(at: marker)
+                }
+            } catch { continue }
+        }
+    }
+
     private func discard(_ account: Account) {
         removeSubtitles(owner: account.id)
-        try? FileManager.default.removeItem(at: cache(account.id).appendingPathExtension("downloads"))
+        discardDownloads(account.id)
         try? FileManager.default.removeItem(at: cache(account.id))
         try? FileManager.default.removeItem(at: cache(account.id).appendingPathExtension("stars"))
         try? FileManager.default.removeItem(at: artworkURL(account.id))
+        artworkFiles[account.id] = nil
+        try? FileManager.default.removeItem(at: artworkURL(account.id).appendingPathExtension("images"))
         try? FileManager.default.removeItem(at: cache(account.id).appendingPathExtension("progress"))
     }
 
     private func artworkURL(_ id: UUID) -> URL {
         URL.cachesDirectory.appending(component: service).appending(component: id.uuidString + ".art")
+    }
+
+    private func images(for account: Account) throws -> ArtworkFiles {
+        guard account.source == .jellyfin else { throw PlaybackIssue.unsupported }
+        if let (owner, files) = artworkFiles[account.id], owner == account { return files }
+        let files = try ArtworkFiles(folder: artworkURL(account.id).appendingPathExtension("images"),
+            secret: key(for: account))
+        artworkFiles[account.id] = (account, files)
+        return files
+    }
+
+    func cachedImage(_ key: ArtworkKey, for account: Account) throws -> Data? {
+        try images(for: account).read(key)
+    }
+
+    func needsImage(_ key: ArtworkKey, for account: Account) throws -> Bool {
+        try images(for: account).shouldPreload(key)
+    }
+
+    func saveImage(_ data: Data, key: ArtworkKey, for account: Account) throws {
+        try Task.checkCancellation()
+        try images(for: account).write(data, key: key)
     }
 
     func artwork(_ id: UUID) throws -> [ArtworkKey: Data] {
@@ -220,8 +281,13 @@ public actor Vault {
         return entry.key
     }
 
-    private func key(_ source: Source, _ id: UUID) throws -> Data {
-        guard let entry = try entry(id), entry.account.source == source else { throw PlaybackIssue.keychain }
+    private func key(for account: Account) throws -> Data {
+        guard let entry = try entry(account.id) else { throw PlaybackIssue.keychain }
+        // A refresh can outlive a credential renewal with the same UUID.
+        // A local rename does not invalidate requests already in flight.
+        var current = entry.account
+        current.name = account.name
+        guard current == account else { throw PlaybackIssue.rejected }
         return entry.key
     }
 
@@ -253,7 +319,7 @@ public actor Vault {
 
     /// A delayed refresh cannot recreate a removed account or overwrite a replacement.
     public func update(_ account: Account, shelf: Shelf) throws {
-        let secret = try key(account.source, account.id)
+        let secret = try key(for: account)
         try store(Self.seal(shelf, key: secret), at: cache(account.id))
     }
 
@@ -269,6 +335,7 @@ public actor Vault {
                 current.account.canRenew(with: account) else { throw PlaybackIssue.rejected }
             let bytes = try JSONEncoder().encode(Entry(account: account, key: current.key))
             try put(bytes, in: slot(account.id), updating: true)
+            artworkFiles[account.id] = nil
             try update(account, shelf: shelf)
             return
         }
@@ -308,6 +375,11 @@ public actor Vault {
 
     public func remove(connection id: UUID) throws {
         guard let account = try entry(id)?.account else { return }
+        // A crash between removing the credential and deleting the unencrypted
+        // originals must leave enough information to retry on the next launch.
+        if FileManager.default.fileExists(atPath: cache(id).appendingPathExtension("downloads").path) {
+            try? store(Data(), at: removalMarker(id))
+        }
         try delete(slot(id))
         discard(account)
     }
@@ -364,7 +436,11 @@ public actor Vault {
         guard let key = try documentKey(create: false) else { throw PlaybackIssue.keychain }
         let box = try AES.GCM.SealedBox(combined: Data(contentsOf: url))
         let clear = try AES.GCM.open(box, using: key, authenticating: Data("files/v1".utf8))
-        return try PropertyListDecoder().decode([FileLibrary].self, from: clear)
+        var libraries = try PropertyListDecoder().decode([FileLibrary].self, from: clear)
+        var changed = false
+        for index in libraries.indices where libraries[index].index.removeTMDBMatches() { changed = true }
+        if changed { try saveFileLibraries(libraries) }
+        return libraries
     }
 
     public func saveFileLibraries(_ libraries: [FileLibrary]) throws {
@@ -621,7 +697,9 @@ extension Vault {
         guard let key = try data(traktSlot), key.count == 32 else { throw PlaybackIssue.keychain }
         let box = try AES.GCM.SealedBox(combined: Data(contentsOf: traktURL))
         let bytes = try AES.GCM.open(box, using: SymmetricKey(data: key))
-        return try PropertyListDecoder().decode(TraktRecord.self, from: bytes)
+        var record = try PropertyListDecoder().decode(TraktRecord.self, from: bytes)
+        if record.removeTMDBMatches() { try saveTrakt(record) }
+        return record
     }
 
     func saveTrakt(_ record: TraktRecord?) throws {
@@ -642,5 +720,100 @@ extension Vault {
         let box = try AES.GCM.seal(bytes, using: key)
         guard let combined = box.combined else { throw PlaybackIssue.keychain }
         try store(combined, at: traktURL)
+    }
+}
+
+extension Vault {
+    // Audiobooks have their own namespace. They must never enter the video
+    // account list, its resume journal, configuration exports or Top Shelf.
+    private var listeningSlot: String { "audiobookshelf/access/v1" }
+    private var listeningKey: String { "listening/key/v1" }
+
+    func listeningAccess() throws -> Audiobookshelf.Access? {
+        guard let data = try data(listeningSlot) else { return nil }
+        return try JSONDecoder().decode(Audiobookshelf.Access.self, from: data)
+    }
+
+    private func listeningFile(_ id: UUID, _ part: String) -> URL {
+        directory.appending(component: "listening-\(id.uuidString)-\(part)")
+    }
+
+    private func readListening<T: Decodable>(_ type: T.Type, id: UUID, part: String) throws -> T? {
+        let path = listeningFile(id, part)
+        guard FileManager.default.fileExists(atPath: path.path) else { return nil }
+        guard let key = try documentKey(create: false, name: listeningKey) else { throw PlaybackIssue.keychain }
+        let box = try AES.GCM.SealedBox(combined: Data(contentsOf: path))
+        let clear = try AES.GCM.open(box, using: key, authenticating: Data(path.lastPathComponent.utf8))
+        return try JSONDecoder().decode(type, from: clear)
+    }
+
+    private func writeListening<T: Encodable>(_ value: T, id: UUID, part: String) throws {
+        let path = listeningFile(id, part)
+        guard let key = try documentKey(create: true, name: listeningKey) else { throw PlaybackIssue.keychain }
+        let box = try AES.GCM.seal(JSONEncoder().encode(value), using: key, authenticating: Data(path.lastPathComponent.utf8))
+        guard let sealed = box.combined else { throw PlaybackIssue.keychain }
+        try store(sealed, at: path)
+    }
+
+    func connectListening(_ access: Audiobookshelf.Access, books: [Audiobook], replacing id: UUID?) throws {
+        let current = try listeningAccess()?.connection
+        if current != id {
+            // A reinstall can leave the Keychain entry without its app container.
+            // Only a newly confirmed connection may replace that orphaned entry.
+            guard id == nil, let current else { throw PlaybackIssue.keychain }
+            for part in ["books", "positions"] {
+                do {
+                    _ = try FileManager.default.attributesOfItem(atPath: listeningFile(current, part).path)
+                    throw PlaybackIssue.keychain
+                } catch CocoaError.fileReadNoSuchFile { continue }
+            }
+        }
+        try writeListening(books, id: access.connection, part: "books")
+        try put(JSONEncoder().encode(access), in: listeningSlot, updating: current != nil)
+    }
+
+    func renewListening(_ access: Audiobookshelf.Access, previous: String) throws {
+        guard let current = try listeningAccess(), current.connection == access.connection, current.token == previous
+        else { throw PlaybackIssue.rejected }
+        try put(JSONEncoder().encode(access), in: listeningSlot, updating: true)
+    }
+
+    public struct ListeningState: Sendable {
+        public let connection: UUID
+        public let client: Audiobookshelf
+        public let address: String
+        public let username: String
+        public let books: [Audiobook]
+        public let checkpoints: [String: ListeningCheckpoint]
+    }
+
+    public func listeningState(includeBooks: Bool) throws -> ListeningState? {
+        guard let access = try listeningAccess() else { return nil }
+        let id = access.connection
+        let books = try includeBooks ? readListening([Audiobook].self, id: id, part: "books") : nil
+        let checkpoints = try readListening([String: ListeningCheckpoint].self, id: id, part: "positions")
+        return ListeningState(connection: id, client: Audiobookshelf(access, vault: self),
+                              address: access.server.absoluteString, username: access.username,
+                              books: books ?? [], checkpoints: checkpoints ?? [:])
+    }
+
+    public func saveBooks(_ books: [Audiobook], connection: UUID) throws {
+        guard try listeningAccess()?.connection == connection else { throw PlaybackIssue.rejected }
+        try writeListening(books, id: connection, part: "books")
+    }
+
+    public func saveCheckpoints(_ values: [String: ListeningCheckpoint], connection: UUID) throws {
+        guard try listeningAccess()?.connection == connection else { throw PlaybackIssue.rejected }
+        try writeListening(values, id: connection, part: "positions")
+    }
+
+    public func disconnectListening(_ id: UUID) throws {
+        guard try listeningAccess()?.connection == id else { throw PlaybackIssue.rejected }
+        for part in ["books", "positions"] {
+            let path = listeningFile(id, part)
+            if FileManager.default.fileExists(atPath: path.path) { try FileManager.default.removeItem(at: path) }
+        }
+        try delete(listeningKey)
+        try delete(listeningSlot)
     }
 }

@@ -5,6 +5,19 @@ import Testing
 
 private let filePort = ProcessInfo.processInfo.environment["KATER_FILE_PORT"]
 
+private struct InterruptedTail: FileSource {
+    func info(_ path: String) async throws -> FileEntry { throw PlaybackIssue.unsupported }
+    func list(_ path: String) async throws -> [FileEntry] { [] }
+    func read(_ path: String, from offset: Int64, count: Int) async throws -> Data { throw PlaybackIssue.unsupported }
+
+    func stream(_ path: String, from offset: Int64, chunkSize: Int,
+        receive: @Sendable (Data, Int64) async throws -> Void) async throws -> Int64 {
+        if offset == 0 { try await receive(Data([1, 2]), 2) }
+        try await receive(Data([3, 4]), 4)
+        throw PlaybackIssue.offline
+    }
+}
+
 private actor Transfer {
     private var cursor: Int64 = 0
 
@@ -19,6 +32,105 @@ private actor Transfer {
 }
 
 struct FileSourceTests {
+    @Test func sessionsKeepCredentialsExplicit() {
+        let config = HTTP.session.configuration
+        #expect(config.urlCredentialStorage == nil)
+        #expect(config.httpCookieStorage == nil)
+        #expect(!config.httpShouldSetCookies)
+        #expect(config.urlCache == nil)
+        let transfer = HTTP.transferSession.configuration
+        #expect(transfer.urlCredentialStorage == nil && transfer.urlCache == nil)
+        #expect(transfer.timeoutIntervalForRequest == config.timeoutIntervalForRequest)
+        #expect(transfer.timeoutIntervalForResource > config.timeoutIntervalForResource)
+        let guide = HTTP.guideSession.configuration
+        #expect(guide.urlCredentialStorage == nil && guide.httpCookieStorage == nil)
+        #expect(guide.urlCache == nil && !guide.httpShouldSetCookies)
+        #expect(guide.timeoutIntervalForRequest == 45)
+        #expect(guide.timeoutIntervalForResource == 900)
+        #expect(config.timeoutIntervalForResource == 60)
+    }
+
+    @Test func partialResponseBoundaries() throws {
+        let url = try HTTP.address("https://example.invalid/video.mp4")
+        func end(_ range: String, count: Int? = nil, length: Int = 4) throws -> Int64 {
+            let response = try #require(HTTPURLResponse(url: url, statusCode: 206, httpVersion: nil,
+                headerFields: ["Content-Range": range, "Content-Length": String(length)]))
+            return try HTTPFileSource.partialEnd(response, offset: 4, count: count)
+        }
+        #expect(try end("bytes 4-7/8") == 8)
+        #expect(try end("bytes 4-7/10", count: 4) == 8)
+        #expect(try end("bytes 4-7/*") == 8)
+        for value in ["bytes 4-7/10", "bytes 4-7/7", "bytes 4-7/8/9", "bytes 4-7", "bytes 4-7/x",
+                      "bytes 4-3/8", "bytes 4-9223372036854775807/*", "bytes 2-7/8"] {
+            #expect(throws: PlaybackIssue.invalidData) { try end(value) }
+        }
+        #expect(throws: PlaybackIssue.invalidData) { try end("bytes 4-7/8", count: 3) }
+        #expect(throws: PlaybackIssue.invalidData) { try end("bytes 4-7/8", length: 5) }
+    }
+
+    @Test func incompleteTailCannotBecomeACompletedDownload() async throws {
+        let base = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let file = base.appending(component: "movie.mp4")
+        let writer = DownloadWriter(file: file, size: 4)
+        for _ in 0..<2 {
+            await #expect(throws: PlaybackIssue.offline) {
+                try await writer.run(source: InterruptedTail()) { count in
+                    if count == 0 {
+                        let other = DownloadWriter(file: file, size: 4)
+                        await #expect(throws: POSIXError.self) {
+                            try await other.run(source: InterruptedTail()) { _ in }
+                        }
+                    }
+                }
+            }
+            #expect(await writer.pausedByteCount() == 2)
+        }
+        let original = base.appending(component: "original.mp4")
+        let bytes = Data([1, 2, 5, 6])
+        try bytes.write(to: original)
+        _ = try await writer.run(source: LocalFileSource(root: original)) { _ in }
+        #expect(try Data(contentsOf: file) == bytes)
+        let link = base.appending(component: "link.mp4")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: original)
+        await #expect(throws: POSIXError.self) {
+            try await DownloadWriter(file: link, size: 4).run(source: InterruptedTail()) { _ in }
+        }
+        #expect(try Data(contentsOf: original) == bytes)
+    }
+
+    @Test(.enabled(if: filePort != nil)) func repeatedPagesCannotDuplicateBoxSets() async throws {
+        let base = "http://127.0.0.1:\(try #require(filePort))/"
+        let good = try Jellyfin(Account(source: .jellyfin, address: base + "paged"))
+        let stuck = try Jellyfin(Account(source: .jellyfin, address: base + "repeat"))
+        #expect(try await good.boxSets().map(\.id) == ["0", "1"])
+        await #expect(throws: PlaybackIssue.invalidData) { try await stuck.boxSets() }
+    }
+
+    @Test(.enabled(if: filePort != nil)) func boundedResponses() async throws {
+        let base = try HTTP.address("http://127.0.0.1:\(try #require(filePort))/")
+        let expected = Data("abcdefgh".utf8)
+        for path in ["small", "unknown", "redirect"] {
+            #expect(try await HTTP.data(base.appending(path: path), limit: 8) == expected)
+            await #expect(throws: PlaybackIssue.invalidData) {
+                try await HTTP.data(base.appending(path: path), limit: 7)
+            }
+        }
+        await #expect(throws: PlaybackIssue.invalidData) { try await HTTP.data(base.appending(path: "gzip"), limit: 128) }
+        await #expect(throws: PlaybackIssue.rejected) { try await HTTP.data(base.appending(path: "denied"), limit: 1) }
+        await #expect(throws: PlaybackIssue.invalidData) { try await HTTP.image(base.appending(path: "small")) }
+        await #expect(throws: PlaybackIssue.offline) {
+            try await HTTP.data(base.appending(path: "other-origin"), authorization: "fixture")
+        }
+        #expect(try await HTTP.data(base.appending(path: "empty")).isEmpty)
+        #expect(try await HTTP.guide(base.appending(path: "guide"), ids: []).programmes.isEmpty)
+        let slow = Task { try await HTTP.data(base.appending(path: "slow")) }
+        try await Task.sleep(for: .milliseconds(50))
+        slow.cancel()
+        await #expect(throws: CancellationError.self) { try await slow.value }
+        #expect(try await HTTP.data(base.appending(path: "small")) == expected)
+    }
+
     private func check(_ source: any FileSource, _ path: String) async throws {
         let size = 251 * 2048
         let info = try await source.info(path)

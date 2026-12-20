@@ -174,13 +174,16 @@ def main():
     parser.add_argument("device", choices=["phone", "pad", "tv"])
     parser.add_argument("--upgrade-35", action="store_true", help="Launch build 35 before installing the current build in place.")
     parser.add_argument("--clone-preview", action="store_true",
-                        help="Run the lineup or settings check on a temporary clone of the project's stopped preview simulator.")
+                        help="Run the lineup, listening or settings check on a temporary clone of the project's stopped preview simulator.")
     parser.add_argument("--skip-build", action="store_true", help="Reuse a matching build-for-testing.")
-    library_cases = ("testAccessibleBrowsing", "testLibrary", "testOpening", "testNextEpisode", "testWatchlist",
-                   "testBrowsePlayer", "testSchedule", "testSampleGuide", "testDiscovery", "testGlassPlayer", "testHeroNavigation")
-    mobile_only = ("testGermanPreferences", "testGermanLiveControls", *library_cases)
-    synthetic = ("testLiveLineup", "testGermanPreferences")
-    parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes",
+    library_cases = ("testAccessibleBrowsing", "testSearchPrioritisesLibrary", "testLibrary", "testOpening",
+                     "testNextEpisode", "testWatchlist", "testBrowsePlayer", "testSchedule", "testSampleGuide",
+                     "testDiscovery", "testGlassPlayer", "testHeroNavigation")
+    listening_cases = ("testListening", "testEnglishListening")
+    mobile_only = ("testGermanPreferences", "testGermanLiveControls", *library_cases, *listening_cases)
+    synthetic = ("testLiveLineup", "testGermanPreferences", *listening_cases)
+    parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing",
+                                           "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes",
                                            "testWelcome", "testQuickConnect", "testEpisode", *mobile_only])
     parser.add_argument("--playback", choices=["origin", "resume"], help="Drive the real player from inside the simulator.")
     parser.add_argument("--ui", action="store_true", help="Follow a playback check with the UI suite on the same simulator.")
@@ -191,8 +194,10 @@ def main():
     parser.add_argument("--boot-timeout", type=int, default=300, help="Maximum seconds to wait for Simulator to boot.")
     parser.add_argument("--settle", type=int, default=0, help="Seconds to wait for first-boot migrations after boot.")
     args = parser.parse_args()
+    if args.only in listening_cases and (args.device != "phone" or args.playback):
+        parser.error("Use a fresh iPhone with scripts/audiobookshelf-fixture.py for the listening tests.")
     if args.clone_preview and (args.only not in synthetic or args.playback or args.accessibility):
-        parser.error("--clone-preview is for the isolated lineup and preferences checks only.")
+        parser.error("--clone-preview is for the isolated lineup, listening and preferences checks only.")
     if args.accessibility and not (args.playback or args.only or args.ui):
         args.only = "testAccessibleBrowsing"
     if (args.accessibility or args.only in mobile_only) and args.device == "tv":
@@ -306,7 +311,13 @@ def main():
             time.sleep(20)
             sim("terminate", device, "cloud.kater.player")
         print("Running", args.only or "all cases", flush=True)
-        selection = [f"-only-testing:{tests}/PlayerUITests/{args.only}"] if args.only else []
+        # The listening checks need their own disposable phone and HTTP fixture.
+        if args.only in listening_cases:
+            selection = [f"-only-testing:{tests}/AudiobookUITests/{args.only}"]
+        elif args.only:
+            selection = [f"-only-testing:{tests}/PlayerUITests/{args.only}"]
+        else:
+            selection = [f"-skip-testing:{tests}/AudiobookUITests"] if platform == "iOS" else []
         logrun(folder / "test.log", "xcodebuild", "test-without-building", "-xctestrun", runfile,
                "-destination", f"id={device}", "-resultBundlePath", result,
                "-parallel-testing-enabled", "NO", *selection, timeout=900)

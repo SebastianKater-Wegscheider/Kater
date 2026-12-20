@@ -38,7 +38,7 @@ private func shelf(_ source: Account, key: String = "fresh") throws -> Shelf {
     #expect(fresh.channels[0].url.query == "key=fresh")
     #expect(fresh.channels[1].programmes.isEmpty)
     #expect(fresh.guideLastUpdated == loaded)
-    #expect(fresh.guideFailed && fresh.guideRefreshAfter == nil)
+    #expect(fresh.guideFailed && fresh.guideRefreshAfter == instant.addingTimeInterval(1800))
     var second = try shelf(source)
     second.guideFailed = true
     second.keepAvailableListings(from: fresh, now: next.start)
@@ -212,6 +212,7 @@ private func shelf(_ source: Account, key: String = "fresh") throws -> Shelf {
 @Test func packedGuideRoundTrip() throws {
     let source = try Account(source: .playlist, address: "https://example.org/tv/list.m3u")
     var stored = try shelf(source, key: "secret-guide-token")
+    stored.playlistGuide = URL(string: "https://example.org/tv.xml.gz?token=signed-guide")
     var row = stored.channels[0]
     row.programmes = (0..<64).map { listing("Slot \($0)", Double($0 * 60), Double($0 * 60 + 60)) }
     stored.channels = (0...1024).map {
@@ -223,10 +224,12 @@ private func shelf(_ source: Account, key: String = "fresh") throws -> Shelf {
     let key = Data(repeating: 71, count: 32)
     let data = try Vault.seal(stored, key: key)
     #expect(data.range(of: Data("secret-guide-token".utf8)) == nil)
+    #expect(data.range(of: Data("signed-guide".utf8)) == nil)
     #expect(data.count < 1_000_000)
     let restored = try Vault.open(data, key: key)
     #expect(restored.favourites == stored.favourites)
     #expect(restored.guideRefreshAfter == instant)
+    #expect(restored.playlistGuide == stored.playlistGuide)
     #expect(restored.channels == stored.channels)
     #expect(throws: (any Error).self) { try Vault.open(data.dropLast(), key: key) }
 }
@@ -249,4 +252,111 @@ private func shelf(_ source: Account, key: String = "fresh") throws -> Shelf {
         try await task.value
         Issue.record("Cancelled switch was accepted")
     } catch is CancellationError {}
+}
+
+@Test func streamedGuideVerifiesGzipBeforePublishing() throws {
+    // Includes 150,000 spaces so the XML exceeds two inflate buffers.
+    let bytes = try #require(Data(base64Encoded: "H4sIAAAAAAAC/+3NTQqCUACF0a2I0wY+A6ng6RZag4RU4B/2cP0ZQbiCRueMLnyDG9PaZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD8RZyX6b60w9Blt0c7jl1f522evVK7pDo/huMplGUVzqEKITuEzSdO865ddq2J6Zn6rrmOXSy+Mxa/i22ntXkDA4JMY2dKAgA="))
+    let file = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    try bytes.write(to: file)
+    let guide = try Guide.schedule(file: file, ids: ["a"], source: nil, now: instant)
+    #expect(guide.programmes["a"]?.first?.title == "One")
+    var corrupt = bytes
+    corrupt[bytes.count - 5] ^= 1
+    for invalid in [corrupt, Data(bytes.dropLast()), bytes + Data([1])] {
+        try invalid.write(to: file)
+        #expect(throws: PlaybackIssue.invalidData) {
+            try Guide.schedule(file: file, ids: ["a"], source: nil, now: instant)
+        }
+    }
+    #expect(throws: PlaybackIssue.invalidData) { try Guide.uncompressed(bytes, limit: 131072) }
+}
+
+@Test func partialGuideKeepsUncoveredChannelsAndArchive() throws {
+    let source = try Account(source: .playlist, address: "https://example.org/tv/list.m3u")
+    var stored = try shelf(source)
+    stored.updated = instant
+    stored.channels[0].catchUp = CatchUp(mode: "default", days: "1", template: "/{start}")
+    stored.favourites = [stored.channels[1].id]
+    let past = listing("Replay", -600, -100)
+    let game = listing("Game", 0, 1000)
+    let post = listing("Interview", 1000, 2000)
+    let later = listing("Later", 2000, 3000)
+    let other = listing("Other", 0, 4000)
+    stored.applyGuide(["a": [past, game, post, later], "b": [other]], now: instant)
+    let overtime = listing("Game", 0, 1300)
+    let result: Guide.Schedule = (["a": [overtime]], [:])
+    let changed = try stored.mergeGuide(result, now: instant)
+    #expect(changed)
+    #expect(stored.channels[0].programmes == [past, overtime, later])
+    #expect(stored.channels[1].programmes == [other])
+    #expect(stored.favourites == [stored.channels[1].id])
+    let repeated = try stored.mergeGuide(result, now: instant.addingTimeInterval(10))
+    #expect(!repeated)
+    #expect(stored.canRefreshGuide(for: source, now: instant))
+    #expect(!stored.canRefreshGuide(for: source, now: instant.addingTimeInterval(43200)))
+    let otherAccount = try Account(source: .playlist, address: source.address.absoluteString)
+    #expect(!stored.canRefreshGuide(for: otherAccount, now: instant))
+    var expiring = Shelf()
+    expiring.updated = instant
+    expiring.channels = try IPTV(source).parse(Data("#EXTINF:-1,One\n/a.ts?expires=1800000030".utf8)).channels
+    #expect(!expiring.canRefreshGuide(for: source, now: instant))
+}
+
+@Test func retryingUnchangedListingsClearsGuideWarning() throws {
+    let account = try Account(source: .playlist, address: "https://example.org/list.m3u")
+    var saved = try shelf(account)
+    let schedule = ["a": [listing("Alpine Cup", 0, 3600)]]
+    saved.applyGuide(schedule, now: instant)
+    saved.guideFailed = true
+    let channels = saved.channels
+    let retry = instant.addingTimeInterval(60)
+
+    // The UI needs the recovered state even if the provider returns the same schedule.
+    let changed = try saved.mergeGuide((schedule, [:]), now: retry)
+    #expect(changed)
+    #expect(!saved.guideFailed)
+    #expect(saved.guideLastUpdated == retry)
+    #expect(saved.channels == channels)
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["KATER_FILE_PORT"] != nil))
+func guideRefreshLoopback() async throws {
+    let port = try #require(ProcessInfo.processInfo.environment["KATER_FILE_PORT"])
+    let base = "http://127.0.0.1:\(port)"
+    let source = try Account(source: .playlist, address: base + "/lineup")
+    let client = IPTV(source)
+    var stored = try await client.load()
+    #expect(stored.channels.first?.programmes.first?.title == "Fiction")
+    let update = try #require(try await client.refreshGuide(stored))
+    #expect(!update.changed)
+    #expect(update.shelf.updated == stored.updated)
+    for endpoint in ["/guide", "/denied", "/broken"] {
+        stored.playlistGuide = URL(string: base + endpoint)
+        let failed = try #require(try await client.refreshGuide(stored))
+        #expect(failed.shelf.guideFailed && failed.shelf.channels == stored.channels)
+        #expect(failed.shelf.guideRefreshAfter != nil)
+    }
+    // The full refresh got new channels but no listings. The next scheduled
+    // request should fetch just the guide and keep the selected station.
+    let account = try Account(source: .playlist, address: base + "/lineup", guide: base + "/recovering-guide")
+    let provider = IPTV(account)
+    let start = Date.now
+    var pending = try await provider.load()
+    let station = try #require(pending.channels.first)
+    pending.favourites = [station.id]
+    #expect(pending.guideFailed && pending.guideLastUpdated == nil)
+    let due = try #require(pending.guideRefreshAfter)
+    #expect(due >= start.addingTimeInterval(1800) && due <= Date.now.addingTimeInterval(1800))
+    var prior = pending
+    prior.applyGuide(["a": [Programme(title: "Saved", start: start, end: start.addingTimeInterval(3600))]], now: start)
+    pending.keepAvailableListings(from: prior)
+    #expect(pending.guideRefreshAfter == due && pending.guideLastUpdated == start)
+    #expect(pending.channels.first?.programmes.first?.title == "Saved")
+    let recovered = try #require(try await provider.refreshGuide(pending, now: due))
+    #expect(recovered.changed && !recovered.shelf.guideFailed)
+    #expect(recovered.shelf.channels.first?.programmes.first?.title == "Fiction")
+    #expect(recovered.shelf.favourites == [station.id])
+    #expect(recovered.shelf.guideLastUpdated == due)
 }

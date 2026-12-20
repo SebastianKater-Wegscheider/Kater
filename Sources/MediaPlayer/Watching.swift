@@ -343,7 +343,82 @@ struct NextEpisodeView: View {
     }
 }
 
-/// Both presentations share the same clock, including when a short outro ends mid-countdown.
+extension Playback {
+    /// Keep the same clock when a short outro ends during a countdown.
+    fileprivate func countDown(to id: String, credits: Bool) async {
+        if run.remaining == 0 && !credits { tickAutoplay(for: id); return }
+        while !Task.isCancelled {
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            guard !Task.isCancelled else { return }
+            tickAutoplay(for: id)
+            if run.remaining == 0 { return }
+        }
+    }
+}
+
+#if os(tvOS)
+    struct TVEpisodePrompt: View {
+        let action: TVEpisodeAction
+        let controls: Bool
+        let cancel: () -> Void
+        @Environment(Playback.self) private var playback
+        @Environment(\.scenePhase) private var scenePhase
+        @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+        @AppStorage(ViewingPreferences.autoplay) private var autoplay = ViewingPreferences.autoplayByDefault
+        @FocusState private var focused: Bool
+
+        var body: some View {
+            HStack(spacing: 24) {
+                switch action {
+                case .skip(let marker):
+                    Button {
+                        playback.skip(marker)
+                    } label: {
+                        Label(marker.skipLabel, systemImage: "forward.end.fill")
+                    }
+                    .focused($focused)
+                    .accessibilityIdentifier("playback.skip")
+                case .next(let marker):
+                    if let next = playback.nextDestination {
+                        let timed = marker != nil && autoplay && !voiceOver && !playback.run.cancelled
+                            && !playback.confirmNext && playback.creditsNext?.id == next.id
+                        let running = timed && !playback.paused && scenePhase == .active
+                        let remaining = playback.run.remaining ?? playback.countdownSeconds
+                        Button {
+                            guard playback.episodeAction(controls: controls) == action,
+                                playback.nextDestination?.id == next.id else { return }
+                            playback.advance()
+                        } label: {
+                            let title: LocalizedStringKey = next.isEpisode ? "Next Episode" : "Play Next"
+                            let countdown: LocalizedStringKey = next.isEpisode ? "Play Next in \(remaining)" : "Next Item in \(remaining)"
+                            Label(timed && remaining > 0 ? countdown : title, systemImage: "play.fill")
+                                .monospacedDigit()
+                        }
+                        .focused($focused)
+                        .accessibilityIdentifier("playback.next")
+                        .task(id: running ? next.id : nil) {
+                            if running { await playback.countDown(to: next.id, credits: true) }
+                        }
+                        if timed {
+                            Button("Cancel", action: cancel)
+                                .accessibilityLabel("Cancel Autoplay")
+                                .accessibilityIdentifier("next.cancel")
+                        }
+                    }
+                }
+            }
+            .buttonStyle(.glass)
+            .controlSize(.large)
+            .task(id: controls || voiceOver ? nil : action) {
+                // AVKit and the transport relinquish focus as the controls fade.
+                guard !controls, !voiceOver else { return }
+                await Task.yield()
+                if !Task.isCancelled { focused = true }
+            }
+        }
+    }
+#endif
+
 struct NextActions: View {
     let film: Film
     let credits: Bool
@@ -380,14 +455,7 @@ struct NextActions: View {
                 }
             }
             .task(id: running) {
-                guard running else { return }
-                if remaining == 0 && !credits { playback.tickAutoplay(for: film.id); return }
-                while !Task.isCancelled {
-                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
-                    guard !Task.isCancelled, running else { return }
-                    playback.tickAutoplay(for: film.id)
-                    if playback.run.remaining == 0 { return }
-                }
+                if running { await playback.countDown(to: film.id, credits: credits) }
             }
         }
     }

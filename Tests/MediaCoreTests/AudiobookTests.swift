@@ -1,0 +1,278 @@
+// SPDX-License-Identifier: MPL-2.0
+import Foundation
+import Testing
+@testable import MediaCore
+
+struct AudiobookTests {
+    private let origin = URL(string: "https://library.example/abs")!
+
+    @Test func filterItemsBeforeOfferingTheCollection() throws {
+        let page = Data("""
+            {"total":6,"results":[
+             {"id":"a","media":{"metadata":{"title":"Fähre","authorName":"Ada","narratorName":"Sam"},"duration":600,"numAudioFiles":2}},
+             {"id":"b","media":{"metadata":{"title":"Text"},"duration":10,"numAudioFiles":0}},
+             {"id":"c","mediaType":"podcast","media":{"metadata":{"title":"News"},"duration":200}},
+             {"id":"d","isMissing":true,"media":{"metadata":{"title":"Missing"},"duration":200}},
+             {"id":"e","media":{"metadata":{},"duration":600}},
+             {"id":"f","media":{"metadata":{"title":"No audio"}}}]}
+            """.utf8)
+        let result = try Audiobookshelf.decodePage(page)
+        #expect(result.received == 6)
+        #expect(result.total == 6)
+        #expect(result.books.map(\.id) == ["a"])
+        let book = try #require(result.books.first)
+        #expect(book.matches("fähre"))
+        #expect(book.matches("sam"))
+        #expect(!book.hasCover)
+    }
+
+    @Test func rejectExternalStreamsAndPreserveBasePaths() throws {
+        for invalid in ["//outside.example/file.mp3", "https://outside.example/file.mp3",
+                        "/s/../file.mp3", "/x/%2e%2e/file.mp3", "/file.mp3?token=private", "/file.mp3#fragment"] {
+            #expect(throws: PlaybackIssue.self) { try Audiobookshelf.trackURL(invalid, server: origin) }
+        }
+        let one = try Audiobookshelf.trackURL("/s/item/One Two.m4b", server: origin)
+        let two = try Audiobookshelf.trackURL("/abs/s/item/One%20Two.m4b", server: origin)
+        #expect(one.absoluteString == "https://library.example/abs/s/item/One%20Two.m4b")
+        #expect(one == two)
+        #expect(throws: PlaybackIssue.self) { try Audiobookshelf.address("https://user:pw@example.org") }
+    }
+
+    @Test func independentChapterAndFileBoundaries() async throws {
+        let access = Audiobookshelf.Access(connection: UUID(), server: origin, userID: "u", username: "A",
+                                            token: "fiction", refresh: nil)
+        let provider = Audiobookshelf(access)
+        let body = """
+            {"id":"session-1","playMethod":0,"startTime":12,"audioTracks":[
+              {"startOffset":0,"duration":60,"contentUrl":"/s/item/a/1.mp3"},
+              {"startOffset":60,"duration":40,"contentUrl":"/api/items/a/file/121","metadata":{"ext":".mp3"}}],
+             "chapters":[{"start":0,"end":75,"title":"A"},{"start":72,"end":78},
+                         {"start":75,"end":100,"title":"B"},{"start":100,"end":110}]}
+            """
+        let session = try await provider.decodeSession(Data(body.utf8), progress: nil)
+        #expect(session.duration == 100)
+        #expect(session.progress?.resume == 12)
+        #expect(session.track(at: 59.9) == 0)
+        #expect(session.track(at: 60) == 1)
+        #expect(session.chapter(at: 60)?.title == "A")
+        #expect(session.chapter(at: 75)?.title == "B")
+        #expect(session.chapters.count == 2)
+        #expect(session.chapter(at: 100) == nil)
+        let gap = body.replacingOccurrences(of: "\"startOffset\":60", with: "\"startOffset\":70")
+        await #expect(throws: PlaybackIssue.self) { try await provider.decodeSession(Data(gap.utf8), progress: nil) }
+    }
+
+    @Test func intentionalRewindsAndDivergentEdits() {
+        let old = ListeningPosition(seconds: 140, finished: false)
+        let here = ListeningPosition(seconds: 60, finished: false)
+        let other = ListeningPosition(seconds: 190, finished: false)
+        var entry = ListeningCheckpoint(position: here, baseline: old, duration: 600, pending: true)
+        #expect(entry.choice(remote: nil, duration: 600) == .local)
+        #expect(entry.choice(remote: old, duration: 600) == .local)
+        #expect(entry.choice(remote: other, duration: 600) == .ask)
+        #expect(entry.choice(remote: here, duration: 600) == .server)
+        #expect(entry.choice(remote: other, duration: 830) == .server)
+        entry.pending = false
+        #expect(entry.choice(remote: other, duration: 600) == .server)
+        #expect(entry.choice(remote: nil, duration: 600) == .local)
+        #expect(ListeningPosition(seconds: 600, finished: true).resume == 0)
+    }
+}
+
+#if os(macOS)
+import AVFoundation
+
+extension AudiobookTests {
+    /// Start scripts/audiobookshelf-fixture.py --rotate on the Mac.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["KATER_AUDIOBOOK_FIXTURE"] == "1"))
+    func localPlaybackRoundTrip() async throws {
+        let client = try await Audiobookshelf.login(address: "http://127.0.0.1:18796", username: "Alex", password: "listen")
+        let catalogue = try await client.catalogue()
+        #expect(catalogue.count == 5)
+        let book = try #require(catalogue.first { $0.id == "ferry" })
+        if book.hasCover {
+            let bytes = try await client.cover(book)
+            #expect(bytes.count > 0)
+        }
+        let session = try await client.open(book)
+        #expect(session.duration == 240)
+        #expect(session.chapters.count == 3)
+        #expect(session.track(at: 132) == 1)
+        for index in session.tracks.indices {
+            let stream = try await session.stream(track: index)
+            let url = stream.url
+            #expect(url.host() == "127.0.0.1")
+            #expect(url.query == nil)
+            let asset = AVURLAsset(url: url)
+            let duration = try await asset.load(.duration).seconds
+            #expect(abs(duration - 120) < 0.1)
+            let tracks = try await asset.loadTracks(withMediaType: .audio)
+            #expect(tracks.count == 1)
+            withExtendedLifetime(stream) {}
+        }
+        try await client.report(session, position: 132, listened: 2, close: false)
+        try await client.report(session, position: 105, listened: 3, close: true)
+        let second = try await client.open(book)
+        #expect(second.progress?.seconds == 105)
+        try await client.report(second, position: nil, listened: 0, close: true)
+        let saved = try await client.catalogue().first { $0.id == "ferry" }
+        #expect(saved?.progress?.seconds == 105)
+        await client.logout()
+    }
+
+    /// Run separately from the token rotation test. Use --media on the loopback fixture.
+    @MainActor
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["KATER_AUDIOBOOK_MEDIA"] == "1"))
+    func singleFileAndContinuousPlayback() async throws {
+        func waitForEnd(_ queue: ListeningQueue) async throws -> ListeningQueue.Sample {
+            for _ in 0..<150 {
+                let sample = try queue.sample()
+                if case .playing = sample { try await Task.sleep(for: .milliseconds(100)) }
+                else { return sample }
+            }
+            return try queue.sample()
+        }
+        let client = try await Audiobookshelf.login(address: "http://127.0.0.1:18796", username: "Alex", password: "listen")
+        let catalogue = try await client.catalogue()
+        let single = try #require(catalogue.first { $0.id == "glass" })
+        let original = try await client.open(single)
+        #expect(original.tracks.count == 1)
+        #expect(original.chapters.isEmpty)
+        let queue = ListeningQueue(session: original)
+        queue.player.isMuted = true
+        defer { queue.stop() }
+        try await queue.seek(to: 147, stoppingAt: nil)
+        let asset = try #require(queue.player.currentItem?.asset as? AVURLAsset)
+        let tagged = await original.readingChapters(from: asset.url)
+        #expect(tagged.chapters.map(\.start) == [0, 90, 150])
+        #expect(tagged.chapter(at: 101)?.title == "Nebelbank")
+        #expect(tagged.chapter(at: 150)?.title == "Land in Sicht")
+        let edited = try ListeningSession(id: original.id, tracks: original.tracks,
+            chapters: [.init(start: 0, end: 240, title: "Server")], progress: nil)
+        let preferred = await edited.readingChapters(from: asset.url)
+        #expect(preferred.chapter(at: 101)?.title == "Server")
+        queue.stopAt(150)
+        queue.player.play()
+        guard case .boundary(let at) = try await waitForEnd(queue) else {
+            Issue.record("M4B timer ran past the chapter")
+            return
+        }
+        #expect(at == 150)
+        #expect(queue.player.rate == 0)
+        queue.stopAt(nil)
+        try await queue.seek(to: 180, stoppingAt: nil)
+        #expect(abs(queue.player.currentTime().seconds - 180) < 0.1)
+        queue.stop()
+        try await client.report(tagged, position: 180, listened: 3, close: true)
+        let reopened = try await client.open(single)
+        #expect(reopened.progress?.resume == 180)
+        try await client.report(reopened, position: nil, listened: 0, close: true)
+
+        let split = try #require(catalogue.first { $0.id == "ferry" })
+        let session = try await client.open(split)
+        let multi = ListeningQueue(session: session)
+        defer { multi.stop() }
+        multi.player.isMuted = true
+        try await multi.seek(to: 117, stoppingAt: nil)
+        for _ in 0..<50 where multi.player.items().count < 2 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(multi.player.items().count == 2)
+        multi.stopAt(120)
+        #expect(multi.player.items().count == 1)
+        multi.player.play()
+        if case .boundary(let time) = try await waitForEnd(multi) {
+            #expect(time == 120)
+        } else { Issue.record("The timer must win at a file boundary") }
+        try await multi.seek(to: 117, stoppingAt: 150)
+        multi.player.defaultRate = 1.5
+        multi.player.playImmediately(atRate: 1.5)
+        // No polling at the cut. The queue must advance without a timer callback.
+        let first = multi.player.currentItem
+        for _ in 0..<150 {
+            if multi.player.currentItem !== first { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        if case .playing(let time) = try multi.sample() {
+            #expect(time > 120 && time < 123)
+            #expect(multi.player.rate == 1.5)
+        } else { Issue.record("Automatic transition missed the next file") }
+        try await multi.seek(to: 116, stoppingAt: nil)
+        try await multi.seek(to: 210, stoppingAt: nil)
+        #expect(multi.player.items().count == 1)
+        try await multi.seek(to: 239, stoppingAt: nil)
+        multi.player.play()
+        if case .finished = try await waitForEnd(multi) {} else { Issue.record("Missing end of book") }
+        try await client.report(session, position: nil, listened: 0, close: true)
+        await client.logout()
+    }
+
+}
+#endif
+
+#if os(macOS)
+extension AudiobookTests {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["PLAYER_STORAGE_FIXTURES"] == "1"))
+    func reconnectAfterReinstallOnlyWithoutLocalData() async throws {
+        let profile = LegacyLibrary()
+        defer { profile.cleanup() }
+        let vault = Vault(service: profile.service)
+        let old = Audiobookshelf.Access(connection: UUID(), server: origin, userID: "u", username: "Alex",
+                                        token: "fiction", refresh: nil)
+        let new = Audiobookshelf.Access(connection: UUID(), server: origin, userID: "v", username: "Kim",
+                                        token: "new", refresh: nil)
+        try await vault.connectListening(old, books: [], replacing: nil)
+        await #expect(throws: PlaybackIssue.self) {
+            try await vault.connectListening(new, books: [], replacing: nil)
+        }
+        let point = ListeningCheckpoint(position: .init(seconds: 90, finished: false), baseline: nil,
+                                        duration: 3600, pending: true)
+        try await vault.saveCheckpoints(["book": point], connection: old.connection)
+        try FileManager.default.removeItem(at: profile.directory.appending(component: "listening-\(old.connection)-books"))
+        await #expect(throws: PlaybackIssue.self) {
+            try await vault.connectListening(new, books: [], replacing: nil)
+        }
+        #expect(try await vault.listeningState(includeBooks: false)?.checkpoints["book"]?.pending == true)
+        try FileManager.default.removeItem(at: profile.directory)
+        let reinstalled = Vault(service: profile.service)
+        try await reinstalled.connectListening(new, books: [], replacing: nil)
+        #expect(try await reinstalled.listeningState(includeBooks: true)?.connection == new.connection)
+        await #expect(throws: PlaybackIssue.self) {
+            try await reinstalled.saveCheckpoints(["book": point], connection: old.connection)
+        }
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["PLAYER_STORAGE_FIXTURES"] == "1"))
+    func encryptedPerProfileAndRemoved() async throws {
+        let first = LegacyLibrary(), second = LegacyLibrary()
+        defer { first.cleanup(); second.cleanup() }
+        let vault = Vault(service: first.service)
+        let id = UUID()
+        let access = Audiobookshelf.Access(connection: id, server: origin, userID: "u", username: "Alex",
+                                           token: "fiction", refresh: nil)
+        let client = Audiobookshelf(access)
+        let book = Audiobook(id: "recording", title: "Test Recording", author: nil, narrator: nil,
+                             duration: 3600, hasCover: false)
+        _ = try await client.save(in: vault, books: [book])
+        let point = ListeningCheckpoint(position: .init(seconds: 128, finished: false), baseline: nil,
+                                        duration: 3600, pending: true)
+        try await vault.saveCheckpoints([book.id: point], connection: id)
+        #expect(try await vault.connectionIDs().isEmpty)
+        #expect(try await Vault(service: second.service).listeningState(includeBooks: true) == nil)
+        let restored = try await Vault(service: first.service).listeningState(includeBooks: true)
+        #expect(restored?.books == [book])
+        #expect(restored?.checkpoints[book.id]?.position.seconds == 128)
+        let hidden = try await vault.listeningState(includeBooks: false)
+        #expect(hidden?.books.isEmpty == true)
+        for file in try FileManager.default.contentsOfDirectory(at: first.directory, includingPropertiesForKeys: nil) {
+            let bytes = try Data(contentsOf: file)
+            #expect(bytes.range(of: Data(book.title.utf8)) == nil)
+            #expect(bytes.range(of: Data(book.id.utf8)) == nil)
+        }
+        try await vault.disconnectListening(id)
+        #expect(try await vault.listeningState(includeBooks: true) == nil)
+        await #expect(throws: PlaybackIssue.self) {
+            try await vault.saveCheckpoints([book.id: point], connection: id)
+        }
+    }
+}
+#endif

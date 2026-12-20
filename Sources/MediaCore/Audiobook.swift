@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: MPL-2.0
+import AVFoundation
+import Foundation
+
+/// A provider item is a recording, not a title match. Each connection owns
+/// its identifiers and has a separate, profile-scoped set of checkpoints.
+public struct Audiobook: Codable, Identifiable, Equatable, Sendable {
+    public let id: String
+    public let title: String
+    public let author: String?
+    public let narrator: String?
+    public let duration: Double
+    public let hasCover: Bool
+    public var progress: ListeningPosition?
+
+    public func matches(_ text: String) -> Bool {
+        [title, author, narrator].compactMap { $0 }.contains { $0.localizedStandardContains(text) }
+    }
+}
+
+public struct ListeningPosition: Codable, Equatable, Sendable {
+    public let seconds: Double
+    public let finished: Bool
+    public let updated: Date
+
+    public init(seconds: Double, finished: Bool, updated: Date = .now) {
+        self.seconds = seconds
+        self.finished = finished
+        self.updated = updated
+    }
+
+    public var resume: Double { finished ? 0 : seconds }
+}
+
+public struct ListeningCheckpoint: Codable, Sendable {
+    public var position: ListeningPosition
+    public var baseline: ListeningPosition?
+    public let duration: Double
+    public var pending: Bool
+
+    public init(position: ListeningPosition, baseline: ListeningPosition?, duration: Double, pending: Bool) {
+        self.position = position
+        self.baseline = baseline
+        self.duration = duration
+        self.pending = pending
+    }
+
+    public enum Choice: Equatable, Sendable { case local, server, ask }
+
+    /// A rewind is a valid edit. Never use max(local, remote).
+    public func choice(remote: ListeningPosition?, duration current: Double) -> Choice {
+        guard abs(current - duration) < 2, position.seconds <= current else { return .server }
+        guard let remote else { return .local }
+        if remote.finished == position.finished && abs(remote.seconds - position.seconds) < 1 { return .server }
+        if pending {
+            if let baseline, remote.finished == baseline.finished, abs(remote.seconds - baseline.seconds) < 1 {
+                return .local
+            }
+            return .ask
+        }
+        return .server
+    }
+}
+
+public struct ListeningSession: Sendable {
+    public struct Track: Sendable {
+        public let offset: Double
+        public let duration: Double
+        let file: any FileSource
+        let filename: String
+        let size: Int64?
+    }
+
+    public struct Chapter: Identifiable, Sendable {
+        public var id: Double { start }
+        public let start: Double
+        public let end: Double
+        public let title: String?
+    }
+
+    public let id: String
+    public let duration: Double
+    public let tracks: [Track]
+    public let chapters: [Chapter]
+    public let progress: ListeningPosition?
+
+    init(id: String, tracks: [Track], chapters: [Chapter], progress: ListeningPosition?) throws {
+        var cursor = 0.0
+        guard !tracks.isEmpty else { throw PlaybackIssue.unsupported }
+        for track in tracks {
+            guard track.offset.isFinite, track.offset >= 0, abs(track.offset - cursor) < 0.25,
+                track.duration.isFinite, track.duration > 0 else { throw PlaybackIssue.invalidData }
+            cursor = track.offset + track.duration
+        }
+        guard cursor > 0, cursor < 1e9 else { throw PlaybackIssue.invalidData }
+        self.id = id
+        self.tracks = tracks
+        self.duration = cursor
+        self.progress = progress
+        // Bad or absent chapter tags must not prevent listening to the recording.
+        var lastEnd = 0.0
+        self.chapters = chapters.filter { chapter in
+            guard chapter.start >= lastEnd, chapter.end > chapter.start, chapter.end <= cursor + 0.25 else { return false }
+            lastEnd = chapter.end
+            return true
+        }
+    }
+
+    public func track(at seconds: Double) -> Int {
+        tracks.lastIndex { $0.offset <= seconds } ?? 0
+    }
+
+    public func chapter(at seconds: Double) -> Chapter? {
+        chapters.first { $0.start <= seconds && seconds < $0.end }
+    }
+
+    /// Keep library edits authoritative. For a single MPEG-4 recording the
+    /// file's chapter times already use the book clock, including after a seek.
+    public func readingChapters(from url: URL) async -> Self {
+        guard chapters.isEmpty, tracks.count == 1,
+              ["m4b", "m4a", "mp4"].contains((tracks[0].filename as NSString).pathExtension.lowercased())
+        else { return self }
+        let asset = AVURLAsset(url: url)
+        // Untagged QuickTime titles use "und". Some files contain titles
+        // only in the book's language, unrelated to the interface language.
+        guard let locales = try? await asset.load(.availableChapterLocales), !locales.isEmpty else { return self }
+        let languages = Locale.preferredLanguages + locales.map(\.identifier)
+        guard let groups = try? await asset.loadChapterMetadataGroups(bestMatchingPreferredLanguages: languages)
+        else { return self }
+        var embedded: [Chapter] = []
+        for group in groups {
+            if Task.isCancelled { return self }
+            let range = group.timeRange
+            let start = range.start.seconds
+            let end = range.end.seconds
+            guard start.isFinite, end.isFinite, start >= 0, end <= duration + 0.25 else { continue }
+            let title = group.items.first { $0.commonKey == .commonKeyTitle }
+            let text = try? await title?.load(.stringValue)
+            embedded.append(Chapter(start: start, end: min(end, duration), title: text))
+        }
+        return (try? Self(id: id, tracks: tracks, chapters: embedded, progress: progress)) ?? self
+    }
+
+    public func stream(track index: Int) async throws -> ListeningStream {
+        guard tracks.indices.contains(index) else { throw PlaybackIssue.invalidData }
+        let track = tracks[index]
+        let size: Int64?
+        if let known = track.size, known > 0 { size = known }
+        else { size = try await track.file.info("").size }
+        guard let size, size > 0 else { throw PlaybackIssue.unsupported }
+        let relay = FileRelay()
+        let url = try await relay.start(source: track.file, path: "", size: size, filename: track.filename)
+        return ListeningStream(url: url, relay: relay)
+    }
+}
+
+/// AVPlayer receives only a temporary loopback URL. Credentials and file paths
+/// stay inside the provider, including after an access token is renewed.
+public final class ListeningStream: Sendable {
+    public let url: URL
+    private let relay: FileRelay
+
+    fileprivate init(url: URL, relay: FileRelay) { self.url = url; self.relay = relay }
+    deinit { Task { [relay] in await relay.stop() } }
+}
+
+public protocol AudiobookProvider: Sendable {
+    func catalogue() async throws -> [Audiobook]
+    func cover(_ book: Audiobook) async throws -> Data
+    func open(_ book: Audiobook) async throws -> ListeningSession
+    /// Absolute book time and real time listened are distinct. A nil position
+    /// closes an abandoned session without committing a new position.
+    func report(_ session: ListeningSession, position: Double?, listened: Double, close: Bool) async throws
+}

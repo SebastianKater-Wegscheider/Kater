@@ -1,0 +1,35 @@
+{
+  "fill-specializations": [
+    { "value": { "linear-gradient": ["srgb:1,0.82,0.30,1", "srgb:1,0.43,0.08,1"] } },
+    { "appearance": "dark", "value": { "linear-gradient": ["srgb:1,0.69,0.16,1", "srgb:0.94,0.32,0.06,1"] } },
+    { "appearance": "tinted", "value": "automatic" }
+  ],
+  "groups": [{
+    "name": "Kater Test",
+    "layers": [
+      {
+        "name": "Kater",
+        "image-name": "Kater.svg",
+        "position": { "scale": 0.86, "translation-in-points": [0, -58] },
+        "fill-specializations": [
+          { "value": { "linear-gradient": ["srgb:0.21,0.15,0.17,1", "srgb:0.09,0.06,0.10,1"] } },
+          { "appearance": "tinted", "value": { "solid": "srgb:0.90,0.90,0.90,1" } }
+        ],
+        "glass": false
+      },
+      {
+        "name": "Test",
+        "image-name": "Indicator.svg",
+        "fill-specializations": [
+          { "value": { "solid": "srgb:0.09,0.06,0.10,1" } },
+          { "appearance": "tinted", "value": { "solid": "srgb:0.90,0.90,0.90,1" } }
+        ],
+        "glass": false
+      }
+    ],
+    "specular": false,
+    "shadow": { "kind": "neutral", "opacity": 0.2 },
+    "translucency": { "enabled": false, "value": 0 }
+  }],
+  "supported-platforms": { "squares": "shared" }
+}

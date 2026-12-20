@@ -31,6 +31,7 @@
         @GestureState private var holding = false
 
         private var shown: Bool { !locked && (portrait || visible || voiceOver || browsing || preview != nil || !playback.ready) }
+        private var showTransport: Bool { presented && (playback.ready || playback.canStep) }
         private var compact: Bool { height == .compact }
         private var fade: Animation? { reduced ? nil : .easeInOut(duration: 0.18) }
 
@@ -43,7 +44,14 @@
         // Keep one player layer alive through rotation and PiP. In portrait only the
         // picture and subtitles occupy the video rectangle, even with controls locked.
         var body: some View {
-            GeometryReader { area in layout(in: area.size) }
+            GeometryReader { area in
+                layout(in: area.size)
+                    .onChange(of: area.size.width) { _, _ in
+                        // iPad can keep the same size class through rotation.
+                        // Give visible channel controls their full timeout in the new layout.
+                        if playback.canStep && visible { reveal() }
+                    }
+            }
             .background(Color.black.ignoresSafeArea())
             .foregroundStyle(.white).tint(.white)
             .animation(fade, value: shown)
@@ -106,6 +114,10 @@
                 }
                 pictureAndGestures
                     .frame(height: portrait ? videoHeight : nil)
+                    // Keep the swipe on the stable picture, including while the
+                    // transport fades in or out above it on iPad and in landscape.
+                    .simultaneousGesture(channelSwipe(width: available.width),
+                        isEnabled: presented && playback.canStep && !locked && !timing && !browsing && !voiceOver)
                 if portrait {
                     if timing {
                         LiveTimingPanel(presented: $timing).frame(maxHeight: .infinity)
@@ -115,6 +127,17 @@
                 }
             }
             .frame(width: available.width, height: available.height)
+        }
+
+        private func channelSwipe(width: CGFloat) -> some Gesture {
+            DragGesture(minimumDistance: 18).onEnded { drag in
+                guard let direction = ChannelSwipe(
+                    startX: drag.startLocation.x, width: width,
+                    horizontal: drag.translation.width, vertical: drag.translation.height)
+                else { return }
+                playback.step(forward: direction == .next, in: library)
+                reveal()
+            }
         }
 
         private var pictureAndGestures: some View {
@@ -216,7 +239,7 @@
             .padding(.horizontal, compact ? 12 : 18)
             .padding(.vertical, compact ? 6 : 12)
             // A cancelled drag must never remove pause, skip or close from the hierarchy.
-            if presented, playback.ready, shown { transport }
+            if showTransport && shown { transport }
             if locked {
                 unlockButton
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding()
@@ -391,13 +414,23 @@
         private var transport: some View {
             HStack(spacing: compact ? 32 : 22) {
                 step(false)
+                // Keep the adjacent channel targets in place while the video opens.
                 Button {
                     playback.toggle()
                     reveal()
                 } label: {
-                    Label(playback.paused ? "Play" : "Pause", systemImage: playback.paused ? "play.fill" : "pause.fill")
-                        .font(.system(size: 28, weight: .bold)).frame(width: 52, height: 52)
-                }.accessibilityIdentifier("playback.toggle")
+                    ZStack {
+                        if playback.ready {
+                            Label(playback.paused ? "Play" : "Pause", systemImage: playback.paused ? "play.fill" : "pause.fill")
+                                .font(.system(size: 28, weight: .bold))
+                        } else {
+                            ProgressView()
+                        }
+                    }.frame(width: 52, height: 52)
+                }
+                .disabled(!playback.ready)
+                .accessibilityHidden(!playback.ready)
+                .accessibilityIdentifier("playback.toggle")
                 step(true)
             }
             .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
@@ -478,13 +511,12 @@
 
         private var portraitTitle: some View {
             HStack(spacing: 12) {
-                if case .channel(let channel, _) = playback.choice {
-                    let current = playback.pendingChannel ?? channel
-                    StationMark(channel: current).id(current.id)
-                        .frame(width: 46, height: 46).accessibilityHidden(true)
+                if playback.choice?.isLive == true {
+                    nowPlayingTitle
+                } else {
+                    VStack(alignment: .leading, spacing: 3) { nowPlayingTitle }
+                        .accessibilityElement(children: .combine)
                 }
-                VStack(alignment: .leading, spacing: 3) { nowPlayingTitle }
-                    .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
                 if holding && playback.ticket != nil && !locked {
                     Text("2×").font(.headline)
@@ -505,7 +537,7 @@
                                 MultiviewTile(embedded: true)
                             }
                             footer
-                            if presented, playback.ready {
+                            if showTransport {
                                 transport
                                 HStack(spacing: 14) {
                                     Image(systemName: "speaker.fill").accessibilityHidden(true)

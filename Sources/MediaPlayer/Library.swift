@@ -7,6 +7,20 @@ import SwiftUI
 
 @Observable @MainActor
 final class Library {
+    #if os(iOS)
+        private(set) var listening = Listening()
+        var hasListening: Bool { listening.enabled }
+    #else
+        var hasListening: Bool { false }
+    #endif
+
+    func matchingBooks(_ query: String) -> [Audiobook] {
+        #if os(iOS)
+            if hasListening { return listening.books.filter { $0.matches(query) } }
+        #endif
+        return []
+    }
+
     private let rootVault: Vault
     private var vault: Vault
     var subtitleVault: Vault { vault }
@@ -61,6 +75,11 @@ final class Library {
         guard let actual = profiles.first(where: { $0.id == target.id }),
             editing.isEmpty, playback.choice == nil else { throw PlaybackIssue.busy }
         selectingProfile = true
+        #if os(iOS)
+            await listening.suspend()
+            listening = Listening()
+        #endif
+        await flushFiles()
         await trakt.suspend()
         revision.removeAll()
         stationGeneration = UUID()
@@ -222,6 +241,20 @@ final class Library {
     func tmdbToken() async throws -> String? { try await vault.tmdbToken() }
     func rememberTMDB(_ token: String?) async throws { try await vault.saveTMDBToken(token) }
 
+    var hasTMDBMatches: Bool {
+        trakt.hasTMDBTransfers || fileLibraries.contains { $0.index.hasTMDBMatches }
+    }
+
+    func removeTMDBMatches(all: Bool = false) {
+        guard !switching, !selectingProfile else { return }
+        trakt.removeTMDBMatches(all: all)
+        var changed = false
+        for index in fileLibraries.indices {
+            if fileLibraries[index].index.removeTMDBMatches(all: all) { changed = true }
+        }
+        if changed { saveFiles() }
+    }
+
     func store(_ library: FileLibrary) {
         if let index = fileLibraries.firstIndex(where: { $0.id == library.id }) {
             fileLibraries[index] = library
@@ -246,7 +279,7 @@ final class Library {
         let previous = fileWrites
         let revision = UUID()
         fileRevision = revision
-        fileWrites = Task {
+        fileWrites = Task { [vault] in
             await previous?.value
             guard fileRevision == revision else { return }
             do { try await vault.saveFileLibraries(state) }
@@ -264,6 +297,8 @@ final class Library {
     private var images: [UUID: ArtworkStore] = [:]
     private var temporary = Set<UUID>()
     private var revision: [UUID: UUID] = [:]
+    @ObservationIgnored private var serverForeground = true
+    @ObservationIgnored private var jellyfinUpdates: [UUID: JellyfinUpdates] = [:]
     private var editing = Set<UUID>()
     private var initialErrors: [Source: PlaybackIssue] = [:]
     private var resolvingIDs = Set<UUID>()
@@ -336,6 +371,30 @@ final class Library {
             + catalogue.movies.prefix(4) + catalogue.shows.prefix(2)
         requests += covers.filter { account.owns($0.artwork.id) }.map { ArtworkKey.images(for: $0.artwork) }
         artwork.preload(requests, account: account, vault: temporary.contains(account.id) ? nil : vault)
+    }
+
+    private func preloadLibrary(_ account: Account) {
+        guard account.source == .jellyfin, serverForeground, !temporary.contains(account.id),
+            let store = images[account.id], let shelf = libraries[account.id] else { return }
+        let catalogue = catalogue
+        var seen = Set<String>()
+        var covers = [ArtworkKey]()
+        var extras = [ArtworkKey]()
+        for list in [catalogue.recentlyAdded, catalogue.shows, catalogue.movies] {
+            for title in list where account.owns(title.artwork.id) && seen.insert(title.id).inserted {
+                let film = title.artwork
+                covers += ArtworkKey.images(for: film, hideSpoilers: true)
+                if let tag = shelf.metadata?[title.itemID]?.logo {
+                    extras.append(ArtworkKey(title.itemID, tag: tag, logo: true))
+                }
+                if let id = film.backdropID, let tag = film.backdropTag {
+                    extras.append(ArtworkKey(id, tag: tag, backdrop: true, width: 1440))
+                }
+                if seen.count >= 500 { break }
+            }
+            if seen.count >= 500 { break }
+        }
+        store.preloadLibrary(covers + extras)
     }
 
     private var index = Catalogue()
@@ -539,6 +598,11 @@ final class Library {
                 return
             }
         }
+        #if os(iOS)
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                await listening.restore(vault: vault, defaults: defaults)
+            }
+        #endif
         await trakt.restore()
         do {
             do { live = try await vault.livePreferences(); persistedLive = live }
@@ -567,11 +631,12 @@ final class Library {
         await reindex(.playlist)
         restored = true
         for account in ordered where failures[account.id] == nil {
+            observeJellyfin(account)
             if !account.source.isMediaServer, let due = libraries[account.id]?.guideRefreshAfter, due > .now { continue }
             if account.usesEmbyConnect {
                 Task { await restoreEmby(account) }
             } else {
-                Task { await refresh(connection: account.id) }
+                Task { await refresh(connection: account.id, guideOnly: !account.source.isMediaServer) }
             }
         }
     }
@@ -689,11 +754,9 @@ final class Library {
         // confirmed series match when resolving episode coordinates.
         guard let location = fileLibraries.first(where: { film.id == $0.id.uuidString + "/" + film.itemID }),
               let video = location.index.videos.first(where: { $0.id == film.itemID }) else { return nil }
-        var ids = film.isEpisode ? [:] : video.identifiers
-        if let match = location.index.choices[video.id]?.match, match.kind == (film.isEpisode ? .tv : .movie) {
-            ids["tmdb"] = String(match.id)
-        }
-        return TraktTitle(film: film, providers: ids, local: true)
+        let match = location.index.choices[video.id]?.match
+        return TraktTitle(film: film, providers: film.isEpisode ? [:] : video.identifiers,
+            local: true, match: match?.kind == (film.isEpisode ? .tv : .movie) ? match : nil)
     }
 
     func recordViewing(_ film: Film) {
@@ -848,6 +911,7 @@ final class Library {
 
     private func revoke(_ account: Account) {
         let id = account.id
+        jellyfinUpdates.removeValue(forKey: id)?.stop()
         clearAlerts(id)
         #if !os(tvOS)
             for (key, task) in transfers where account.owns(key) { task.cancel() }
@@ -956,6 +1020,7 @@ final class Library {
                 if source.isMediaServer, old.id != id { Task { try? await Jellyfin(old).logout() } }
             }
             if remember { temporary.remove(id) } else { temporary.insert(id) }
+            jellyfinUpdates.removeValue(forKey: id)?.stop()
             connections[id] = account
             libraries[id] = shelf
             if !source.isMediaServer, let old, old.id != id { pruneLive() }
@@ -964,6 +1029,8 @@ final class Library {
             await reindex(source)
             guard connections[id] == account else { return }
             if source.isMediaServer { startArtwork(account) }
+            observeJellyfin(account)
+            preloadLibrary(account)
             if journals[id]?.needsRetry == true {
                 Task { await refresh(connection: id, resumeOnly: true) }
             }
@@ -980,6 +1047,47 @@ final class Library {
         return try await provider.library()
     }
 
+    func setServerForeground(_ active: Bool) {
+        serverForeground = active
+        if active {
+            if restored { for account in visible(.jellyfin) { observeJellyfin(account) } }
+        } else {
+            stopJellyfinUpdates()
+        }
+    }
+
+    private func stopJellyfinUpdates() {
+        for store in images.values { store.pausePreload() }
+        for observer in jellyfinUpdates.values { observer.stop() }
+        jellyfinUpdates.removeAll()
+    }
+
+    private func observeJellyfin(_ account: Account) {
+        let id = account.id
+        guard account.source == .jellyfin, serverForeground, restored, jellyfinUpdates[id] == nil,
+            failures[id] != .rejected, failures[id] != .keychain else { return }
+        jellyfinUpdates[id] = JellyfinUpdates(account: account) { [weak self] trigger in
+            guard let self else { return }
+            // A change can arrive while a manual or startup read is paging.
+            // Never drop that signal or replace the read already in flight.
+            while busy.contains(id) {
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            }
+            guard !Task.isCancelled, serverForeground, restored, failures[id] != .rejected else { return }
+            await refresh(connection: id, automatic: trigger)
+        }
+    }
+
+    func refreshOnReturn(resumeOtherServers: Bool) {
+        for account in visibleServers {
+            if account.source == .jellyfin {
+                jellyfinUpdates[account.id]?.request(.activation)
+            } else if resumeOtherServers {
+                Task { await refresh(connection: account.id, resumeOnly: true) }
+            }
+        }
+    }
+
     func refreshServers(resumeOnly: Bool = false) async {
         let tasks = servers.map { account in
             Task { await refresh(connection: account.id, resumeOnly: resumeOnly) }
@@ -994,7 +1102,8 @@ final class Library {
         for task in tasks { await task.value }
     }
 
-    func refresh(connection id: UUID, resumeOnly: Bool = false, stopped: String? = nil) async {
+    func refresh(connection id: UUID, resumeOnly: Bool = false, stopped: String? = nil, guideOnly: Bool = false,
+        automatic: JellyfinUpdates.Trigger? = nil) async {
         guard let account = connections[id], !busy.contains(id) else { return }
         if account.usesEmbyConnect && failures[id] != nil && failures[id] != .rejected && !resumeOnly {
             await restoreEmby(account)
@@ -1010,20 +1119,75 @@ final class Library {
                 try await journals[id]?.retryPending()
                 guard revision[id] == request else { return }
             }
+            let canRetry: @MainActor @Sendable () -> Bool = {
+                self.serverForeground && self.revision[id] == request
+            }
+            var progressOnly = resumeOnly
+            if let automatic, automatic != .change, source == .jellyfin, let snapshot = libraries[id],
+                !snapshot.films.isEmpty, failures[id] == nil {
+                let client = Jellyfin(account)
+                let changed = try await CatalogueReads.refresh(account, whileCurrent: canRetry) {
+                    try await client.hasNewItems(comparedTo: snapshot)
+                }
+                try Task.checkCancellation()
+                guard revision[id] == request else { return }
+                if !changed && automatic == .poll {
+                    preloadLibrary(account)
+                    return
+                }
+                progressOnly = !changed
+            }
             var shelf: Shelf
-            if resumeOnly, source.isMediaServer, source != .plex, var current = libraries[id], !current.films.isEmpty {
-                try await Jellyfin(account, metadataLanguage: presentation.language).refreshResume(&current, stopped: stopped)
+            var refreshedGuide = false
+            if guideOnly, let snapshot = libraries[id],
+                let result = try await CatalogueReads.$accountID.withValue(id, operation: {
+                    try await IPTV(account).refreshGuide(snapshot)
+                })
+            {
+                try Task.checkCancellation()
+                guard revision[id] == request else { return }
+                guard result.changed else {
+                    // Retain edits made while XMLTV was in flight. A timing
+                    // change alone needs neither a full index nor a disk write.
+                    libraries[id]?.adoptGuideTiming(from: result.shelf)
+                    return
+                }
+                refreshedGuide = true
+                shelf = result.shelf
+            } else if progressOnly, source == .plex, let snapshot = libraries[id],
+                let changes = try await CatalogueReads.refresh(account, whileCurrent: canRetry, operation: {
+                    try await PlexServer(account).resumeChanges(for: snapshot, stopped: stopped)
+                })
+            {
+                try Task.checkCancellation()
+                guard revision[id] == request, var current = libraries[id] else { return }
+                let pending = journals[id]?.protectedItems ?? []
+                guard current.applyPlexResume(changes, protecting: pending) else {
+                    failures[id] = nil
+                    return
+                }
+                shelf = current
+            } else if progressOnly, source.isMediaServer, source != .plex, var current = libraries[id], !current.films.isEmpty {
+                try await CatalogueReads.refresh(account, whileCurrent: canRetry) {
+                    try await Jellyfin(account, metadataLanguage: presentation.language).refreshResume(&current, stopped: stopped)
+                }
                 shelf = current
             } else {
-                shelf = try await load(account)
+                shelf = try await CatalogueReads.refresh(account, whileCurrent: canRetry) { try await load(account) }
+                if source == .plex, revision[id] == request, let old = libraries[id] {
+                    shelf.keepPlexProgress(from: old, protecting: journals[id]?.protectedItems ?? [])
+                }
             }
             try Task.checkCancellation()
             guard revision[id] == request else { return }
             shelf.accessRevoked = nil
-            if !source.isMediaServer, let previous = libraries[id] {
+            if !source.isMediaServer, !refreshedGuide, let previous = libraries[id] {
                 shelf.keepAvailableListings(from: previous)
             }
             if source.isMediaServer, let old = libraries[id] {
+                if source == .jellyfin, automatic != nil {
+                    shelf.keepJellyfinProgress(from: old, protecting: journals[id]?.protectedItems ?? [])
+                }
                 shelf.metadata = shelf.metadata ?? old.metadata
                 shelf.folders = shelf.folders ?? old.folders
                 shelf.boxSets = shelf.boxSets ?? old.boxSets
@@ -1037,13 +1201,18 @@ final class Library {
                 if images[id] == nil { startArtwork(account) } else { preloadArtwork(account) }
             }
             failures[id] = nil
+            observeJellyfin(account)
+            if !progressOnly || automatic != nil { preloadLibrary(account) }
             #if !os(tvOS)
-                if !resumeOnly { reconcileAlerts(id) }
+                if !progressOnly { reconcileAlerts(id) }
             #endif
             try await persist(id)
         } catch {
             guard revision[id] == request, !Task.isCancelled, !(error is CancellationError) else { return }
             let issue = error as? PlaybackIssue ?? .invalidData
+            // A suspended request is not evidence that the cached server is
+            // down. Activation already schedules a fresh progress check.
+            if issue == .offline, source.isMediaServer, !serverForeground, libraries[id] != nil { return }
             if issue == .rejected {
                 revoke(account)
                 await saveRevocation(account)
@@ -1058,7 +1227,7 @@ final class Library {
             guard !account.source.isMediaServer, failures[account.id] == nil,
                 let after = libraries[account.id]?.guideRefreshAfter else { return false }
             return after <= now
-        }.map { account in Task { await refresh(connection: account.id) } }
+        }.map { account in Task { await refresh(connection: account.id, guideOnly: true) } }
         for task in tasks { await task.value }
     }
 
@@ -1108,6 +1277,7 @@ final class Library {
     }
 
     func endTemporarySessions() async {
+        stopJellyfinUpdates()
         await trakt.flush()
         #if !os(tvOS)
             await stopTransfers()
@@ -1119,6 +1289,7 @@ final class Library {
     }
 
     private func forget(_ id: UUID) {
+        jellyfinUpdates.removeValue(forKey: id)?.stop()
         clearAlerts(id)
         revision[id] = nil
         busy.remove(id)

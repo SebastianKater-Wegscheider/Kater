@@ -113,14 +113,7 @@ public struct CommunityMarkers: Sendable {
             guard !Task.isCancelled, !kinds.isSubset(of: Set(result.map(\.kind))) else { break }
             guard (provider == .introDB ? introDB : theIntroDB), let url = try? request(provider) else { continue }
             do {
-                let (bytes, response) = try await HTTP.session.bytes(for: URLRequest(url: url, timeoutInterval: 4))
-                defer { bytes.task.cancel() }
-                try PlaybackIssue.check(response)
-                var data = Data()
-                for try await byte in bytes {
-                    guard data.count < 65536 else { throw PlaybackIssue.invalidData }
-                    data.append(byte)
-                }
+                let data = try await HTTP.fetch(URLRequest(url: url, timeoutInterval: 4), limit: 65_536)
                 result = try parse(data, from: provider, existing: result)
             } catch { continue }
         }

@@ -39,11 +39,27 @@ public struct TraktTitle: Codable, Sendable, Hashable {
     let season: Int?
     let episode: Int?
     public let local: Bool
+    // A server or a local NFO can also supply a TMDB ID independently of a search.
+    private let fromMatch: Bool?
+    private let fetchedAt: Date?
+
+    func discardMatch(all: Bool = false, at now: Date = .now, clearedThrough: Date? = nil) -> Bool {
+        guard local, ids["tmdb"] != nil, fromMatch != false else { return false }
+        // Old queued local TMDB IDs have no verifiable origin or acquisition date.
+        if let clearedThrough, let fetchedAt, fetchedAt <= clearedThrough { return true }
+        return all || !TMDB.isCurrent(fetchedAt, at: now)
+    }
     var kind: String { episode == nil ? "movie" : "episode" }
     var lookupType: String { episode == nil ? "movie" : "show" }
 
-    public init?(film: Film, providers: [String: String], local: Bool = false) {
+    public init?(film: Film, providers: [String: String], local: Bool = false, match: TMDB.Match? = nil) {
         var ids = TitleMatches.identifiers(providers)
+        if let match {
+            guard local, match.valid(), match.kind == (film.isEpisode ? .tv : .movie) else { return nil }
+            ids["tmdb"] = String(match.id)
+        }
+        fromMatch = local && ids["tmdb"] != nil ? match != nil : nil
+        fetchedAt = match?.fetchedAt
         if film.isEpisode {
             guard film.seriesID != nil, let s = film.seasonNumber, (0...9999).contains(s),
                 let e = film.episodeNumber, (1...99999).contains(e) else { return nil }
@@ -174,7 +190,8 @@ struct TraktClient: Sendable {
         }
         let value = try JSONDecoder().decode(Tokens.self, from: data)
         guard value.token_type.lowercased() == "bearer", Self.valid(value.access_token),
-              Self.valid(value.refresh_token), value.expires_in > 0 else { throw TraktIssue.access }
+              Self.valid(value.refresh_token), value.expires_in > 0,
+              (value.created_at + value.expires_in).isFinite else { throw TraktIssue.access }
         return TraktAccount(client: client, redirect: redirect, token: value.access_token, refresh: value.refresh_token,
                             expires: Date(timeIntervalSince1970: value.created_at + value.expires_in))
     }

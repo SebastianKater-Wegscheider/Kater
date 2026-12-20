@@ -39,6 +39,7 @@ enum Destination: String, CaseIterable, Identifiable {
     @Observable @MainActor
     final class MacNavigation: NSObject, NSWindowDelegate {
         var folder = ""
+        private(set) var libraryRequest = UUID()
         var detached = false
         var mini = false
         var videoKey = false
@@ -112,6 +113,8 @@ enum Destination: String, CaseIterable, Identifiable {
         var managing = false
 
         func open(_ destination: Destination, folder: String = "") {
+            // A sidebar shortcut opens the grid. The grid's own picker keeps its filters and stack.
+            if destination == .library && self.folder != folder { libraryRequest = UUID() }
             self.folder = folder
             self.destination = destination
             if destination == .search { searchRequest = UUID() }
@@ -157,6 +160,9 @@ enum Destination: String, CaseIterable, Identifiable {
 #endif
 
 struct Root: View {
+    #if os(iOS)
+        @Environment(\.horizontalSizeClass) private var windowWidth
+    #endif
     @Environment(\.locale) private var locale
     @Environment(Library.self) private var library
     @Environment(Playback.self) private var playback
@@ -180,10 +186,27 @@ struct Root: View {
     @State private var sheet: SourceSheet?
     @State private var incoming: CatalogueLink?
     @State private var pendingLink: CatalogueLink?
+    #if os(tvOS)
+        @State private var pendingShelf: HomeShelf.Link?
+
+        private func openShelf(_ link: HomeShelf.Link) {
+            guard playback.choice == nil, !library.selectingProfile, !library.switching, sheet == nil,
+                !library.showFiles, incoming == nil else { return }
+            guard let film = TVTopShelf.resolve(link, in: library), let account = library.account(for: film) else {
+                library.actionError = "This title is no longer available on the Home Screen."
+                return
+            }
+            if link.play {
+                playback.play(.film(film, account))
+            } else {
+                incoming = CatalogueLink(action: .open, connection: account.id, item: film.itemID)
+            }
+        }
+    #endif
     @State private var dropped: URL?
     @AppStorage("setup.hasConnectedSource") private var hasConnectedSource = false
     private var firstSetup: Bool {
-        library.restored && !hasConnectedSource && library.accounts.isEmpty && library.issues.isEmpty
+        library.restored && !hasConnectedSource && library.accounts.isEmpty && library.issues.isEmpty && !library.hasListening
     }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var entered = false
@@ -200,11 +223,14 @@ struct Root: View {
         playback.choice != nil && playback.issue == nil && !entered
     }
 
-    @ViewBuilder var body: some View {
-        if library.selectingProfile {
-            NavigationStack { HouseholdView() }
-        } else {
-            content.id(library.profile.id)
+    var body: some View {
+        ZStack {
+            if library.selectingProfile {
+                NavigationStack { HouseholdView() }
+            } else {
+                content.id(library.profile.id)
+            }
+            KaterLaunch(ready: library.restored || library.selectingProfile)
         }
     }
 
@@ -213,7 +239,7 @@ struct Root: View {
             Group {
                 if firstSetup {
                     FirstSetup(manage: manage)
-                } else {
+                } else if library.restored {
                     navigation
                 }
             }
@@ -261,6 +287,12 @@ struct Root: View {
             if !Task.isCancelled && playback.ready { entered = true }
         }
         #if os(iOS)
+            .onChange(of: library.hasListening, initial: true) { _, enabled in
+                if enabled {
+                    hasConnectedSource = true
+                    if library.restored && library.accounts.isEmpty { destination = .library }
+                }
+            }
             .onChange(of: playback.firstPicture) { _, start in
                 if playback.ready && start == playback.startedAt { entered = true }
             }
@@ -288,26 +320,55 @@ struct Root: View {
                 }
             #endif
         .onOpenURL { url in
+            #if os(tvOS)
+                if let shelf = HomeShelf.Link(url) {
+                    if library.restored { openShelf(shelf) }
+                    else if !library.selectingProfile && !library.switching { pendingShelf = shelf }
+                    return
+                }
+            #endif
             guard let link = CatalogueLink(url), !library.selectingProfile, !library.switching, playback.choice == nil,
                 sheet == nil, !library.showFiles, incoming == nil else { return }
             if library.restored { incoming = link } else { pendingLink = link }
         }
         .onChange(of: library.restored) { _, restored in
+            #if os(iOS)
+                if restored, library.hasListening, library.accounts.isEmpty { destination = .library }
+            #endif
             if restored && !library.selectingProfile { incoming = pendingLink }
             pendingLink = nil
-        }
-        .onChange(of: library.selectingProfile) { _, locked in
-            if locked { pendingLink = nil; incoming = nil; sheet = nil }
-        }
-        .sheet(item: $incoming) { link in
-            LinkedTitle(link: link)
-            #if os(macOS)
-                .frame(minWidth: 630, minHeight: 520)
+            #if os(tvOS)
+                if restored, let pendingShelf { openShelf(pendingShelf) }
+                pendingShelf = nil
             #endif
         }
+        .onChange(of: library.selectingProfile) { _, locked in
+            #if os(tvOS)
+                if locked { pendingShelf = nil }
+            #endif
+            if locked { pendingLink = nil; incoming = nil; sheet = nil }
+        }
+        #if os(tvOS)
+            .fullScreenCover(item: $incoming) { link in
+                LinkedTitle(link: link)
+                    .preferredColorScheme(.dark)
+                    .background(Color.black.ignoresSafeArea())
+            }
+        #else
+            .sheet(item: $incoming) { link in
+                LinkedTitle(link: link)
+                #if os(macOS)
+                    .frame(minWidth: 630, minHeight: 520)
+                #endif
+            }
+        #endif
         .sheet(item: $sheet) { selected in
             SourcesView(initial: selected.source, firstSetup: selected.firstSetup)
-                .preferredColorScheme(selected.firstSetup ? .dark : nil)
+                #if os(iOS)
+                    .preferredColorScheme(selected.firstSetup && UIDevice.current.userInterfaceIdiom != .phone ? .dark : nil)
+                #else
+                    .preferredColorScheme(selected.firstSetup ? .dark : nil)
+                #endif
                 #if os(macOS)
                     .frame(width: 520, height: 570)
                 #endif
@@ -326,6 +387,19 @@ struct Root: View {
         sheet = SourceSheet(source: value, firstSetup: firstSetup)
     }
 
+    #if os(macOS)
+        private func libraryShortcut(_ item: MediaCollection, symbol: String) -> some View {
+            let active = mac.destination == .library && mac.folder == item.id
+            return Button {
+                mac.open(.library, folder: item.id)
+            } label: {
+                Label(item.name, systemImage: active ? symbol + ".fill" : symbol)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(active ? .isSelected : [])
+        }
+    #endif
+
     @ViewBuilder private var navigation: some View {
         #if os(macOS)
             @Bindable var mac = mac
@@ -336,27 +410,12 @@ struct Root: View {
                     }
                     if !library.folders.isEmpty {
                         Section("Libraries", isExpanded: $librariesOpen) {
-                            ForEach(library.folders) { item in
-                                Button {
-                                    mac.open(.library, folder: item.id)
-                                } label: {
-                                    Label(
-                                        item.name,
-                                        systemImage: mac.folder == item.id && mac.destination == .library
-                                            ? "folder.fill" : "folder")
-                                }.buttonStyle(.plain)
-                            }
+                            ForEach(library.folders) { libraryShortcut($0, symbol: "folder") }
                         }
                     }
                     if !library.boxSets.isEmpty {
                         Section("Collections", isExpanded: $setsOpen) {
-                            ForEach(library.boxSets) { item in
-                                Button {
-                                    mac.open(.library, folder: item.id)
-                                } label: {
-                                    Label(item.name, systemImage: "square.stack")
-                                }.buttonStyle(.plain)
-                            }
+                            ForEach(library.boxSets) { libraryShortcut($0, symbol: "square.stack") }
                         }
                     }
                     Section("Sources") {
@@ -384,16 +443,14 @@ struct Root: View {
             } detail: {
                 NavigationStack {
                     Browse(
-                        initialFolder: mac.folder, destination: mac.destination, manage: manage,
+                        destination: mac.destination, manage: manage,
                         searchRequest: mac.searchRequest
                     )
                     .navigationTitle(inline ? playback.choice?.title ?? "Kater" : locale.label(mac.destination.rawValue))
-                }.id(mac.destination.rawValue + mac.folder)
+                }.id(mac.destination).id(mac.libraryRequest)
             }
         #else
-            if !library.restored {
-                ProgressView()
-            } else if library.accounts.isEmpty && library.issues.isEmpty {
+            if library.accounts.isEmpty && library.issues.isEmpty && !library.hasListening {
                 // All tabs would otherwise present identical setup screens. Give
                 // the source choices the full area, including on compact phones.
                 Browse(destination: .home, manage: manage)
@@ -410,30 +467,179 @@ struct Root: View {
                                         .navigationTitle(LocalizedStringKey(tab.rawValue))
                                     #endif
                             }
+                            #if os(iOS)
+                                .environment(\.horizontalSizeClass, windowWidth)
+                                .padding(.top, windowWidth == .regular && tab != .search ? 14 : 0)
+                            #endif
                         }
                     }
                 }
                 .tabViewStyle(.sidebarAdaptable)
-                #if os(tvOS)
+                #if os(iOS)
+                    // Only the tab strip uses the bottom placement. Each stack keeps its real window width.
+                    .environment(\.horizontalSizeClass, .compact)
+                    .modifier(ListeningAccessory(audio: library.listening))
+                #elseif os(tvOS)
                     .preferredColorScheme(.dark)
                     .modifier(TVSidebar())
+                    .modifier(TVGuideLayer())
                 #endif
             }
         #endif
     }
 }
 
+#if os(iOS)
+/// The first decision is where to look. Show individual providers on demand.
+private struct PhoneFirstSetup: View {
+    @Environment(Library.self) private var library
+    @Environment(\.verticalSizeClass) private var height
+    @State private var addingAudiobookshelf = false
+    let manage: (Source?) -> Void
+
+    var body: some View {
+        NavigationStack {
+            GeometryReader { space in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 16)
+                        if height != .compact {
+                            Image("KaterMark")
+                                .resizable().scaledToFit()
+                                .frame(width: 122, height: 122)
+                                .frame(height: 84)
+                                .padding(.bottom, 14)
+                                .accessibilityHidden(true)
+                        }
+                        Text("Kater")
+                            .font(.largeTitle.bold())
+                            .accessibilityAddTraits(.isHeader)
+                        Text("Choose your first source.")
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.top, 6)
+                            .accessibilityIdentifier("welcome.introduction")
+                        choices.padding(.top, height == .compact ? 20 : 36)
+                        Spacer(minLength: 24)
+                        PrivacyButton(title: "Privacy")
+                            .font(.footnote)
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.secondary)
+                            .padding(.bottom, 12)
+                    }
+                    .frame(maxWidth: 480, minHeight: space.size.height)
+                    .padding(.horizontal, 24)
+                    .frame(maxWidth: .infinity)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Profiles & Settings", systemImage: "gearshape") { manage(nil) }
+                        .accessibilityIdentifier("welcome.settings")
+                }
+            }
+        }
+        .sheet(isPresented: $addingAudiobookshelf) {
+            NavigationStack {
+                ListeningConnection(audio: library.listening, standalone: true) {
+                    addingAudiobookshelf = false
+                }
+            }
+        }
+    }
+
+    private var choices: some View {
+        VStack(spacing: 0) {
+            Menu {
+                Button("Jellyfin") { manage(.jellyfin) }.accessibilityIdentifier("welcome.Jellyfin")
+                Button("Emby") { manage(.emby) }.accessibilityIdentifier("welcome.Emby")
+                Button("Plex") { manage(.plex) }.accessibilityIdentifier("welcome.Plex")
+                Button("Audiobookshelf") { addingAudiobookshelf = true }
+                    .accessibilityIdentifier("listening.source")
+            } label: {
+                row("Media Server", detail: "Jellyfin, Emby, Plex and more", symbol: "server.rack")
+            }
+            .accessibilityIdentifier("welcome.media")
+            Divider().padding(.leading, 56)
+            Menu {
+                Button("M3U playlist") { manage(.playlist) }
+                Button("Xtream Codes") { manage(.xtream) }
+            } label: {
+                row("Live TV", detail: "M3U playlist or Xtream Codes", symbol: "tv")
+            }
+            .accessibilityIdentifier("welcome.live")
+            Divider().padding(.leading, 56)
+            Button { library.showFiles = true } label: {
+                row("Files & Folders", detail: "On this iPhone or on the network", symbol: "folder", menu: false)
+            }
+            .accessibilityIdentifier("welcome.files")
+        }
+        .menuOrder(.fixed)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .background(Color(uiColor: .secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+
+    private func row(_ title: LocalizedStringKey, detail: LocalizedStringKey, symbol: String, menu: Bool = true) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.title3)
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                .frame(width: 26)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.headline)
+                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: menu ? "chevron.up.chevron.down" : "chevron.forward")
+                .font(.footnote.weight(.semibold))
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .frame(minHeight: 74)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+#endif
+
 /// Appears only after restoration has ruled out a saved account or a Keychain issue.
 private struct FirstSetup: View {
     @Environment(Library.self) private var library
     let manage: (Source?) -> Void
-    #if os(tvOS)
-        private let width: CGFloat = 760
-    #else
+    #if !os(tvOS)
         private let width: CGFloat = 320
     #endif
 
     var body: some View {
+        #if os(tvOS)
+            TVWelcome(manage: manage, firstSetup: true)
+                .preferredColorScheme(.dark)
+                .background(Color.black.ignoresSafeArea())
+        #elseif os(iOS)
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                PhoneFirstSetup(manage: manage)
+            } else {
+                standardSetup
+            }
+        #else
+            standardSetup
+        #endif
+    }
+
+    #if !os(tvOS)
+    private var standardSetup: some View {
         GeometryReader { space in
             ScrollView {
                 VStack(spacing: 0) {
@@ -452,19 +658,15 @@ private struct FirstSetup: View {
                             Text("Connect Jellyfin")
                                 .fontWeight(.medium)
                                 .frame(maxWidth: .infinity)
-                                #if !os(tvOS)
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 12)
-                                    .frame(minHeight: 48)
-                                    .foregroundStyle(.black)
-                                    .background(.white, in: Capsule())
-                                    .contentShape(Capsule())
-                                #endif
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 12)
+                                .frame(minHeight: 48)
+                                .foregroundStyle(.black)
+                                .background(.white, in: Capsule())
+                                .contentShape(Capsule())
                         }
                         .accessibilityIdentifier("welcome.Jellyfin")
-                        #if !os(tvOS)
-                            .buttonStyle(.plain)
-                        #endif
+                        .buttonStyle(.plain)
                         Button("Connect Emby") { manage(.emby) }
                         Button("Connect Plex") { manage(.plex) }
                             .accessibilityIdentifier("welcome.Emby")
@@ -475,24 +677,18 @@ private struct FirstSetup: View {
                             Text("Set Up Live TV").frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .accessibilityIdentifier("welcome.live")
-                        #if !os(tvOS)
-                            .buttonStyle(.plain)
-                            .foregroundStyle(.white.opacity(0.82))
-                        #endif
-                        #if !os(tvOS)
-                            Button { library.showFiles = true } label: {
-                                Label("Files & Folders", systemImage: "folder").frame(maxWidth: .infinity, minHeight: 44)
-                            }.buttonStyle(.plain)
-                        #endif
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.white.opacity(0.82))
+                        Button { library.showFiles = true } label: {
+                            Label("Files & Folders", systemImage: "folder").frame(maxWidth: .infinity, minHeight: 44)
+                        }.buttonStyle(.plain)
                         if library.profiles.count > 1 {
                             Button("Profiles & Settings") { manage(nil) }
                         }
                         PrivacyButton()
-                            #if !os(tvOS)
-                                .font(.footnote)
-                                .buttonStyle(.plain)
-                                .foregroundStyle(.white.opacity(0.75))
-                            #endif
+                            .font(.footnote)
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.white.opacity(0.75))
                     }
                     .frame(maxWidth: width)
                 }
@@ -506,6 +702,7 @@ private struct FirstSetup: View {
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
     }
+    #endif
 }
 
 #if os(macOS)
@@ -522,7 +719,9 @@ private struct FirstSetup: View {
                         playback.stop()
                         mac.open(.home)
                     }
-                    if playback.issue == nil && !playback.ready { OpeningIndicator() }
+                    if playback.issue == nil && !playback.ready && playback.choice?.isLive != true {
+                        OpeningIndicator()
+                    }
                 }
             }
             .onChange(of: playback.choice != nil) { _, active in
@@ -627,7 +826,11 @@ private struct LinkedTitle: View {
                     ContentUnavailableView("Title unavailable in this profile", systemImage: "film")
                 }
             }
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+            #if os(tvOS)
+                .onExitCommand { dismiss() }
+            #else
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+            #endif
         }
         .onChange(of: playback.choice != nil) { _, started in if started { dismiss() } }
     }

@@ -109,6 +109,8 @@ final class Playback {
     var didSelectVersion: ((Ticket) -> Void)?
     private(set) var pendingChannel: Channel?
     private var tuneRequest: Task<Void, Never>?
+    private static let channelStepDelay: Duration = .milliseconds(220)
+
     private(set) var scenes: Scenes?
     private(set) var sceneImages: SceneImages?
     private var sceneRequest: Task<Void, Never>?
@@ -421,6 +423,18 @@ final class Playback {
     var queue = PlaybackQueue()
     private var playingFromQueue = false
     private var completedCredits = false
+    #if os(tvOS)
+        private struct EpisodeHandoff {
+            let previous: Choice
+            let ticket: Ticket
+            let position: Double
+            let paused: Bool
+            let run: ViewingRun
+            let fromQueue: Bool
+            let finish: (Bool) -> Void
+        }
+        private var handoff: EpisodeHandoff?
+    #endif
     private(set) var run = ViewingRun()
     private(set) var sleepDeadline: Date?
     private(set) var sleepAtEnd = false
@@ -513,12 +527,73 @@ final class Playback {
         return playingFromQueue ? nil : following?(film)
     }
 
+    #if os(tvOS)
+        var usesEpisodeControls: Bool { ticket?.item.isEpisode == true }
+
+        func episodeAction(controls: Bool) -> TVEpisodeAction? {
+            guard usesEpisodeControls, ready, pendingSeek == nil, let film = ticket?.item else { return nil }
+            let marker = currentMarker
+            let mayAdvance = marker?.kind == "Outro" || (controls && position >= film.duration - 30)
+            return TVEpisodeAction.resolve(
+                marker: marker, position: position, duration: film.duration,
+                hasNext: mayAdvance && !stopAfterItem && upcoming != nil, controls: controls)
+        }
+
+        var nextDestination: Film? { upcoming }
+
+        // Keep the outgoing position until startup succeeds, including across retries.
+        private func beginHandoff(from previous: Choice, ticket: Ticket, complete: Bool) {
+            let seconds = position
+            handoff = EpisodeHandoff(
+                previous: previous, ticket: ticket, position: seconds, paused: paused, run: run,
+                fromQueue: playingFromQueue
+            ) { [currentHistory, traktPlayback, traktPlayID, didStop] started in
+                let end = started && complete ? ticket.item.duration : seconds
+                if let (session, title) = traktPlayback {
+                    session.observe(.stop, id: traktPlayID, title: title, seconds: end, duration: ticket.item.duration, paused: true)
+                }
+                currentHistory?.submit(.stop, ticket: ticket, seconds: end, paused: true, saveSelection: false)
+                didStop?(ticket.item)
+            }
+        }
+
+        private func finishHandoff(started: Bool) {
+            guard let pending = handoff else { return }
+            handoff = nil
+            if started, let id = choice?.filmID { queue.remove(id) }
+            pending.finish(started)
+        }
+    #endif
+
+    func leavePlayer() {
+        #if os(tvOS)
+            if let pending = handoff {
+                finishHandoff(started: false)
+                run = pending.run
+                run.cancel()
+                play(pending.previous, audio: pending.ticket.audioIndex, captions: pending.ticket.captionIndex,
+                    at: pending.position, startPaused: pending.paused, versionID: pending.ticket.mediaSource, continuing: true)
+                playingFromQueue = pending.fromQueue
+                return
+            }
+        #endif
+        stop()
+    }
+
     var creditsNext: Film? {
         guard let marker = currentMarker, !marker.community, marker.kind == "Outro", let film = ticket?.item, !stopAfterItem,
             ViewingRun.countsDuringCredits(marker, mode: SkipMode.mode(for: "Outro"), duration: film.duration,
                 position: position, rate: speed, seconds: countdownSeconds)
         else { return nil }
         return upcoming
+    }
+
+    private var waitForCreditsAction: Bool {
+        if stopAfterItem { return true }
+        #if os(tvOS)
+            if usesEpisodeControls { return upcoming != nil }
+        #endif
+        return upcoming != nil && ViewingPreferences.autoplayEnabled
     }
 
     func cancelAutoplay() { run.cancel() }
@@ -562,8 +637,12 @@ final class Playback {
         _ selection: Choice, audio: Int? = nil, captions: Int? = nil, at seconds: Double? = nil,
         startPaused: Bool = false, explicitSelection: Bool = false, afterInterruption: Bool = false,
         versionID: String? = nil, copyFallback: Bool = false, useAVTransport: Bool = false, preferMPV: Bool = false,
-        requestedAt: ContinuousClock.Instant = .now, continuing: Bool = false
+        requestedAt: ContinuousClock.Instant = .now, continuing: Bool = false,
+        openAfter: ContinuousClock.Instant? = nil
     ) {
+        #if os(iOS)
+            library?.listening.stop()
+        #endif
         holdForDoubleSpeed(false)
         let replaced: Film?
         if began, case .film(let previous, _) = choice {
@@ -576,6 +655,12 @@ final class Playback {
             replaced = nil
         }
         let sameTitle = selection.filmID != nil && choice?.filmID == selection.filmID
+        #if os(tvOS)
+            if !sameTitle && !continuing { finishHandoff(started: false) }
+            let switchingEpisode = handoff != nil
+        #else
+            let switchingEpisode = false
+        #endif
         if !sameTitle {
             if case .film(let film, _) = selection { speed = savedSpeed?(film) ?? 1 }
             else { speed = 1 }
@@ -583,7 +668,7 @@ final class Playback {
             if !continuing { run = ViewingRun() }
             if let id = selection.filmID {
                 playingFromQueue = queue.items.contains { $0.id == id }
-                queue.remove(id)
+                if !switchingEpisode { queue.remove(id) }
             } else {
                 playingFromQueue = false
                 if sleepAtEnd { setSleepTimer() }
@@ -599,7 +684,7 @@ final class Playback {
         #endif
         let old = shutdown(sameTitle: sameTitle)
         if !sameTitle { traktPlayID = UUID() }
-        if let replaced { didStop?(replaced) }
+        if let replaced, !switchingEpisode { didStop?(replaced) }
         generation = UUID()
         let id = generation
         choice = selection
@@ -622,6 +707,9 @@ final class Playback {
             guard !Task.isCancelled, generation == id else { return }
             var hlsAlternative: Channel?
             do {
+                // During a switch cancel the stale operation immediately. Let its
+                // teardown count towards the quiet interval before opening another URL.
+                if let openAfter { try await Task.sleep(until: openAfter, clock: .continuous) }
                 #if DEBUG && targetEnvironment(simulator)
                     if ProcessInfo.processInfo.arguments.contains("--local-fixtures"),
                         ProcessInfo.processInfo.arguments.contains("--slow-open")
@@ -737,6 +825,9 @@ final class Playback {
                     if file.download == nil { self.captions = file.captions }
                     if let duration = mpv?.duration { ticket = ticket?.withFileDuration(duration) }
                 }
+                #if os(tvOS)
+                    finishHandoff(started: true)
+                #endif
                 ready = true
                 reconnecting = false
                 if case .channel(let channel, _) = selection, channel.id != tunedID {
@@ -859,9 +950,8 @@ final class Playback {
                     }
                     if let marker = currentMarker, let film = ticket?.item,
                         SkipMode.mode(for: marker.kind) == .automatic,
-                        // Terminal credits with a successor use the cancellable countdown.
-                        !(marker.kind == "Outro" && marker.end >= film.duration
-                            && (stopAfterItem || (upcoming != nil && ViewingPreferences.autoplayEnabled))),
+                        // Leave the final credits to the next button or the cancellable countdown.
+                        !(marker.isFinalCredits(duration: film.duration) && waitForCreditsAction),
                         let target = skipped.automaticTarget(
                             for: marker, at: time, duration: film.duration, playing: !stopped, seeking: pendingSeek != nil)
                     {
@@ -898,9 +988,16 @@ final class Playback {
                 guard !Task.isCancelled, generation == id else { return }
                 versionChoice = error as? VersionChoiceRequired
                 audioChoice = error as? AudioChoiceRequired
+                #if os(tvOS) && !KATER_AV_ONLY
+                    let displayTimeout = error is MPVSession.DisplaySwitchTimeout
+                    let reason = displayTimeout ? PlaybackIssue.startupTimeout : error as? PlaybackIssue
+                #else
+                    let displayTimeout = false
+                    let reason = error as? PlaybackIssue
+                #endif
                 let failure: PlaybackIssue =
                     versionChoice != nil ? .versionRequired :
-                    audioChoice == nil ? (error as? PlaybackIssue ?? .offline) : .audioConversionRequired
+                    audioChoice == nil ? (reason ?? .offline) : .audioConversionRequired
                 // Only a decoder/startup failure can try another route. A fresh tune
                 // closes the original input and checks the provider again.
                 if !began, failure == .unsupported || failure == .startupTimeout || failure == .unavailableAudio,
@@ -930,7 +1027,7 @@ final class Playback {
                 }
                 // Only an unchanged stream-copy retry is allowed. Never turn
                 // an MPV startup error into an automatic conversion request.
-                if !began, !copyFallback, ViewingPreferences.policy != .directOnly,
+                if !began, !copyFallback, !displayTimeout, ViewingPreferences.policy != .directOnly,
                     let active = ticket, active.engine == .mpv, active.canRepackage,
                     failure == .unsupported || failure == .startupTimeout || failure == .unavailableAudio
                 {
@@ -1294,15 +1391,40 @@ final class Playback {
         play(choice, at: seconds, startPaused: paused, versionID: version.id)
     }
 
-    func queueChannel(_ target: Channel, account: Account) {
+    var displayedChannel: Channel? {
+        guard case .channel(let channel, _) = choice else { return nil }
+        return pendingChannel ?? channel
+    }
+
+    var canStep: Bool { choice?.isLive == true && channelOrder.canStep }
+
+    func step(forward: Bool, in library: Library) {
+        guard let channel = displayedChannel,
+            let id = channelOrder.neighbour(of: channel.id, forward: forward),
+            let target = library.stations[id], let account = library.account(for: target)
+        else { return }
+        queueChannel(target, account: account, stepping: true)
+    }
+
+    func queueChannel(_ target: Channel, account: Account, stepping: Bool = false) {
         tuneRequest?.cancel()
+        tuneRequest = nil
         pendingChannel = nil
-        guard case .channel(let current, _) = choice, current.id != target.id || current.url != target.url else { return }
-        if !ready { play(.channel(target, account)); return }
-        pendingChannel = target
+        guard case .channel(let current, _) = choice else { return }
+        // A provider fallback can change a station's URL. Stepping back to
+        // that station keeps its working route. Explicit replay picks use the URL.
+        if current.id == target.id && (stepping || current.url == target.url) { return }
         let requestedAt = ContinuousClock.now
+        let deadline = requestedAt + Self.channelStepDelay
+        guard stepping && ready else {
+            play(.channel(target, account), requestedAt: requestedAt, openAfter: stepping ? deadline : nil)
+            return
+        }
+        // Keep the picture and sound until the viewer settles. Reversing back
+        // to the current station above cancels the preview without a restart.
+        pendingChannel = target
         tuneRequest = Task { [weak self] in
-            do { try await Task.sleep(for: .milliseconds(95)) } catch { return }
+            do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
             guard !Task.isCancelled, let self, self.pendingChannel?.id == target.id else { return }
             self.play(.channel(target, account), requestedAt: requestedAt)
         }
@@ -1463,7 +1585,11 @@ final class Playback {
             } else if currentTime.isFinite, currentTime >= 0 {
                 position = currentTime
             }
-            report(.stop, restarting: sameTitle)
+            #if os(tvOS)
+                if handoff == nil { report(.stop, restarting: sameTitle) }
+            #else
+                report(.stop, restarting: sameTitle)
+            #endif
             began = false
         }
         traktPlayback = nil
@@ -1527,7 +1653,16 @@ final class Playback {
             let account = owner?(next) ?? (current.owns(next.id) ? current : nil)
         else { return }
         if let sleepDeadline, sleepDeadline <= .now { stop(); return }
-        if automatic && nextEpisode == nil && creditsNext != nil {
+        #if os(tvOS)
+            if nextEpisode == nil, usesEpisodeControls, let choice, let ticket {
+                guard case .next(let marker) = episodeAction(controls: true) else { return }
+                beginHandoff(from: choice, ticket: ticket, complete: marker != nil)
+            }
+            let deferCompletion = handoff != nil
+        #else
+            let deferCompletion = false
+        #endif
+        if automatic && !deferCompletion && nextEpisode == nil && creditsNext != nil {
             // Terminal credits advanced by the countdown count as completing this item.
             completedCredits = true
         }
@@ -1544,6 +1679,9 @@ final class Playback {
     }
 
     func stop() {
+        #if os(tvOS)
+            finishHandoff(started: false)
+        #endif
         holdForDoubleSpeed(false)
         setSleepTimer()
         generation = UUID()

@@ -38,6 +38,7 @@ struct FilesBrowser: View {
     @State private var identification: Identification?
     @State private var hasToken = false
     @State private var forgetToken = false
+    @State private var clearingMatches = false
     @Environment(\.openURL) private var openURL
     private struct Handoff {
         let location: FileLibrary
@@ -106,19 +107,34 @@ struct FilesBrowser: View {
                     }.disabled(work != nil)
                 }
                 if !library.fileLibraries.isEmpty { addLocation }
-                if hasToken {
+                if hasToken || library.hasTMDBMatches {
                     Section("TMDB") {
-                        Button("Forget TMDB Token", role: .destructive) { forgetToken = true }
-                            .confirmationDialog("Forget the TMDB token for this profile?", isPresented: $forgetToken,
-                                                titleVisibility: .visible) {
-                                Button("Forget TMDB Token", role: .destructive) {
-                                    Task {
-                                        do { try await library.rememberTMDB(nil); hasToken = false }
-                                        catch { message = PlaybackIssue.keychain.localizedDescription }
+                        if library.hasTMDBMatches {
+                            Button("Clear All TMDB Matches", role: .destructive) { clearingMatches = true }
+                                .disabled(work != nil)
+                                .confirmationDialog("Clear all saved TMDB matches for this profile?",
+                                    isPresented: $clearingMatches, titleVisibility: .visible) {
+                                    Button("Clear All TMDB Matches", role: .destructive) {
+                                        library.removeTMDBMatches(all: true)
                                     }
+                                    Button("Cancel", role: .cancel) {}
+                                } message: {
+                                    Text("Pending Trakt transfers using these matches will also be removed. Your files, edits, favourites and progress will stay. This cannot remove activity already sent to Trakt.")
                                 }
-                                Button("Cancel", role: .cancel) {}
-                            }
+                        }
+                        if hasToken {
+                            Button("Forget TMDB Token", role: .destructive) { forgetToken = true }
+                                .confirmationDialog("Forget the TMDB token for this profile?", isPresented: $forgetToken,
+                                                    titleVisibility: .visible) {
+                                    Button("Forget TMDB Token", role: .destructive) {
+                                        Task {
+                                            do { try await library.rememberTMDB(nil); hasToken = false }
+                                            catch { message = PlaybackIssue.keychain.localizedDescription }
+                                        }
+                                    }
+                                    Button("Cancel", role: .cancel) {}
+                                }
+                        }
                     }
                 }
             }
@@ -667,7 +683,7 @@ private struct IdentifyFile: View {
             Form {
                 Section {
                     Image("TMDB").resizable().scaledToFit().frame(width: 110).accessibilityLabel("TMDB")
-                    Text("This product uses the TMDB API but is not endorsed or certified by TMDB.")
+                    Text(verbatim: "This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.")
                         .font(.footnote)
                     Text(verbatim: video.title).font(.headline)
                     if let match = location?.index.choices[video.id]?.match {
@@ -683,7 +699,7 @@ private struct IdentifyFile: View {
                     Text(verbatim: video.folder.isEmpty ? location?.name ?? "" : video.folder)
                         .font(.footnote).privacySensitive()
                 } footer: {
-                    Text("Subfolders stay private. Search sends the title below, category and language to TMDB. A saved match remains available offline. Existing local descriptions and title edits take priority.")
+                    Text("Search sends this title, category and language to TMDB. Subfolders need separate permission. Matches work offline for up to 180 days. Local descriptions and title edits take priority.")
                 }
                 if allowed {
                     Section("Search TMDB") {
@@ -734,6 +750,13 @@ private struct IdentifyFile: View {
             language = library.presentation.language ?? "en-US"
             if let saved = try? await library.tmdbToken() { token = saved; remember = true }
         }
+        .task(id: results.first?.fetchedAt) {
+            guard let first = results.first else { return }
+            while first.valid() {
+                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+            }
+            if !Task.isCancelled { results = []; selected = nil }
+        }
         .onChange(of: kind) { results = [] }
         .onChange(of: language) { results = [] }
         .onChange(of: query) { results = [] }
@@ -749,7 +772,7 @@ private struct IdentifyFile: View {
     }
 
     private func save(_ value: TMDB.Match?) {
-        guard var latest = location, value == nil || latest.index.allowsIdentification(video) else { return }
+        guard var latest = location, value == nil || (value?.valid() == true && latest.index.allowsIdentification(video)) else { return }
         latest.index.choices[video.id, default: .init()].match = value
         library.store(latest)
         dismiss()

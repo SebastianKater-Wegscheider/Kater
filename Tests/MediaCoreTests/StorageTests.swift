@@ -170,6 +170,40 @@ func temporaryConnectionLeavesNoStorage() async throws {
 
 private struct Interruption: Error {}
 
+@Test(.enabled(if: storageFixtures)) @MainActor
+func interruptedDownloadRemovalIsRetriedOnlyForSignedOutConnections() async throws {
+    let fixture = LegacyLibrary()
+    defer { fixture.cleanup() }
+    try fixture.seed()
+    let vault = Vault(service: fixture.service)
+    try await vault.migrate()
+    let expired = UUID()
+    for id in [expired, fixture.jellyfin] {
+        let base = fixture.directory.appending(component: id.uuidString)
+        let folder = base.appendingPathExtension("downloads")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for file in ["movie.mp4", "interrupted.partial"] {
+            try Data("fixture".utf8).write(to: folder.appending(component: file))
+        }
+        try Data().write(to: base.appendingPathExtension("pending-removal"))
+    }
+    let unrelated = fixture.directory.appending(component: "unknown.pending-removal")
+    try Data().write(to: unrelated)
+    let cold = Vault(service: fixture.service)
+    _ = try await cold.connectionIDs()
+    let active = try await cold.downloadDirectory(fixture.jellyfin)
+    for file in ["movie.mp4", "interrupted.partial"] {
+        #expect(try Data(contentsOf: active.appending(component: file)) == Data("fixture".utf8))
+    }
+    #expect(FileManager.default.fileExists(atPath: unrelated.path))
+    for suffix in ["downloads", "pending-removal"] {
+        let path = fixture.directory.appending(component: expired.uuidString).appendingPathExtension(suffix)
+        #expect(!FileManager.default.fileExists(atPath: path.path))
+    }
+    try await cold.remove(connection: fixture.jellyfin)
+    #expect(!FileManager.default.fileExists(atPath: active.path))
+}
+
 @Test(.enabled(if: storageFixtures), arguments: Vault.MigrationStep.allCases) @MainActor
 func migrationResumes(after interruption: Vault.MigrationStep) async throws {
     let fixture = LegacyLibrary()
@@ -278,6 +312,14 @@ func scopedConnectionsSurviveRestart() async throws {
         secret: "replacement", userID: a.userID, id: a.id)
     let current = try #require(try await cold.restore(connection: a.id))
     try await cold.save(renewal, shelf: current.1, replacing: a.id)
+    await #expect(throws: PlaybackIssue.rejected) { try await cold.update(a, shelf: Shelf()) }
+    #expect(try await cold.restore(connection: a.id)?.1.films.first?.itemID == "42")
+    try await cold.rename(connection: a.id, to: "Renamed")
+    try await cold.update(renewal, shelf: current.1)
+    #expect(try await cold.restore(connection: a.id)?.0.name == "Renamed")
+    let otherList = try Account(source: .playlist, address: guideB.address.absoluteString, id: guideA.id)
+    await #expect(throws: PlaybackIssue.rejected) { try await cold.saveFavourites([], for: otherList) }
+    #expect(try await cold.restore(connection: guideA.id)?.1.favourites.count == 1)
     #expect(FileManager.default.fileExists(atPath: dirA.appending(component: "42.mp4").path))
     try await cold.remove(connection: a.id)
     #expect(!FileManager.default.fileExists(atPath: dirA.path))

@@ -82,6 +82,56 @@ private func entry(
     #expect(Catalogue([first, second], nextIDs: [second.id]).nextUp.isEmpty)
 }
 
+@Test func recentAdditionsUsePlayableDatesAcrossHomeAndLibrary() throws {
+    let account = try Account(source: .jellyfin, address: "https://example.invalid")
+    let json = """
+        [
+          {"Id":"1","Type":"Episode","SeriesId":"sea","IndexNumber":1,"DateCreated":"2024-01-01T10:00:00Z",
+           "UserData":{"PlaybackPositionTicks":900000000,"LastPlayedDate":"2030-01-01T00:00:00Z"}},
+          {"Id":"3","Type":"Episode","SeriesId":"sea","IndexNumber":3,"DateCreated":"2025-03-03T10:00:00Z"},
+          {"Id":"2","Type":"Episode","SeriesId":"sea","IndexNumber":2,"DateCreated":"2026-03-03T10:00:00.0012000Z"},
+          {"Id":"4","Type":"Episode","SeriesId":"lake","IndexNumber":1,"DateCreated":"2026-03-03T10:00:00Z"},
+          {"Id":"5","Type":"Movie","ProductionYear":1987,"DateCreated":"2026-03-03T10:00:00.001Z"},
+          {"Id":"6","Type":"Movie","ProductionYear":2026,"DateCreated":"2026-03-03T11:00:00+02:00"},
+          {"Id":"7","Type":"Movie","PremiereDate":"2027-01-01T00:00:00Z","DateModified":"2027-03-01T00:00:00Z"},
+          {"Id":"8","Type":"Episode","SeriesId":"other","IndexNumber":1,"DateCreated":"unknown"}
+        ]
+        """
+    let items = try JSONDecoder().decode([Jellyfin.Item].self, from: Data(json.utf8)).map { $0.film(account) }
+    let metadata = TitleMetadata(genres: [], people: [], rating: nil, year: nil, logo: nil,
+        added: "2025-12-01T00:00:00Z", alias: nil)
+    let catalogue = Catalogue(items)
+    #expect(catalogue.recentlyAdded.map(\.itemID) == ["sea", "5", "lake", "6"])
+    #expect(catalogue.movies.count == 3 && catalogue.shows.count == 3)
+    #expect(catalogue.title(for: items[2])?.suggested.itemID == "1")
+    #expect(catalogue.following(items[0])?.itemID == "2")
+    for fields in [[:], [account.mediaID("sea"): metadata, account.mediaID("5"): metadata]] {
+        let home = LibraryDiscovery(catalogue: catalogue, films: items, metadata: fields, scoped: true)
+        #expect(home.shows.map(\.itemID) == ["sea", "lake"])
+        #expect(home.movies.map(\.itemID) == ["5", "6"])
+        #expect(home.episodes.map(\.itemID) == ["2", "4", "3", "1"])
+    }
+}
+
+@Test func recentAdditionsKeepIndependentLimitsAndStableTies() {
+    let movies = (1...25).map { number in
+        var movie = entry("a/movie\(number)")
+        movie.added = "2026-01-02"
+        return movie
+    }
+    var earlier = entry("a/1", episode: "S1 E1")
+    earlier.added = "2026-01-01"
+    var later = entry("b/1", episode: "S1 E1")
+    later.added = "2026-01-03"
+    let items = [earlier, later] + movies.reversed()
+    let catalogue = Catalogue(items)
+    let home = LibraryDiscovery(catalogue: catalogue, films: items, scoped: true)
+    #expect(catalogue.recentlyAdded.count == 24)
+    #expect(home.movies.map(\.artwork) == Array(movies.prefix(18)))
+    #expect(home.shows.map(\.artwork) == [later, earlier])
+    #expect(home.episodes == [later, earlier])
+}
+
 @Test func skipMarkersRespectBoundsAndIgnoreUnknownKinds() throws {
     let json = Data(
         #"[{"Type":"Intro","StartTicks":10000000,"EndTicks":50000000},{"Type":"Unknown","StartTicks":0,"EndTicks":30000000},{"Type":"Preview","StartTicks":0,"EndTicks":30000000},{"Type":"Recap","StartTicks":0,"EndTicks":30000000}]"#
@@ -148,6 +198,38 @@ private func entry(
     #expect(MediaSegment.playbackMarkers([recap], scenes: scenes, duration: 60) == [recap])
 }
 
+@Test func tvEpisodeActionsPreserveGapsAndExtraScenes() {
+    func action(_ marker: MediaSegment?, _ time: Double, next: Bool = true, controls: Bool = false) -> TVEpisodeAction? {
+        TVEpisodeAction.resolve(marker: marker, position: time, duration: 90, hasNext: next, controls: controls)
+    }
+    let recap = MediaSegment(kind: "Recap", startTicks: 0, endTicks: 120_000_000)
+    let intro = MediaSegment(kind: "Intro", startTicks: 170_000_000, endTicks: 290_000_000)
+    let middle = MediaSegment(kind: "Outro", startTicks: 640_000_000, endTicks: 730_000_000)
+    let credits = MediaSegment(kind: "Outro", startTicks: 560_000_000, endTicks: 900_000_000)
+    #expect(action(recap, 0, next: false) == .skip(recap))
+    #expect(action(recap, 12) == nil)
+    #expect(action(intro, 15) == nil)
+    #expect(action(intro, 17) == .skip(intro))
+    #expect(action(middle, 69, controls: true) == .skip(middle))
+    #expect(action(middle, 73) == nil)
+    #expect(action(credits, 56) == .next(credits))
+    #expect(action(credits, 88, next: false, controls: true) == nil)
+    #expect(action(credits, 90, controls: true) == nil)
+    #expect(action(MediaSegment(kind: "Outro", startTicks: 0, endTicks: 900_000_000), 40) == nil)
+}
+
+@Test func tvEpisodeFallbackIsManualAndBounded() {
+    func action(_ time: Double, _ controls: Bool, duration: Double = 90, next: Bool = true) -> TVEpisodeAction? {
+        TVEpisodeAction.resolve(marker: nil, position: time, duration: duration, hasNext: next, controls: controls)
+    }
+    #expect(action(59.99, true) == nil)
+    #expect(action(60, true) == .next(nil))
+    #expect(action(89, false) == nil)
+    #expect(action(89, true, next: false) == nil)
+    #expect(action(29, true, duration: 30) == nil)
+    #expect(action(89, true, duration: .nan) == nil)
+}
+
 @Test func autoplayHonoursCreditsBoundariesAndMode() {
     let credits = MediaSegment(kind: "Outro", startTicks: 100_000_000, endTicks: 600_000_000)
     func counts(_ mode: SkipMode, _ position: Double, duration: Double = 60, rate: Double = 1) -> Bool {
@@ -161,6 +243,9 @@ private func entry(
     #expect(!counts(.manual, 51, rate: 0.5))
     #expect(!counts(.off, 59))
     #expect(!counts(.automatic, 58, duration: 61))
+    #expect(counts(.automatic, 58, duration: 60.0008))
+    #expect(!counts(.automatic, 58, duration: 60.002))
+    #expect(TVEpisodeAction.resolve(marker: credits, position: 58, duration: 60.0008, hasNext: true, controls: false) == .next(credits))
     #expect(!counts(.automatic, 60))
     let whole = MediaSegment(kind: "Outro", startTicks: 0, endTicks: 600_000_000)
     #expect(!ViewingRun.countsDuringCredits(

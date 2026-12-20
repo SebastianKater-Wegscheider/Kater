@@ -19,6 +19,14 @@ struct PlayerBrowser: View {
         let count: Int
     }
 
+    private var stillWidth: CGFloat {
+        #if os(tvOS)
+            148
+        #else
+            98
+        #endif
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -67,12 +75,17 @@ struct PlayerBrowser: View {
                             HStack(spacing: 12) {
                                 if !type.isAccessibilitySize {
                                     Artwork(film: episode, still: true)
-                                        .aspectRatio(16.0 / 9, contentMode: .fit).frame(width: 98)
+                                        .aspectRatio(16.0 / 9, contentMode: .fit).frame(width: stillWidth)
                                         .overlay(alignment: .bottom) { WatchProgress(film: episode) }
                                         .clipShape(RoundedRectangle(cornerRadius: 8))
                                 }
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(episode.title).font(.headline)
+                                    Text(episode.title)
+                                        #if os(tvOS)
+                                            .font(.body.weight(.semibold)).lineLimit(2)
+                                        #else
+                                            .font(.headline)
+                                        #endif
                                     Text(
                                         [episode.episode, current ? locale.label("Playing") : locale.runningTime(episode)]
                                             .compactMap { $0 }.joined(separator: " · ")
@@ -160,7 +173,12 @@ struct PlayerBrowser: View {
                         StationMark(channel: station)
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
-                                Text(station.name).font(.headline)
+                                Text(station.name)
+                                    #if os(tvOS)
+                                        .font(.body.weight(.semibold)).lineLimit(2)
+                                    #else
+                                        .font(.headline)
+                                    #endif
                                 if library.isFavourite(station) { Image(systemName: "star.fill").foregroundStyle(.yellow) }
                             }
                             if let account = library.account(for: station) {

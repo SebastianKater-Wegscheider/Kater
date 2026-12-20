@@ -81,6 +81,11 @@ public final class ProgressJournal {
 
     public var keepsOnDisk: Bool { vault != nil && !storageFailed }
     public var needsRetry: Bool { positions.contains { $0.remote == nil } }
+    public var protectedItems: Set<String> {
+        var items = Set(records.keys)
+        if let activeItem { items.insert(activeItem) }
+        return items
+    }
 
     public convenience init(account: Account, vault: Vault?) {
         self.init(server: account.source == .plex ? PlexServer(account) : Jellyfin(account), accountID: account.id, vault: vault)

@@ -91,17 +91,15 @@ public struct LibraryDiscovery: Sendable {
         let titles = catalogue.movies + catalogue.shows
         genres = Set(metadata.values.flatMap(\.genres)).sorted()
         years = Set(titles.compactMap { metadata[key($0)]?.year ?? $0.year }).sorted(by: >)
-        func newest(_ input: [Catalogue.Title]) -> [Catalogue.Title] {
-            Array(
-                input.sorted {
-                    (metadata[key($0)]?.added ?? $0.artwork.added ?? "")
-                        > (metadata[key($1)]?.added ?? $1.artwork.added ?? "")
-                }.prefix(18))
-        }
-        movies = newest(catalogue.movies)
-        shows = newest(catalogue.shows)
+        movies = catalogue.recentMovies
+        shows = catalogue.recentShows
         let allEpisodes = films.filter(\.isEpisode)
-        episodes = Array(allEpisodes.sorted { ($0.added ?? "") > ($1.added ?? "") }.prefix(18))
+        episodes = allEpisodes.compactMap { film in
+            film.addedDate.map { (film, $0) }
+        }.sorted {
+            if $0.1 != $1.1 { return $0.1 > $1.1 }
+            return $0.0.id < $1.0.id
+        }.prefix(18).map(\.0)
         titleKeys = titles.map { title in
             let names = metadata[key(title)]
             let aliases = [title.name, names?.alias, names?.originalTitle, title.series ? nil : title.artwork.originalTitle]
@@ -202,7 +200,8 @@ extension Jellyfin {
                 [
                     "userId": account.userID, "recursive": "true", "includeItemTypes": "Movie,Series",
                     "fields": "People,Genres,DateCreated,OriginalTitle,ProviderIds", "startIndex": String(offset), "limit": "250",
-                    "enableUserData": "false", "enableImages": "false",
+                    "enableUserData": "false", "enableImages": account.source == .jellyfin ? "true" : "false",
+                    "imageTypeLimit": "1", "enableImageTypes": "Logo",
                 ])
             let page = try JSONDecoder().decode(MetadataPage.self, from: data)
             let previous = result.count
@@ -225,7 +224,9 @@ extension Jellyfin {
             let TotalRecordCount: Int?
         }
         var sets = [Collection]()
+        var seen = Set<String>()
         repeat {
+            try Task.checkCancellation()
             let data = try await request(
                 "Items",
                 [
@@ -234,8 +235,13 @@ extension Jellyfin {
                     "startIndex": String(sets.count), "limit": "250",
                 ])
             let page = try JSONDecoder().decode(Page.self, from: data)
-            sets.append(contentsOf: page.Items)
-            if page.Items.isEmpty || sets.count >= (page.TotalRecordCount ?? sets.count) { break }
+            for item in page.Items {
+                guard !item.serverID.isEmpty, seen.insert(item.serverID).inserted else { throw PlaybackIssue.invalidData }
+                sets.append(item)
+            }
+            guard let count = page.TotalRecordCount else { break }
+            guard sets.count <= count, !page.Items.isEmpty || sets.count == count else { throw PlaybackIssue.invalidData }
+            if sets.count == count { break }
         } while true
         return sets
     }

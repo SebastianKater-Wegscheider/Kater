@@ -42,14 +42,7 @@ public struct EmbyConnect: Sendable {
 
     public init() {
         self.init { request in
-            do {
-                let (data, response) = try await HTTP.session.data(for: request)
-                try PlaybackIssue.check(response)
-                guard data.count <= 1_048_576 else { throw PlaybackIssue.invalidData }
-                return data
-            } catch is CancellationError { throw CancellationError() } catch {
-                throw error as? PlaybackIssue ?? PlaybackIssue.offline
-            }
+            try await HTTP.fetch(request, limit: 1_048_576)
         }
     }
 

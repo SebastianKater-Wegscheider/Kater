@@ -107,6 +107,34 @@ import Testing
     #expect(list.channels.first?.id != other.channels.first?.id)
 }
 
+@Test func playlistPreservesIdentityAndQuotedValues() throws {
+    let account = try Account(source: .playlist, address: "https://example.invalid/list.m3u")
+    let rows = [
+        "\u{FEFF}#EXTM3U URL-TVG=\"guide.xml,second.xml\"",
+        "#EXTINF:-1 TVG-ID=\"n\" tvg-name=\"News\" group-title=\"Local, East\" tvg-logo=\"image.png\",News, West",
+        "live/news.ts?token=fixture",
+        "#EXTINF:-1 tvg-name=\"Café\",",
+        "live/cafe.ts",
+    ]
+    let playlist = try IPTV(account).parse(Data(rows.joined(separator: "\r\n").utf8))
+    #expect(playlist.guide?.lastPathComponent == "guide.xml")
+    #expect(playlist.channels.map(\.name) == ["News, West", "Café"])
+    let first = try #require(playlist.channels.first)
+    #expect(first.id == account.mediaID("07bf21fff0ee1af00728964639d7037d"))
+    #expect(first.logo?.lastPathComponent == "image.png")
+    #expect(playlist.channels.last?.logo == nil)
+    #expect(lowercaseHex(UInt8.min...UInt8.max) == (0...255).map { String(format: "%02x", $0) }.joined())
+}
+
+@Test func cancelledPlaylistImportDoesNotPublishChannels() async throws {
+    let account = try Account(source: .playlist, address: "https://example.invalid/list.m3u")
+    let task = Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        return try IPTV(account).parse(Data("#EXTINF:-1,Channel\n/live.ts".utf8))
+    }
+    await #expect(throws: CancellationError.self) { try await task.value }
+}
+
 @Test func guideHonoursOffsetsAndBoundaries() throws {
     let now = try #require(ISO8601DateFormatter().date(from: "2026-03-29T01:00:00Z"))
     let xml = """
@@ -207,7 +235,8 @@ func liveCatalogues() async throws {
 }
 
 #if os(macOS)
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["PLAYER_FIXTURES"] == "1"))
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["PLAYER_FIXTURES"] == "1"
+        || ProcessInfo.processInfo.environment["PLAYER_STORAGE_FIXTURES"] == "1"))
     func keychainLifecycle() async throws {
         let service = "cloud.kater.player.test-" + UUID().uuidString
         let vault = Vault(service: service)

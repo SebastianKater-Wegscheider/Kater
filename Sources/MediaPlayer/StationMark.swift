@@ -27,7 +27,7 @@ struct StationMark: View {
             }
         }
         #if os(tvOS)
-            .frame(width: 78, height: 68)
+            .frame(width: 68, height: 60)
         #else
             .frame(width: 42, height: 38)
         #endif
@@ -50,11 +50,13 @@ private actor StationLogos {
 
     init() {
         cache.countLimit = 200
-        cache.totalCostLimit = 12 * 1024 * 1024
+        cache.totalCostLimit = MediaBudget.current.logoBytes
     }
 
     func image(for station: Channel) async -> CGImage? {
         guard let url = station.logo else { return nil }
+        let budget = MediaBudget.current
+        if cache.totalCostLimit != budget.logoBytes { cache.totalCostLimit = budget.logoBytes }
         let key = String(station.id.prefix(36)) + "/" + url.absoluteString
         if let cached = cache.object(forKey: key as NSString) { return cached }
         // Most rows exposed during a fast scroll disappear within a frame.
@@ -62,7 +64,7 @@ private actor StationLogos {
         while !Task.isCancelled {
             if let cached = cache.object(forKey: key as NSString) { return cached }
             if let job = running[key] { return await job.value }
-            if running.count < 4 { break }
+            if running.count < (budget == .normal ? 4 : 2) { break }
             do { try await Task.sleep(for: .milliseconds(60)) } catch { return nil }
         }
         guard !Task.isCancelled else { return nil }

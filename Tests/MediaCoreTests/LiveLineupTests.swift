@@ -10,6 +10,20 @@ private func liveFixture(_ lines: [(String, String)]) throws -> [Channel] {
     return try IPTV(source).parse(Data(("#EXTM3U\n" + playlist).utf8)).channels
 }
 
+@Test func channelSwipesRespectThePictureEdgesAndRequireAVerticalStroke() {
+    for width in [320.0, 1024.0] {
+        let middle = width / 2
+        #expect(ChannelSwipe(startX: middle, width: width, horizontal: 12, vertical: -48) == .next)
+        #expect(ChannelSwipe(startX: middle, width: width, horizontal: -18, vertical: 300) == .previous)
+        #expect(ChannelSwipe(startX: middle, width: width, horizontal: 0, vertical: 47) == nil)
+        #expect(ChannelSwipe(startX: middle, width: width, horizontal: -80, vertical: -96) == nil)
+        for edge in [0.19, 0.81] {
+            #expect(ChannelSwipe(startX: edge * width, width: width, horizontal: 20, vertical: -120) == nil)
+        }
+    }
+    #expect(ChannelSwipe(startX: 0, width: 0, horizontal: 0, vertical: -100) == nil)
+}
+
 @Test func dividersBecomeScopedHeadingsAndNeverEnterTheZapOrder() async throws {
     let input = try liveFixture([("Sports", "### League HD/4K ###"), ("News", "News #1"),
         ("Sports", "Field 1"), ("Sports", "Sport #3"), ("Sports", "### Unbalanced")])

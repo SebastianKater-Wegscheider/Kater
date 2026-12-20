@@ -1,8 +1,10 @@
 # Building Kater with local mpv and FFmpeg
 
-The `--lgpl` profile builds Kater for iPhone, iPad, Apple TV and Mac with AVPlayer and mpv. This is a **local TestFlight candidate**. Distribution requires the evidence listed below. The script uploads nothing. Without the flag it produces the [AVPlayer build](TESTFLIGHT.md).
+The `--lgpl` profile builds Kater for iPhone, iPad, Apple TV and Mac with AVPlayer and mpv. This is a **local TestFlight candidate**. Distribution requires the evidence listed below. The script uploads nothing. The default uses the same hybrid profile. Select the [AVPlayer-only comparison build](TESTFLIGHT.md) explicitly with `--av-only`.
 
 ## Build on Mac
+
+Prepare the [source build and release lock](NATIVE-FROM-SOURCE.md) after building the MPVUI baseline and before running the archive command. See the [release checks](HYBRID-TESTFLIGHT.md).
 
 The verified toolchain consists of Xcode 27.2 (27B52) with device SDKs, Swift 6.4.2, XcodeGen 2.49, Python 3, Git, NASM 3.02 and shaderc 2026.5 with `glslc`. The first run downloads pinned public sources, tools and libraries. Allow disk space for native intermediate files and three release archives. No Apple sign-in is required.
 
@@ -10,6 +12,7 @@ The verified toolchain consists of Xcode 27.2 (27B52) with device SDKs, Swift 6.
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 python3 scripts/lgpl.py
 python3 scripts/lgpl.py --check --test
+# First prepare and review the source-built support libraries as described below.
 python3 scripts/testflight.py --lgpl
 ```
 
@@ -110,8 +113,8 @@ Make a separate working copy of `Inputs`. Move the working copy's `MPVUI` outsid
 
 ## Before TestFlight distribution
 
-- **Complete third-party records.** The recipe links prebuilt archives from 19 entries, some platform-specific. The source pack now includes 57 reference downloads and 13 [pinned vendor recipes](../scripts/lgpl/recipes.json). The additional files include the six libplacebo submodules and its separate SPIRV-Cross build dependency. The collector checks all 113 selected notice files against the reference downloads. Verify the exact correspondence, changes, toolchains and complete transitive dependency graph for each supporting library. The app already includes MPVUI’s MIT licence and notices from both main projects. Complete the [FFmpeg checklist](https://ffmpeg.org/legal.html) and [licence review](PLAYER-LICENSES.md).
-- **Verify provenance.** The archives come from 13 build repositories. For example, [libuavs3d-build](https://github.com/mpvkit/libuavs3d-build/blob/1.2.1-fix/Sources/BuildScripts/XCFrameworkBuild/main.swift) fetches the latest revision and [libluajit-build](https://github.com/mpvkit/libluajit-build/blob/2.1.0-fix/Sources/BuildScripts/XCFrameworkBuild/main.swift) refers to branch v2.1. Binary hashes verify the downloaded bytes. Document source revisions separately or build from pinned sources. Keep the AVS3 decoder in the hybrid candidate.
+- **Complete third-party records.** The comparison recipe links prebuilt archives from 19 entries. The release replaces all 19 with locally compiled inputs. The source pack now includes 57 reference downloads and 13 [pinned vendor recipes](../scripts/lgpl/recipes.json). The additional files include the six libplacebo submodules and its separate SPIRV-Cross build dependency. The collector checks all 113 selected notice files against the reference downloads. Verify the exact correspondence, changes, toolchains and complete transitive dependency graph for each supporting library. The app already includes MPVUI’s MIT licence and notices from both main projects. Complete the [FFmpeg checklist](https://ffmpeg.org/legal.html) and [licence review](PLAYER-LICENSES.md).
+- **Verify provenance.** The original reference archives come from 13 build repositories. For example, [libuavs3d-build](https://github.com/mpvkit/libuavs3d-build/blob/1.2.1-fix/Sources/BuildScripts/XCFrameworkBuild/main.swift) fetches the latest revision and [libluajit-build](https://github.com/mpvkit/libluajit-build/blob/2.1.0-fix/Sources/BuildScripts/XCFrameworkBuild/main.swift) refers to branch v2.1. Binary hashes verify the downloaded bytes. Document source revisions separately or build from pinned sources. Keep the AVS3 decoder in the hybrid candidate.
 - **Provide source access.** Link a working, version-specific download and build instructions before first distribution. Test relinking, debugging with a modified library, signing and installation independently. Obtain qualified review of Apple’s agreements and licensing obligations for the intended distribution method. [Kater’s MPL 2.0](KATER-LICENSE.md) applies to its original source.
 - **Check distribution requirements.** Review [export and encryption](https://developer.apple.com/help/app-store-connect/manage-app-information/overview-of-export-compliance/) declarations for GnuTLS, OpenSSL and the components actually included. The hybrid project removes the AVPlayer profile’s declaration. Check the app privacy report, all package manifests, codec and patent rights, and Apple validation.
 - **Test on hardware.** On iPhone, iPad, Apple TV and Mac, test original files from real servers with valid HTTPS. Check startup time, tracks, PGS, HDR, seeking, AirPlay, Picture in Picture and live TV. A compiled device target does not establish playback.

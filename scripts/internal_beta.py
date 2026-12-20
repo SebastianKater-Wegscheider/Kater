@@ -14,7 +14,7 @@ import source_pack
 import testflight
 import lgpl
 import native_credits
-import relink
+import native_release
 
 OPTIONS = {
     "method": "app-store-connect",
@@ -48,20 +48,21 @@ def check_native_sources(folder):
     if (sources / "SHA256SUMS").read_text() != expected:
         raise ValueError("Incomplete or changed player source package")
     native_credits.verify(inputs, lgpl.NATIVE_INPUTS)
-    relink.verify_inventory(inputs)
+    fingerprint = native_release.verify(inputs)
     for path in ("MPVUI.tar.gz", "mpv.tar.gz", "ffmpeg.tar.gz", "SwiftSMB.tar.gz", "libsmb2.tar.gz",
                  "SMB-Package.swift", "lgpl/mpvui.patch", "lgpl/sources.json", "lgpl/recipes.json"):
         if not (sources / path).is_file():
             raise ValueError("Missing hybrid source " + path)
     if (sources / "SMB-Package.swift").read_bytes() != (inputs / "SwiftSMB/Package.swift").read_bytes():
         raise ValueError("Mismatched SMB build recipe")
+    return fingerprint
 
 
 def check_build(folder, hybrid=False):
     if (folder / "Inputs/NativeEvidence").exists() != hybrid:
-        raise ValueError("Select --lgpl only for the full hybrid archive set")
+        raise ValueError("Use --lgpl for hybrid archives and --av-only for the AVPlayer-only set")
     if hybrid:
-        check_native_sources(folder)
+        fingerprint = check_native_sources(folder)
     if not (folder / "report.json").is_file():
         raise ValueError("Start with a completed scripts/testflight.py archive set")
     recorded = json.loads((folder / "report.json").read_text())
@@ -93,7 +94,7 @@ def check_build(folder, hybrid=False):
         raise ValueError("Archive contents differ from the build report")
     if len({(r["version"], r["build"], r["revision"], r["signed"]) for r in actual}) != 1:
         raise ValueError("Mixed versions, source revisions or signing states")
-    if hybrid and {r.get("nativeBuild") for r in actual} != {lgpl.NATIVE_INPUTS}:
+    if hybrid and {r.get("nativeBuild") for r in actual} != {fingerprint}:
         raise ValueError("Different native framework versions")
     source = source_pack.verify(folder, actual[0]["revision"])
     return actual, source, next(iter(teams)) if len(teams) == 1 else None
@@ -130,7 +131,7 @@ def export_local(folder, team):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
-    parser.add_argument("--lgpl", action="store_true", help="Require the full AVPlayer, mpv and SMB build")
+    testflight.profiles(parser)
     parser.add_argument("--export", action="store_true", help="Export all three signed packages locally")
     args = parser.parse_args()
     os.umask(0o077)

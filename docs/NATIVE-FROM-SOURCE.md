@@ -1,6 +1,6 @@
 # Build the hybrid player’s support libraries from source
 
-This procedure builds a private replacement framework for engineering tests. It keeps AVPlayer, the local MPVUI package, mpv, FFmpeg and the separate dynamic SMB client in the hybrid configuration. The regular [archive workflow](HYBRID-TESTFLIGHT.md) still checks its original fingerprint. A private replacement cannot pass that check.
+The regular hybrid archive requires the reviewed native inputs and exact framework bytes. The [archive workflow](HYBRID-TESTFLIGHT.md) keeps AVPlayer, MPVUI, mpv, FFmpeg and the dynamic SMB client. A private relink by itself is insufficient. New maintainers can follow the steps below to build and evaluate a new candidate entirely locally. Never give a modified library the previous release identity.
 
 ## Inputs
 
@@ -26,6 +26,16 @@ The [Rust helper](../scripts/native_rust.py) checks the nightly manifest, verifi
 
 ```sh
 python3 scripts/native_rust.py "$OUT" "$REF" --install --cbindgen "$(command -v cbindgen)"
+# Retain the checked Rust source tarball for the archive companion.
+PYTHONPATH=scripts python3 - "$OUT" <<'PYTHON'
+import sys, tomllib
+from pathlib import Path
+import native_rust
+tools = Path(sys.argv[1]) / "tools"
+manifest = native_rust.checked(tools / "rust.toml", native_rust.CHANNEL_HASH)
+asset = tomllib.loads(manifest.read_text())["pkg"]["rust-src"]["target"]["*"]
+native_rust.download(asset["xz_url"], tools / "rust-src.tar.xz", asset["xz_hash"])
+PYTHON
 python3 scripts/rebuild_support.py "$OUT/support" --references "$REF" --jobs 2
 python3 scripts/native_build.py "$OUT" "$REF" all --jobs 2
 python3 scripts/native_rust.py "$OUT" "$REF" --evidence
@@ -55,4 +65,17 @@ The [verifier](../scripts/native_verify.py) checks the original kit, CPU, Apple 
 
 Run playback tests on an idle Mac with VideoToolbox HEVC Main 10 support and the [fixture encoders](LGPL-BUILD.md#rebuild-two-support-libraries-and-compare-playback). The test requires 24 distinct frames in order and compares decoded audio, including six independent channels. A missing frame fails the test. The 8-bit readback cannot establish HDR output, real-time pacing, HDMI transitions or audio passthrough. Repeat those checks on hardware.
 
-Keep the recipes, records, Cargo locks, source archives, original and replacement checksums, link maps, notices and test results together in private storage. Paths in the records can identify the build machine. Keep unchanged test inputs available for independent replay. Review the header and ABI assumptions of the retained mpv and FFmpeg objects, source delivery, licences, signing, installation and the new build identity before selecting a distribution candidate. Do not copy the baseline fingerprint onto a changed framework.
+Keep the recipes, records, Cargo locks, source archives, original and replacement checksums, link maps, notices and test results together in private storage. Paths in the records can identify the build machine. Keep unchanged test inputs available for independent replay. Review header compatibility with the retained mpv and FFmpeg objects, source delivery, licences, signing and installation before distribution.
+
+## Review and archive the result
+
+Run the [release checker](../scripts/native_release.py) on the reference workspace and the completed source build. The output must be a new file.
+
+```sh
+python3 scripts/native_release.py "$WORK/Inputs" "$OUT" "$WORK/proposed-source-build.json"
+diff -u scripts/lgpl/source-build.json "$WORK/proposed-source-build.json"
+```
+
+The [release lock](../scripts/lgpl/source-build.json) identifies the measured outputs, all 114 selected link inputs, baseline evidence, notices, build receipts, compiled Rust packages and the extended playback comparison. It contains hashes only. Rebuilding even the same source can change linker stubs or fixture hashes. A difference requires a new review. Inspect the maps, receipts, version pins, comparisons and actual app behaviour before adopting a proposal. Commit the reviewed lock and its SHA-256 in [check-licenses.py](../scripts/check-licenses.py) together. The archive command never refreshes the lock.
+
+When the approved files are available, use `python3 scripts/testflight.py --source-build "$OUT"` from the committed revision. For subsequent runs the default directory is `.local/from-source`. Keep that directory private. The source companion under PlayerSources/SourceBuild contains versioned recipes, path-filtered receipts, verified.json, quality.json, Rust sources and the supplementary notices. The original MPVUI artifacts and lock describe the baseline. ReferenceBuild.json and ReferenceLinkInputs.json preserve its identity. LinkInputs.json and the embedded build record describe the actual release selection. Use the same checkout for subsequent validation.

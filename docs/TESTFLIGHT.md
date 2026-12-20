@@ -2,9 +2,9 @@
 
 **0.1.0 (43) · Private preparation only.** Use the [internal checklist](PRIVATE-BETA.md). The [hybrid mpv and FFmpeg profile](LGPL-BUILD.md) and GPL development builds stay local. The [licence review](LICENSE-REVIEW-40.md) explains the outstanding conditions. None of the commands here uploads a build, changes an Apple account or invites a tester.
 
-For a full beta with AVPlayer, mpv and SMB, use [Hybrid TestFlight preparation](HYBRID-TESTFLIGHT.md).
+The default release command requires the reviewed source-built hybrid with AVPlayer, mpv and SMB. Follow [Hybrid TestFlight preparation](HYBRID-TESTFLIGHT.md).
 
-This guide covers the **default AVPlayer build in KaterTestFlight.xcodeproj**. The [development project](../project.yml) uses AVPlayer and mpv. The [TestFlight configuration](../testflight.yml) builds a separate app with AVPlayer and MediaCore. The projects use identical scheme names. Check the project name in the window title before archiving.
+This guide covers the **separate AVPlayer-only build in KaterTestFlight.xcodeproj**. The [development project](../project.yml) uses AVPlayer and mpv. The [TestFlight configuration](../testflight.yml) builds a separate app with AVPlayer and MediaCore. The projects use identical scheme names. Check the project name in the window title before archiving.
 
 | Scheme | Devices | Distribution bundle identifier |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ The TV app embeds `KaterTopShelf` with bundle ID `cloud.kater.player.topshelf`. 
 Use a Mac with full Xcode, a compatible Swift version, the required platforms, XcodeGen and Python 3. Local verification used Xcode 27.2 and XcodeGen 2.49. This distribution profile resolves no third-party Swift packages. The optional review media generator requires local FFmpeg and ffprobe executables.
 
 ```sh
-python3 scripts/testflight.py
+python3 scripts/testflight.py --av-only
 ```
 
 The [archive script](../scripts/testflight.py) copies sources and configuration once into `.local/testflight/<UTC-timestamp>/Inputs/`. It generates the project there, creates three unsigned release archives for devices, checks them and saves logs and `report.json`. The report records version, build number, revision, architecture, SDK and the SHA-256 of each executable. The suffix `-modified` indicates local changes. Keep the entire directory private because the inputs include source code.
@@ -29,8 +29,8 @@ The [archive script](../scripts/testflight.py) copies sources and configuration 
 To recheck existing archives, set `ARCHIVE_DIR` to the common parent directory of all three archives.
 
 ```sh
-python3 scripts/testflight.py --verify "$ARCHIVE_DIR"
-python3 scripts/internal_beta.py "$ARCHIVE_DIR"
+python3 scripts/testflight.py --av-only --verify "$ARCHIVE_DIR"
+python3 scripts/internal_beta.py --av-only "$ARCHIVE_DIR"
 ```
 
 The second command rejects hybrid archives, mismatched debug-symbol UUIDs, modified source revisions, inconsistent reports and missing source companions. An unsigned set can pass the archive check. It cannot be exported. A clean revision produces `KaterSource.tar.gz` and `KaterSource.json`. Retain both with the corresponding binaries for the [MPL source handoff](LICENSE-REVIEW-40.md#choose-a-build). Give recipients the archive, digest and [build instructions](../BUILDING.md) with their build or a working download link. Open the link as a recipient, compare the revision, extract and build it. Do not rely on the current main branch or an internal archive path. Use the matching verifier revision when checking older archives.
@@ -96,13 +96,13 @@ The local suite passed 88 tests, including [avOnlyDistributionNeverFallsBackToMP
 3. Select a generic device destination or **Any Mac** for each scheme and run **Product → Archive**. Alternatively, the script can use existing signing profiles. Set `BUILD_NUMBER` to an unused positive number verified for this version and team. Version values come from [project.yml](../project.yml).
 
    ```sh
-   python3 scripts/testflight.py --team "$APPLE_TEAM_ID" --build-number "$BUILD_NUMBER"
+   python3 scripts/testflight.py --av-only --team "$APPLE_TEAM_ID" --build-number "$BUILD_NUMBER"
    ```
 
 4. Recheck the new folder as described above. Review the team, signed capabilities, privacy report, build and source package. The optional command below requests a **local** App Store Connect export with `testFlightInternalTestingOnly` set to true. It requires the installed signing material. It leaves local logs and, on success, the three packages in `InternalOnly/`. It grants no provisioning permissions. If signing or export fails, keep the logs private and inspect the failing platform.
 
    ```sh
-   python3 scripts/internal_beta.py "$ARCHIVE_DIR" --export
+   python3 scripts/internal_beta.py --av-only "$ARCHIVE_DIR" --export
    ```
 
 5. Stop before contacting Apple for validation or delivery. After separate approval, check the exact packages and use [TestFlight Internal Only](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/) throughout. Check group membership and automatic distribution before any upload. Keep invitations manual. Internal-only builds are restricted to eligible App Store Connect users. A later external test or store release requires its own eligible build and approval.

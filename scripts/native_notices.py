@@ -36,8 +36,9 @@ class Text(HTMLParser):
             self.parts.append(" ")
 
 
-def collect(base):
+def collect(base, destination=None):
     evidence = base / "rust-evidence"
+    destination = destination or evidence
     found = json.loads((evidence / "sources.json").read_text())
     known = {r["sha256"] for r in json.loads(INDEX.read_text())["archives"] if r["group"] == "libdovi"}
     locks = {}
@@ -46,7 +47,7 @@ def collect(base):
         for row in parsed["package"]:
             if "checksum" in row:
                 locks[row["name"] + "-" + row["version"]] = row["checksum"]
-    chunks = ["Additional sources used to build the private libdovi replacement"]
+    chunks = ["Additional sources for libdovi and the Rust standard library"]
     for tag, row in sorted(found.items()):
         if tag not in locks or locks[tag] != row["sha256"]:
             raise ValueError("Check crate " + tag)
@@ -63,14 +64,14 @@ def collect(base):
     for name, sha in RUST_DOCS.items():
         path = checked(base / "tools/rust" / name, sha)
         if path.suffix == ".html":
-            shutil.copyfile(path, evidence / path.name)
+            shutil.copyfile(path, destination / path.name)
             doc = Text()
             doc.feed(path.read_text())
             doc.close()
             chunks.append("".join(doc.parts))
         else:
             chunks.append(name + "\n" + path.read_text())
-    (evidence / "AdditionalNotices.txt").write_text("\n\n".join(chunks) + "\n")
+    (destination / "AdditionalNotices.txt").write_text("\n\n".join(chunks) + "\n")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,15 @@
+{
+  "baseNotices": "c2430e1df48641b082831e3f9cd385f6d00b5f7f96a39ef7f94872a668b13ccf",
+  "binaries": {
+    "ios": "151b21ea709a5770f845b7f4a979ef4438d2206340fdad78658b1bf2ed451c4a",
+    "macos": "d40d728ed7733a165dedcc9f15ee47fc0a232391f7e6e20846de1fe12293e475",
+    "tvos": "ec35218241d2eb46cdb002bbe0f31269b2e44dc83cee927323c0d4101b1c0e29"
+  },
+  "evidence": "d4ce4c93b70f341bef1dfb7ccfaf595b49d3d8e09850c6bc590431707274dccc",
+  "inputs": "164b0c5285cf2086f5ac1a9d32632e737d75b0b0d4f073c96d358b25f61d8ebf",
+  "reference": "479827b6bca1887d0ace67fefde23b7b6bc38e61179bceeef75a3d9433b32286",
+  "referenceInventory": "d6ee69b9487e966cdc623378fa8c773d58b6bff9f71bc8ab26ed2534bee97fa0",
+  "referenceMac": "fbd6fd688d9017510e6d3ec8b9ee0408028f456a22f07c9f3b8f8302429719f1",
+  "referenceRecord": "3ee2666152b4ec3e0ab52eb2018a9933e73fac486f922d37642e7f8948185921",
+  "schema": 1
+}

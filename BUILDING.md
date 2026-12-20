@@ -1,5 +1,7 @@
 # Building Kater from the source package
 
+For release archives, see the [source-built hybrid workflow](docs/HYBRID-TESTFLIGHT.md). Use `--av-only` to select the separate AVPlayer-only archive.
+
 For AVPlayer plus mpv, follow the [hybrid build and relinking guide](docs/LGPL-BUILD.md#rebuild-two-support-libraries-and-compare-playback). It covers local source rebuilds, replacing static libraries inside Libmpv, signing a private copy and comparing playback with the original. The default commands below build the independent AVPlayer target.
 
 This package contains Kater’s source, tests, configuration and build scripts. Keep the matching KaterSource.json with the archive. It identifies the source commit and SHA-256 digest. Compare the digest before extracting the archive on a Mac.

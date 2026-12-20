@@ -129,9 +129,12 @@ def check_binary(path, archs):
 
 
 def verify_inputs(framework, evidence):
+    return verify_reference(read(framework / "build-record.json"), evidence)
+
+
+def verify_reference(record, evidence):
     lock = read(evidence / "Inputs.lock.json")
     index = read(evidence / "Artifacts.lock.json")
-    record = read(framework / "build-record.json")
     require(lock["apple"]["features"]["gpl"] is False, "GPL candidate refused")
     require(index["nativeInputFingerprint"] == record["nativeInputFingerprint"] == NATIVE_INPUTS,
             "Unexpected native inputs. Review the build recipe before updating its fingerprint.")
@@ -236,11 +239,14 @@ def save_sources(inputs):
     for script in ("lgpl.py", "testflight.py", "native_credits.py", "source_pack.py",
                    "relink.py", "rebuild_support.py", "compare_playback.py",
                    "check-relink.py", "check-smb-replacement.py", "hybrid_evidence.py",
-                   "hybrid_link_map.py", "internal_beta.py", "check-hybrid.py"):
+                   "hybrid_link_map.py", "internal_beta.py", "check-hybrid.py",
+                   "native_build.py", "native_verify.py", "native_release.py", "native_rust.py",
+                   "native_notices.py", "check-native.py", "check-release.py"):
         shutil.copy2(ROOT / "scripts" / script, dest / script)
     shutil.copy2(inputs / "NativeEvidence/LinkInputs.json", dest)
     shutil.copy2(ROOT / "docs/LGPL-BUILD.md", dest)
     shutil.copy2(ROOT / "docs/HYBRID-TESTFLIGHT.md", dest)
+    shutil.copy2(ROOT / "docs/NATIVE-FROM-SOURCE.md", dest)
     shutil.copytree(PATCH.parent, dest / "lgpl")
     native_credits.stage(inputs, NATIVE_INPUTS, lock["apple"]["dependencies"])
     (dest / "SHA256SUMS").write_text("".join(
@@ -257,7 +263,8 @@ def binary_for(framework, platform):
 
 def inspect_framework(inputs, native, resources, platform, archs):
     original = inputs / "MPVUI/Libmpv.xcframework"
-    fingerprint = verify_inputs(original, inputs / "NativeEvidence")
+    import native_release
+    fingerprint = native_release.verify_framework(inputs, platform)
     shipped = native / "Libmpv"
     require(set(archs) == set(ARCHES[platform]), "Missing expected app architecture")
     # Signing can change the file hash. Compare all UUIDs and require exact

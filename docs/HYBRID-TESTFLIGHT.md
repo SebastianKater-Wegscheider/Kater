@@ -1,10 +1,12 @@
 # Full hybrid beta preparation
 
-Use the [local LGPL project](LGPL-BUILD.md) for this candidate. All three applications must include AVPlayer, the local MPVUI package, the native Libmpv framework and dynamic libsmb2. The standard project in [TESTFLIGHT.md](TESTFLIGHT.md) has a different feature set. Never mix their archives, copy or source companions.
+Use the [local LGPL project](LGPL-BUILD.md) for this candidate. All three applications must include AVPlayer, the local MPVUI package, the native Libmpv framework and dynamic libsmb2. The explicit AVPlayer-only project in [TESTFLIGHT.md](TESTFLIGHT.md) has a different feature set. Never mix their archives, copy or source companions.
 
 ## Local verification
 
-Run the following checks on the Mac that built the local MPVUI candidate. They require no Apple account or device. Use a clean, private revision for a versioned source companion. Keep any unrelated work in place. The archive command prints the selected folder and defaults to unsigned archives. Save the audit output outside the checkout or under an ignored directory.
+The default archive and internal beta commands require the [reviewed source build](NATIVE-FROM-SOURCE.md). The optional `--lgpl` spelling selects the same profile. The public CI job uses `--av-only` for its separate smoke test because it has no private native artifacts. A missing or changed source build stops hybrid packaging.
+
+Use a clean checkout and the Mac with the pinned MPVUI baseline. Keep the approved build directory at `.local/from-source` or pass its path with `--source-build` when archiving. The commands below need no Apple account or device.
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
@@ -12,23 +14,25 @@ python3 scripts/check-licenses.py
 python3 scripts/check-privacy.py
 python3 scripts/check-relink.py
 python3 scripts/check-hybrid.py
-python3 scripts/testflight.py --lgpl --jobs 2
+python3 scripts/check-native.py
+python3 scripts/check-release.py
+python3 scripts/testflight.py --jobs 2
+# Set ARCHIVE_DIR to the printed directory.
+: "${ARCHIVE_DIR:?Archive directory required}"
+python3 scripts/testflight.py --verify "$ARCHIVE_DIR"
+python3 scripts/internal_beta.py "$ARCHIVE_DIR"
 ```
 
-Set `ARCHIVE_DIR` to the printed directory and `AUDIT` to a new private directory. Use an existing verified private link kit only if its 114 checksums match this build. The [kit procedure](LGPL-BUILD.md#rebuild-two-support-libraries-and-compare-playback) creates one. The first provenance run reads public release metadata and tags from GitHub. Repeat without `--refresh` to use that saved evidence offline.
+The archive contains the selected input hashes, source build records, original reference inventory, Rust source and notices, playback report, frozen app source and exact release lock. The verifier checks the framework on every platform against the lock. The internal check also compares the recorded report and debug symbol UUIDs for the app, SMB and Top Shelf. Confirm availability of Libmpv debug symbols separately. Only an explicit local export request on matching signed archives invokes Xcode export. These commands do not upload, invite, provision or install.
+
+For the vendor comparison, run the following separately on the **reference workspace** created by `--prepare-only`. Use a new private audit directory. The first run reads public release data and later runs can use the cache.
 
 ```sh
-: "${ARCHIVE_DIR:?Archive directory required}" "${AUDIT:?Private report directory required}" "${KIT:?Private link kit required}"
+: "${WORK:?Reference workspace required}" "${AUDIT:?Private report directory required}"
 mkdir -p "$AUDIT"
-python3 scripts/testflight.py --lgpl --verify "$ARCHIVE_DIR"
-python3 scripts/internal_beta.py --lgpl "$ARCHIVE_DIR"
-python3 scripts/hybrid_evidence.py "$ARCHIVE_DIR" "$AUDIT/releases" "$AUDIT/evidence.json" --kit "$KIT" --refresh
-python3 scripts/hybrid_link_map.py "$ARCHIVE_DIR/Inputs" "$KIT" "$AUDIT/maps"
+python3 scripts/hybrid_evidence.py "$WORK" "$AUDIT/releases" "$AUDIT/evidence.json" --kit "$WORK/LinkKit" --refresh
+python3 scripts/hybrid_link_map.py "$WORK/Inputs" "$WORK/LinkKit" "$AUDIT/maps"
 ```
-
-The archive checks cover device families, identity, version, architecture, Top Shelf, asset catalogues, privacy declarations, dynamic library references, native build settings and licences. The second pass checks the source companion and UUIDs in the app, SMB and Top Shelf debug symbols. The prebuilt Libmpv framework has its own UUID check. Confirm the availability of its debug symbols separately. Only an explicit local export request on matching signed archives invokes Xcode export. These commands do not upload, invite, provision or install.
-
-For the private comparison build, [compile all 19 support components from source](NATIVE-FROM-SOURCE.md). Keep the new framework and its records in a separate directory.
 
 ## Reading the evidence
 

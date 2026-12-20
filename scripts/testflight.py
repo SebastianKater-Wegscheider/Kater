@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Archive and check Kater for Apple devices. AVPlayer by default. Never uploads."""
+"""Archive and check Kater for Apple devices. Source-built hybrid by default. Never uploads."""
 import argparse
 from datetime import datetime, timezone
 import hashlib
@@ -11,9 +11,11 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 import lgpl
 import native_credits
+import native_release
 import relink
 import smb
 import source_pack
@@ -185,6 +187,13 @@ def inspect(archive, scheme, team=None, hybrid=False):
                 sha256=hashlib.sha256(binary).hexdigest(), **player)
 
 
+def profiles(parser):
+    player = parser.add_mutually_exclusive_group()
+    player.add_argument("--lgpl", dest="lgpl", action="store_true", help="Full source-built hybrid (default)")
+    player.add_argument("--av-only", dest="lgpl", action="store_false", help="Separate AVPlayer-only profile")
+    parser.set_defaults(lgpl=True)
+
+
 def archive_all(folder, args):
     folder.mkdir(parents=True, exist_ok=False)
     # Freeze the inputs once so that edits during the three archive jobs cannot
@@ -200,6 +209,8 @@ def archive_all(folder, args):
         relink.freeze(inputs, folder / "LinkKit" if args.prepare_only else None)
         lgpl.save_sources(inputs)
         smb.stage(inputs)
+        if not args.prepare_only:
+            native_release.install(inputs, (args.source_build or ROOT / ".local/from-source").resolve())
         shutil.copy2(ROOT / "testflight-lgpl.yml", inputs)
         shutil.copytree(ROOT / "Sources/MPVPlayback", inputs / "Sources/MPVPlayback")
     project_spec = "testflight-lgpl.yml" if args.lgpl else "testflight.yml"
@@ -220,32 +231,39 @@ def archive_all(folder, args):
         relink.verify_inventory(inputs)
         print(f"Private hybrid workspace prepared in {folder}. No app archived, signed or uploaded.")
         return
+    if args.lgpl:
+        check(not revision.endswith("-modified"), "Commit the hybrid source snapshot before archiving")
     flags = [f"DEVELOPMENT_TEAM={args.team}"] if args.team else ["CODE_SIGNING_ALLOWED=NO"]
     if args.build_number:
         flags.append(f"CURRENT_PROJECT_VERSION={args.build_number}")
     for scheme, (platform, _, _) in PLATFORMS.items():
         log = folder / f"{scheme}.log"
         print(f"Archiving {scheme} → {log}", flush=True)
-        with log.open("w") as stream:
+        with tempfile.TemporaryDirectory(dir=folder) as temp, log.open("w") as stream:
             result = subprocess.run(["xcodebuild", "-project", project, "-scheme", scheme,
                                      "-destination", f"generic/platform={platform}", "-configuration", "Release",
                                      "-archivePath", folder / f"{scheme}.xcarchive", "-derivedDataPath",
-                                     OUT / ("DerivedDataLGPL" if args.lgpl else "DerivedData"),
+                                     Path(temp) / "DerivedData", "SWIFT_EMIT_LOC_STRINGS=YES",
                                      "-jobs", str(args.jobs), f"KATER_REVISION={revision}", *flags, "archive"],
                                     cwd=inputs, stdout=stream, stderr=subprocess.STDOUT)
-        check(result.returncode == 0, f"{scheme} failed. See {log}")
+            check(result.returncode == 0, f"{scheme} failed. See {log}")
+            subprocess.run([sys.executable, ROOT / "scripts/check-localizations.py",
+                            Path(temp) / "DerivedData/Build/Intermediates.noindex"], check=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", type=int, default=3, help="Maximum concurrent Xcode build jobs")
-    parser.add_argument("--lgpl", action="store_true", help="Use the local candidate from scripts/lgpl.py")
+    profiles(parser)
+    parser.add_argument("--source-build", type=Path, help="Reviewed native build root (default .local/from-source)")
     parser.add_argument("--prepare-only", action="store_true",
                         help="With --lgpl, prepare a private Xcode project, references and relink inputs")
     parser.add_argument("--verify", type=Path, help="Only inspect the three archives in this directory")
     parser.add_argument("--team", help="Sign with an existing Apple team and profiles. Default is unsigned")
     parser.add_argument("--build-number", type=int, help="Override CURRENT_PROJECT_VERSION for all three builds")
     args = parser.parse_args()
+    if args.source_build and (not args.lgpl or args.prepare_only or args.verify):
+        parser.error("--source-build is only valid for a new hybrid archive")
     if args.jobs < 1:
         parser.error("Use a positive job count")
     os.umask(0o077)
@@ -264,7 +282,7 @@ def main():
             return
     if args.lgpl:
         native_credits.verify(folder / "Inputs", lgpl.NATIVE_INPUTS)
-        relink.verify_inventory(folder / "Inputs")
+        native_release.verify(folder / "Inputs")
     report = []
     for scheme in PLATFORMS:
         item = inspect(folder / f"{scheme}.xcarchive", scheme, args.team, args.lgpl)

@@ -85,6 +85,8 @@ Playback requires an online provider. The player reads the selected video throug
 
 ### Jellyfin downloads
 
+Save an original only when the server allows downloads and you have permission to copy the media and included tracks. Check the rights for the source, device and territory.
+
 Open **More (…) → Download Original** beside Play on the movie or series page. Check the episode name and confirm. To download a different episode on iPhone, iPad or Mac, open that episode’s context menu. Return to **More (…) → Download Options** to check progress or play a saved copy. This requires a saved Jellyfin connection, download permission and a directly playable original. Keep Kater open during transfer. **Pause** preserves the partial file. The progress bar and byte count show the last saved block. **Resume** checks whether the server still offers the same version.
 
 Once a transfer is listed, open **Library → Downloads** to see transfers and verified copies separately. Downloads are also available under **Files**. Choose **Play** under **Available Offline** or **Play Offline** on the title to open a verified copy. The original file determines which audio and subtitle tracks travel with it. Separate online tracks may be unavailable. A cached listing alone cannot play offline.
@@ -93,11 +95,11 @@ Open the download’s **…** menu and confirm **Delete Download** to free space
 
 ### Optional file identification
 
-In **Files**, open the file’s options menu and choose **Identify with TMDB**. This is available on Mac, iPhone and iPad for unlinked media without provider IDs. Lookups start disabled. Enabling the displayed folder leaves subfolders private. **Manage Location → Disable TMDB for All Folders** turns off new searches for a location.
+In **Files**, open the file’s options menu and choose **Identify with TMDB**. This applies to unlinked media without provider IDs. On Apple TV, use a network folder. Lookups start disabled. Enabling the displayed folder leaves subfolders private. **Manage Location → Disable TMDB for All Folders** turns off new searches for a location.
 
 Use an authorised [TMDB API read token](https://developer.themoviedb.org/docs/authentication-application). Review the search title, choose Movie or TV Series, enter a language such as `fr-FR` and press **Search**. TMDB receives the token, search text, language and category. File paths, file contents, progress and library credentials stay local. No query runs on a rescan. The optional **Remember token** switch uses this profile’s Keychain. **Forget TMDB Token** removes it.
 
-Review the alternatives, year and synopsis, then confirm **Save Match**. **Review TMDB Match** allows a different selection or removal. A saved match works offline. Manual title corrections and sidecar descriptions take precedence. A newly discovered provider ID supersedes the cached match on rescan. A TV series search identifies the series and preserves the episode title.
+Review the alternatives, year and synopsis, then confirm **Save Match**. **Review TMDB Match** allows a different selection or removal. Offline matches in this source preview have no automatic expiry. Remove them manually before the six-month limit and when authorisation ends. Forgetting the token or disabling future searches leaves matches intact. When you share local playback or rate a file, Trakt may receive the selected ID. Manual title corrections and sidecar descriptions take precedence. A newly discovered provider ID supersedes the cached match on rescan. A TV series search identifies the series and preserves the episode title.
 
 Local NFO files can provide named ratings for IMDb, TMDB and Rotten Tomatoes. Each score shows its source and original scale. Unknown names or impossible values are ignored. A generic server score stays labelled **Library**. The player does not contact IMDb or Rotten Tomatoes.
 
@@ -211,6 +213,8 @@ MPV reads embedded subtitles from the file. The app can also load text subtitles
 **Playback Info** explains conversion decisions and offers compatible tracks or equivalent versions when available. A switch keeps the position and honours the conversion setting. In mpv, **Dialogue** emphasises speech frequencies and **Night** lowers volume and bass. Switch to **Original** to remove the filter.
 
 ## Live TV and the programme guide
+
+Use a lawful provider that permits this player. Check replay, guide and logo use, buffering and simultaneous playback separately. Never share playlist links or access details.
 
 [![Sample Guide on Mac showing six fictional channels and the programme timeline](images/mac-guide.png)](images/mac-guide.png)
 

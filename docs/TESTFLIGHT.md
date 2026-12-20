@@ -118,15 +118,15 @@ The [generator](../scripts/review-media.py) creates two 150-second synthetic epi
 
 ## App Store Connect copy
 
-External invitations require a feedback address, contact name, phone number, email, demo URLs and test credentials. The copy below covers the AVPlayer variant. The eventual store page also needs a public privacy policy specific to the provider, contact details and a support URL.
+External invitations require a feedback address, contact name, phone number, email, demo URLs and test credentials. The copy below covers the AVPlayer variant. Verify the [app privacy policy](https://player.kater.cloud/app-privacy.html), [support and matching source](https://player.kater.cloud/support.html) and contact details for the exact build. Supply the matching source with every invitation or release.
 
 ### Beta description
 
-Kater plays Jellyfin libraries and live TV from M3U or Xtream sources on iPhone, iPad, Apple TV and Mac. Episodes can resume on another device. Playback controls include subtitle selection, and the guide lists favourite channels. An authorised source is required. This beta uses Apple’s player. Some formats require Jellyfin to repackage or convert the media.
+Kater plays your Jellyfin library and authorised live TV from M3U or Xtream sources on iPhone, iPad, Apple TV and Mac. Episodes can resume on another device. Playback controls include subtitle selection, and the guide lists favourite channels. Kater supplies no playable channels, subscriptions or login details. Only download originals when both the server settings and the rights holder allow copying. This beta uses Apple’s player. Some formats require Jellyfin to repackage or convert the media.
 
 Kater uses Trakt but is not endorsed or certified by Trakt.
 
-This product uses the TMDB API but is not endorsed or certified by TMDB.
+This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
 
 ### What to test
 

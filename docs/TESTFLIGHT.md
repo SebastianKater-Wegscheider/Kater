@@ -1,6 +1,6 @@
 # Preparing Kater for TestFlight
 
-**0.1.0 (43) · Private preparation only.** Use the [internal checklist](PRIVATE-BETA.md). The [hybrid mpv and FFmpeg profile](LGPL-BUILD.md) and GPL development builds stay local. The [licence review](LICENSE-REVIEW-40.md) explains the outstanding conditions. None of the commands here uploads a build, changes an Apple account or invites a tester.
+**0.1.0 (43) · Private preparation only.** The [build 40 checklist](PRIVATE-BETA.md) describes the earlier AVPlayer trial. Follow [Alpha 1](../ALPHA.md) for the current plan. Keep all development builds local. The [licence review](LICENSE-REVIEW-40.md) explains the outstanding conditions. None of the commands here uploads a build, changes an Apple account or invites a tester.
 
 The default release command requires the reviewed source-built hybrid with AVPlayer, mpv and SMB. Follow [Hybrid TestFlight preparation](HYBRID-TESTFLIGHT.md).
 

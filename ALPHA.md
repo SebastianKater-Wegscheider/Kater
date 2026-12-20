@@ -1,10 +1,10 @@
 # The path to a private alpha
 
-**Now** · [Build Kater on Mac](docs/GUIDE.md#try-it-on-mac), [repeat the simulator checks](docs/SIMULATORS.md) and [review the playback evidence](docs/PLAYBACK.md)
+**Alpha 1 · Draft · Distribution on hold**
 
-**Next** · [Run the same evening on physical devices](docs/FIELD-TEST.md) with an authorised library and live channel.
+Development version **0.1.0 (43)**. Choose the next available Apple build number when freezing the candidate. Reserve `0.1.0-alpha.1` for the revision that passes acceptance.
 
-**Release** · Give `0.1.0-alpha.1` to a small group using their own sources.
+Keep the full [hybrid player](docs/HYBRID-TESTFLIGHT.md) on iPhone, iPad, Apple TV and Mac. The maintainer verifies the candidate first. After the [preparation checks](#before-inviting-anyone), invite one person privately through TestFlight. Keep public links off.
 
 [The manifesto](MANIFESTO.md) describes the whole product. For alpha, one evening should work end to end.
 
@@ -12,7 +12,20 @@
 
 ## Where the alpha stands
 
-The current development version is **0.1.0 (43)**. [Build 39](docs/BUILD-39.md) covers channel lists, groups and search. The [follow-up on iPhone](design/FEATURE-JOURNEYS.md#iphone-hardware-follow-up) covers the film and episode menus, version choices and two live channels. The [release review](docs/LICENSE-REVIEW-39.md) distinguishes the local iPhone build from the unsigned AVPlayer and hybrid archives. The first public beta is pending.
+Test one Jellyfin library with a direct MP4 and a multilingual MKV, plus one authorised live source with a guide. Exercise AVPlayer, mpv and the switch between them. Include 4K HEVC Main 10 on a compatible TV, HLS and continuous MPEG-TS. Keep the original video, audio choices and captions. Check the actual route and flag any unexpected server conversion.
+
+Other sources, file shares, downloads, audiobooks and optional services stay available as implemented. Run a basic check of each [supported integration](docs/CANDIDATE.md) and apply privacy, licence and safety checks to everything in the build. Broader provider comparisons and the [eight-connection scenario](ROADMAP.md) follow the first handoff. Leave CarPlay, Cast, iCloud sync and unverified Top Shelf behaviour out of the invitation.
+
+### Before inviting anyone
+
+| Who | Evidence needed | Status |
+| --- | --- | --- |
+| Maintainer | Review the remaining dependencies and freeze a clean revision. Verify the [native build](docs/NATIVE-FROM-SOURCE.md) for all four platform and CPU combinations, repeat the eight Mac playback comparisons and check the matching source package. | Local comparison passed. Final candidate pending. |
+| Publisher | Confirm distribution rights for the linked libraries, codecs, patents, Apple terms and enabled services. Check notices, source delivery, privacy answers, actual network traffic and export declarations. | Open |
+| Release engineer | Verify the Apple team, bundle IDs, profiles and TV app group. Sign and verify all three [hybrid archives](docs/HYBRID-TESTFLIGHT.md) from the same commit, with matching symbols, build number and checksums. | Open |
+| Maintainer | Run the [device checks](#5-decide-when-to-call-it-alpha) on that build, including fresh install, upgrade, recovery and a private report. Resolve any crash, leaked data, profile mix-up, lost progress or playback regression. | Open |
+
+Use the appropriate TestFlight group and complete any required beta review. Follow the [first invitation procedure](#scope-and-pacing) before widening access.
 
 See [builds 32–39](docs/ROADMAP-DELIVERY.md) for earlier source, subtitle, profile and playback checks. The [build 31 playback check](docs/PLAYBACK.md#build-31-viewing-controls) covers cross-episode behaviour on Mac. Future work is listed under [player and library improvements](ROADMAP.md#player-and-library-improvements) and [live TV and discovery](ROADMAP.md#live-tv-and-discovery).
 
@@ -23,11 +36,15 @@ The [iPhone checks](docs/PLAYBACK.md#build-14-on-a-physical-iphone) cover changi
 | Area | Evidence to date | Still needed |
 | --- | --- | --- |
 | Design | The [latest walkthrough](design/FEATURE-JOURNEYS.md) covers 484 linked frames on four platforms. Title actions sit beside Play or Resume. Portrait playback on iPhone keeps controls clear of the picture. | Observe a first-time viewer and revise the flows they struggle with. |
-| App | Xcode 27.2 builds all three targets. A development-signed build launched on an iPhone 16. The [compact iPhone checks](docs/SIMULATORS.md#larger-text-and-contrast) cover the largest text setting with increased contrast in Simulator. | Sign and test on Apple TV. Check VoiceOver and navigation on hardware. |
+| App | Build 43 was installed with development signing on iPhone 16 and Apple TV. The TV build omitted Top Shelf. The [compact iPhone checks](docs/SIMULATORS.md#larger-text-and-contrast) cover the largest text setting with increased contrast in Simulator. | Check VoiceOver, focus, routes, lock-screen controls and Top Shelf privacy on signed hardware. |
+| Native libraries | The [GnuTLS 3.8.14 update](docs/PLAYBACK.md#gnutls-update-on-the-build-43-app-sources) in `9c39616` includes GNU Libtasn1 4.21.0. All eight Mac comparisons matched both the previous hybrid and the original reference. | Repeat on the frozen candidate and verify playback on hardware. |
+| Hybrid playback | Nine automated, muted Apple TV runs completed in the earlier build 43 investigation. The 4K case used direct HEVC Main 10 with VideoToolbox. | Measure the first visible frame and listen for sync. Repeat early HD seeks during HDMI changes and compare dropped frames with stable output. |
+| Mac | The [viewing test](scripts/check-viewing.swift) exercised MP4 and MKV with the source-built player. It checked the toolbar, automatic advance, sleep timer, saved subtitles and timing after reopening. | Reopen Sources and Services & Privacy from the running app with an empty and a connected profile. Check keyboard focus, Back and window restoration. |
 | Jellyfin | The [physical iPhone](docs/PLAYBACK.md#build-14-on-a-physical-iphone) played MP4 directly and switched audio on H.264 and HEVC streams without re-encoding either track. The Mac played MP4 and negotiated MKV locally. iPhone and TV simulators resumed at 18:42 in both directions. | Recheck cold starts when Jellyfin is busy. Repeat the handoff on hardware. Listen to the result and check caption timing. |
 | IPTV | The local M3U and Xtream provider supplies XMLTV, HLS and continuous TS. The iPhone guide includes a timeline, a programme search and a sample mode. Each simulator completed ten channel changes with no overlap. The iPad guide and playback ran in portrait and landscape. | Two live HLS stations played in a short hardware check. Verify continuous viewing and sound together for 30 minutes with an authorised provider. |
+| Audiobooks on iPhone | Two iOS Simulator runs with the [cover fix](Sources/MediaPlayer/SystemPlayback.swift) in `15b5251` verified background image requests, rapid changes, a book without a cover and Stop in Now Playing. | Repeat the [cover checks](ROADMAP.md#audiobook-covers-on-iphone) on a locked iPhone and change audio routes during playback. |
 | Background audio and CarPlay | iOS shares one player between the app and the CarPlay menu. iPhone and iPad simulators exercised background playback, Now Playing data and audio and video menu selections. | Verify actual controls, routes, vehicle permissions and display transitions. |
-| Delivery | Local snapshots include a revision. All three targets offer an opt-in report. | Verify signing and installation by a second person. No distribution build is ready. |
+| Delivery | All three targets offer an opt-in report. Public CI checks the separate AVPlayer archive. | Verify the signed hybrid, its source and symbols. Test installation by a second person. |
 
 ## 1. Design that evening in FigCraft
 
@@ -48,10 +65,10 @@ The first draft has 26 frames across five scenarios. A second FigCraft file adds
 
 - [x] Set up full [Xcode](https://developer.apple.com/support/xcode/) with iOS and tvOS runtimes and shared test schemes. Xcode 27.2 passed its first-launch check.
 - [x] Sign and launch on a physical iPhone with a Personal Team.
-- [ ] Confirm signing and deployment on a physical Apple TV.
+- [x] Confirm development signing and deployment on a physical Apple TV with the hybrid player. Distribution signing and the TV extension remain open.
 - [x] Create SwiftUI app targets for iOS/iPadOS, macOS and tvOS. Share source clients, identifiers and playback state in Swift packages. Keep platform navigation, focus and presentation in the app targets.
 - [x] Build a tiny player with a source picker and a stop button. Start with AVPlayer and AVKit. Exercise a direct-play MP4, a multi-track MKV negotiated through [Jellyfin](https://jellyfin.org/docs/general/post-install/transcoding/), a known-good [HLS stream](https://developer.apple.com/streaming/) and an authorised continuous MPEG-TS channel over HTTP.
-- [ ] Compare the actual Xtream/Dispatcharr output with the HLS control. Measure first picture, audio sync and recovery after interruption. If continuous TS fails, try a local remux that preserves the streams. Evaluate a second engine only against a failing sample. Check licensing, App Store suitability, energy use, track selection and AirPlay before adopting it.
+- [ ] Compare authorised continuous TS with HLS. Measure the first picture, sound, recovery after interruption, energy use and track selection. Record which player handled the stream, any remux and any conversion. Test AirPlay separately for each player.
 
 **Exit.** An iPhone, a Mac and a physical Apple TV each play a Jellyfin episode and a direct IPTV channel, with the playback method and limitations recorded. One HLS demo cannot close the live-TV test. Use isolated fixtures while anyone else is watching. Keep the existing server configuration unchanged.
 
@@ -68,27 +85,32 @@ The first draft has 26 frames across five scenarios. A second FigCraft file adds
 
 ## 4. CarPlay in parallel
 
-[Repeat the iOS checks](docs/SIMULATORS.md#background-playback-and-carplay) before testing a dashboard. The core build registers a template scene and requests no CarPlay entitlements. Review the audio and video categories with [Apple](https://developer.apple.com/carplay/) before configuring a provisioning profile. Confirm the combination Apple authorises for this app. Follow [Apple’s video guidance](https://developer.apple.com/videos/play/wwdc2026/212/) and let the car and system decide when video is available.
+[Repeat the iOS checks](docs/SIMULATORS.md#background-playback-and-carplay) before testing a dashboard. The [development configuration](Config/Mobile.plist) registers a CarPlay scene. The [distribution configuration](Config/DistributionMobile.plist) omits it. Review the audio and video categories with [Apple](https://developer.apple.com/carplay/) before configuring a provisioning profile. Confirm the combination Apple authorises for this app. Follow [Apple’s video guidance](https://developer.apple.com/videos/play/wwdc2026/212/) and let the car and system decide when video is available.
 
 Test a parked match, continuous commentary when the car removes video, and picture returning in sync when allowed. Also test an audio-only car. Record simulation, entitlement approval and vehicle verification separately. Keep the core alpha installable if vehicle testing or entitlements are pending. Advertise only verified capabilities.
 
 ## 5. Decide when to call it alpha
 
-Run these checks on a versioned candidate. Compare the [Mac fixture measurements](docs/PLAYBACK.md) with the same actions on each device. Record the results separately for local fixtures and real sources.
+The maintainer runs these checks on the signed candidate before the first invitation. Compare the [Mac fixture measurements](docs/PLAYBACK.md) with the same actions on each device. Record the results separately for local fixtures and real sources.
 
 | Check | Proposed pass condition |
 | --- | --- |
 | First picture | On a stable local network, median of five warm starts per device at or below 3 seconds for direct play and 5 seconds for a channel change. Measure from selection to first rendered frame. Record cold launch, worst case and server transcoding separately. |
+| Player switch | Repeat the [4K switch](docs/SIMULATORS.md#check-the-tvos-transition-from-avplayer-to-mpv) in both directions. Include Back, rapid reselection, an early seek and a cold start. Check colour, cadence, sound, captions and the return to the menu. Time visible output separately from decoder and media-clock events. |
 | Continuity | Pause at 18:42. Resume within two seconds on the other device after progress is acknowledged. Check original audio and selected subtitles. Repeat in the reverse direction. |
 | Live reliability | Ten sequential channel changes with no overlapping upstream sessions, followed by 30 minutes on one channel without a crash or sustained audio drift. |
 | Recovery | Each source works alone. Missing guide data leaves channels playable. A busy account explains the conflict. An expired session affects only its own source. |
 | Devices | Run the complete journey on physical iPhone, Apple TV and Mac. Repeat browsing and playback at two iPad window sizes. Label any simulator-only coverage. |
-| Delivery | A second person can install a signed build, connect their own source and report a problem. No known crashes in these paths, lost progress or credential leaks. |
+| Installation and recovery | Verify a clean install and an upgrade. Confirm that settings, sources, downloads and pending progress survive the upgrade. Recover from an interrupted session and inspect a private report for sensitive data. |
 
-Log device, OS, build, fixture, playback method, network, timings, result and a redacted failure note per test. Start with local signed builds. Prepare [TestFlight](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/) when signing and tester access are ready. Tag the exact tested commit with release notes, known limitations and instructions to return to the preceding build.
+Log device, OS, build, fixture, playback method, network, timings, result and a redacted failure note per test. Start with local signed builds. For [TestFlight](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/), prepare release notes, known limitations and recovery instructions. Only offer a previous build after checking data compatibility.
 
 ## Scope and pacing
 
-For one developer, budget **2–4 focused days** for design and review, **3–6** for setup and playback experiments, **10–16** for the three source and navigation steps, and **4–7** for device polish and testing. That gives a provisional **19–33 working days**. Re-estimate after the first real channel plays. A new decoding engine, external approvals and hardware access could extend the schedule.
+**First pass.** Run the [Mac checks](docs/PLAYBACK.md), [simulator journeys](docs/SIMULATORS.md) and [field test](docs/FIELD-TEST.md). Keep a record of the last working build and test recovery with a disposable profile. A first-time tester should be able to stop using a failed build without deleting their library.
 
-The [implementation roadmap](ROADMAP.md) starts with migration tests and two independent Jellyfin connections. After alpha, take Emby and Plex through the same acceptance tests. The roadmap covers cross-provider deduplication, file libraries, sync, downloads and distribution. Advanced guide features and recommendation learning can follow. YouTube is on hold. Verify the [MPL 2.0 source notice](NOTICE.md), third-party credits and build instructions against a clean checkout before opening the repository to contributors.
+**First invitation.** Have one person install through TestFlight, connect an authorised source and submit a redacted report without Xcode or coaching. Record the outcome and resolve any crash, exposure of private data, playback regression or lost progress before tagging the tested revision.
+
+**Private feedback.** Ask the tester where they first got stuck. Collect device, OS, build, player, action and expected versus observed behaviour. Use [private support](https://player.kater.cloud/support.html) for sensitive reports. Leave out personal titles, media, playlists, server addresses and credentials.
+
+**After Alpha 1.** Repeat the core journey with Emby and Plex, then verify the combined library, NAS and offline scenarios in the [roadmap](ROADMAP.md). Decide on wider access separately.

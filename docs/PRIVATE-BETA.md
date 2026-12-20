@@ -1,5 +1,7 @@
 # Private TestFlight preparation · 0.1.0 (40)
 
+Historical AVPlayer checklist. For the current candidate use [Alpha 1](../ALPHA.md) and [hybrid TestFlight preparation](HYBRID-TESTFLIGHT.md).
+
 18 December 2026 · Keep Git, all archives, sample servers and reports private. No Apple upload, public link, tester invitation or release is authorised by this checklist. **Distribution is on hold.**
 
 ## Before reusing this checklist

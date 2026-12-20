@@ -14,7 +14,7 @@ Check permission for replay, simultaneous streams and offline copies separately.
 - **[Build from source](#building-and-testing)** or [try two demo channels](CONTRIBUTING.md#play-two-demo-channels-locally) on a Mac or simulator without a server account.
 - **[Help develop Kater](CONTRIBUTING.md)** with tests, translations or code. [Tell us where you got stuck](https://github.com/SebastianKater-Wegscheider/Kater/issues/new/choose).
 
-We're preparing a private beta. Select **Watch → Custom → Releases** on GitHub to get notified when we publish a release.
+We're preparing a [private alpha](ALPHA.md) with AVPlayer and mpv. Select **Watch → Custom → Releases** on GitHub to get notified when we publish a release.
 
 [User guide](docs/GUIDE.md) · [App privacy](https://player.kater.cloud/app-privacy.html) · [Data flows](docs/PRIVACY.md) · [Support and rights reports](https://player.kater.cloud/support.html) · [Roadmap](ROADMAP.md) · [Design principles](MANIFESTO.md)
 
@@ -78,7 +78,7 @@ The first build downloads pinned dependencies. For iPhone, iPad and Apple TV, ru
 - **Try it without an account.** [Browse a sample library](CONTRIBUTING.md#explore-the-app-without-an-account) or [play two generated TV channels](CONTRIBUTING.md#play-two-demo-channels-locally) on your Mac or a simulator. This AVPlayer build omits mpv and SMB.
 - **Develop locally** with the standard project for mpv and SMB. It includes a GPL build of libmpv. Keep compiled development builds local.
 - **Prepare a private release candidate** with the [hybrid archive guide](docs/HYBRID-TESTFLIGHT.md). The default archive includes AVPlayer, mpv and SMB. It requires the [reviewed source build of the native player libraries](docs/NATIVE-FROM-SOURCE.md). Public CI uses the separate [AVPlayer-only profile](docs/TESTFLIGHT.md).
-- **Review release progress** in the [alpha plan](ALPHA.md) and [licence review](docs/LICENSE-REVIEW-40.md). Signing, service permissions and hardware checks remain open.
+- **Review release progress** in the [alpha plan](ALPHA.md) and [hybrid release checklist](docs/HYBRID-TESTFLIGHT.md). Distribution signing, licence and service approvals and device acceptance remain open.
 
 ## Feedback and contributions
 

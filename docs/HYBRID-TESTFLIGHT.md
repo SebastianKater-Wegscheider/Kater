@@ -1,5 +1,7 @@
 # Full hybrid beta preparation
 
+See [Alpha 1](../ALPHA.md) for the private test scope, release checks and open device work.
+
 Use the [local LGPL project](LGPL-BUILD.md) for this candidate. All three applications must include AVPlayer, the local MPVUI package, the native Libmpv framework and dynamic libsmb2. The explicit AVPlayer-only project in [TESTFLIGHT.md](TESTFLIGHT.md) has a different feature set. Never mix their archives, copy or source companions.
 
 ## Local verification

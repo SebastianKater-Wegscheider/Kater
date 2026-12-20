@@ -113,6 +113,18 @@ Use a new origin for each combined run because the UI tests let the episode play
 
 **Interaction.** With `--ui`, XCTest launches the app again and exercises the welcome screen, Continue Watching and live TV. It uses simulated touch or a Siri Remote. For one case, add `--only testLiveTV`, `--only testWelcome` or `--only testEpisode`. Inspect the screenshots under `pictures/` and `shots/` in the printed result folder. Check the focus highlight, caption placement, timeline and actual video. Keep raw logs and result bundles local.
 
+Use `--only testChannelSurfing` on phone, pad or tv with the local IPTV provider running. The test starts on Field One, steps through Alpine to City News without listings, reverses direction and checks that the guide returns to Alpine. On Apple TV it waits for focus to move to the picture before sending Down. See the [channel switching walkthrough](../design/CHANNEL-SURFING.md) for the delayed stream and failure cases.
+
+## Check the tvOS transition from AVPlayer to mpv
+
+Run `swift test --filter DisplayMatchingTests` on macOS to check the paused handoff, the retry limit and cancellation. The local LGPL smoke test runs the same cases. No TV, account or media server is required for these tests.
+
+For a simulator integration check, start an MP4 in AVPlayer, release its item and immediately open a local 3840 × 2160 HEVC Main 10 MKV at 1.2 seconds in mpv. In a separate debug test host, MPVUI 0.11 exposes `displayMatchingTargetOverrideForTesting` through `@testable import MPVUI`. Have that target report a switch when it receives the first display criteria. Return to idle after the initial three-second preparation deadline and deliberately omit the end notification. Keep the requested resolution and cadence in the test log.
+
+Verify that the player remains paused at the requested frame until the hold clears. Then play through at least 0.9 seconds, pause, seek to 5 seconds and resume. Repeat with a normal end notification and with matching disabled. If the switch never ends, the existing startup error must remain recoverable. The player must not report a successful start or request repackaging because of a display timeout. Cancelling during preparation must leave the next title in control.
+
+The simulator can exercise the playback clock and a missing notification. Verify the actual HDMI mode, HDR, audio and first visible frame on hardware separately, both from a cold start and immediately after an AVPlayer item.
+
 ## Larger text and contrast
 
 On iOS, `--only testLibrary` opens a movie, returns to Library, opens North Lake, switches seasons when available, plays the second episode and returns to the list. A fresh fixture setup includes both seasons. If the local server was created before build 9, restart the fixture script and rescan its Shows library for the second season.

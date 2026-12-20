@@ -132,7 +132,7 @@ A `Source` identifies the provider type. A `LibraryScope` combines the connectio
 - [ ] **H3** Test existing AirPlay and Picture in Picture support per player, subtitle type and source. Add Google Cast. Disconnect and resume locally. Provide direct episode access through Apple TV Top Shelf. Hide private titles for locked profiles.
 - [ ] **H4** Offer AirDrop import and time-limited transfers over Wi-Fi with explicit approval and cancellation. Test incomplete files and duplicate names.
 - [x] **H5** Define app links to open, play, save and download titles. Document an [external interface modelled on Infuse](https://support.firecore.com/hc/en-us/articles/215090997-API-for-Third-Party-Apps-Services). Local access to Now Playing must be opt-in, read-only and revocable. Keep history and playback private without permission. [Local links and Shortcuts](docs/LINKS.md) document scope, confirmation, revocation and the signed-installation checks.
-- [ ] **H6** Repeat the [CarPlay checks](ALPHA.md#4-carplay-in-parallel) for every eligible source. Test menus, audio, interruptions and changes in video availability. Report simulator results, entitlements and in-vehicle testing separately.
+- [ ] **H6** Follow the [CarPlay plan](docs/CARPLAY.md) to verify the app icon and listening on a signed iPhone. Repeat the [CarPlay checks](ALPHA.md#4-carplay-in-parallel) for every eligible source. Test menus, audio, interruptions and changes in video availability. Report simulator results, entitlements and in-vehicle testing separately.
 
 **Acceptance.** Another app can open a specific authorised title. Returning to local playback preserves the position. Denied permissions, unknown receivers and unavailable output devices leave normal playback unaffected.
 

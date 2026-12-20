@@ -4,7 +4,7 @@
 
 Start an episode on your iPhone and finish it on Apple TV. Take a film you may copy on your next flight, or watch live TV independently of your media server. Kater connects directly to your sources, with no ads, analytics or Kater account.
 
-**0.1.0 (42) · Source preview.** Build it on a Mac with Xcode. TestFlight and App Store downloads are still pending. Connect your own files or a lawful source that permits third-party players. Kater supplies no movies, playable TV channels, subscriptions or credentials. The guide preview uses fictional listings.
+**0.1.0 (43) · Source preview.** Build it on a Mac with Xcode. TestFlight and App Store downloads are still pending. Connect your own files or a lawful source that permits third-party players. Kater supplies no movies, playable TV channels, subscriptions or credentials. The guide preview uses fictional listings.
 
 Check permission for replay, simultaneous streams and offline copies separately. A server setting alone cannot establish those rights. We do not recommend sellers or host shared playlists.
 
@@ -50,11 +50,14 @@ These are app captures with fictional media and original artwork. The iPhone men
 | Source | What you can do |
 | --- | --- |
 | [Jellyfin](docs/GUIDE.md#jellyfin-quick-connect) | Connect with Quick Connect or credentials, resume playback and save permitted [original files](docs/GUIDE.md#jellyfin-downloads) on iPhone, iPad and Mac. |
+| [Audiobookshelf](docs/GUIDE.md#audiobookshelf-on-iphone) | Experimental on iPhone. Opt in from Sources to stream audiobooks with chapters, a sleep timer and listening progress. |
 | [Live TV](docs/GUIDE.md#live-tv-and-the-programme-guide) | Use M3U or Xtream independently of Jellyfin. Search stations, groups, versions and programmes. Open the guide or use catch-up where supported. |
 | [Files and folders](docs/GUIDE.md#files-and-downloads) | Open local files and browse read-only SMB, NFSv3 or WebDAV libraries. The [build guide](#building-and-testing) explains which builds include SMB. |
 | [Plex](docs/GUIDE.md#plex) and [Emby](docs/GUIDE.md#emby) | Experimental pairing and playback. Live account verification is still open. |
 
 AVPlayer handles compatible media. The development build also includes mpv for formats such as MKV. [Playback details](docs/BUILD-37.md) distinguish local playback, remuxing and server conversion. See [running a low-power server](docs/GUIDE.md#jellyfin-playback-on-a-low-power-server) for the trade-offs.
+
+Contributors can [rebuild and replace native player libraries](docs/LGPL-BUILD.md#rebuild-two-support-libraries-and-compare-playback) in a private hybrid build and compare rendered frames and decoded audio against the original. The comparison runs locally with generated media. Distribution review and device checks remain open.
 
 Optional integrations include [TMDB identification](docs/GUIDE.md#optional-file-identification) and [Trakt](docs/GUIDE.md#trakt). Use only authorised service access. [Service verification](docs/CANDIDATE.md) is in progress. Online subtitle search is disabled. Embedded tracks, local files and [previously saved subtitles](docs/GUIDE.md#online-subtitles) remain available.
 

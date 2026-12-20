@@ -2,7 +2,7 @@
 
 [About Kater](../README.md) · [Mac setup](#try-it-on-mac) · [Jellyfin](#jellyfin-quick-connect) · [Playback settings](#jellyfin-playback-on-a-low-power-server) · [Live TV](#live-tv-and-the-programme-guide) · [Builds](#building-and-testing)
 
-These instructions cover Kater **0.1.0 (41)** from source. The [AVPlayer-only project](TESTFLIGHT.md) omits mpv. The [hybrid project](LGPL-BUILD.md) builds its own copy of mpv and FFmpeg. Run all commands from the repository root.
+These instructions cover Kater **0.1.0 (43)** from source. The [AVPlayer-only project](TESTFLIGHT.md) omits mpv. The [hybrid project](LGPL-BUILD.md) builds its own copy of mpv and FFmpeg. Run all commands from the repository root.
 
 ## Try it on Mac
 
@@ -37,7 +37,7 @@ On Apple TV, use **Settings** for profiles, playback, language, Home and Search,
 
 Under **Sources → Language**, choose the language for Kater and, separately, the language to request for library titles and descriptions. Provider names and programme listings keep their supplied text. Audio and subtitle preferences are independent.
 
-If a playing live channel loses its connection, Kater closes the old stream and tries once to reconnect. Use **Close** on iPhone or iPad, or **Cancel** on Mac or Apple TV, to stop that attempt. If the provider is busy, refuses access or no longer has the channel, Kater waits for a new selection. Switching channels closes the previous stream first.
+If a playing live channel loses its connection, Kater closes the old stream and tries once to reconnect. Close the player to stop that attempt. If the provider is busy, refuses access or no longer has the channel, Kater waits for a new selection. Switching channels closes the previous stream first.
 
 On iPhone and iPad, start with any supported source. A Jellyfin connection alone also allows access to the [sample guide](#live-tv-and-the-programme-guide).
 
@@ -51,6 +51,16 @@ On iPhone and iPad, start with any supported source. A Jellyfin connection alone
 Each local household profile has its own saved connections, lists, hidden titles and viewing preferences. Stop playback before changing profiles. Switching profiles clears the session queue. An optional PIN guards the profile picker. Five failed attempts delay further tries for a minute. A PIN does not change server permissions. Use separate server accounts for separate server histories.
 
 Matching provider IDs can combine entries from different libraries. On the title page, open **More (…) → Sources & Versions** beside Play to compare the files for each server. Check the duration, format and playback method. For a different cut with a saved position, you can start over or carry the position across if it fits the new runtime. Movies with the same name alone remain separate. A local correction takes precedence over an automatic match. For series, episode numbers must agree. Each server keeps its own playback record.
+
+## Audiobookshelf on iPhone
+
+This experiment is available in the iPhone source build. Open **Sources → Audiobookshelf**. On a new installation, start with **More Sources**. Enter the complete server URL, username and password. Prefer HTTPS. A server behind a reverse proxy may need a base path. Check the number of books, then choose **Show Audiobooks**. Cancel to leave the library unchanged.
+
+Open **Library → Audiobooks**, or go straight to the books when there are no films or episodes. Choose **Continue Listening** or open a book and tap **Listen**. Search finds titles, authors and narrators with filters cleared. The player shows a chapter timeline when tags are available. The lock screen uses the whole book. Use the timer to pause after a number of minutes or at the end of the chapter. Minimise to browse, or tap the close button in the small player to end the session. Starting video ends listening.
+
+A new session checks the server position. If the last local change could not be sent and the server also changed, choose the position to keep. Open **Sources → Audiobookshelf** to refresh the list or sign in again. Turning **Show Audiobooks** off keeps the connection and local progress. **Remove Source** deletes both from this profile, including any unsent positions.
+
+This first version accepts one Audiobookshelf login per profile. It streams compatible original audio files with byte-range support. Playback needs a network connection. Podcasts, ebooks, downloads, transcoding, single sign-on and Jellyfin books are outside this version. See the [open review](../design/AUDIOBOOKS.md#iphone-implementation-review--variant-a) for test coverage.
 
 ## Trakt
 
@@ -99,7 +109,7 @@ In **Files**, open the file’s options menu and choose **Identify with TMDB**. 
 
 Use an authorised [TMDB API read token](https://developer.themoviedb.org/docs/authentication-application). Review the search title, choose Movie or TV Series, enter a language such as `fr-FR` and press **Search**. TMDB receives the token, search text, language and category. File paths, file contents, progress and library credentials stay local. No query runs on a rescan. The optional **Remember token** switch uses this profile’s Keychain. **Forget TMDB Token** removes it.
 
-Review the alternatives, year and synopsis, then confirm **Save Match**. **Review TMDB Match** allows a different selection or removal. Offline matches in this source preview have no automatic expiry. Remove them manually before the six-month limit and when authorisation ends. Forgetting the token or disabling future searches leaves matches intact. When you share local playback or rate a file, Trakt may receive the selected ID. Manual title corrections and sidecar descriptions take precedence. A newly discovered provider ID supersedes the cached match on rescan. A TV series search identifies the series and preserves the episode title.
+Review the alternatives, year and synopsis, then confirm **Save Match**. **Review TMDB Match** allows a different selection or removal. A saved match works offline for up to 180 days from the search. Expired and undated matches are discarded without a network request. In Files, **Clear All TMDB Matches** removes saved lookups and pending Trakt transfers using those matches for this profile, even without a saved token. This leaves files, manual edits, progress and independent provider IDs intact. Forgetting the token or disabling searches is separate. If access ends, stop searches, clear matches and forget the token on each profile and device. When you share local playback or rate a file, Trakt may receive the selected ID. Manual title corrections and sidecar descriptions take precedence. A newly discovered provider ID supersedes the cached match on rescan. A TV series search identifies the series and preserves the episode title.
 
 Local NFO files can provide named ratings for IMDb, TMDB and Rotten Tomatoes. Each score shows its source and original scale. Unknown names or impossible values are ignored. A generic server score stays labelled **Library**. The player does not contact IMDb or Rotten Tomatoes.
 
@@ -129,7 +139,9 @@ Quick Connect signs in to Jellyfin only. Automatic setup from iCloud is still pe
 
 ## Home and watching a series
 
-Kater preloads the Home artwork and a few upcoming posters while scrolling through Library. Reopening a title reuses available images. When an image is missing, a neutral background stays in place. Saved Jellyfin accounts can keep up to 14 first-screen images (4 MiB of image data) in an encrypted cache. Temporary connections keep artwork in memory only. Removing the saved account removes its artwork.
+Kater opens the saved library first, then reads the current Jellyfin catalogue. When you return to the app and every 15 minutes while it is in the foreground, Kater compares the total count and the newest 24 films and episodes with the saved list. A difference or a library change message from Jellyfin triggers a full refresh. Several messages arriving together share one refresh. The scheduled checks still work if the server blocks WebSockets. If a change only affects older entries and leaves the count unchanged, a missed message can delay that update. Use **Sources → Jellyfin → your connection → Refresh** to request a full read at any time.
+
+Kater preloads Home artwork and a few upcoming posters while scrolling through Library. A saved Jellyfin connection can keep up to 14 first-screen images (4 MiB of image data) in an encrypted cache. Kater then stages versioned artwork for up to 500 titles, starting with recent arrivals. This additional preload skips cellular, expensive and constrained connections and pauses in the background. The encrypted image cache holds up to 128 MiB per connection and reserves space for images you open yourself. The system may reclaim cached files. Changed image tags cause Kater to fetch new artwork. Missing pictures use a neutral background. Temporary connections keep artwork in memory only. Removing the saved connection removes its artwork. To watch a video offline, download it separately.
 
 Under **Sources → Home & Search**, reorder the rows or turn off highlight rotation. New Movies, New TV Shows and Recently Added Episodes have separate rows. For You ranks unwatched titles by the genres in the watchlist and viewing history on this device. Empty rows disappear. The title logo comes from Jellyfin when available. The next highlight preloads its logo and backdrop. Logos, text fallbacks and two lines of episode details have reserved space so the rows below stay put. Accessibility sizes keep natural text height and pause rotation. Use a title’s context menu to manage the watchlist, play from the beginning or mark a movie or episode watched.
 
@@ -143,13 +155,17 @@ Open **More (…) → Playback Settings** in the player, **Sources → Playback*
 
 **Autoplay Next Episode** starts the next episode or queued item unless disabled. The countdown defaults to ten seconds and can run for 5, 10, 15 or 30 seconds. **Cancel Autoplay** stops it for this transition. **Play Next** starts the next item immediately. The timer pauses in the background. VoiceOver users can start the next item manually.
 
-The regular episode order crosses seasons and ends after the final regular episode. Playing specials separately stays within specials. A marked outro or the last 30 seconds also allows a manual jump to the next item.
+The regular episode order crosses seasons and ends after the final regular episode. Playing specials separately stays within specials.
+
+On Apple TV, press **Select** on **Skip Recap** or **Skip Intro** to jump to the end of that section. **Next Episode** appears when the final credits start, even with autoplay off. A queued item takes priority. If a scene follows the credits, **Skip Credits** takes you to that scene. Without a credits marker, open the controls during the last 30 seconds to see the manual action.
+
+Press **Back** to dismiss the prompt and keep watching. During final credits this also cancels autoplay for this transition. Open the controls to bring the action back. If the next episode fails to load, choose **Try Again** or **Back** to return to the previous position.
 
 ### Intros, recaps and credits
 
 Each has its own **Off**, **Manual** and **Automatic** setting. Manual is the default. An existing automatic intro preference carries over. Manual skip buttons stay available when the other controls fade. Automatic skipping runs once per marker and allows a rewind without another jump.
 
-Kater uses Jellyfin intro markers first. If none are available, a chapter named **Intro** or **Opening Credits** can supply the start time and the following chapter supplies the end. Without a reliable end time, playback continues normally.
+Kater uses [Jellyfin media segments](https://jellyfin.org/docs/general/server/metadata/media-segments/) first. [Intro Skipper](https://github.com/intro-skipper/intro-skipper/wiki/Installation) analyzes your files on the server. [TheIntroDB](https://github.com/TheIntroDB/jellyfin-plugin) looks up community timings. Run Jellyfin’s media segment scan after analysis and try Manual first to check the timing against your edition. If intro markers are missing, a chapter named **Intro** or **Opening Credits** can supply the start time and the following chapter supplies the end. Without a reliable end time, playback continues normally.
 
 | Skip Credits | Countdown with autoplay enabled |
 | --- | --- |
@@ -222,6 +238,10 @@ The sample schedule supports time navigation and search without a live provider.
 
 ### Find a channel
 
+Home shows only starred live channels. Removing the last star hides the **Favourite Channels** row and any featured live channel. You can still browse the entire lineup in **Live TV → All channels**.
+
+Live TV favourites stay on the device where you starred the channel, in the selected Kater profile. If **Favourites** is empty on your iPhone, tap **Favourites → All channels** and use the star beside each channel you want on that device. Updating the guide does not copy stars from Apple TV.
+
 Open **Live TV** and select the group name above the channels. Wider windows and Apple TV show groups beside the list. Use the pin beside a group for quick access on iPhone, iPad and Mac. The star saves an individual channel. A compact row shows the current programme and end time. With enough space, the next programme appears alongside the current one. **Recent** lists successfully opened stations. Selecting a station starts playback. Browsing groups or moving focus opens no video streams.
 
 Use the magnifying glass to search all groups, channels and current or upcoming programmes. Select **This group** to narrow a search. A query such as `de league 3 uhd` matches a numbered channel even when the provider uses superscript lettering. Search results can include a matching group. The guide and channel controls use the selected list for stepping.
@@ -238,11 +258,23 @@ Repeated decorations around a label, such as `### League ###`, become a section 
 
 On iPhone, iPad and Mac, use **Live TV → Refresh** to reload channels and the programme guide. Local settings stay separate from the provider playlist. A fresh guide stays available across launches until its next update is due. Larger guides are read incrementally and saved in compressed blocks inside the encrypted cache.
 
+If a guide update fails, channels remain playable. Select **Reload** in the guide notice to try again. Kater schedules another attempt after 30 minutes while the app is active and playback is idle.
+
 ### Live playback
 
 When an Xtream account allows one stream and offers both MPEG-TS and HLS, Kater chooses MPEG-TS. MPV receives the original bytes without re-encoding or local segmentation. Playback waits for a video frame. If decoding fails at startup, Kater can try the same station via advertised HLS or use the local AVPlayer relay. The AVPlayer-only setting uses the relay for MPEG-TS. Kater stops the previous stream before requesting another one. If the provider still counts the recently closed connection, Kater rechecks availability for up to 25 seconds. An occupied account on first tune still reports the conflict immediately.
 
-Quick channel steps update the pending station immediately and tune after 95 ms without further input while playback is running. Direct picks start immediately. **More** offers live seeking within the current stream’s seekable range, including the programme start when the guide and stream clock match. The optional extended MPEG-TS history keeps roughly one minute in memory, subject to segment size and bitrate. HLS history depends on the provider. Closing the stream discards the buffer.
+### Switch channels during playback
+
+Use **Previous channel** and **Next channel** to move through the list you started from. Start in **Favourites** to stay among your stars. Each press updates the station name immediately. With guide data, you can see how far the current programme has progressed and what follows.
+
+- On iPhone and iPad, swipe up in the middle of the picture for the next channel or down for the previous one.
+- On Apple TV, once the controls fade, press Down for the next station or Up for the previous one. Select brings the controls back.
+- On Mac, use ↓ and ↑. Hold a key to move through several stations. Press R to return to the last channel you watched.
+
+Keep stepping while a channel connects. Kater waits 220 milliseconds after the last step before requesting the stream. Stepping straight back during the preview keeps the original stream playing. Choosing a station from the guide starts the switch immediately. If a station fails, choose **Next channel** to move on, **Try Again** to retry or **Back** to return to the list.
+
+**More** offers live seeking within the current stream’s seekable range, including the programme start when the guide and stream clock match. The optional extended MPEG-TS history keeps roughly one minute in memory, subject to segment size and bitrate. HLS history depends on the provider. Closing the stream discards the buffer.
 
 In the player, use **Last Channel** to return to the previously opened station. The guide offers **Restart** and past programmes for playlists with a supported catch-up template and an advertised replay window. Kater uses at most seven days of available XMLTV history. A replay link must stay on the stream’s origin. Providers can expire an item early.
 
@@ -272,7 +304,9 @@ Tap a programme for its details. **Watch live** is available while it airs. Tapp
 
 With only Jellyfin connected, open **Live TV → Preview TV Guide** for a read-only sample schedule. Its stations have no streams, make no network requests and never enter the library.
 
-Open **Search** to find both channels and titles. With larger accessibility text, Home puts the play button ahead of the episode details. In Live TV select **Favourites** in the group list to narrow the guide. The current page stays visible as the stream opens. A small progress indicator with a cancel button appears for slower starts. On an upright iPhone, the title and current programme appear above the picture. Playback, seeking and volume stay visible below it unless the controls are locked. In landscape and on iPad, tap the picture to show or hide the controls. Use the speech bubble to change audio or subtitles directly over the video. A checkmark shows the active track. Double-tap or pinch to change the video fit. The More menu offers speed and Picture in Picture when available. Closing playback returns to the previous page.
+Open **Search** to find titles and channels. With **All** selected, films and series appear first, followed by episodes, people, live channels and programmes. Select **Channels** to search only for stations.
+
+With larger accessibility text, Home puts the play button ahead of the episode details. In Live TV select **Favourites** in the group list to narrow the guide. The current page stays visible as the stream opens. A small progress indicator with a cancel button appears for slower starts. On an upright iPhone, the title and current programme appear above the picture. Playback, seeking and volume stay visible below it unless the controls are locked. In landscape and on iPad, tap the picture to show or hide the controls. Use the speech bubble to change audio or subtitles directly over the video. A checkmark shows the active track. Double-tap or pinch to change the video fit. The More menu offers speed and Picture in Picture when available. Closing playback returns to the previous page.
 
 Leaving the app during playback can keep the sound going. Pausing an episode keeps it paused. Use **Close** to end playback and release the live stream. The system media controls can show the title and programme or episode on the Lock Screen or another display. Episode controls support ten-second skips and scrubbing. Live TV controls step through the original channel list.
 
@@ -280,9 +314,13 @@ The [iOS playback checks](SIMULATORS.md#background-playback-and-carplay) cover t
 
 ## Watching on Apple TV
 
+To see **Continue Watching** and **For You** before opening the app, put Kater in the top row of the Apple TV Home Screen. In Kater, open **Settings → Home & Search** and enable **Show titles on the Home Screen**. Highlight Kater and move up to a title. Select resumes an in-progress item or opens the details of a suggestion. The Play button starts playback.
+
+This option starts off. Everyone using the TV can see these titles when it is on. Only saved media servers in a single profile without a PIN are eligible. Multiple profiles, a locked profile or no eligible titles leave the static artwork. The extension reads local copies of the artwork, labels, progress and opaque links, with a 24-hour expiry. It cannot sign in to a server. Turning the option off removes the shared preview and requests a system refresh. tvOS controls when the Home Screen updates.
+
 The player has a subtitle toggle, **Chapters** when available and a **Scrub** control for compatible content. Preview the position, then choose **Seek Here** to commit. Physical Siri Remote wheel behaviour and focus recovery remain unverified.
 
-Open **Live TV → TV Guide**. Move up and down to select a channel. Move left or right to shift the timeline by two hours. Select plays the live channel. Press Back to return to the guide. During an episode, use the list button to browse seasons and episodes.
+Open **Live TV → Guide**. The guide opens for the selected group. Select the magnifying glass to search. Move up and down to select a channel. Move left or right to shift the timeline by two hours. Select plays the live channel. Press Back to return to the guide. During an episode, use the list button to browse seasons and episodes.
 
 ## Mac keyboard controls
 
@@ -297,6 +335,7 @@ Under **Playback → Mac Controls**, customise available keys or choose **Restor
 | Pause or resume | Space |
 | Jump back or forward ten seconds in Jellyfin | ← or → |
 | Previous or next live channel in the current list | ↑ or ↓ |
+| Return to the last channel you watched | R |
 | Toggle full screen | F |
 | Close playback | Esc |
 

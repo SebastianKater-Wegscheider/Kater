@@ -28,6 +28,8 @@ python3 scripts/hybrid_link_map.py "$ARCHIVE_DIR/Inputs" "$KIT" "$AUDIT/maps"
 
 The archive checks cover device families, identity, version, architecture, Top Shelf, asset catalogues, privacy declarations, dynamic library references, native build settings and licences. The second pass checks the source companion and UUIDs in the app, SMB and Top Shelf debug symbols. The prebuilt Libmpv framework has its own UUID check. Confirm the availability of its debug symbols separately. Only an explicit local export request on matching signed archives invokes Xcode export. These commands do not upload, invite, provision or install.
 
+For the private comparison build, [compile all 19 support components from source](NATIVE-FROM-SOURCE.md). Keep the new framework and its records in a separate directory.
+
 ## Reading the evidence
 
 - The [recipe index](../scripts/lgpl/recipes.json) records public asset IDs and release tags, exact recipe archives, the source positions used for comparison and licence options under review. The [source inventory](../scripts/lgpl/sources.json) also includes tools, examples and possible indirect inputs. A selected licence route still needs a file-level review where licence choices vary.

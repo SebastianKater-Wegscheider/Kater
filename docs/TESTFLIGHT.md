@@ -1,6 +1,8 @@
 # Preparing Kater for TestFlight
 
-**0.1.0 (40) · Private preparation only.** Use the [internal checklist](PRIVATE-BETA.md). The [hybrid mpv and FFmpeg profile](LGPL-BUILD.md) and GPL development builds stay local. The [licence review](LICENSE-REVIEW-40.md) explains the outstanding conditions. None of the commands here uploads a build, changes an Apple account or invites a tester.
+**0.1.0 (43) · Private preparation only.** Use the [internal checklist](PRIVATE-BETA.md). The [hybrid mpv and FFmpeg profile](LGPL-BUILD.md) and GPL development builds stay local. The [licence review](LICENSE-REVIEW-40.md) explains the outstanding conditions. None of the commands here uploads a build, changes an Apple account or invites a tester.
+
+For a full beta with AVPlayer, mpv and SMB, use [Hybrid TestFlight preparation](HYBRID-TESTFLIGHT.md).
 
 This guide covers the **default AVPlayer build in KaterTestFlight.xcodeproj**. The [development project](../project.yml) uses AVPlayer and mpv. The [TestFlight configuration](../testflight.yml) builds a separate app with AVPlayer and MediaCore. The projects use identical scheme names. Check the project name in the window title before archiving.
 
@@ -9,6 +11,10 @@ This guide covers the **default AVPlayer build in KaterTestFlight.xcodeproj**. T
 | KaterMobile | iPhone and iPad with iOS or iPadOS 26 or later | `cloud.kater.player` |
 | KaterTV | Apple TV with tvOS 26 or later | `cloud.kater.player` |
 | KaterMac | Mac with macOS 26 or later | `cloud.kater.player` |
+
+### Signing the tvOS extension
+
+The TV app embeds `KaterTopShelf` with bundle ID `cloud.kater.player.topshelf`. For device signing, assign the same team to both targets and enable the App Group `group.cloud.kater.player.topshelf` for both App IDs. Use matching provisioning profiles. External builds can set `KATER_TV_BUNDLE_ID` in the project to their own identifier. The extension and group names follow that setting. The iOS and macOS targets do not use this group. Check the [Home Screen walkthrough](GUIDE.md#watching-on-apple-tv) on a signed device, including disabling the shelf and switching profiles.
 
 ## Local preparation without an Apple team
 
@@ -27,7 +33,7 @@ python3 scripts/testflight.py --verify "$ARCHIVE_DIR"
 python3 scripts/internal_beta.py "$ARCHIVE_DIR"
 ```
 
-The second command rejects hybrid archives, mismatched debug-symbol UUIDs, modified source revisions, inconsistent reports and missing source companions. An unsigned set can pass the archive check. It cannot be exported. A clean revision produces `KaterSource.tar.gz` and `KaterSource.json`. Retain both with the corresponding binaries for the [MPL source handoff](LICENSE-REVIEW-40.md#choose-a-build). Use the matching verifier revision when checking older archives.
+The second command rejects hybrid archives, mismatched debug-symbol UUIDs, modified source revisions, inconsistent reports and missing source companions. An unsigned set can pass the archive check. It cannot be exported. A clean revision produces `KaterSource.tar.gz` and `KaterSource.json`. Retain both with the corresponding binaries for the [MPL source handoff](LICENSE-REVIEW-40.md#choose-a-build). Give recipients the archive, digest and [build instructions](../BUILDING.md) with their build or a working download link. Open the link as a recipient, compare the revision, extract and build it. Do not rely on the current main branch or an internal archive path. Use the matching verifier revision when checking older archives.
 
 For work in Xcode, run the following from the repository root. Make permanent project changes in the YAML files. XcodeGen replaces the generated project files on each run.
 
@@ -63,12 +69,12 @@ For upgrades from [build 34](BUILD-34.md), verify [saved subtitles](GUIDE.md#onl
 
 ### Additional checks for build 33
 
-See the [build 33 evidence](BUILD-33.md) and [service matrix](CANDIDATE.md). The new Plex and TMDB paths are present in development builds. Before distribution, verify the service terms, intended use, attribution and privacy details for the actual candidate. Test an authorised Plex Home profile and a shared library, including denial, re-pairing and removal. The file identification flow should transmit nothing during a scan. Test a reviewed search, token removal, offline use and a private subfolder. Keep API tokens and personal accounts out of app bundles, sample libraries and review materials.
+See the [build 33 evidence](BUILD-33.md) and [service matrix](CANDIDATE.md). Plex and TMDB are reachable in the AVPlayer build too, including network folders on TV. Before distribution, verify the service terms, intended use, attribution and privacy details for the actual candidate. Test an authorised Plex Home profile and a shared library, including denial, re-pairing and removal. The file identification flow should transmit nothing during a scan. Test a reviewed search, token removal, offline use, a private subfolder, expiry after 180 days and removal across profiles. Verify that pending transfers with expired match IDs are discarded. Document access terms and any approval needed to use an ID with Trakt. On termination stop using the service, revoke access, remove matches and queued IDs in every profile, and verify cleanup before resuming distribution. Keep API tokens and personal accounts out of app bundles, sample libraries and review materials.
 
 ### AVPlayer-only beta scope
 
 - Jellyfin, M3U, XMLTV and Xtream Codes remain available. The reference format is MP4 with H.264 and AAC. Jellyfin can repackage compatible MKV tracks as HLS. DTS and TrueHD may require explicit permission to convert audio. This build excludes direct mpv playback, embedded PGS via mpv and on-device CarPlay. See the [mpv licensing review and alternatives](PLAYER-LICENSES.md).
-- [PrivacyInfo.xcprivacy](../Config/PrivacyInfo.xcprivacy) declares app preferences, timestamps and the available-space check before a download. Review [required API reasons](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype) and the privacy report whenever functionality changes. **Privacy in Kater** is available before sign-in and through source management or TV settings. Apple may process TestFlight feedback and diagnostics separately.
+- [PrivacyInfo.xcprivacy](../Config/PrivacyInfo.xcprivacy) covers preferences, timestamps in the app container and selected folders, elapsed retry intervals and available space. The [TV manifest](../Config/TV/PrivacyInfo.xcprivacy) omits selected local files. The [extension](../Config/TopShelf/PrivacyInfo.xcprivacy) reads a local snapshot without these APIs. Run `python3 scripts/check-privacy.py` before archiving. Review [required API reasons](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype) and the privacy report whenever functionality changes. **Privacy in Kater** is available before sign-in and through source management or TV settings. Apple may process TestFlight feedback and diagnostics separately.
 - [Mobile devices](../Config/DistributionMobile.plist) retain background playback. All platforms use a narrow exception for local networks. Use HTTPS with a trusted certificate for external servers. Public HTTP streams may fail. The [Mac sandbox](../Config/DistributionMac.entitlements) permits connections to selected sources and the [TV relay](../Sources/MediaCore/LiveRelay.swift) bound to 127.0.0.1.
 - [ITSAppUsesNonExemptEncryption](https://developer.apple.com/documentation/bundleresources/information-property-list/itsappusesnonexemptencryption) is deliberately omitted from both archive profiles pending the account holder’s assessment. The reviewed configuration uses system services including CryptoKit, Security and TLS. Confirm the [export classification](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption/) before first submission. Reassess it after adding libraries or custom cryptography.
 - Local Mac builds still use `cloud.kater.player.mac`. The new sandbox has separate app storage. Sign-ins, favourites and progress may not transfer. The code uses the same Keychain service name. Start with a separate test account and verify that the existing installation remains unaffected. iOS and tvOS already use the beta identifier. TestFlight and local builds can replace each other.

@@ -1,0 +1,276 @@
+{
+  "repositories": {
+    "openssl-build": {
+      "tag": "3.3.5",
+      "commit": "5634c15217b3a457f55923e5aa62c8c0f891c8d8",
+      "sha256": "19528f1887be1dc1ca9583ad462eb2305855ae087142eff87422933402dd896e",
+      "releaseID": 272165078
+    },
+    "gnutls-build": {
+      "tag": "3.8.11",
+      "commit": "e766d4e9a38b8360fc8bb61a523e7ab71b1c2303",
+      "sha256": "e97809456b97e59788235e95e2f1f8450100e12e0ee8ac7f620acdd3812c32d2",
+      "releaseID": 272175493
+    },
+    "libass-build": {
+      "tag": "0.17.5",
+      "commit": "e08eb5bb3be5137e845f781dc9477d1843f23261",
+      "sha256": "4004da6138c3f1e65634143d063710098cf1519618362497fd179cde44ebf05e",
+      "releaseID": 343869135
+    },
+    "libbluray-build": {
+      "tag": "1.4.0",
+      "commit": "a25a5f013ac647a168716e26b0d4e03dae35b070",
+      "sha256": "2d382b19c5860bb8747167425aabc3a51c72bc506159fd9e089cdf768df7ffe5",
+      "releaseID": 272210371
+    },
+    "libuavs3d-build": {
+      "tag": "1.2.1-fix",
+      "commit": "bfb5c5a79de03711af8407a040baefe38a74d9b9",
+      "sha256": "98c49d2fe954e020d258c402f59abc1f9246f51d0051893640f4326d54e9d2df",
+      "releaseID": 359653670
+    },
+    "libdovi-build": {
+      "tag": "3.3.2",
+      "commit": "c08af75cb3e8e8fe93f123c5dd81085fbc7ddb9e",
+      "sha256": "2b8fb631ec3486bb7e1be26b0a0875e5b63bc92a3c56cbd8033b420e25fe7752",
+      "releaseID": 272159445
+    },
+    "moltenvk-build": {
+      "tag": "1.4.2",
+      "commit": "e28ea272b73573ef02d256c8abd067f47d925103",
+      "sha256": "740c4a0ace7c6f35153359220f0bf96d5ec35f7877c092b2ff77fa82a5d2bdc7",
+      "releaseID": 359668458
+    },
+    "libshaderc-build": {
+      "tag": "2026.1.0",
+      "commit": "fb5e136d6cd54464b2ed26b1445bdbc514c53ba5",
+      "sha256": "936356f3dd086f983ece1658fa6ddbc0f86e792594d93e709d5cf9013ab5df2e",
+      "releaseID": 304247420
+    },
+    "lcms2-build": {
+      "tag": "2.18.0",
+      "commit": "0cdc5f9bf41fb3c36003ad1d9fce20f6abc9e311",
+      "sha256": "44f4c166350d7692e4a7fc10073385951c940b2884f05f5e2121acf5c33747b8",
+      "releaseID": 285524502
+    },
+    "libplacebo-build": {
+      "tag": "7.360.1",
+      "commit": "2e695206593508ce3429ab0807d1962d39a6fc9b",
+      "sha256": "cffe974ba47e3d02e6205f909ce6d163b817710b14402798a50d43e50b460d1d",
+      "releaseID": 296958275
+    },
+    "libdav1d-build": {
+      "tag": "1.5.3",
+      "commit": "d8e86b1c168a8b142e3d2f4787ad8d3b67255cf8",
+      "sha256": "02a35e9ff5b7b1659218213c5503f4e635b2f713c8ceed441fe33d39b2575676",
+      "releaseID": 276356186
+    },
+    "libuchardet-build": {
+      "tag": "0.0.8",
+      "commit": "e6e7f8bf87f35b8919cc32b51575843402aeb479",
+      "sha256": "f21cca8686b6a23e876629d4951905b087169983c63a0803e11ca18d87b717a6",
+      "releaseID": 312781250
+    },
+    "libluajit-build": {
+      "tag": "2.1.0-fix",
+      "commit": "825422f9722b888e35a4f466e7652ffe4a8c79a1",
+      "sha256": "f2e53fea8e837a81fa25ef6893ff140249d2c852d818369af1f47c5ff6b89c9d",
+      "releaseID": 358735177
+    }
+  },
+  "components": {
+    "openssl": {
+      "recipe": "openssl-build",
+      "recipeRef": "openssl-3.3.5",
+      "referenceCommit": "f10934c46fef092d04788f01fd0a4eafe3ef715f",
+      "licenseRoute": "Apache-2.0",
+      "assets": {
+        "openssl-all.zip": 331687038,
+        "Libcrypto.xcframework.zip": 331687037,
+        "Libssl.xcframework.zip": 331687036
+      }
+    },
+    "gmp": {
+      "recipe": "gnutls-build",
+      "recipeRef": "v6.2.1",
+      "referenceCommit": "2bbd52703e5af82509773264bfbd20ff8464804f",
+      "licenseRoute": "LGPL-3.0-or-later",
+      "assets": {
+        "gmp-all.zip": 331699321,
+        "gmp.xcframework.zip": 331699318
+      }
+    },
+    "nettle": {
+      "recipe": "gnutls-build",
+      "recipeRef": "nettle_3.10_release_20240616",
+      "referenceCommit": "b8c841dc3278dec0812365f02370b41ea9d4ddee",
+      "licenseRoute": "LGPL-3.0-or-later",
+      "assets": {
+        "nettle-all.zip": 331699315,
+        "nettle.xcframework.zip": 331699317,
+        "hogweed.xcframework.zip": 331699320
+      }
+    },
+    "gnutls": {
+      "recipe": "gnutls-build",
+      "recipeRef": "3.8.11",
+      "referenceCommit": null,
+      "licenseRoute": "LGPL-2.1-or-later (core)",
+      "assets": {
+        "gnutls-all.zip": 331699316,
+        "gnutls.xcframework.zip": 331699319
+      }
+    },
+    "libunibreak": {
+      "recipe": "libass-build",
+      "recipeRef": "libunibreak_6_1",
+      "referenceCommit": "304585d8e2d63187507368d612c3d5fff1486368",
+      "licenseRoute": "Zlib-style",
+      "assets": {
+        "libunibreak-all.zip": 456245704,
+        "Libunibreak.xcframework.zip": 456245702
+      }
+    },
+    "libfreetype": {
+      "recipe": "libass-build",
+      "recipeRef": "VER-2-14-3",
+      "referenceCommit": "0a0221a1347e2f1e07c395263540026e9a0aa7c7",
+      "licenseRoute": "FTL",
+      "assets": {
+        "libfreetype-all.zip": 456245705,
+        "Libfreetype.xcframework.zip": 456245703
+      }
+    },
+    "libfribidi": {
+      "recipe": "libass-build",
+      "recipeRef": "v1.0.16",
+      "referenceCommit": "68162babff4f39c4e2dc164a5e825af93bda9983",
+      "licenseRoute": "LGPL-2.1-or-later",
+      "assets": {
+        "libfribidi-all.zip": 456245700,
+        "Libfribidi.xcframework.zip": 456245707
+      }
+    },
+    "libharfbuzz": {
+      "recipe": "libass-build",
+      "recipeRef": "14.2.0",
+      "referenceCommit": "b0ffab42d473eb380ad0fcf42730e0f1868cbc97",
+      "licenseRoute": "MIT-style",
+      "assets": {
+        "libharfbuzz-all.zip": 456245698,
+        "Libharfbuzz.xcframework.zip": 456245699
+      }
+    },
+    "libass": {
+      "recipe": "libass-build",
+      "recipeRef": "0.17.5",
+      "referenceCommit": "4a05d8127f525943ebf45fdc6497c9e665947f0d",
+      "licenseRoute": "ISC",
+      "assets": {
+        "libass-all.zip": 456245706,
+        "Libass.xcframework.zip": 456245701
+      }
+    },
+    "libbluray": {
+      "recipe": "libbluray-build",
+      "recipeRef": "1.4.0",
+      "referenceCommit": null,
+      "licenseRoute": "LGPL-2.1-or-later",
+      "assets": {
+        "libbluray-all.zip": 331740525,
+        "Libbluray.xcframework.zip": 331740527
+      }
+    },
+    "libuavs3d": {
+      "recipe": "libuavs3d-build",
+      "recipeRef": "1.0",
+      "referenceCommit": "0e20d2c291853f196c68922a264bcd8471d75b68",
+      "licenseRoute": "BSD-3-Clause",
+      "assets": {
+        "libuavs3d-all.zip": 489098711,
+        "Libuavs3d.xcframework.zip": 489098713
+      }
+    },
+    "libdovi": {
+      "recipe": "libdovi-build",
+      "recipeRef": "libdovi-3.3.2",
+      "referenceCommit": "4fd2b2235c9f93582dd4a00e65ee34a07800afd7",
+      "licenseRoute": "MIT",
+      "assets": {
+        "libdovi-all.zip": 331680720,
+        "Libdovi.xcframework.zip": 331680719
+      }
+    },
+    "vulkan": {
+      "recipe": "moltenvk-build",
+      "recipeRef": "v1.4.2",
+      "referenceCommit": "db66022459ffb663aa2b50f6b018bc2e124f5edf",
+      "licenseRoute": "Apache-2.0",
+      "assets": {
+        "MoltenVK-all.zip": 489146038,
+        "MoltenVK.xcframework.zip": 489146037
+      }
+    },
+    "libshaderc": {
+      "recipe": "libshaderc-build",
+      "recipeRef": "v2026.1",
+      "referenceCommit": "301b4ede53d59b68bf55f95bb26412d9233c8187",
+      "licenseRoute": "Apache-2.0",
+      "assets": {
+        "libshaderc-all.zip": 386345613,
+        "Libshaderc_combined.xcframework.zip": 386345612
+      }
+    },
+    "lcms2": {
+      "recipe": "lcms2-build",
+      "recipeRef": "lcms2.18",
+      "referenceCommit": "35b57af4e1a4d6d7a40ba188f9f4efb7857ff511",
+      "licenseRoute": "MIT",
+      "assets": {
+        "lcms2-all.zip": 354591987,
+        "lcms2.xcframework.zip": 354591986
+      }
+    },
+    "libplacebo": {
+      "recipe": "libplacebo-build",
+      "recipeRef": "v7.360.1",
+      "referenceCommit": "cee9b076f2c63104ccfd497fa79c39a867293ec4",
+      "licenseRoute": "LGPL-2.1-or-later",
+      "assets": {
+        "libplacebo-all.zip": 373603674,
+        "Libplacebo.xcframework.zip": 373603673
+      }
+    },
+    "libdav1d": {
+      "recipe": "libdav1d-build",
+      "recipeRef": "1.5.3",
+      "referenceCommit": "b546257f770768b2c88258c533da38b91a06f737",
+      "licenseRoute": "BSD-2-Clause",
+      "assets": {
+        "libdav1d-all.zip": 339947238,
+        "Libdav1d.xcframework.zip": 339947241
+      }
+    },
+    "libuchardet": {
+      "recipe": "libuchardet-build",
+      "recipeRef": "v0.0.8",
+      "referenceCommit": "ae6302a016088ad07177f86d417b20010053632b",
+      "licenseRoute": "LGPL-2.1 option",
+      "assets": {
+        "libuchardet-all.zip": 403507735,
+        "Libuchardet.xcframework.zip": 403507736
+      }
+    },
+    "libluajit": {
+      "recipe": "libluajit-build",
+      "recipeRef": "v2.1",
+      "referenceCommit": "2460b3ff93a1c955de3d62cfc825de7d68dc272e",
+      "licenseRoute": "MIT",
+      "assets": {
+        "libluajit-all.zip": 487262753,
+        "Libluajit.xcframework.zip": 487262752
+      }
+    }
+  }
+}

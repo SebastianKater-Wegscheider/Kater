@@ -21,6 +21,10 @@ Each dependency keeps its own terms. The components depend on the selected build
 
 The [distribution review](docs/PLAYER-LICENSES.md) records the remaining work for binary releases. This file is a source notice. Each distributed build needs the notices and corresponding source materials for the components it actually contains.
 
+## Audiobookshelf interoperability
+
+The [Swift client](Sources/MediaCore/Audiobookshelf.swift) and [local HTTP fixture](scripts/audiobookshelf-fixture.py) are original Kater code covered by the source notice above. They implement the [Audiobookshelf HTTP protocol](https://api.audiobookshelf.org/) and [mobile token exchange](https://github.com/advplyr/audiobookshelf/discussions/4460). The [Audiobookshelf server](https://github.com/advplyr/audiobookshelf) runs separately under its own licence. This integration bundles no upstream code, client SDK, logos, media or additional player binaries. It uses Foundation, Keychain and AVFoundation in the iPhone app.
+
 ## Design templates and service marks
 
 Apple template elements in these previews may only be used within UI mock-ups for eligible Apple platforms. Do not extract, reuse or redistribute individual elements. Keep this restriction with the previews and inform every recipient. See the [Apple Design Resources licence, section 2](https://developer.apple.com/support/downloads/terms/apple-design-resources/Apple-Design-Resources-License-20230621-English.pdf#page=2).

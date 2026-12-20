@@ -9,4 +9,5 @@ ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=640x360:rate=24:duration=16 \
     -threads 2 -g 24 -ac 2 -c:a:0 dca -c:a:1 truehd -strict -2 -c:s srt \
     -metadata:s:a:0 language=deu -metadata:s:a:1 language=eng -metadata:s:s:0 language=eng sample.mkv
 unset PLAYER_FIXTURES
-swift test --jobs 3
+# Several suites share the main actor and use short real-time deadlines.
+swift test --jobs 3 --no-parallel

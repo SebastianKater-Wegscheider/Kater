@@ -34,6 +34,8 @@ jobs:
         run: |
           python3 scripts/check-docs.py
           python3 scripts/check-licenses.py
+          python3 scripts/check-relink.py
+          python3 scripts/check-privacy.py
           python3 scripts/check-localizations.py
 
   swift:
@@ -52,6 +54,8 @@ jobs:
           swift package resolve --force-resolved-versions
       - name: Run Swift tests
         run: scripts/test.sh --jobs 3
+      - name: Check HTTP limits and resumable transfers on loopback
+        run: python3 scripts/check-files.py
       - name: Build and verify the Mac application
         run: |
           scripts/build-mac.sh release

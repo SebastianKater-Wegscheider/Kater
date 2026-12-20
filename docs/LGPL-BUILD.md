@@ -44,7 +44,7 @@ The default `never` policy permits repackaging without re-encoding. For a strict
 
 ## Sources and framework replacement
 
-The archive directory contains frozen app inputs in `Inputs/`, the local package in `Inputs/MPVUI/` and checksums, object lists and configurations in `Inputs/NativeEvidence/`. The `PlayerSources/` directory holds Git archives of both upstream revisions, the original MPVUI recipe with Apple patches, the Kater changes and checksums. On the first build the [collector](../scripts/native_credits.py) downloads the [pinned references](../scripts/lgpl/sources.json) over HTTPS into an ignored cache. It copies verified archives to `PlayerSources/Reference` and adds named licence and copyright texts to the offline player notices. Allow space for both copies. Keep `KaterSource.tar.gz` and its JSON record alongside them. See the [build 40 review](LICENSE-REVIEW-40.md#hybrid-evidence) before using any of these materials.
+The archive directory contains frozen app inputs in `Inputs/`, the local package in `Inputs/MPVUI/` and checksums, object lists and configurations in `Inputs/NativeEvidence/`. The `PlayerSources/` directory holds Git archives of both upstream revisions, the original MPVUI recipe with Apple patches, the Kater changes and checksums. On the first build the [collector](../scripts/native_credits.py) downloads the [pinned references](../scripts/lgpl/sources.json) over HTTPS into an ignored cache. It stores commit-pinned vendor recipe archives in `PlayerSources/Recipes`, copies verified upstream archives to `PlayerSources/Reference` and adds named licence and copyright texts to the offline player notices. Allow space for both copies. Keep `KaterSource.tar.gz` and its JSON record alongside them. See the [build 40 review](LICENSE-REVIEW-40.md#hybrid-evidence) before using any of these materials.
 
 The upstream Swift package generator points to a GPL download. Use only the local `Inputs/MPVUI/Package.swift` manifest for the app. Include the app source alongside the archives when preparing distribution. Check all files for private information and redistribution rights before publication.
 
@@ -56,10 +56,62 @@ The upstream Swift package generator points to a GPL download. Use only the loca
 
 Local replacement proves only part of the process. [LGPLv3 section 4(d)(0)](https://spdx.org/licenses/LGPL-3.0-only.html) provides a path using the appropriate library sources and relinkable application code. The planned distribution would include the complete buildable app. A dynamic framework inside a signed bundle does not automatically satisfy section 4(d)(1). Installation information under section 4(e) and [GPLv3 section 6](https://spdx.org/licenses/GPL-3.0-only.html) depends on the distribution method. Keep signing keys and certificates private.
 
+## Rebuild two support libraries and compare playback
+
+This private workflow keeps the existing Apple output, mpv, FFmpeg and device profiles. Use the local candidate above, Python 3.12 or later, CMake, Make, Xcode and XcodeGen. The comparison needs host FFmpeg with libx264, libx265 with 10-bit input, libsvtav1, libvpx, dca and truehd. Those encoders only create synthetic test files. The app does not load them.
+
+Run from the Kater source root. The first step prints a new directory. Assign its absolute path to `WORK`. The remaining native steps operate on local files.
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+python3 scripts/testflight.py --lgpl --prepare-only
+# Set WORK to the printed directory before continuing.
+: "${WORK:?Set WORK to your private hybrid workspace}"
+(cd "$WORK/PlayerSources" && shasum -a 256 -c SHA256SUMS)
+python3 scripts/rebuild_support.py "$WORK/Support" --references "$WORK/PlayerSources/Reference"
+python3 scripts/relink.py "$WORK/Inputs" "$WORK/LinkKit" --support "$WORK/Support" --out "$WORK/Modified"
+python3 scripts/compare_playback.py "$WORK/Inputs" "$WORK/Modified" "$WORK/quality.json"
+python3 scripts/check-smb-replacement.py "$WORK/Inputs"
+```
+
+The workspace includes a generated Xcode project with local MPVUI and SwiftSMB. Treat `LinkKit` as private build material. It contains third-party static libraries. Check redistribution rights and provide the complete corresponding sources separately.
+
+- `Inputs/NativeEvidence/LinkInputs.json` records ordered library digests and maps 19 support entries to 57 reference archives. mpv and FFmpeg use separate Git archives. A matching vendor archive identifies bytes. It does not identify every upstream source change.
+- `Support` holds new builds of uavs3d from commit `0e20d2c291853f196c68922a264bcd8471d75b68` for all four targets and LuaJIT from `2460b3ff93a1c955de3d62cfc825de7d68dc272e` for both Mac CPUs. The uavs3d build keeps 10-bit support and replaces its Git-dependent version generator in a temporary directory. Each build records its compiler environment and source hash. The other vendor libraries still need source confirmation.
+- `Modified/relink.json` records each changed input. The linker keeps the exported API, dead stripping and library order. See `Modified/Evidence/<platform>/<arch>/link.map` for objects selected. Keep maps with local paths private. Modified copies carry a private fingerprint and fail the release verifier.
+- To test another library, place the substitute archive at `Overrides/<platform>/<arch>/<target>.a`, using the exact case in the inventory, e.g. `Overrides/macos/arm64/avcodec.a`. Rerun the link command with `--replace "$WORK/Overrides"` and a fresh output directory. Omit `--support` when overriding one of the two rebuilt libraries. For Mac-only experiments use `--platform macos` on both build and relink commands. Other platforms keep the original binaries.
+- The comparison signs two local Mac test executables ad hoc and runs the same files through each framework. It requires 24 distinct frames per video, nonempty distinct audio streams and identical output hashes. It covers software rendering at 320 by 180 and stereo PCM. It does not establish hardware decoding, original 10-bit output precision, HDR, passthrough, AVS3 decoding or performance. The source-built dependencies remain experimental until reviewed and promoted in the main recipe.
+
+### Compare UHD and multichannel output on Mac
+
+On a Mac with HEVC Main 10 hardware decoding, use a separate report for the longer check.
+
+```sh
+python3 scripts/compare_playback.py "$WORK/Inputs" "$WORK/Modified" "$WORK/extended.json" --extended
+```
+
+In addition to the basic cases this generates a 3840 × 2160 HEVC Main 10 clip and six independent tones in a TrueHD 5.1 track. The probe observes mpv's active decoder, requires VideoToolbox copy mode and compares 24 ordered frame hashes at the input dimensions. It verifies sample counts, rejects silent or duplicate channels and compares the six 48 kHz PCM channels individually. The video clock runs at one eighth speed to allow CPU readback and hashing. Output uses 8-bit BGR colour. Test normal playback speed, HDR, audio passthrough and HDMI output separately on the intended hardware.
+
+### Check seek latency in the application
+
+Use the same application revision and device for both builds. Label the original A and the replacement B. Run the same selections in A–B and B–A order. Start with local files, then use an authorized Direct Play source. Keep volume, chosen tracks, display, decoder, playback speed and cache policy fixed. A server rejection, changed decoder, wrong destination or missing frame needs investigation even if the remaining samples look fast.
+
+For a reproducible local stress case, use a 10-second 3840 × 2160 HEVC Main 10 MKV with AAC, 24 frames per second and keyframes every 60 frames. Open paused at 1.2 seconds, play for roughly one second and pause. Seek precisely to 7.4, 1.9, 6.6, 2.2, 8.3, 1.3, 5.1, 2.7, 7.8, 3.8, 6.1 and 1.5 seconds in order. Resume for about a quarter second and pause between seeks. Retain the slow backward seeks in the results.
+
+Use a monotonic clock. Record the first video sample at the destination accepted by the renderer, the completion of the player's seek and the subsequent progress check separately. Verify media timestamps and exclude subtitle overlays. On platforms using host-time presentation, translate timestamps to the media timeline before comparing them. Enqueue time alone cannot establish when a panel showed an image. Report the paired differences for each source and direction, the median, the 95th percentile and the worst case. Repeat unexpected slowdowns and check accuracy, audio sync and dropped frames before changing playback settings. Keep personal library details and device records private.
+
+### Verify the separate SMB client
+
+The last command builds the frozen C client in a temporary directory on a Mac. It compiles a small consumer once, then adds a test symbol to the library source, rebuilds and replaces only the dynamic library. The unchanged ad hoc signed consumer must create and destroy an SMB context both times and see the new symbol only on its second run. No server, credentials or changes to the app are involved. A successful run only covers local substitution. Test actual file access, release signing and installation separately.
+
+### Install a private build
+
+Make a separate working copy of `Inputs`. Move the working copy's `MPVUI` outside that copy, copy `Modified/MPVUI` in its place and regenerate with `xcodegen generate --spec testflight-lgpl.yml`. Open the new project, select your own signing team and unique app and extension identifiers. Use your own matching app group and entitlements. Build and run KaterMobile, KaterTV and KaterMac on their respective devices. Never supply the project's signing identities. Check the linked framework in the app, play a local sample, seek, change audio and subtitles, and repeat with a changed library. Keep an independent tester's build and installation log per target.
+
 ## Before TestFlight distribution
 
-- **Complete third-party records.** The recipe links prebuilt archives from 19 entries, some platform-specific. The source pack now includes 50 reference downloads. Verify the exact correspondence, changes, toolchains and complete transitive dependency graph for each supporting library. The app already includes MPVUI’s MIT licence and notices from both main projects. Complete the [FFmpeg checklist](https://ffmpeg.org/legal.html) and [licence review](PLAYER-LICENSES.md).
-- **Verify provenance.** The archives come from 13 build repositories. For example, [libuavs3d-build](https://github.com/mpvkit/libuavs3d-build/blob/1.2.1-fix/Sources/BuildScripts/XCFrameworkBuild/main.swift) fetches the latest revision and [libluajit-build](https://github.com/mpvkit/libluajit-build/blob/2.1.0-fix/Sources/BuildScripts/XCFrameworkBuild/main.swift) refers to branch v2.1. Binary hashes verify the downloaded bytes. Document source revisions separately or build from pinned sources. Kater currently omits AVS3 from its Direct Play profiles, so this dependency could be removed.
+- **Complete third-party records.** The recipe links prebuilt archives from 19 entries, some platform-specific. The source pack now includes 57 reference downloads and 13 [pinned vendor recipes](../scripts/lgpl/recipes.json). The additional files include the six libplacebo submodules and its separate SPIRV-Cross build dependency. The collector checks all 113 selected notice files against the reference downloads. Verify the exact correspondence, changes, toolchains and complete transitive dependency graph for each supporting library. The app already includes MPVUI’s MIT licence and notices from both main projects. Complete the [FFmpeg checklist](https://ffmpeg.org/legal.html) and [licence review](PLAYER-LICENSES.md).
+- **Verify provenance.** The archives come from 13 build repositories. For example, [libuavs3d-build](https://github.com/mpvkit/libuavs3d-build/blob/1.2.1-fix/Sources/BuildScripts/XCFrameworkBuild/main.swift) fetches the latest revision and [libluajit-build](https://github.com/mpvkit/libluajit-build/blob/2.1.0-fix/Sources/BuildScripts/XCFrameworkBuild/main.swift) refers to branch v2.1. Binary hashes verify the downloaded bytes. Document source revisions separately or build from pinned sources. Keep the AVS3 decoder in the hybrid candidate.
 - **Provide source access.** Link a working, version-specific download and build instructions before first distribution. Test relinking, debugging with a modified library, signing and installation independently. Obtain qualified review of Apple’s agreements and licensing obligations for the intended distribution method. [Kater’s MPL 2.0](KATER-LICENSE.md) applies to its original source.
 - **Check distribution requirements.** Review [export and encryption](https://developer.apple.com/help/app-store-connect/manage-app-information/overview-of-export-compliance/) declarations for GnuTLS, OpenSSL and the components actually included. The hybrid project removes the AVPlayer profile’s declaration. Check the app privacy report, all package manifests, codec and patent rights, and Apple validation.
 - **Test on hardware.** On iPhone, iPad, Apple TV and Mac, test original files from real servers with valid HTTPS. Check startup time, tracks, PGS, HDR, seeking, AirPlay, Picture in Picture and live TV. A compiled device target does not establish playback.

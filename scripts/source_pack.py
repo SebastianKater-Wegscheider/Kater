@@ -8,8 +8,9 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
 # Include the app, tests, build recipes and notices. No private kits, gallery or build products.
-PATHS = ("Sources", "Tests", "Config", "scripts", "LICENSE", "NOTICE.md", "Package.swift",
-         "Package.resolved", "project.yml", "testflight.yml", "testflight-lgpl.yml")
+PATHS = ("Sources", "Tests", "Config", "scripts", "LICENSE", "NOTICE.md", "BUILDING.md", "Package.swift",
+         "Package.resolved", "project.yml", "testflight.yml", "testflight-lgpl.yml", "docs/LGPL-BUILD.md",
+         "docs/HYBRID-TESTFLIGHT.md")
 
 
 def git(*args):
@@ -47,7 +48,7 @@ def verify(folder, build_revision):
     with tarfile.open(archive, "r:gz") as source:
         if source.pax_headers.get("comment") != record["commit"]:
             raise ValueError("Kater archive revision differs from the app")
-        for path in ("LICENSE", "NOTICE.md", "scripts/testflight.py", "testflight.yml"):
+        for path in ("LICENSE", "NOTICE.md", "BUILDING.md", "scripts/testflight.py", "testflight.yml"):
             source.getmember("Kater/" + path)
         inputs = folder / "Inputs"
         for root in ("Sources", "Config", "Tests"):

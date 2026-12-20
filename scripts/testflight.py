@@ -14,6 +14,7 @@ import sys
 
 import lgpl
 import native_credits
+import relink
 import smb
 import source_pack
 
@@ -39,6 +40,25 @@ def output(*args):
 
 def plist(path):
     return plistlib.loads(path.read_bytes())
+
+
+def verify_privacy(resources, scheme):
+    manifest = plist(resources / "PrivacyInfo.xcprivacy")
+    path = {"KaterTV": "TV", "KaterTopShelf": "TopShelf", "KaterMac": "", "KaterMobile": ""}[scheme]
+    check(manifest == plist(ROOT / "Config" / path / "PrivacyInfo.xcprivacy"), f"{scheme}: stale privacy manifest")
+    check(manifest["NSPrivacyTracking"] is False and not manifest["NSPrivacyTrackingDomains"],
+          f"{scheme}: review tracking disclosure")
+    # Check the reason set independently of the bundled file, including the extension.
+    expected = {} if scheme == "KaterTopShelf" else {
+        "UserDefaults": ["CA92.1"],
+        "FileTimestamp": ["C617.1"] if scheme == "KaterTV" else ["3B52.1", "C617.1"],
+        "DiskSpace": ["E174.1"],
+        "SystemBootTime": ["35F9.1"],
+    }
+    rows = manifest["NSPrivacyAccessedAPITypes"]
+    actual = {row["NSPrivacyAccessedAPIType"]: sorted(row["NSPrivacyAccessedAPITypeReasons"]) for row in rows}
+    check(len(actual) == len(rows) and actual == {"NSPrivacyAccessedAPICategory" + k: v for k, v in expected.items()},
+          f"{scheme}: missing, duplicate or unreviewed API reasons")
 
 
 def inspect(archive, scheme, team=None, hybrid=False):
@@ -68,17 +88,20 @@ def inspect(archive, scheme, team=None, hybrid=False):
     check(not (resources / "DevelopmentNotices.txt").exists(), "Unexpected development credits")
     check((resources / "PlayerNotices.txt").exists() == hybrid, "Unexpected player notice configuration")
     check("Credits" in strings and "Open-source licenses" in strings, "Missing localised credit labels")
-    manifest = plist(resources / "PrivacyInfo.xcprivacy")
-    check(manifest == plist(ROOT / "Config/PrivacyInfo.xcprivacy"), "Stale privacy manifest")
-    reasons = {e["NSPrivacyAccessedAPIType"]: e["NSPrivacyAccessedAPITypeReasons"]
-               for e in manifest["NSPrivacyAccessedAPITypes"]}
-    for category, reason in (("UserDefaults", "CA92.1"), ("FileTimestamp", "C617.1"), ("DiskSpace", "E174.1")):
-        check(reason in reasons.get("NSPrivacyAccessedAPICategory" + category, []), f"Missing {category} reason")
+    verify_privacy(resources, scheme)
     if family:
         check(sorted(info["UIDeviceFamily"]) == family, "Unexpected device family")
         check(info["CFBundleIcons"]["CFBundlePrimaryIcon"], "Missing primary icon")
         if sdk == "appletvos":
             shelf = info["TVTopShelfImage"]
+            extension = app / "PlugIns/KaterTopShelf.appex"
+            verify_privacy(extension, "KaterTopShelf")
+            provider = plist(extension / "Info.plist")
+            check(provider["CFBundleIdentifier"] == info["CFBundleIdentifier"] + ".topshelf"
+                  and provider["CFBundleVersion"] == info["CFBundleVersion"]
+                  and provider["KaterShelfGroup"] == "group." + info["CFBundleIdentifier"] + ".topshelf"
+                  and provider["NSExtension"]["NSExtensionPointIdentifier"] == "com.apple.tv-top-shelf"
+                  and (extension / "KaterTopShelf").is_file(), "Missing or incompatible Top Shelf extension")
             check(shelf["TVTopShelfPrimaryImage"] and shelf["TVTopShelfPrimaryImageWide"], "Missing shelf images")
         if sdk == "iphoneos":
             check(info["CFBundleIcons~ipad"]["CFBundlePrimaryIcon"], "Missing iPad icon")
@@ -89,7 +112,9 @@ def inspect(archive, scheme, team=None, hybrid=False):
     # Check the package contents AND the linked binary. The app has its own MPV
     # preference strings and Swift types, so a plain text search is insufficient.
     native = contents / "Frameworks/Libmpv.framework"
-    has_smb = hybrid and (archive.parent / "Inputs/SwiftSMB").is_dir()
+    has_smb = hybrid
+    if hybrid:
+        check((archive.parent / "Inputs/SwiftSMB/Package.swift").is_file(), "Missing hybrid SMB inputs")
     network = contents / "Frameworks/libsmb2.framework"
     metadata = resources / "SwiftSMB_libsmb2.bundle"
     if has_smb and metadata.is_dir():
@@ -145,6 +170,12 @@ def inspect(archive, scheme, team=None, hybrid=False):
         entitlements = plistlib.loads(subprocess.check_output(["codesign", "-d", "--entitlements", "-", "--xml", app]))
         if team:
             check(entitlements.get("com.apple.developer.team-identifier") == team, "Wrong signing team")
+        if sdk == "appletvos":
+            extension_entitlements = plistlib.loads(subprocess.check_output(
+                ["codesign", "-d", "--entitlements", "-", "--xml", extension]))
+            for bundle in (entitlements, extension_entitlements):
+                check(provider["KaterShelfGroup"] in bundle.get("com.apple.security.application-groups", []),
+                      "Missing shared Top Shelf group in the signed TV app or extension")
         if not family:
             for name in ("app-sandbox", "network.client", "network.server",
                          "files.user-selected.read-only", "files.bookmarks.app-scope"):
@@ -162,10 +193,11 @@ def archive_all(folder, args):
     inputs.mkdir()
     for path in ("LICENSE", "project.yml", "testflight.yml"):
         shutil.copy2(ROOT / path, inputs / path)
-    for path in ("Config", "Sources/MediaCore", "Sources/MediaPlayer", "Tests/PlayerUITests", "Tests/MediaCoreTests"):
+    for path in ("Config", "Sources/MediaCore", "Sources/MediaPlayer", "Sources/TopShelf", "Tests/PlayerUITests", "Tests/MediaCoreTests"):
         shutil.copytree(ROOT / path, inputs / path, ignore=shutil.ignore_patterns(".DS_Store"))
     if args.lgpl:
         lgpl.stage(inputs)
+        relink.freeze(inputs, folder / "LinkKit" if args.prepare_only else None)
         lgpl.save_sources(inputs)
         smb.stage(inputs)
         shutil.copy2(ROOT / "testflight-lgpl.yml", inputs)
@@ -183,6 +215,11 @@ def archive_all(folder, args):
               and "MPVPlayback" not in spec, "Unexpected distribution graph")
     revision = source_pack.revision()
     source_pack.prepare(folder, revision)
+    if args.prepare_only:
+        native_credits.verify(inputs, lgpl.NATIVE_INPUTS)
+        relink.verify_inventory(inputs)
+        print(f"Private hybrid workspace prepared in {folder}. No app archived, signed or uploaded.")
+        return
     flags = [f"DEVELOPMENT_TEAM={args.team}"] if args.team else ["CODE_SIGNING_ALLOWED=NO"]
     if args.build_number:
         flags.append(f"CURRENT_PROJECT_VERSION={args.build_number}")
@@ -194,19 +231,26 @@ def archive_all(folder, args):
                                      "-destination", f"generic/platform={platform}", "-configuration", "Release",
                                      "-archivePath", folder / f"{scheme}.xcarchive", "-derivedDataPath",
                                      OUT / ("DerivedDataLGPL" if args.lgpl else "DerivedData"),
-                                     "-jobs", "3", f"KATER_REVISION={revision}", *flags, "archive"],
+                                     "-jobs", str(args.jobs), f"KATER_REVISION={revision}", *flags, "archive"],
                                     cwd=inputs, stdout=stream, stderr=subprocess.STDOUT)
         check(result.returncode == 0, f"{scheme} failed. See {log}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--jobs", type=int, default=3, help="Maximum concurrent Xcode build jobs")
     parser.add_argument("--lgpl", action="store_true", help="Use the local candidate from scripts/lgpl.py")
+    parser.add_argument("--prepare-only", action="store_true",
+                        help="With --lgpl, prepare a private Xcode project, references and relink inputs")
     parser.add_argument("--verify", type=Path, help="Only inspect the three archives in this directory")
     parser.add_argument("--team", help="Sign with an existing Apple team and profiles. Default is unsigned")
     parser.add_argument("--build-number", type=int, help="Override CURRENT_PROJECT_VERSION for all three builds")
     args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("Use a positive job count")
     os.umask(0o077)
+    if args.prepare_only and (not args.lgpl or args.team or args.verify or args.build_number is not None):
+        parser.error("--prepare-only requires --lgpl without signing, verification or build overrides")
     if args.team and not re.fullmatch(r"[A-Z0-9]{10}", args.team):
         parser.error("Expected a ten-character Apple team ID")
     if args.build_number is not None and (args.build_number < 1 or args.verify):
@@ -216,8 +260,11 @@ def main():
     folder = args.verify or OUT / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     if not args.verify:
         archive_all(folder, args)
+        if args.prepare_only:
+            return
     if args.lgpl:
         native_credits.verify(folder / "Inputs", lgpl.NATIVE_INPUTS)
+        relink.verify_inventory(folder / "Inputs")
     report = []
     for scheme in PLATFORMS:
         item = inspect(folder / f"{scheme}.xcarchive", scheme, args.team, args.lgpl)

@@ -2,11 +2,23 @@
 
 18 December 2026 · Keep Git, all archives, sample servers and reports private. No Apple upload, public link, tester invitation or release is authorised by this checklist. **Distribution is on hold.**
 
+## Before reusing this checklist
+
+Completed items below refer to the earlier build. Repeat them for the exact revision you plan to sign. Check the [app privacy policy](https://player.kater.cloud/app-privacy.html), [support page](https://player.kater.cloud/support.html) and [build instructions](../BUILDING.md). Include the matching source and checksum with the invitation. Do not direct recipients of a newer build to a different source revision.
+
+- [ ] Verify file and network-folder identification on each platform. Exercise the 180-day boundary, old undated entries and confirmed removal with Trakt transfers queued. Check for saved access in other profiles and devices.
+- [ ] Recheck the device manifests, Top Shelf visibility on shared TVs and actual destinations. Differentiate voluntary reports from TestFlight diagnostics. Confirm the publisher, retention, privacy answers, encryption declaration and countries.
+- [ ] Check the rights for the actual media, logos, programme data, external services and downloads. Test server flags separately from permission to copy. Use generated fixtures for review and keep credentials outside the repository.
+
 ## First test
 
 Use the [AVPlayer project](../testflight.yml). Test Jellyfin with an authorised account, MP4 with H.264 and AAC, subtitles, resume and one user-supplied IPTV service at a time. Start with the generated M3U and XMLTV samples. Repeat with an approved Xtream server if available. The [full product](CANDIDATE.md) includes more sources. SMB and direct playback through mpv are absent here. OpenSubtitles has no live connection. Check [saved tracks after upgrading](GUIDE.md#online-subtitles) separately. Some titles require server remuxing or transcoding. Exclude the development and hybrid packages from the test.
 
 ## Before signing
+
+For the hybrid candidate, first prepare a [private relinking workspace](LGPL-BUILD.md#rebuild-two-support-libraries-and-compare-playback). Keep the original and modified frameworks separate. Record the per-platform input inventory, source and recipe revisions, object maps and playback comparison. Repeat on independently signed devices before treating the replacement test as complete.
+
+Before any contact, record each tester's request, notice version and withdrawal channel privately. Separate support, invitations, automatic Apple diagnostics and server logs. Confirm the local deletion schedule, test deletion with synthetic records and verify the actual hosting and mail recipients. Keep crash reports and account data out of public issues.
 
 - [x] Record the [licence and attribution review](LICENSE-REVIEW-40.md) and [design scope](../design/CREDITS.md). Keep the editable boards and kit assets out of Git.
 - [x] Build unsigned iOS, tvOS and macOS device archives with a shared version and revision from a clean checkout. Compare their packaged notices, privacy declarations, playback dependencies, executable hashes and debug symbols. Preserve a matching source archive for the selected build.

@@ -214,6 +214,7 @@ def stage(inputs):
         "Apple patches\n" + "\n".join(p["path"] for s in lock["sources"] for p in s["patches"]
                                        if "apple" in p["platforms"]),
         "Native inputs\n" + "\n".join(f'{d["id"]}  {d["version"]}  {d["url"]}' for d in lock["apple"]["dependencies"]),
+        "Unicode data · https://www.unicode.org/license.txt\n" + (PATCH.parent / "Unicode-LICENSE.txt").read_text(),
         (framework / "SOURCE_NOTICES.txt").read_text()
     ]
     (inputs / "PlayerNotices.txt").write_text("\n\n".join(notes))
@@ -232,8 +233,14 @@ def save_sources(inputs):
             "-o", (dest / f"{name}.tar.gz").resolve(), source["commit"])
     run("git", "-C", REPO, "archive", "--format=tar.gz", "--prefix=MPVUI/",
         "-o", (dest / "MPVUI.tar.gz").resolve(), PIN, "Build", "Sources", "Tests", "LICENSE", "Package.swift")
-    for script in ("lgpl.py", "testflight.py", "native_credits.py"):
+    for script in ("lgpl.py", "testflight.py", "native_credits.py", "source_pack.py",
+                   "relink.py", "rebuild_support.py", "compare_playback.py",
+                   "check-relink.py", "check-smb-replacement.py", "hybrid_evidence.py",
+                   "hybrid_link_map.py", "internal_beta.py", "check-hybrid.py"):
         shutil.copy2(ROOT / "scripts" / script, dest / script)
+    shutil.copy2(inputs / "NativeEvidence/LinkInputs.json", dest)
+    shutil.copy2(ROOT / "docs/LGPL-BUILD.md", dest)
+    shutil.copy2(ROOT / "docs/HYBRID-TESTFLIGHT.md", dest)
     shutil.copytree(PATCH.parent, dest / "lgpl")
     native_credits.stage(inputs, NATIVE_INPUTS, lock["apple"]["dependencies"])
     (dest / "SHA256SUMS").write_text("".join(
@@ -279,6 +286,7 @@ def smoke_test(inputs):
     tests = inputs / "Tests/NativeTests"
     tests.mkdir()
     shutil.copy2(support / "DirectPlay.swift", tests)
+    shutil.copy2(ROOT / "Tests/MPVTests/DisplayMatchingTests.swift", tests)
     run("/bin/bash", support / "smoke.sh", cwd=inputs)
 
 

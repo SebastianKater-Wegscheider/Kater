@@ -41,7 +41,10 @@
       "sha256": "91bd23c4a86ebc6152e81303d20cf6ceaeb97bc8f84266d0faec6e29f17baa20",
       "notices": [
         "gnutls-3.8.11/AUTHORS",
-        "gnutls-3.8.11/COPYING.LESSERv2"
+        "gnutls-3.8.11/COPYING.LESSERv2",
+        "gnutls-3.8.11/lib/accelerated/x86/license.txt",
+        "gnutls-3.8.11/lib/crau/LICENSE",
+        "gnutls-3.8.11/lib/inih/LICENSE.txt"
       ]
     },
     {
@@ -104,7 +107,9 @@
       "url": "https://download.videolan.org/pub/videolan/libbluray/1.4.0/libbluray-1.4.0.tar.xz",
       "sha256": "77937baf07eadda4b2b311cf3af4c50269d2ea3165041f5843d96476c4c92777",
       "notices": [
-        "libbluray-1.4.0/COPYING"
+        "libbluray-1.4.0/COPYING",
+        "libbluray-1.4.0/contrib/asm/LICENSE.txt",
+        "libbluray-1.4.0/contrib/libudfread/COPYING"
       ]
     },
     {
@@ -124,7 +129,8 @@
       "url": "https://codeload.github.com/quietvoid/dovi_tool/tar.gz/libdovi-3.3.2",
       "sha256": "8ccb1922d7dbb57bc4f2c15c10b90c462f7a5f292efe317c116db923728dd3f1",
       "notices": [
-        "dovi_tool-libdovi-3.3.2/dolby_vision/LICENSE"
+        "dovi_tool-libdovi-3.3.2/dolby_vision/LICENSE",
+        "dovi_tool-libdovi-3.3.2/LICENSE"
       ]
     },
     {
@@ -541,6 +547,85 @@
         "adler2-2.0.1/LICENSE-APACHE",
         "adler2-2.0.1/LICENSE-MIT"
       ]
+    },
+    {
+      "id": "pl-vulkan-headers",
+      "group": "libplacebo",
+      "name": "KhronosGroup/Vulkan-Headers 450bd2232225",
+      "url": "https://codeload.github.com/KhronosGroup/Vulkan-Headers/tar.gz/450bd2232225d6c7728a4108055ac2e37cef6475",
+      "sha256": "26df9841c30806a994e2fdf42f7c87bcb1ced9db9a06033469123939fb3fa075",
+      "notices": [
+        "Vulkan-Headers-450bd2232225d6c7728a4108055ac2e37cef6475/LICENSE.md",
+        "Vulkan-Headers-450bd2232225d6c7728a4108055ac2e37cef6475/LICENSES/Apache-2.0.txt",
+        "Vulkan-Headers-450bd2232225d6c7728a4108055ac2e37cef6475/LICENSES/MIT.txt"
+      ]
+    },
+    {
+      "id": "pl-fast_float",
+      "group": "libplacebo",
+      "name": "fastfloat/fast_float 97b54ca9e75f",
+      "url": "https://codeload.github.com/fastfloat/fast_float/tar.gz/97b54ca9e75f5303507699d27c6b4f4efe4641a1",
+      "sha256": "2b132274539286e41f37857cac22aa8441d21bd86d55de825a3342b149f66801",
+      "notices": [
+        "fast_float-97b54ca9e75f5303507699d27c6b4f4efe4641a1/LICENSE-APACHE",
+        "fast_float-97b54ca9e75f5303507699d27c6b4f4efe4641a1/LICENSE-BOOST",
+        "fast_float-97b54ca9e75f5303507699d27c6b4f4efe4641a1/LICENSE-MIT"
+      ]
+    },
+    {
+      "id": "pl-glad",
+      "group": "libplacebo",
+      "name": "Dav1dde/glad 73db193f853e",
+      "url": "https://codeload.github.com/Dav1dde/glad/tar.gz/73db193f853e2ee079bf3ca8a64aa2eaf6459043",
+      "sha256": "33dbeae44d8315ece57e14eba4b1b4a02ac5406d1c4f49cd20048c91522a6b9a",
+      "notices": [
+        "glad-73db193f853e2ee079bf3ca8a64aa2eaf6459043/LICENSE"
+      ]
+    },
+    {
+      "id": "pl-jinja",
+      "group": "libplacebo",
+      "name": "pallets/jinja 15206881c006",
+      "url": "https://codeload.github.com/pallets/jinja/tar.gz/15206881c006c79667fe5154fe80c01c65410679",
+      "sha256": "b88a20dcc2e34072fcf4159325bc6c34cd4b29a81a8b83d15d2f28ba561da296",
+      "notices": [
+        "jinja-15206881c006c79667fe5154fe80c01c65410679/LICENSE.txt"
+      ]
+    },
+    {
+      "id": "pl-markupsafe",
+      "group": "libplacebo",
+      "name": "pallets/markupsafe 297fc8e356e6",
+      "url": "https://codeload.github.com/pallets/markupsafe/tar.gz/297fc8e356e6836a62087949245d09a28e9f1b13",
+      "sha256": "da7c010c9c81a66ac73036558c1fcb6212b50482f43211cd1254035b94f82414",
+      "notices": [
+        "markupsafe-297fc8e356e6836a62087949245d09a28e9f1b13/LICENSE.txt"
+      ]
+    },
+    {
+      "id": "pl-nuklear",
+      "group": "libplacebo",
+      "name": "Immediate-Mode-UI/Nuklear 242f35efa067",
+      "url": "https://codeload.github.com/Immediate-Mode-UI/Nuklear/tar.gz/242f35efa067a46c595645eeda7b1771ea1f83b1",
+      "sha256": "ac567995f917c10a722409e0141d226e737d06488b0a31166f6e4925da8e58f0",
+      "notices": [
+        "Nuklear-242f35efa067a46c595645eeda7b1771ea1f83b1/LICENSE",
+        "Nuklear-242f35efa067a46c595645eeda7b1771ea1f83b1/src/LICENSE"
+      ]
+    },
+    {
+      "id": "pl-spirv-cross",
+      "group": "libplacebo",
+      "name": "SPIRV-Cross vulkan-sdk-1.4.309.0",
+      "url": "https://codeload.github.com/KhronosGroup/SPIRV-Cross/tar.gz/2c32b6bf86f3c4a5539aa1f0bacbd59fe61759cf",
+      "notices": [
+        "SPIRV-Cross-2c32b6bf86f3c4a5539aa1f0bacbd59fe61759cf/LICENSE",
+        "SPIRV-Cross-2c32b6bf86f3c4a5539aa1f0bacbd59fe61759cf/LICENSES/Apache-2.0.txt",
+        "SPIRV-Cross-2c32b6bf86f3c4a5539aa1f0bacbd59fe61759cf/LICENSES/CC-BY-4.0.txt",
+        "SPIRV-Cross-2c32b6bf86f3c4a5539aa1f0bacbd59fe61759cf/LICENSES/LicenseRef-KhronosFreeUse.txt",
+        "SPIRV-Cross-2c32b6bf86f3c4a5539aa1f0bacbd59fe61759cf/LICENSES/MIT.txt"
+      ],
+      "sha256": "1f32df3fc69276d53979f94d253d2b8d7388f55a5ede59f8cc6a308c23e9e0c0"
     }
   ]
 }

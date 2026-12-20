@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check all AVPlayer archives and optionally export locally for TestFlight Internal Only."""
+"""Check all three archives and optionally export locally for TestFlight Internal Only."""
 import argparse
 import json
 import os
@@ -12,6 +12,9 @@ import tempfile
 
 import source_pack
 import testflight
+import lgpl
+import native_credits
+import relink
 
 OPTIONS = {
     "method": "app-store-connect",
@@ -28,9 +31,37 @@ def uuid_set(path):
     return set(re.findall(r"^UUID: ([0-9A-Fa-f-]+) \(([^)]+)\)", records, re.M))
 
 
-def check_build(folder):
-    if (folder / "Inputs/NativeEvidence").exists():
-        raise ValueError("The internal AVPlayer profile excludes hybrid binaries")
+def check_symbols(binary, symbols):
+    uuids = uuid_set(binary)
+    if not uuids or uuid_set(symbols) != uuids:
+        raise ValueError("Missing or mismatched debug symbols for " + symbols.name)
+
+
+def check_native_sources(folder):
+    inputs = folder / "Inputs"
+    sources = folder / "PlayerSources"
+    files = sorted(sources.rglob("*"))
+    if any(p.is_symlink() for p in files):
+        raise ValueError("Unexpected symlink in the player source package")
+    expected = "".join(f"{native_credits.digest(p)}  {p.relative_to(sources)}\n"
+                       for p in files if p.is_file() and p != sources / "SHA256SUMS")
+    if (sources / "SHA256SUMS").read_text() != expected:
+        raise ValueError("Incomplete or changed player source package")
+    native_credits.verify(inputs, lgpl.NATIVE_INPUTS)
+    relink.verify_inventory(inputs)
+    for path in ("MPVUI.tar.gz", "mpv.tar.gz", "ffmpeg.tar.gz", "SwiftSMB.tar.gz", "libsmb2.tar.gz",
+                 "SMB-Package.swift", "lgpl/mpvui.patch", "lgpl/sources.json", "lgpl/recipes.json"):
+        if not (sources / path).is_file():
+            raise ValueError("Missing hybrid source " + path)
+    if (sources / "SMB-Package.swift").read_bytes() != (inputs / "SwiftSMB/Package.swift").read_bytes():
+        raise ValueError("Mismatched SMB build recipe")
+
+
+def check_build(folder, hybrid=False):
+    if (folder / "Inputs/NativeEvidence").exists() != hybrid:
+        raise ValueError("Select --lgpl only for the full hybrid archive set")
+    if hybrid:
+        check_native_sources(folder)
     if not (folder / "report.json").is_file():
         raise ValueError("Start with a completed scripts/testflight.py archive set")
     recorded = json.loads((folder / "report.json").read_text())
@@ -39,11 +70,16 @@ def check_build(folder):
     for scheme in testflight.PLATFORMS:
         archive = folder / (scheme + ".xcarchive")
         app = archive / "Products/Applications/Kater.app"
-        result = testflight.inspect(archive, scheme)
+        result = testflight.inspect(archive, scheme, hybrid=hybrid)
         binary = app / ("Contents/MacOS/Kater" if scheme == "KaterMac" else "Kater")
-        uuids = uuid_set(binary)
-        if not uuids or uuid_set(archive / "dSYMs/Kater.app.dSYM") != uuids:
-            raise ValueError("Missing or mismatched debug symbols for " + scheme)
+        check_symbols(binary, archive / "dSYMs/Kater.app.dSYM")
+        if hybrid:
+            contents = app / "Contents" if scheme == "KaterMac" else app
+            check_symbols(contents / "Frameworks/libsmb2.framework/libsmb2",
+                          archive / "dSYMs/libsmb2.framework.dSYM")
+            if scheme == "KaterTV":
+                check_symbols(app / "PlugIns/KaterTopShelf.appex/KaterTopShelf",
+                              archive / "dSYMs/KaterTopShelf.appex.dSYM")
         if result["signed"]:
             entitlements = plistlib.loads(subprocess.check_output(
                 ["codesign", "-d", "--entitlements", "-", "--xml", app], stderr=subprocess.DEVNULL))
@@ -57,6 +93,8 @@ def check_build(folder):
         raise ValueError("Archive contents differ from the build report")
     if len({(r["version"], r["build"], r["revision"], r["signed"]) for r in actual}) != 1:
         raise ValueError("Mixed versions, source revisions or signing states")
+    if hybrid and {r.get("nativeBuild") for r in actual} != {lgpl.NATIVE_INPUTS}:
+        raise ValueError("Different native framework versions")
     source = source_pack.verify(folder, actual[0]["revision"])
     return actual, source, next(iter(teams)) if len(teams) == 1 else None
 
@@ -92,13 +130,14 @@ def export_local(folder, team):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
+    parser.add_argument("--lgpl", action="store_true", help="Require the full AVPlayer, mpv and SMB build")
     parser.add_argument("--export", action="store_true", help="Export all three signed packages locally")
     args = parser.parse_args()
     os.umask(0o077)
     if not os.getenv("DEVELOPER_DIR") and testflight.output("xcode-select", "-p").endswith("/CommandLineTools"):
         os.environ["DEVELOPER_DIR"] = "/Applications/Xcode.app/Contents/Developer"
     folder = args.folder.resolve(strict=True)
-    builds, source, team = check_build(folder)
+    builds, source, team = check_build(folder, args.lgpl)
     for result in builds:
         print(result["platform"], result["version"], result["build"], "archive and dSYM verified")
     print("Source snapshot verified", source["commit"][:12])

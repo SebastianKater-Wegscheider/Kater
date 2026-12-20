@@ -55,7 +55,7 @@ These are app captures with fictional media and original artwork. The iPhone men
 | [Files and folders](docs/GUIDE.md#files-and-downloads) | Open local files and browse read-only SMB, NFSv3 or WebDAV libraries. The [build guide](#building-and-testing) explains which builds include SMB. |
 | [Plex](docs/GUIDE.md#plex) and [Emby](docs/GUIDE.md#emby) | Experimental pairing and playback. Live account verification is still open. |
 
-AVPlayer handles compatible media. The development build also includes mpv for formats such as MKV. [Playback details](docs/BUILD-37.md) distinguish local playback, remuxing and server conversion. See [running a low-power server](docs/GUIDE.md#jellyfin-playback-on-a-low-power-server) for the trade-offs.
+AVPlayer handles compatible media. Both the development build and the private hybrid candidate include mpv for formats such as MKV. [Playback details](docs/BUILD-37.md) distinguish local playback, remuxing and server conversion. See [running a low-power server](docs/GUIDE.md#jellyfin-playback-on-a-low-power-server) for the trade-offs.
 
 Contributors can [rebuild and replace native player libraries](docs/LGPL-BUILD.md#rebuild-two-support-libraries-and-compare-playback) in a private hybrid build and compare rendered frames and decoded audio against the original. The comparison runs locally with generated media. Distribution review and device checks remain open.
 
@@ -77,7 +77,8 @@ The first build downloads pinned dependencies. For iPhone, iPad and Apple TV, ru
 
 - **Try it without an account.** [Browse a sample library](CONTRIBUTING.md#explore-the-app-without-an-account) or [play two generated TV channels](CONTRIBUTING.md#play-two-demo-channels-locally) on your Mac or a simulator. This AVPlayer build omits mpv and SMB.
 - **Develop locally** with the standard project for mpv and SMB. It includes a GPL build of libmpv. Keep compiled development builds local.
-- **Review release progress** in the [alpha plan](ALPHA.md), [hybrid build guide](docs/LGPL-BUILD.md) and [licence review](docs/LICENSE-REVIEW-40.md). The [internal beta plan](docs/TESTFLIGHT.md) uses AVPlayer. Signing, service permissions and hardware checks remain open.
+- **Prepare a private release candidate** with the [hybrid archive guide](docs/HYBRID-TESTFLIGHT.md). The default archive includes AVPlayer, mpv and SMB. It requires the [reviewed source build of the native player libraries](docs/NATIVE-FROM-SOURCE.md). Public CI uses the separate [AVPlayer-only profile](docs/TESTFLIGHT.md).
+- **Review release progress** in the [alpha plan](ALPHA.md) and [licence review](docs/LICENSE-REVIEW-40.md). Signing, service permissions and hardware checks remain open.
 
 ## Feedback and contributions
 

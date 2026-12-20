@@ -117,13 +117,17 @@ Use `--only testChannelSurfing` on phone, pad or tv with the local IPTV provider
 
 ## Check the tvOS transition from AVPlayer to mpv
 
-Run `swift test --filter DisplayMatchingTests` on macOS to check the paused handoff, the retry limit and cancellation. The local LGPL smoke test runs the same cases. No TV, account or media server is required for these tests.
+Run `swift test --filter 'DisplaySwitchTests|DisplayMatchingTests'` on macOS to check AVKit teardown, the paused mpv handoff, retry limits and cancellation. These tests run without a TV, account or media server.
 
 For a simulator integration check, start an MP4 in AVPlayer, release its item and immediately open a local 3840 × 2160 HEVC Main 10 MKV at 1.2 seconds in mpv. In a separate debug test host, MPVUI 0.11 exposes `displayMatchingTargetOverrideForTesting` through `@testable import MPVUI`. Have that target report a switch when it receives the first display criteria. Return to idle after the initial three-second preparation deadline and deliberately omit the end notification. Keep the requested resolution and cadence in the test log.
 
 Verify that the player remains paused at the requested frame until the hold clears. Then play through at least 0.9 seconds, pause, seek to 5 seconds and resume. Repeat with a normal end notification and with matching disabled. If the switch never ends, the existing startup error must remain recoverable. The player must not report a successful start or request repackaging because of a display timeout. Cancelling during preparation must leave the next title in control.
 
 The simulator can exercise the playback clock and a missing notification. Verify the actual HDMI mode, HDR, audio and first visible frame on hardware separately, both from a cold start and immediately after an AVPlayer item.
+
+On Apple TV, use the regular inline player and a direct-play pair that triggers Match Content. Confirm that the window's display manager is still switching when leaving the AVPlayer title. Repeat with a direct selection, Back followed by a new selection, two rapid selections and cancellation followed by a retry. Also check a settled display, another AVPlayer title and the return from mpv to AVPlayer.
+
+Back must return control immediately. During an active switch the old AVKit controller stays attached, paused and inert until the display has been quiet for 250 ms, with a nine-second limit on this cleanup. An idle display skips the wait. Verify that only the last selection starts. Record time to advancing video separately from first-frame readiness, then check sustained playback, drop counters, A/V drift, track changes, seeking and resume. Keep library identifiers and raw logs private.
 
 ## Larger text and contrast
 

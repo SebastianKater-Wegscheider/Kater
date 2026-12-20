@@ -158,16 +158,20 @@ struct NowPlaying: View {
                             .focusable(!showingControls && !timing && !remoteCanStep)
                             .onTapGesture { showControls() }
                         #endif
-                } else if playback.issue == nil, attachSurface {
+                } else if playback.retainsVideoSurface || (playback.issue == nil && attachSurface) {
                     NativePlayer(player: playback.player)
+                        #if os(tvOS) && !KATER_AV_ONLY
+                        .id(playback.nativeSurfaceID)
+                        #else
                         .id(playback.startedAt)
+                        #endif
                         .ignoresSafeArea()
                         .allowsHitTesting(playback.ready)
                         .accessibilityHidden(!playback.ready)
                         #if os(macOS)
                             .onContinuousHover { event in if case .active = event { showControls() } }
                         #elseif os(tvOS)
-                            .disabled(remoteCanStep)
+                            .disabled(remoteCanStep || playback.retainsVideoSurface)
                         #endif
                 }
                 #if os(tvOS)
@@ -844,6 +848,9 @@ struct LanguageSheet: View {
             // AVKit negotiates the asset's refresh rate and dynamic range when the
             // Apple TV's Match Content settings and the display allow a mode change.
             view.appliesPreferredDisplayCriteriaAutomatically = true
+            #if !KATER_AV_ONLY
+                playback.displayController = view
+            #endif
             view.delegate = context.coordinator
             context.coordinator.playback = playback
             #if DEBUG && targetEnvironment(simulator)
@@ -871,9 +878,14 @@ struct LanguageSheet: View {
         }
         static func dismantleUIViewController(_ view: AVPlayerViewController, coordinator: Coordinator) {
             view.delegate = nil
-            coordinator.playback = nil
             coordinator.observation?.invalidate()
-            view.player = nil
+            #if !KATER_AV_ONLY
+                if let playback = coordinator.playback { playback.detachDisplay(view) }
+                else { view.player = nil }
+            #else
+                view.player = nil
+            #endif
+            coordinator.playback = nil
         }
     }
 #endif

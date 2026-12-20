@@ -246,23 +246,15 @@ struct Root: View {
                 .disabled(inline)
                 .accessibilityHidden(inline)
                 .opacity(!inline || opening ? 1 : 0)
-            if inline, let next = playback.nextEpisode {
-                NextEpisodeView(film: next).id(next.id)
-            } else if inline {
-                NowPlaying(opening: opening) {
-                    let issue = playback.issue
-                    playback.stop()
-                    #if os(macOS)
-                        mac.open(.home)
-                    #elseif os(iOS)
-                        destination = .home
-                    #endif
-                    if issue == .rejected { manage(.jellyfin) }
-                }
-                .opacity(opening ? 0 : 1)
-                .allowsHitTesting(!opening)
-                .accessibilityHidden(opening)
-                if opening { OpeningIndicator() }
+            InlinePlayer(inline: inline, opening: opening) {
+                let issue = playback.issue
+                playback.stop()
+                #if os(macOS)
+                    mac.open(.home)
+                #elseif os(iOS)
+                    destination = .home
+                #endif
+                if issue == .rejected { manage(.jellyfin) }
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: entered)
@@ -733,6 +725,31 @@ private struct FirstSetup: View {
         }
     }
 #endif
+
+struct InlinePlayer: View {
+    let inline: Bool
+    let opening: Bool
+    let recover: () -> Void
+    @Environment(Playback.self) private var playback
+
+    var body: some View {
+        let presenting = inline && playback.nextEpisode == nil
+        let visible = presenting && !opening
+        if inline, let next = playback.nextEpisode {
+            NextEpisodeView(film: next).id(next.id)
+        }
+        // Back returns control to the library immediately. Keep AVKit mounted
+        // and inert while tvOS completes an in-flight display change.
+        if presenting || playback.retainsVideoSurface {
+            NowPlaying(opening: !visible, recover: recover)
+                .opacity(visible ? 1 : 0)
+                .disabled(!presenting)
+                .allowsHitTesting(visible)
+                .accessibilityHidden(!visible)
+        }
+        if presenting && opening { OpeningIndicator() }
+    }
+}
 
 private struct OpeningIndicator: View {
     @Environment(Playback.self) private var playback

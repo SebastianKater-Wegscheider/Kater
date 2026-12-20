@@ -274,6 +274,65 @@ final class Playback {
         return replayText?.text(at: position)
     }
     let player = AVPlayer()
+    var retainsVideoSurface: Bool {
+        #if os(tvOS) && !KATER_AV_ONLY
+            heldSurface != nil
+        #else
+            false
+        #endif
+    }
+
+    #if os(tvOS) && !KATER_AV_ONLY
+        @ObservationIgnored weak var displayController: AVPlayerViewController?
+        @ObservationIgnored private weak var lastDisplay: AVDisplayManager?
+        @ObservationIgnored private var displayRelease: Task<Void, Never>?
+        private var heldSurface: ContinuousClock.Instant?
+        var nativeSurfaceID: ContinuousClock.Instant { heldSurface ?? startedAt }
+
+        private static func settle(_ manager: AVDisplayManager, during change: DisplaySwitch) async throws {
+            var transition = change
+            while manager.isDisplayCriteriaMatchingEnabled,
+                transition.shouldWait(switching: manager.isDisplayModeSwitchInProgress)
+            {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+        }
+
+        /// Keep the paused AVKit owner attached until its HDMI transaction finishes.
+        /// A replacement selection joins the same cleanup, even if it cancels the
+        /// operation that first requested it. Never clear a newer player's item.
+        private func releaseVideo() -> Task<Void, Never>? {
+            if let displayRelease { return displayRelease }
+            player.pause()
+            guard let item = player.currentItem else { return nil }
+            lastDisplay = displayController?.viewIfLoaded?.window?.avDisplayManager
+            guard let controller = displayController, controller.player === player, let manager = lastDisplay,
+                manager.isDisplayCriteriaMatchingEnabled,
+                let transition = DisplaySwitch(switching: manager.isDisplayModeSwitchInProgress)
+            else {
+                player.replaceCurrentItem(with: nil)
+                return nil
+            }
+            heldSurface = startedAt
+            let release = Task { @MainActor [weak self, player] in
+                try? await Self.settle(manager, during: transition)
+                if player.currentItem === item { player.replaceCurrentItem(with: nil) }
+                if self?.displayController !== controller { controller.player = nil }
+                self?.heldSurface = nil
+                self?.displayRelease = nil
+            }
+            displayRelease = release
+            return release
+        }
+
+        func detachDisplay(_ controller: AVPlayerViewController) {
+            if displayController === controller {
+                displayController = nil
+                if displayRelease != nil { return }
+            }
+            controller.player = nil
+        }
+    #endif
     private(set) var secondPlayer: AVPlayer?
     private(set) var secondChannel: Channel?
     private(set) var secondAudio = false
@@ -678,11 +737,11 @@ final class Playback {
         let versions = sameTitle ? ticket?.versions ?? versionChoice?.versions ?? [] : []
         let carryTracks = sameTitle && versionID != nil ? ticket?.selection : nil
         nextEpisode = nil
-        startedAt = requestedAt
         #if os(tvOS)
             showsTimeline = false
         #endif
         let old = shutdown(sameTitle: sameTitle)
+        startedAt = requestedAt
         if !sameTitle { traktPlayID = UUID() }
         if let replaced, !switchingEpisode { didStop?(replaced) }
         generation = UUID()
@@ -812,7 +871,12 @@ final class Playback {
                         try Task.checkCancellation()
                         guard let original = ticket, original.supportsMPV, original.engine == .avPlayer else { throw problem }
                         captionRequest?.cancel()
-                        player.replaceCurrentItem(with: nil)
+                        #if os(tvOS) && !KATER_AV_ONLY
+                            await releaseVideo()?.value
+                            try Task.checkCancellation()
+                        #else
+                            player.replaceCurrentItem(with: nil)
+                        #endif
                         audioGroup = nil
                         ticket = try original.usingMPV()
                         recovery = .localDecoder
@@ -1049,8 +1113,13 @@ final class Playback {
                     controls.end()
                 #endif
                 stopMPV()
-                player.replaceCurrentItem(with: nil)
                 endStream()
+                #if os(tvOS) && !KATER_AV_ONLY
+                    await releaseVideo()?.value
+                    guard !Task.isCancelled, generation == id else { return }
+                #else
+                    player.replaceCurrentItem(with: nil)
+                #endif
                 await relay?.stop()
                 #if os(iOS) || os(tvOS)
                     await movieAudio.release()
@@ -1106,6 +1175,18 @@ final class Playback {
     private func startAV(
         _ url: URL, selection: Choice, startPaused: Bool, requireLiveVideo: Bool, id: UUID
     ) async throws -> Bool {
+        #if os(tvOS) && !KATER_AV_ONLY
+            // Removing the previous item can start a second switch back to the
+            // system mode. Avoid submitting new AVKit criteria in the middle of
+            // that switch. A superseding selection can cancel this wait.
+            if let manager = displayController?.viewIfLoaded?.window?.avDisplayManager ?? lastDisplay,
+                manager.isDisplayCriteriaMatchingEnabled,
+                let transition = DisplaySwitch(switching: manager.isDisplayModeSwitchInProgress)
+            {
+                try await Self.settle(manager, during: transition)
+                try Task.checkCancellation()
+            }
+        #endif
         // Do not let device locale or a route change reselect a Jellyfin audio track.
         player.appliesMediaSelectionCriteriaAutomatically = selection.isLive || (url.isFileURL && ticket?.audio.isEmpty != false)
         var item = AVPlayerItem(url: url)
@@ -1320,6 +1401,7 @@ final class Playback {
     }
 
     func setPaused(_ value: Bool) {
+        guard !retainsVideoSurface else { return }
         if let mpv {
             if value { mpv.pause() } else { mpv.play() }
         } else if value { player.pause() } else { player.play() }
@@ -1599,8 +1681,12 @@ final class Playback {
         #endif
         stopMPV()
         audioDelayMS = 0
-        player.pause()
-        player.replaceCurrentItem(with: nil)
+        #if os(tvOS) && !KATER_AV_ONLY
+            let display = releaseVideo()
+        #else
+            player.pause()
+            player.replaceCurrentItem(with: nil)
+        #endif
         if issue == nil { endStream() }
         subtitles?.close()
         subtitles = nil
@@ -1612,6 +1698,9 @@ final class Playback {
         ready = false
         return Task {
             await old?.value
+            #if os(tvOS) && !KATER_AV_ONLY
+                await display?.value
+            #endif
             await direct?.waitForClose()
             withExtendedLifetime(lease) {}
             await stream?.stop()

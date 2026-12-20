@@ -15,6 +15,7 @@ import rebuild_support
 import relink
 
 EXTRA_SOURCES = {
+    "gnutls": {"libtasn1"},
     "libshaderc": {"glslang", "spirv-headers", "spirv-tools"},
     "libplacebo": {"pl-vulkan-headers", "pl-fast_float", "pl-glad", "pl-jinja", "pl-markupsafe"},
     "vulkan": {"mvk-spirv-cross", "mvk-spirv-tools", "mvk-spirv-headers", "mvk-vulkan-headers", "mvk-cereal"},

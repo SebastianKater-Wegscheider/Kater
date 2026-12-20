@@ -63,6 +63,20 @@ def verify_privacy(resources, scheme):
           f"{scheme}: missing, duplicate or unreviewed API reasons")
 
 
+def checked_links(executable, listing, hybrid):
+    # otool prints the input path once per slice. A checkout directory can
+    # contain a library name. Exclude only the exact executable headers.
+    header = re.compile(re.escape(str(executable)) + r"(?: \(architecture [\w-]+\))?:")
+    links = "\n".join(line for line in listing.splitlines() if not header.fullmatch(line))
+    reviewed = links
+    if hybrid:
+        reviewed = reviewed.replace(lgpl.INSTALL_NAME, "")
+        reviewed = re.sub(r"@rpath/libsmb2\.framework/(?:Versions/A/)?libsmb2(?= )", "", reviewed)
+    check(not BAD_DEPENDENCY.search(reviewed),
+          "Unexpected player, CarPlay or crypto dependency linked")
+    return links
+
+
 def inspect(archive, scheme, team=None, hybrid=False):
     platform, sdk, family = PLATFORMS[scheme]
     app = archive / "Products/Applications/Kater.app"
@@ -137,12 +151,7 @@ def inspect(archive, scheme, team=None, hybrid=False):
             continue
         check(not BAD_DEPENDENCY.search(path.name), f"Unexpected dependency {path.name}")
         check(path.suffix not in {".framework", ".xcframework", ".a"}, f"Review bundled library {path.name}")
-    links = output("xcrun", "otool", "-arch", "all", "-L", executable)
-    reviewed = links.replace(lgpl.INSTALL_NAME, "") if hybrid else links
-    if has_smb:
-        reviewed = re.sub(r"@rpath/libsmb2\.framework/(?:Versions/A/)?libsmb2(?= )", "", reviewed)
-    check(not BAD_DEPENDENCY.search(reviewed),
-          "Unexpected player, CarPlay or crypto dependency linked")
+    links = checked_links(executable, output("xcrun", "otool", "-arch", "all", "-L", executable), hybrid)
     binary = executable.read_bytes()
     for fixture in (b"127.0.0.1:18791", b"127.0.0.1:18792", b"local-fixture-password", b"--local-fixtures"):
         check(fixture not in binary, "Local test server or credential loader present in distribution binary")
@@ -210,7 +219,8 @@ def archive_all(folder, args):
         lgpl.save_sources(inputs)
         smb.stage(inputs)
         if not args.prepare_only:
-            native_release.install(inputs, (args.source_build or ROOT / ".local/from-source").resolve())
+            source_build = args.source_build or native_release.default_build(ROOT / ".local/from-source")
+            native_release.install(inputs, source_build.resolve())
         shutil.copy2(ROOT / "testflight-lgpl.yml", inputs)
         shutil.copytree(ROOT / "Sources/MPVPlayback", inputs / "Sources/MPVPlayback")
     project_spec = "testflight-lgpl.yml" if args.lgpl else "testflight.yml"

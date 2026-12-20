@@ -1,5 +1,20 @@
 # Playback checks
 
+## GnuTLS update on the build 43 app sources
+
+The [source-built hybrid](NATIVE-FROM-SOURCE.md#tls-sources) now uses GnuTLS 3.8.14 and the Libtasn1 4.21.0 C library. On 20 December 2026 the new Mac framework passed all eight extended comparisons against both the previous build 43 hybrid and the original comparison framework. Each run decoded the same generated input on both sides.
+
+| Test | Result on Apple silicon |
+| --- | --- |
+| H.264, HEVC Main 10, AV1 and VP9 | Matching output for 24 software-decoded frames per case |
+| UHD HEVC Main 10 via VideoToolbox | All 24 distinct 3840 × 2160 frames matched in order at BGR0 readback |
+| DTS and TrueHD | Matching decoded stereo PCM for both tracks |
+| TrueHD 5.1 | Each of six distinct channels matched over 48,000 samples |
+
+Across the four platform and CPU combinations, 110 of 114 link inputs were byte-identical to the previous hybrid. Only the GnuTLS archive changed per combination. All four retained the same 64 mpv exports and dynamic dependencies. The Mac HTTPS check played a local video with the expected certificate and rejected a hostname mismatch. The [archive viewing check](HYBRID-TESTFLIGHT.md#local-verification) repeated 23 MP4 and 26 MKV checks, including autoplay, seeking and saved subtitle timing.
+
+The 8-bit readback and decoded PCM leave HDR display accuracy, HDMI passthrough and real-time playback on devices open. Repeat the [physical Apple TV switch](SIMULATORS.md#check-the-tvos-transition-from-avplayer-to-mpv) and the [field test](FIELD-TEST.md) with the signed candidate.
+
 ## Build 35 on a physical iPhone
 
 [Device results](BUILD-35.md#physical-iphone-playback) cover H.264, HEVC Main 10, subtitle cues, paused seeking, local resume and ten switches between HLS and continuous MPEG-TS.

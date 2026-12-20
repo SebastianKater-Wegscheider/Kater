@@ -64,15 +64,35 @@ class Library(BaseHTTPRequestHandler):
     do_HEAD = do_POST = do_GET
 
 
-def build(folder, native, *, probe=Path("scripts/check-viewing.swift"), prepare=None, network_shares=False):
+def stage_player(folder, archive=None):
+    import lgpl
+    import native_release
+
+    if archive is None:
+        lgpl.stage(folder)
+        return
+    inputs = archive / "Inputs"
+    fingerprint = native_release.verify(inputs)
+    # Use the pinned wrapper sources and replace only the checked framework.
+    lgpl.stage(folder)
+    framework = native_release.FRAMEWORK
+    for platform in lgpl.ARCHES:
+        shutil.copyfile(lgpl.binary_for(inputs / framework, platform), lgpl.binary_for(folder / framework, platform))
+    shutil.copyfile(inputs / framework / "build-record.json", folder / framework / "build-record.json")
+    for platform in lgpl.ARCHES:
+        native_release.verify_framework(folder, platform)
+    print("Verified source-built hybrid", fingerprint, flush=True)
+
+
+def build(folder, native, *, probe=Path("scripts/check-viewing.swift"), prepare=None, network_shares=False,
+          archive=None):
     player = [p for p in Path("Sources/MediaPlayer").glob("*.swift") if p.name != "PlayerApp.swift"]
     if not native:
         binary = folder / "CheckViewing"
         subprocess.run(["scripts/compile-check.sh", "debug", *player, probe, "-o", binary], check=True)
         return binary
 
-    import lgpl
-    lgpl.stage(folder)
+    stage_player(folder, archive)
     for name in ("MediaCore", "MPVPlayback"):
         shutil.copytree(Path("Sources") / name, folder / "Sources" / name)
     if prepare:
@@ -125,20 +145,24 @@ def run(binary, video):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--lgpl", action="store_true", help="Also test MKV using the verified local LGPL build")
+    profile = parser.add_mutually_exclusive_group()
+    profile.add_argument("--lgpl", action="store_true", help="Test MP4 and MKV with the local comparison build")
+    profile.add_argument("--hybrid-archive", type=Path, help="Test MP4 and MKV with the locked release framework")
     args = parser.parse_args()
+    archive = args.hybrid_archive.resolve() if args.hybrid_archive else None
+    hybrid = args.lgpl or archive is not None
     os.chdir(Path(__file__).resolve().parents[1])
     Path(".local").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=".local") as directory:
         root = Path(directory).resolve()
-        executable = build(root, args.lgpl)
+        executable = build(root, hybrid, archive=archive)
         ffmpeg = ["ffmpeg", "-nostdin", "-v", "error"]
         sample = root / "episode.mp4"
         subprocess.run([*ffmpeg, "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24", "-f", "lavfi", "-i",
                         "anullsrc=r=44100:cl=stereo", "-t", "12", "-c:v", "libx264", "-pix_fmt", "yuv420p",
                         "-c:a", "aac", "-movflags", "+faststart", sample], check=True)
         run(executable, sample)
-        if args.lgpl:
+        if hybrid:
             mkv = sample.with_suffix(".mkv")
             srt = root / "sample.srt"
             srt.write_text("1\n00:00:01,000 --> 00:00:07,000\nTiming check\n")

@@ -76,6 +76,20 @@ def sliced(archive, target, keys):
             yield key, member, credits.digest(out)
 
 
+def reference_sources(directory, name, spec):
+    # Vendor comparisons can predate our replacement sources. Keep that
+    # older archive in the audit cache, outside the distribution sources.
+    if "referenceArchive" in spec:
+        ref = spec["referenceArchive"]
+        source = credits.fetch(ref)
+        lgpl.require(ref["id"] == name and credits.digest(source) == ref["sha256"],
+                     "Unexpected vendor reference " + name)
+        return source, [ref["url"]]
+    source, = (directory / "Reference").glob(name + ".tar.*")
+    return source, [x["id"] for x in lgpl.read(credits.INDEX)["archives"]
+                    if x["group"] == name or x["id"] == name]
+
+
 def evidence(build, releases, refresh=False, kit=None):
     inputs = build / "Inputs"
     directory = build / "PlayerSources"
@@ -101,7 +115,7 @@ def evidence(build, releases, refresh=False, kit=None):
         spec = data["components"][name]
         repo = spec["recipe"]
         pin = data["repositories"][repo]
-        source, = (directory / "Reference").glob(name + ".tar.*")
+        source, references = reference_sources(directory, name, spec)
         with tarfile.open(source) as src:
             lgpl.require(src.pax_headers.get("comment") == spec["referenceCommit"], "Source revision " + name)
         with tarfile.open(directory / "Recipes" / (repo + ".tar.gz")) as t:
@@ -110,8 +124,7 @@ def evidence(build, releases, refresh=False, kit=None):
         row = dict(recipe=repo, recipeCommit=pin["commit"], release=assets[repo]["html_url"],
                    referenceSHA256=credits.digest(source), referenceCommit=spec["referenceCommit"],
                    recipeRef=spec["recipeRef"], licenseRoute=spec["licenseRoute"], recipePatches=patches,
-                   referenceFiles=[x["id"] for x in lgpl.read(credits.INDEX)["archives"]
-                                   if x["group"] == name or x["id"] == name],
+                   referenceFiles=references,
                    inputs=[], sourceToBinary="unattested")
         for a in [dep, *dep["runtime"]]:
             path = published_asset(assets[repo], spec, a, lgpl.STORE / "downloads")

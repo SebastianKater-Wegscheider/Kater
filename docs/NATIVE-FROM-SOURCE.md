@@ -47,18 +47,33 @@ The [builder](../scripts/native_build.py) accepts individual components in depen
 
 | Group | Build order and configuration |
 | --- | --- |
-| TLS | GMP, Nettle including Hogweed, GnuTLS and OpenSSL. The tvOS build sets HAVE_FORK to zero. |
+| TLS | GMP, Nettle including Hogweed, GnuTLS 3.8.14 with GNU Libtasn1 4.21.0 and OpenSSL. The tvOS build sets HAVE_FORK to zero. |
 | Text and discs | libunibreak, FriBidi, FreeType, HarfBuzz, libass and libbluray. The latter uses the checked patches and embedded UDF reader. |
 | Decoding and detection | dav1d and uchardet. The separate support builder retains 10-bit uavs3d and Mac-only LuaJIT. |
 | Rendering | Little CMS, shaderc with pinned SPIR-V tools, MoltenVK with pinned dependencies, libdovi and libplacebo. The MoltenVK recipe supplies its own CMake project. Metal private APIs stay disabled. |
 
 The [reference inventory](../scripts/lgpl/sources.json) includes more projects than a single build needs. Each receipt lists the archives that the corresponding recipe actually extracted. The [additional notices](../scripts/native_notices.py) include the Rust library texts and compiled registry sources beyond the reference inventory. Retain the original notices and the new texts together. A compiled package can have more files than appear in the final binary.
 
+### TLS sources
+
+The [GnuTLS release archive](https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/) and the [Libtasn1 release](https://ftp.gnu.org/gnu/libtasn1/) are pinned separately. Verify new GnuTLS downloads against the [project keyring](https://www.gnutls.org/download.html) before changing the pins. Keep detached signatures outside the build input directory.
+
+The recipe compiles only the LGPL C library from Libtasn1 for each target. GnuTLS uses those headers and the static library. The two sets of object files share the existing GnuTLS archive so the linker can select individual objects. Each GnuTLS receipt must include both source digests. Both projects contribute their licence and authorship texts to the source package.
+
+The mpvkit recipe tag 3.8.11 identifies the earlier vendor comparison. Its source is pinned separately in [recipes.json](../scripts/lgpl/recipes.json) for the vendor audit. The release uses the two source archives from [sources.json](../scripts/lgpl/sources.json).
+
 ## Link and compare
 
 ```sh
 python3 scripts/native_verify.py "$WORK/Inputs" "$OUT" --kit "$WORK/LinkKit" --out "$OUT/Final/Inputs"
 python3 scripts/compare_playback.py "$WORK/Inputs" "$OUT/Final/Inputs" "$OUT/quality.json" --extended
+```
+
+For an update, keep the previous verified hybrid until the new build passes. Set `PREVIOUS` to its archive directory and repeat the same eight cases directly against the previous release inputs. Keep the two reports separate.
+
+```sh
+: "${PREVIOUS:?Previous hybrid archive directory required}"
+python3 scripts/compare_playback.py "$PREVIOUS/Inputs" "$OUT/Final/Inputs" "$OUT/previous-quality.json" --extended
 ```
 
 The [verifier](../scripts/native_verify.py) checks the original kit, CPU, Apple platform, minimum OS, source and replacement digests. It requires the complete set of 82 replacements across 19 components. The 32 mpv and FFmpeg inputs remain those of the local baseline build. The verifier checks the public exports and replays the link with named libraries. It compares executable code between the two new links and records other section differences. Review the object lists. The two OpenSSL libraries have no live symbols in the reference link. Preserving that result is part of the check.
@@ -78,4 +93,4 @@ diff -u scripts/lgpl/source-build.json "$WORK/proposed-source-build.json"
 
 The [release lock](../scripts/lgpl/source-build.json) identifies the measured outputs, all 114 selected link inputs, baseline evidence, notices, build receipts, compiled Rust packages and the extended playback comparison. It contains hashes only. Rebuilding even the same source can change linker stubs or fixture hashes. A difference requires a new review. Inspect the maps, receipts, version pins, comparisons and actual app behaviour before adopting a proposal. Commit the reviewed lock and its SHA-256 in [check-licenses.py](../scripts/check-licenses.py) together. The archive command never refreshes the lock.
 
-When the approved files are available, use `python3 scripts/testflight.py --source-build "$OUT"` from the committed revision. For subsequent runs the default directory is `.local/from-source`. Keep that directory private. The source companion under PlayerSources/SourceBuild contains versioned recipes, path-filtered receipts, verified.json, quality.json, Rust sources and the supplementary notices. The original MPVUI artifacts and lock describe the baseline. ReferenceBuild.json and ReferenceLinkInputs.json preserve its identity. LinkInputs.json and the embedded build record describe the actual release selection. Use the same checkout for subsequent validation.
+When the approved files are available, use `python3 scripts/testflight.py --source-build "$OUT"` from the committed revision. To keep multiple builds, place each under `.local/from-source/<fingerprint>` using the proposed native build fingerprint printed above. By default the archive command selects the directory matching the checked-in lock. If that directory is absent, it checks the original `.local/from-source` layout. Both paths require the complete lock match. An explicit `--source-build` takes precedence. Keep these directories private. The source companion under PlayerSources/SourceBuild contains versioned recipes, path-filtered receipts, verified.json, quality.json, Rust sources and the supplementary notices. The original MPVUI artifacts and lock describe the baseline. ReferenceBuild.json and ReferenceLinkInputs.json preserve its identity. LinkInputs.json and the embedded build record describe the actual release selection. Use the same checkout for subsequent validation.

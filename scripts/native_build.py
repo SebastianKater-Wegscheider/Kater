@@ -254,19 +254,30 @@ endian = 'little'
             self.save(self.prefix / ("lib/lib" + lib + ".a"), lib)
 
     def gnutls(self):
+        # GnuTLS 3.8.14 no longer bundles libtasn1. Build only its LGPL C library.
+        asn = self.source("libtasn1")
+        self.configure(asn, "--disable-doc", "--disable-dependency-tracking", "--with-pic")
+        self.run("make", "-j" + self.jobs, "-C", "lib", cwd=asn)
+        asn_lib = asn / "lib/.libs"
         src = self.source("gnutls")
         arm = src / "lib/accelerated/aarch64/Makefile.in"
         arm.write_text(arm.read_text().replace("AM_CCASFLAGS =", "#AM_CCASFLAGS="))
-        self.configure(src, "--with-included-libtasn1", "--with-included-unistring", "--without-brotli",
+        self.configure(src, "--with-included-unistring", "--without-brotli",
                        "--without-idn", "--without-p11-kit", "--without-zlib", "--without-zstd",
                        "--enable-hardware-acceleration", "--disable-openssl-compatibility",
                        "--disable-code-coverage", "--disable-doc", "--disable-maintainer-mode",
                        "--disable-manpages", "--disable-nls", "--disable-rpath", "--disable-tests",
                        "--disable-tools", "--disable-full-test-suite", "--with-pic", "--disable-fast-install",
-                       "--disable-dependency-tracking", LIBS="-lhogweed -lnettle -lgmp")
+                       "--disable-dependency-tracking", LIBS="-lhogweed -lnettle -lgmp",
+                       LIBTASN1_CFLAGS="-I" + str(asn / "lib/includes"),
+                       LIBTASN1_LIBS="-L" + str(asn_lib) + " -ltasn1")
         self.run("make", "-j" + self.jobs, "-C", "gl", cwd=src)
         self.run("make", "-j" + self.jobs, "-C", "lib", cwd=src)
-        self.save(src / "lib/.libs/libgnutls.a", "gnutls")
+        # Keep the existing link slot and let the linker select individual objects.
+        combined = self.work / "gnutls.a"
+        self.run("xcrun", "libtool", "-static", "-o", combined,
+                 src / "lib/.libs/libgnutls.a", asn_lib / "libtasn1.a")
+        self.save(combined, "gnutls")
 
     def openssl(self):
         src = self.source("openssl")

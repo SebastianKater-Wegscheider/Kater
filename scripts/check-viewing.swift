@@ -12,7 +12,16 @@ struct CheckViewing {
         NSApp.finishLaunching()
         let playback = Playback()
         playback.player.isMuted = true
-        let library = Library(vault: Vault(service: "cloud.kater.viewing." + UUID().uuidString))
+        // Root shows the browser only after restoration and first setup.
+        // Match the app's startup with an isolated returning viewer.
+        let service = "cloud.kater.viewing." + UUID().uuidString
+        guard let defaults = UserDefaults(suiteName: service) else {
+            throw Failure(message: "Could not isolate viewing preferences")
+        }
+        defer { defaults.removePersistentDomain(forName: service) }
+        defaults.set(true, forKey: "setup.hasConnectedSource")
+        let library = Library(vault: Vault(service: service), defaults: defaults)
+        await library.restore()
         let window = NSWindow(contentRect: NSRect(x: -5000, y: -5000, width: 900, height: 600),
             styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -34,6 +43,7 @@ struct CheckViewing {
         print("Verified alternate shortcuts, collision handling and restoring the previous window level")
         // Mount the split view and player together to exercise the actual window toolbar.
         window.contentView = NSHostingView(rootView: Root()
+            .defaultAppStorage(defaults)
             .environment(playback).environment(library).environment(MacNavigation())
             .environment(\.scenePhase, .active)
             .frame(width: 900, height: 600))
@@ -46,6 +56,7 @@ struct CheckViewing {
             print("Viewing check failed", error)
             await playback.finish()
             window.close()
+            defaults.removePersistentDomain(forName: service)
             exit(1)
         }
     }

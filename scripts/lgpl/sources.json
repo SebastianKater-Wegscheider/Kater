@@ -36,15 +36,26 @@
     {
       "id": "gnutls",
       "group": "apple",
-      "name": "GnuTLS 3.8.11",
-      "url": "https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.11.tar.xz",
-      "sha256": "91bd23c4a86ebc6152e81303d20cf6ceaeb97bc8f84266d0faec6e29f17baa20",
+      "name": "GnuTLS 3.8.14",
+      "url": "https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.14.tar.xz",
+      "sha256": "7e2d258071f5db9620aa7ff34259331d004f7beafa3eb18560cfaf60acfbf02a",
       "notices": [
-        "gnutls-3.8.11/AUTHORS",
-        "gnutls-3.8.11/COPYING.LESSERv2",
-        "gnutls-3.8.11/lib/accelerated/x86/license.txt",
-        "gnutls-3.8.11/lib/crau/LICENSE",
-        "gnutls-3.8.11/lib/inih/LICENSE.txt"
+        "gnutls-3.8.14/AUTHORS",
+        "gnutls-3.8.14/COPYING.LESSERv2",
+        "gnutls-3.8.14/lib/accelerated/x86/license.txt",
+        "gnutls-3.8.14/lib/crau/LICENSE",
+        "gnutls-3.8.14/lib/inih/LICENSE.txt"
+      ]
+    },
+    {
+      "id": "libtasn1",
+      "group": "gnutls",
+      "name": "GNU Libtasn1 4.21.0 (C library)",
+      "url": "https://ftp.gnu.org/gnu/libtasn1/libtasn1-4.21.0.tar.gz",
+      "sha256": "1d8a444a223cc5464240777346e125de51d8e6abf0b8bac742ac84609167dc87",
+      "notices": [
+        "libtasn1-4.21.0/AUTHORS",
+        "libtasn1-4.21.0/COPYING.LESSERv2"
       ]
     },
     {

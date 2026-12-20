@@ -6,7 +6,7 @@ Use the [local LGPL project](LGPL-BUILD.md) for this candidate. All three applic
 
 The default archive and internal beta commands require the [reviewed source build](NATIVE-FROM-SOURCE.md). The optional `--lgpl` spelling selects the same profile. The public CI job uses `--av-only` for its separate smoke test because it has no private native artifacts. A missing or changed source build stops hybrid packaging.
 
-Use a clean checkout and the Mac with the pinned MPVUI baseline. Keep the approved build directory at `.local/from-source` or pass its path with `--source-build` when archiving. The commands below need no Apple account or device.
+Use a clean checkout and the Mac with the pinned MPVUI baseline. Keep each reviewed build in its [fingerprint directory](NATIVE-FROM-SOURCE.md#review-and-archive-the-result) under `.local/from-source` or pass its path with `--source-build` when archiving. The commands below need no Apple account or device.
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
@@ -21,7 +21,10 @@ python3 scripts/testflight.py --jobs 2
 : "${ARCHIVE_DIR:?Archive directory required}"
 python3 scripts/testflight.py --verify "$ARCHIVE_DIR"
 python3 scripts/internal_beta.py "$ARCHIVE_DIR"
+python3 scripts/check-viewing.py --hybrid-archive "$ARCHIVE_DIR"
 ```
+
+The viewing check runs a synthetic library on the Mac with the selected release framework. It checks MP4 through AVPlayer and MKV through mpv, including seeking, track changes and saved subtitle timing. The standalone `check-viewing.py --lgpl` command uses the older comparison framework. Record the native build fingerprint with every release result.
 
 The archive contains the selected input hashes, source build records, original reference inventory, Rust source and notices, playback report, frozen app source and exact release lock. The verifier checks the framework on every platform against the lock. The internal check also compares the recorded report and debug symbol UUIDs for the app, SMB and Top Shelf. Confirm availability of Libmpv debug symbols separately. Only an explicit local export request on matching signed archives invokes Xcode export. These commands do not upload, invite, provision or install.
 

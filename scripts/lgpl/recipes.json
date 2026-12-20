@@ -115,6 +115,11 @@
     "gnutls": {
       "recipe": "gnutls-build",
       "recipeRef": "3.8.11",
+      "referenceArchive": {
+        "id": "gnutls",
+        "url": "https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.11.tar.xz",
+        "sha256": "91bd23c4a86ebc6152e81303d20cf6ceaeb97bc8f84266d0faec6e29f17baa20"
+      },
       "referenceCommit": null,
       "licenseRoute": "LGPL-2.1-or-later (core)",
       "assets": {

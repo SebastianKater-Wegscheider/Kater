@@ -12,6 +12,36 @@ import testflight
 
 
 class Checks(unittest.TestCase):
+    def test_otool_headers_do_not_count_as_dependencies(self):
+        executable = Path("/builds/gnutls-alpha (QA)/Kater")
+        system = "\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0)"
+        for suffix in (":", " (architecture x86_64):", " (architecture arm64):"):
+            listing = f"{executable}{suffix}\n{system}"
+            self.assertEqual(testflight.checked_links(executable, listing, False), system)
+            for name in ("libgnutls.dylib", "libcrypto.dylib", "CarPlay.framework/CarPlay"):
+                with self.assertRaisesRegex(ValueError, "Unexpected player"):
+                    testflight.checked_links(executable, listing + f"\n\t@rpath/{name} (version 1)", True)
+        hybrid = f"\t{lgpl.INSTALL_NAME} (version 1)\n\t@rpath/libsmb2.framework/Versions/A/libsmb2 (version 1)"
+        self.assertEqual(testflight.checked_links(executable, hybrid, True), hybrid)
+        with self.assertRaisesRegex(ValueError, "Unexpected player"):
+            testflight.checked_links(executable, hybrid, False)
+
+    def test_only_the_locked_version_overrides_the_original_build(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "other").mkdir()
+            self.assertEqual(release.default_build(root), root)
+            selected = root / release.identity(lgpl.read(release.LOCK))
+            selected.mkdir()
+            self.assertEqual(release.default_build(root), selected)
+
+    def test_release_credits_identify_selected_tls_libraries(self):
+        text = release.release_attribution("tested-build")
+        self.assertIn("Native build tested-build", text)
+        for row in lgpl.read(release.INDEX)["archives"]:
+            if row["id"] in {"gnutls", "libtasn1"}:
+                self.assertIn(row["name"], text)
+
     def test_explicit_smaller_profile_only(self):
         parser = argparse.ArgumentParser()
         testflight.profiles(parser)

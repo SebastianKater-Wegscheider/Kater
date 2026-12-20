@@ -41,6 +41,17 @@ class HybridChecks(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Invalid notice"):
                     native_credits.notice_block([item], self.root)
 
+    def test_vendor_tls_archive_is_separate_from_release_sources(self):
+        source = self.root / "vendor"
+        source.write_bytes(b"earlier archive")
+        ref = dict(id="gnutls", url="https://example.org/older.tar.xz", sha256=native_credits.digest(source))
+        with patch.object(native_credits, "fetch", return_value=source):
+            spec = dict(referenceArchive=ref)
+            self.assertEqual(hybrid_evidence.reference_sources(self.root, "gnutls", spec), (source, [ref["url"]]))
+            source.write_bytes(b"other version")
+            with self.assertRaisesRegex(ValueError, "vendor reference"):
+                hybrid_evidence.reference_sources(self.root, "gnutls", spec)
+
     def test_release_metadata_and_download_are_independent(self):
         data = b"fixture"
         sha = hashlib.sha256(data).hexdigest()

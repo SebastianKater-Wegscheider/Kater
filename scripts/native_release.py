@@ -14,7 +14,7 @@ import compare_playback
 import hybrid_link_map
 import lgpl
 from lgpl import read, require
-from native_credits import digest
+from native_credits import INDEX, digest
 import native_notices
 import native_rust
 import native_verify
@@ -33,6 +33,12 @@ def write(path, data):
 
 def identity(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def default_build(root):
+    """Keep earlier builds available for comparison when updating the release lock."""
+    version = root / identity(read(LOCK))
+    return version if version.is_dir() else root
 
 
 def tree(path):
@@ -177,6 +183,13 @@ def candidate(inputs, base, dest):
                 baseNotices=digest(inputs / "PlayerNotices.txt"))
 
 
+def release_attribution(fingerprint):
+    names = {row["id"]: row["name"] for row in read(INDEX)["archives"]}
+    return (f"Native build {fingerprint}\nBase recipe {lgpl.NATIVE_INPUTS}\n"
+            f"This build uses {names['gnutls']} and {names['libtasn1']} from source.\n"
+            "The mpvkit download links below identify the original comparison build.")
+
+
 def install(inputs, base):
     require((base / "Final/Inputs/verified.json").is_file(),
             "Missing verified source build. See docs/NATIVE-FROM-SOURCE.md or supply --source-build")
@@ -204,8 +217,7 @@ def install(inputs, base):
     write(framework / "build-record.json", dict(record, nativeInputFingerprint=fingerprint,
                                                combinedInputs=combined(index)))
     notes = inputs / "PlayerNotices.txt"
-    text = notes.read_text().replace("Native build " + lgpl.NATIVE_INPUTS,
-                                     "Native build " + fingerprint + "\nBase recipe " + lgpl.NATIVE_INPUTS, 1)
+    text = notes.read_text().replace("Native build " + lgpl.NATIVE_INPUTS, release_attribution(fingerprint), 1)
     notes.write_text(text + "\n\n" + (dest / "Rust/AdditionalNotices.txt").read_text())
     sums = sources / "SHA256SUMS"
     sums.write_text("".join(f"{digest(p)}  {p.relative_to(sources)}\n" for p in sorted(sources.rglob("*"))
@@ -252,8 +264,7 @@ def verify(inputs):
     notes = (inputs / "PlayerNotices.txt").read_text()
     extra = "\n\n" + (dest / "Rust/AdditionalNotices.txt").read_text()
     require(notes.endswith(extra), "Missing source build notices")
-    base = notes.removesuffix(extra).replace("Native build " + fingerprint + "\nBase recipe " + lgpl.NATIVE_INPUTS,
-                                            "Native build " + lgpl.NATIVE_INPUTS, 1)
+    base = notes.removesuffix(extra).replace(release_attribution(fingerprint), "Native build " + lgpl.NATIVE_INPUTS, 1)
     require(hashlib.sha256(base.encode()).hexdigest() == lock["baseNotices"] and fingerprint in notes,
             "Incomplete source build attribution")
     for platform in lgpl.ARCHES:

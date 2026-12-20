@@ -77,6 +77,25 @@ class NativeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Rust build"):
             native_rust.check_record(dict(cargoLock="changed"), Path("."))
 
+    def test_tls_receipt_requires_both_pinned_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "recipes").mkdir()
+            recipe = native_build.RECIPE_HASH
+            (base / "recipes" / (recipe + ".py")).write_bytes(native_build.RECIPE)
+            pins = {k: native_build.SOURCES[k]["sha256"] for k in ("gnutls", "libtasn1")}
+            row = dict(target="arm64-apple-tvos16.0", recipe=recipe, sdk="sdk", xcode="xcode",
+                       commands=["build"], sources=pins.copy())
+            verify.check_receipt(base, "tvos/arm64", "gnutls", row, pins)
+            for name in pins:
+                row["sources"] = pins.copy()
+                del row["sources"][name]
+                with self.assertRaisesRegex(ValueError, "Unverified sources"):
+                    verify.check_receipt(base, "tvos/arm64", "gnutls", row, pins)
+                row["sources"][name] = "changed"
+                with self.assertRaisesRegex(ValueError, "Unverified sources"):
+                    verify.check_receipt(base, "tvos/arm64", "gnutls", row, pins)
+
     def test_no_partial_or_vendor_fallback(self):
         expected = {"Libdovi": {"sha256": "rebuilt"}}
         good = {"Libdovi": {"archiveSHA256": "rebuilt"}}

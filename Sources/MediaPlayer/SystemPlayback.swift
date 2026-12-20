@@ -157,7 +157,8 @@
             artworkRequest = Task { [weak self, weak audio] in
                 guard let audio, let image = await audio.cover(book),
                       !Task.isCancelled, audio.generation == generation, let self else { return }
-                artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+                // MediaPlayer requests the cover on its own queue, outside MainActor.
+                artwork = MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
                 updateListening(audio)
             }
         }

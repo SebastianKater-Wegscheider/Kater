@@ -39,6 +39,13 @@ public struct OfflineCopy: Codable, Sendable, Identifiable {
             && (preferredSource == nil || preferredSource == source)
     }
 
+    public func hasCompleteFile(in directory: URL) -> Bool {
+        guard digest?.count == 32, bytes > 0,
+            let values = try? file(in: directory).resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        else { return false }
+        return values.isRegularFile == true && values.fileSize.map { Int64($0) } == bytes
+    }
+
     public func file(in directory: URL) -> URL {
         directory.appending(component: id.uuidString).appendingPathExtension(container)
     }

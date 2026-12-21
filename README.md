@@ -6,7 +6,7 @@ Kater is designed to feel at home on each Apple device. Browse by touch on iPhon
 
 **TestFlight · 0.1.0 (44)**
 
-We’ve uploaded [build 44](https://github.com/SebastianKater-Wegscheider/Kater/tree/a7becee4ed26fd683215102ee8d74ca999742c3c) for iPhone, iPad, Apple TV and Mac. Public testing is not open yet. We’ll post the invitation here and on the [Kater website](https://player.kater.cloud/#testflight) after beta review. You can [install Apple’s TestFlight app](https://apps.apple.com/app/testflight/id899247664) in advance.
+We’ve submitted [build 44](https://github.com/SebastianKater-Wegscheider/Kater/tree/a7becee4ed26fd683215102ee8d74ca999742c3c) for TestFlight beta review on iPhone, iPad, Apple TV and Mac. Public testing is not open yet. We’ll post the invitation here and on the [Kater website](https://player.kater.cloud/#testflight) after beta review. You can [install Apple’s TestFlight app](https://apps.apple.com/app/testflight/id899247664) in advance.
 
 Connect your own files or a lawful source that permits third-party players. Kater supplies no movies, playable TV channels, subscriptions or credentials. The guide preview uses fictional listings.
 
@@ -92,4 +92,4 @@ Describe what you tried, the device and the result. Review the [playback report]
 
 ## Licence
 
-Kater’s original code uses the [Mozilla Public License 2.0](LICENSE). Dependencies, artwork and marks have [separate terms](NOTICE.md). For a distributed build, use the matching source supplied with the release or invitation. [Request a missing copy](https://player.kater.cloud/support.html) with the version, build and platform.
+Kater’s original code uses the [Mozilla Public License 2.0](LICENSE). Dependencies, artwork and marks have [separate terms](NOTICE.md). [Download the source package for 0.1.0 (44)](https://github.com/SebastianKater-Wegscheider/Kater/releases/download/v0.1.0-build.44/Kater-0.1.0-44-sources.tar.gz) (149 MiB). It includes Kater, mpv, FFmpeg and SMB sources, patches, licenses and build recipes. See the [checksums](https://github.com/SebastianKater-Wegscheider/Kater/releases/tag/v0.1.0-build.44) and [instructions for replacing the player libraries](https://github.com/SebastianKater-Wegscheider/Kater/blob/a7becee4ed26fd683215102ee8d74ca999742c3c/docs/RELINKING.md#source-only-archive). [Request a missing copy](https://player.kater.cloud/support.html) with the version, build and platform.

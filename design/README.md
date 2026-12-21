@@ -8,6 +8,8 @@ See [episode controls on Apple TV](TV-EPISODE-ACTIONS.md) for the original contr
 
 See [recognising Kater Test and adding the first source on iPhone](IPHONE-FIRST-SOURCE.md) for the Home Screen icons, welcome screen and provider choices.
 
+See [chapters on the audiobook page](AUDIOBOOK-CHAPTERS.md) for browsing, playing and returning to a chapter.
+
 See [audiobook series and the Apple TV shelf](AUDIOBOOK-SERIES.md) for grouping, episode search and continuing playback.
 
 See [listening on iPad, Mac and Apple TV](LISTENING-PLATFORMS.md) for connecting Audiobookshelf, continuing from Home and returning from playback.

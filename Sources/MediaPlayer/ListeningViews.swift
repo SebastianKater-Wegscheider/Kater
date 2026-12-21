@@ -128,22 +128,130 @@ private struct ListenButton: View {
     }
 }
 
-private struct BookDetail: View {
+struct BookDetail: View {
     let audio: Listening
     let book: Audiobook
 
     var body: some View {
+        let recording = audio.books.first { $0.id == book.id } ?? book
         ScrollView {
             VStack(spacing: 22) {
-                BookCover(audio: audio, book: book, size: 212)
-                BookInfo(book: book, prominent: true)
-                if let narrator = book.narrator, !narrator.isEmpty {
+                #if os(tvOS)
+                    Text("Audiobook").font(.headline).accessibilityAddTraits(.isHeader)
+                #endif
+                BookCover(audio: audio, book: recording, size: 212)
+                BookInfo(book: recording, prominent: true)
+                if let narrator = recording.narrator, !narrator.isEmpty {
                     Text("Narrated by \(narrator)").frame(maxWidth: .infinity, alignment: .leading)
                 }
-                ListenButton(audio: audio, book: book)
+                ListenButton(audio: audio, book: recording)
+                BookChapters(audio: audio, book: recording)
+                    .id(recording.id).id(audio.connection?.connection)
             }.padding(24)
         }
-        .navigationTitle("Audiobook").listeningTitleStyle()
+        #if !os(tvOS)
+            .navigationTitle("Audiobook").listeningTitleStyle()
+        #endif
+    }
+}
+
+private struct BookChapters: View {
+    let audio: Listening
+    let book: Audiobook
+    @Environment(Playback.self) private var playback
+    @Environment(\.dynamicTypeSize) private var type
+    @State private var chapters: [ListeningSession.Chapter]?
+    @State private var failed = false
+    @State private var retry = 0
+
+    private var playingChapters: [ListeningSession.Chapter] {
+        guard audio.current?.id == book.id else { return [] }
+        return audio.session?.chapters ?? []
+    }
+
+    private var position: Double? {
+        if audio.current?.id == book.id, audio.session != nil, audio.conflict == nil {
+            return audio.position
+        }
+        guard let progress = book.progress, !progress.finished else { return nil }
+        return progress.seconds
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if chapters?.isEmpty != true {
+                Text("Chapters").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    .padding(.bottom, 12)
+            }
+            if let chapters {
+                ForEach(chapters.enumerated(), id: \.element.id) { index, chapter in
+                    VStack(spacing: 0) {
+                        row(chapter, number: index + 1)
+                        if index < chapters.count - 1 { Divider().padding(.leading, 36) }
+                    }
+                }
+            } else if failed {
+                Text("Chapters unavailable").foregroundStyle(.secondary).padding(.bottom, 8)
+                Button("Try Again") { retry += 1 }.buttonStyle(.bordered)
+            } else {
+                ProgressView("Loading chapters…").frame(maxWidth: .infinity)
+            }
+        }
+        .task(id: retry) {
+            guard chapters == nil, playingChapters.isEmpty else { return }
+            failed = false
+            do {
+                let result = try await audio.chapters(for: book)
+                guard !Task.isCancelled, chapters == nil else { return }
+                chapters = result
+            } catch {
+                if !Task.isCancelled, chapters == nil { failed = true }
+            }
+        }
+        .onChange(of: playingChapters, initial: true) { _, live in
+            // Embedded chapters can arrive after the player has opened the file.
+            if !live.isEmpty { chapters = live }
+        }
+    }
+
+    private func row(_ chapter: ListeningSession.Chapter, number: Int) -> some View {
+        let selected = position.map { chapter.start <= $0 && $0 < chapter.end } ?? false
+        let layout = type.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return Button {
+            audio.start(book, at: chapter)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: selected ? "waveform" : "play.fill")
+                    .font(selected ? .body : .caption)
+                    #if !os(tvOS)
+                        .foregroundStyle(selected ? Color.blue : Color.secondary)
+                    #endif
+                    .frame(width: 24).accessibilityHidden(true)
+                layout {
+                    chapterTitle(chapter, number: number, numbered: false)
+                        .fontWeight(selected ? .semibold : .regular)
+                        #if !os(tvOS)
+                            .foregroundStyle(selected ? Color.blue : Color.primary)
+                        #endif
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(verbatim: timecode(chapter.start)).monospacedDigit()
+                        .foregroundStyle(.secondary).fixedSize()
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.vertical, 14).contentShape(Rectangle())
+        }
+        #if os(tvOS)
+            .buttonStyle(TVRowStyle(inset: 24, background: .clear))
+        #else
+            .buttonStyle(.plain)
+        #endif
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint("Listen")
+        .accessibilityIdentifier("listening.chapter.\(number)")
+        .disabled(playback.choice != nil)
     }
 }
 
@@ -545,6 +653,10 @@ struct ListeningShelf: View {
 
 private func chapterLabel(_ chapter: ListeningSession.Chapter, in session: ListeningSession?, numbered: Bool = true) -> Text {
     let number = (session?.chapters.firstIndex { $0.id == chapter.id } ?? 0) + 1
+    return chapterTitle(chapter, number: number, numbered: numbered)
+}
+
+private func chapterTitle(_ chapter: ListeningSession.Chapter, number: Int, numbered: Bool) -> Text {
     guard let name = chapter.title?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
         return Text("Chapter \(number)")
     }
@@ -735,7 +847,7 @@ private struct ListeningPlayer: View {
     @ViewBuilder private var controls: some View {
         if let issue = audio.issue {
             Text(LocalizedStringKey(issue.localizedDescription)).multilineTextAlignment(.center)
-            Button("Try Again") { audio.start(book) }.buttonStyle(.bordered).controlSize(.large)
+            Button("Try Again") { audio.retry() }.buttonStyle(.bordered).controlSize(.large)
             Button("Cancel") { audio.stop() }
         } else if let local = audio.conflict {
             Text("Where would you like to continue?")

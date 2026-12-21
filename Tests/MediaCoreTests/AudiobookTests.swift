@@ -83,6 +83,25 @@ struct AudiobookTests {
         #expect(throws: PlaybackIssue.self) { try Audiobookshelf.address("https://user:pw@example.org") }
     }
 
+    @Test func chapterMetadataKeepsValidBookTimes() throws {
+        let data = Data("""
+            {"media":{"chapters":[
+                {"start":0,"end":10.5,"title":"Dawn"},
+                null,{"start":"broken"},{"start":8,"end":10},
+                {"start":10.5,"end":20,"title":null},
+                {"start":20,"end":20},{"start":20,"end":61},
+                {"start":20,"end":60.1,"title":"Evening"},
+                {"start":60.1,"end":60.2}
+            ]}}
+            """.utf8)
+        let chapters = try Audiobookshelf.decodeChapters(data, duration: 60)
+        #expect(chapters.map(\.start) == [0, 10.5, 20])
+        #expect(chapters.map(\.title) == ["Dawn", nil, "Evening"])
+        for empty in [#"{"media":{}}"#, #"{"media":{"chapters":null}}"#, #"{"media":{"chapters":false}}"#] {
+            #expect(try Audiobookshelf.decodeChapters(Data(empty.utf8), duration: 60).isEmpty)
+        }
+    }
+
     @Test func independentChapterAndFileBoundaries() async throws {
         let access = Audiobookshelf.Access(connection: UUID(), server: origin, userID: "u", username: "A",
                                             token: "fiction", refresh: nil)
@@ -176,7 +195,12 @@ extension AudiobookTests {
             let bytes = try await client.cover(book)
             #expect(bytes.count > 0)
         }
+        let chapters = try await client.chapters(for: book)
+        #expect(chapters.map(\.start) == [0, 90, 150])
+        let otherBook = try #require(catalogue.first { $0.id != book.id })
+        #expect(try await client.chapters(for: otherBook).isEmpty)
         let session = try await client.open(book)
+        #expect(session.chapters == chapters)
         #expect(session.duration == 240)
         #expect(session.chapters.count == 3)
         #expect(session.track(at: 132) == 1)

@@ -37,6 +37,19 @@ def check(condition, message):
         raise ValueError(message)
 
 
+def packaging_umask(scheme):
+    # The installer owns its payload as root. The Mac app signature and profile
+    # must stay readable by the logged-in user. Keep the enclosing archive set private.
+    return 0o022 if scheme == "KaterMac" else -1
+
+
+def check_arm64_capability(info, name):
+    capabilities = info.get("UIRequiredDeviceCapabilities", [])
+    required = (capabilities.get("arm64") is True if isinstance(capabilities, dict)
+                else isinstance(capabilities, list) and "arm64" in capabilities)
+    check(required, f"{name} must require arm64 in UIRequiredDeviceCapabilities")
+
+
 def output(*args):
     return subprocess.check_output(args, cwd=ROOT, text=True).strip()
 
@@ -122,6 +135,7 @@ def inspect(archive, scheme, team=None, hybrid=False):
     check("Credits" in strings and "Open-source licenses" in strings, "Missing localised credit labels")
     verify_privacy(resources, scheme)
     if family:
+        check_arm64_capability(info, scheme)
         check(sorted(info["UIDeviceFamily"]) == family, "Unexpected device family")
         check(info["CFBundleIcons"]["CFBundlePrimaryIcon"], "Missing primary icon")
         if sdk == "appletvos":
@@ -129,6 +143,7 @@ def inspect(archive, scheme, team=None, hybrid=False):
             extension = app / "PlugIns/KaterTopShelf.appex"
             verify_privacy(extension, "KaterTopShelf")
             provider = plist(extension / "Info.plist")
+            check_arm64_capability(provider, "KaterTopShelf")
             check(provider["CFBundleIdentifier"] == info["CFBundleIdentifier"] + ".topshelf"
                   and provider["CFBundleVersion"] == info["CFBundleVersion"]
                   and provider["KaterShelfGroup"] == "group." + info["CFBundleIdentifier"] + ".topshelf"
@@ -277,7 +292,8 @@ def archive_all(folder, args):
                                      "-archivePath", folder / f"{scheme}.xcarchive", "-derivedDataPath",
                                      Path(temp) / "DerivedData", "SWIFT_EMIT_LOC_STRINGS=YES",
                                      "-jobs", str(args.jobs), f"KATER_REVISION={revision}", *flags, "archive"],
-                                    cwd=inputs, stdout=stream, stderr=subprocess.STDOUT)
+                                    cwd=inputs, stdout=stream, stderr=subprocess.STDOUT,
+                                    umask=packaging_umask(scheme))
             check(result.returncode == 0, f"{scheme} failed. See {log}")
             if args.lgpl:
                 native_symbols.attach(folder / f"{scheme}.xcarchive", source_build / "Final/Inputs",

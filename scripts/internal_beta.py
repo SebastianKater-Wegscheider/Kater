@@ -113,7 +113,8 @@ def export_local(folder, team):
             with log.open("w") as stream:
                 result = subprocess.run(["xcodebuild", "-exportArchive", "-archivePath",
                                          folder / (scheme + ".xcarchive"), "-exportPath", staging / scheme,
-                                         "-exportOptionsPlist", options], stdout=stream, stderr=stream)
+                                         "-exportOptionsPlist", options], stdout=stream, stderr=stream,
+                                        umask=testflight.packaging_umask(scheme))
             if result.returncode:
                 raise ValueError("Local export failed for " + scheme + ". Review the private export log.")
             products = list((staging / scheme).rglob("*.pkg" if scheme == "KaterMac" else "*.ipa"))

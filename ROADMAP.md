@@ -1,6 +1,6 @@
 # Kater · One library across sources
 
-**Current milestone · 0.1.0 (43).** Prepare [private Alpha 1](ALPHA.md) with AVPlayer, mpv and SMB on all three app targets. Distribution is on hold. The [build 40 checklist](docs/PRIVATE-BETA.md) records an earlier AVPlayer trial.
+**Current milestone · 0.1.0 (44).** Prepare [private Alpha 1](ALPHA.md) with AVPlayer, mpv and SMB on all three app targets. Distribution is on hold. The [build 40 checklist](docs/PRIVATE-BETA.md) records an earlier AVPlayer trial.
 
 The [GnuTLS 3.8.14 update](docs/PLAYBACK.md#gnutls-update-on-the-build-43-app-sources) passed all eight Mac playback comparisons. The next device checks must use the signed candidate with those libraries.
 

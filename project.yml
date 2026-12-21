@@ -12,7 +12,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    CURRENT_PROJECT_VERSION: 43
+    CURRENT_PROJECT_VERSION: 44
     KATER_TV_BUNDLE_ID: cloud.kater.player
     KATER_SHELF_GROUP: "group.$(KATER_TV_BUNDLE_ID).topshelf"
     MARKETING_VERSION: "0.1.0"

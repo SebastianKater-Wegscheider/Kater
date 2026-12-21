@@ -4,7 +4,7 @@
 
 Start an episode on your iPhone and finish it on Apple TV. Take a film you may copy on your next flight, or watch live TV independently of your media server. Kater connects directly to your sources, with no ads, analytics or Kater account.
 
-**0.1.0 (43) · Source preview.** Build it on a Mac with Xcode. TestFlight and App Store downloads are still pending. Connect your own files or a lawful source that permits third-party players. Kater supplies no movies, playable TV channels, subscriptions or credentials. The guide preview uses fictional listings.
+**0.1.0 (44) · Source preview.** Build it on a Mac with Xcode. TestFlight and App Store downloads are still pending. Connect your own files or a lawful source that permits third-party players. Kater supplies no movies, playable TV channels, subscriptions or credentials. The guide preview uses fictional listings.
 
 Check permission for replay, simultaneous streams and offline copies separately. A server setting alone cannot establish those rights. We do not recommend sellers or host shared playlists.
 

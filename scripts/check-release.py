@@ -15,6 +15,19 @@ import relink_kit
 
 
 class Checks(unittest.TestCase):
+    def test_device_apps_and_top_shelf_require_arm64(self):
+        testflight.check_arm64_capability(testflight.plist(testflight.ROOT / "Config/TopShelf.plist"),
+                                          "KaterTopShelf")
+        testflight.check_arm64_capability({"UIRequiredDeviceCapabilities": {"arm64": True}}, "App")
+        for value in (None, [], ["armv7"], {"arm64": False}, "arm64"):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "arm64"):
+                testflight.check_arm64_capability({"UIRequiredDeviceCapabilities": value}, "App")
+
+    def test_mac_package_is_readable_without_changing_other_platforms(self):
+        self.assertEqual(0o666 & ~testflight.packaging_umask("KaterMac"), 0o644)
+        for scheme in ("KaterMobile", "KaterTV"):
+            self.assertEqual(testflight.packaging_umask(scheme), -1)
+
     def test_signed_mac_without_team_entitlement_checks_the_certificate(self):
         app = Path("Kater.app")
         key = "com.apple.developer.team-identifier"

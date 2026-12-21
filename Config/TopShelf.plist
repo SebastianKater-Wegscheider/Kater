@@ -3,6 +3,10 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDisplayName</key><string>Kater</string>
+    <key>UIRequiredDeviceCapabilities</key>
+    <array>
+        <string>arm64</string>
+    </array>
     <key>KaterShelfGroup</key><string>$(KATER_SHELF_GROUP)</string>
     <key>NSExtension</key>
     <dict>

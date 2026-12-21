@@ -2,7 +2,7 @@
 
 **Alpha 1 · Draft · Distribution on hold**
 
-Development version **0.1.0 (43)**. Choose the next available Apple build number when freezing the candidate. Reserve `0.1.0-alpha.1` for the revision that passes acceptance.
+Development version **0.1.0 (44)**. Choose the next available Apple build number when freezing the candidate. Reserve `0.1.0-alpha.1` for the revision that passes acceptance.
 
 Keep the full [hybrid player](docs/HYBRID-TESTFLIGHT.md) on iPhone, iPad, Apple TV and Mac. The maintainer verifies the candidate first. After the [preparation checks](#before-inviting-anyone), invite one person privately through TestFlight. Keep public links off.
 

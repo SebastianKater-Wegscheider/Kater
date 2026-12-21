@@ -1409,7 +1409,7 @@ final class Playback {
         }
         if let localOriginal {
             if event != .play && position.isFinite {
-                currentHistory?.recordOffline(ticket, seconds: max(0, position), baseline: localOriginal.baseline)
+                currentHistory?.recordOffline(ticket, seconds: max(0, position), baseline: localOriginal.baseline, downloadID: localOriginal.id)
             }
             return
         }
@@ -1417,7 +1417,7 @@ final class Playback {
             if event != .play && position.isFinite {
                 let ended = ticket.item.duration > 0 && position + 0.5 >= ticket.item.duration
                 if let copy = file.download {
-                    currentHistory?.recordOffline(ticket, seconds: max(0, position), baseline: copy.baseline)
+                    currentHistory?.recordOffline(ticket, seconds: max(0, position), baseline: copy.baseline, downloadID: copy.id)
                 } else { fileProgress?(file, ended ? 0 : max(0, position)) }
             }
             return

@@ -433,3 +433,109 @@ public actor Audiobookshelf: AudiobookProvider {
         }
     }
 }
+
+extension Audiobookshelf {
+    public func downloadInfo(_ book: Audiobook) async throws -> BookDownload {
+        guard Self.valid(book.id) else { throw PlaybackIssue.invalidData }
+        let data = try await api("items/\(book.id)", query: ["expanded": "1"])
+        return try BookDownload.plan(data, book: book)
+    }
+
+    private func localRoot() async throws -> URL {
+        guard let vault else { throw PlaybackIssue.keychain }
+        return try await vault.listeningDirectory(access.connection)
+    }
+
+    public func downloadedCover(_ copy: BookDownload) async throws -> Data {
+        let root = try await localRoot()
+        return try Data(contentsOf: copy.directory(root).appending(component: "cover"))
+    }
+
+    public func downloadedSession(_ copy: BookDownload, progress: ListeningPosition?) async throws -> ListeningSession {
+        try await copy.session(localRoot(), progress: progress)
+    }
+
+    public func receivedBytes(_ copy: BookDownload) async throws -> Int64 {
+        try await copy.received(localRoot())
+    }
+
+    public func download(_ previous: BookDownload,
+        progress: @Sendable (BookDownload, Int64) async -> Void
+    ) async throws -> BookDownload {
+        guard let vault else { throw PlaybackIssue.keychain }
+        let book = previous.book
+        let latest = try await downloadInfo(book)
+        guard previous.parts == latest.parts else { throw DownloadError.changed }
+        var copy = previous
+        let root = try await localRoot()
+        var folder = copy.directory(root)
+        let received = await copy.received(root)
+        let fm = FileManager.default
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        var policy = URLResourceValues()
+        policy.isExcludedFromBackup = true
+        try folder.setResourceValues(policy)
+        let free = try fm.attributesOfFileSystem(forPath: folder.path)[.systemFreeSize] as? NSNumber
+        guard let free, DownloadWriter.hasSpace(remaining: copy.bytes - received, available: free.int64Value)
+        else { throw DownloadError.space }
+        try await vault.saveBookDownload(copy, connection: access.connection)
+        await progress(copy, received)
+        if book.hasCover, let image = try? await cover(book) {
+            try? image.write(to: folder.appending(component: "cover"), options: .atomic)
+        }
+        var completed: Int64 = 0
+        for index in copy.parts.indices {
+            try Task.checkCancellation()
+            let part = copy.parts[index]
+            if !copy.present(root, index: index) {
+                if index < copy.verified.count { copy.verified.removeSubrange(index...) }
+                let url = access.server.appending(path: "api/items/\(book.id)/file/\(part.ino)/download")
+                let file = copy.file(root, index: index)
+                let snapshot = copy, start = completed
+                let digest: Data
+                do {
+                    digest = try await authorized { token in
+                        let source = try HTTPFileSource(url: url, authorization: token)
+                        return try await DownloadWriter(file: file, size: part.bytes).run(source: source) { bytes in
+                            await progress(snapshot, start + bytes)
+                        }
+                    }
+                } catch PlaybackIssue.rejected { throw DownloadError.permission }
+                try Task.checkCancellation()
+                copy.verified.append(digest)
+                if copy.finished {
+                    let current = try await downloadInfo(book)
+                    guard current.parts == copy.parts else { throw DownloadError.changed }
+                }
+                try await vault.saveBookDownload(copy, connection: access.connection)
+            }
+            completed += part.bytes
+            await progress(copy, completed)
+        }
+        return copy
+    }
+
+    public func remotePosition(_ id: String) async throws -> ListeningPosition? {
+        guard Self.valid(id) else { throw PlaybackIssue.invalidData }
+        do { return try decoder.decode(Progress.self, from: await api("me/progress/\(id)")).position }
+        catch PlaybackIssue.missing { return nil }
+    }
+
+    public func syncDownloaded(_ id: String, checkpoint: ListeningCheckpoint) async throws {
+        guard Self.valid(id), checkpoint.duration > 0 else { throw PlaybackIssue.invalidData }
+        let url = access.server.appending(path: "api/me/progress/\(id)")
+        let position = checkpoint.position
+        let body = try JSONSerialization.data(withJSONObject: [
+            "currentTime": position.seconds, "duration": checkpoint.duration,
+            "progress": min(1, position.seconds / checkpoint.duration), "isFinished": position.finished
+        ])
+        _ = try await authorized { token in
+            var request = URLRequest(url: url)
+            request.httpMethod = "PATCH"
+            request.httpBody = body
+            request.setValue(token, forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            return try await HTTP.fetch(request)
+        }
+    }
+}

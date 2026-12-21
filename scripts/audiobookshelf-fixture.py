@@ -161,10 +161,22 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/me/progress":
             return self.send(dict(mediaProgress=list(positions.values())))
         if path.startswith("/api/me/progress/"):
-            entry = positions.get(path.split("/")[-1])
+            key = path.split("/")[-1]
+            if self.command == "PATCH":
+                if args.fail_sync:
+                    return self.send({}, 503)
+                progress(key, data["currentTime"])
+                return self.send({})
+            entry = positions.get(key)
             return self.send(entry or {}, 200 if entry else 404)
         if match := re.fullmatch(r"/api/items/(\w+)", path):
-            return self.send(dict(id=match[1], media=dict(chapters=chapters(match[1]))))
+            key = match[1]
+            files = [dict(ino=str(i), index=i + 1, duration=120, metadata=dict(
+                size=len(TRACK), ext=".wav", mtimeMs=100)) for i in range(2)]
+            if key in singles:
+                files = [dict(ino="0", index=1, duration=240, metadata=dict(
+                    size=len(singles[key]), ext=".m4b", mtimeMs=100))]
+            return self.send(dict(id=key, media=dict(chapters=chapters(key), audioFiles=files)))
         if match := re.fullmatch(r"/api/items/(\w+)/cover", path):
             key = series_artwork(match[1]) if args.series else match[1]
             if args.covers and key in {row[0] for row in BOOKS} and (args.covers / f"{key}.png").is_file():
@@ -185,7 +197,9 @@ class Handler(BaseHTTPRequestHandler):
                                mimeType="audio/x-m4b", metadata=dict(size=len(singles[book])))]
             expired = args.rotate
             return self.send(dict(id=session, playMethod=0, audioTracks=tracks, chapters=chapters(book)))
-        if match := re.fullmatch(r"/api/items/(\w+)/file/[01]", path):
+        if match := re.fullmatch(r"/api/items/(\w+)/file/[01](/download)?", path):
+            if match[2] and args.deny_downloads:
+                return self.send({}, 403)
             payload = singles.get(match[1], TRACK)
             kind = "audio/mp4" if match[1] in singles else "audio/wav"
             span = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
@@ -211,7 +225,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send({})
         self.send({}, 404)
 
-    do_GET = do_POST = do_HEAD = serve
+    do_GET = do_POST = do_HEAD = do_PATCH = serve
 
 
 if __name__ == "__main__":
@@ -221,6 +235,7 @@ if __name__ == "__main__":
     parser.add_argument("--series", action="store_true", help="Five series and two standalone recordings")
     parser.add_argument("--media", action="store_true", help="Generate quiet test tones and an M4B with ffmpeg")
     parser.add_argument("--empty", action="store_true")
+    parser.add_argument("--deny-downloads", action="store_true")
     parser.add_argument("--fail-sync", action="store_true")
     parser.add_argument("--at", type=float, default=97)
     args = parser.parse_args()

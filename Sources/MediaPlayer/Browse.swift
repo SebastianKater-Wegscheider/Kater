@@ -536,14 +536,14 @@ struct Browse: View {
                         home
                     case .live: live
                     case .library:
-                        if !library.offlineCopies.isEmpty {
+                        if !library.offlineCopies.isEmpty || !library.listening.downloads.isEmpty {
                             NavigationLink {
                                 DownloadsView()
                             } label: {
                                 HStack {
                                     Label("Downloads", systemImage: "arrow.down.circle")
                                     Spacer()
-                                    Text(library.readyVideos.count, format: .number).foregroundStyle(.secondary)
+                                    Text(library.readyVideos.count + library.listening.availableBooks.count, format: .number).foregroundStyle(.secondary)
                                     Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
                                 }.frame(minHeight: 44).contentShape(Rectangle())
                             }.buttonStyle(.plain).accessibilityIdentifier("library.downloads")

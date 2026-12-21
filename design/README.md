@@ -4,6 +4,8 @@
 
 See [taking media on a trip](DOWNLOADS.md) for downloaded playback and source availability.
 
+See the [optional iCloud sync proposal](ICLOUD-SYNC.md) for a new device, an existing profile and recovery after an interruption.
+
 See [steady episode controls on iPhone and iPad](MOBILE-EPISODE-BUTTONS.md) for the skip button transitions and [iPhone volume alignment](MOBILE-EPISODE-BUTTONS.md#iphone-volume-alignment) for the speaker and slider comparison.
 
 See [episode controls on Apple TV](TV-EPISODE-ACTIONS.md) for the original controls, both FigCraft options and the implementation review of the single-button design.

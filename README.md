@@ -14,7 +14,7 @@ Check permission for replay, simultaneous streams and offline copies separately.
 
 ## Get involved early
 
-- **[Explore Kater](https://player.kater.cloud/)** and choose **Take the tour** to see the app without installing it.
+- **[Explore Kater](https://player.kater.cloud/)** and select a device screenshot to see Kater in use.
 - **[Build from source](#building-and-testing)** or [try two demo channels](CONTRIBUTING.md#play-two-demo-channels-locally) on a Mac or simulator without a server account.
 - **[Help develop Kater](CONTRIBUTING.md)** with tests, translations or code. [Tell us where you got stuck](https://github.com/SebastianKater-Wegscheider/Kater/issues/new/choose).
 

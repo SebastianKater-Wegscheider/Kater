@@ -2,7 +2,7 @@
 #if os(iOS) && targetEnvironment(simulator)
 import XCTest
 
-/// Use a fresh, disposable iPhone simulator and scripts/audiobookshelf-fixture.py.
+/// Use a fresh, disposable iPhone or iPad simulator and scripts/audiobookshelf-fixture.py.
 @MainActor
 final class AudiobookUITests: XCTestCase {
     private func capture(_ name: String) {
@@ -23,7 +23,15 @@ final class AudiobookUITests: XCTestCase {
         app.launchArguments = ["-setup.hasConnectedSource", "NO", "-AppleLanguages", "(en)", "-language.interface", "de"]
         app.launch()
         let media = app.buttons["welcome.media"].firstMatch
-        XCTAssertTrue(media.waitForExistence(timeout: 45))
+        XCTAssertTrue(app.staticTexts["welcome.introduction"].waitForExistence(timeout: 45))
+        if !media.exists {
+            tap(app.buttons["listening.source"].firstMatch)
+            XCTAssertTrue(app.textFields["listening.address"].firstMatch.waitForExistence(timeout: 10))
+            capture("iPad first source")
+            tap(app.buttons["listening.close"].firstMatch)
+            XCTAssertTrue(app.buttons["welcome.Jellyfin"].waitForExistence(timeout: 10))
+            return
+        }
         let privacy = app.buttons["privacy.open"].firstMatch
         XCTAssertEqual(privacy.label, "Datenschutz")
         XCTAssertFalse(app.buttons["Audiobookshelf"].exists)
@@ -72,11 +80,12 @@ final class AudiobookUITests: XCTestCase {
         let sources = german ? "Quellen" : "Sources"
         func button(_ name: String) -> XCUIElement { app.buttons["listening." + name].firstMatch }
         let media = app.buttons["welcome.media"].firstMatch
-        XCTAssertTrue(media.waitForExistence(timeout: 45))
+        XCTAssertTrue(app.staticTexts["welcome.introduction"].waitForExistence(timeout: 45))
         XCTAssertFalse(app.staticTexts[german ? "Hörbücher" : "Audiobooks"].exists)
         capture("Welcome")
-        tap(media)
-        let provider = app.buttons["Audiobookshelf"].firstMatch
+        let phone = media.exists
+        if phone { tap(media) }
+        let provider = phone ? app.buttons["Audiobookshelf"].firstMatch : button("source")
         XCTAssertTrue(provider.waitForExistence(timeout: 20))
         capture("Sources")
         tap(provider)
@@ -122,6 +131,24 @@ final class AudiobookUITests: XCTestCase {
         tap(button("collapse"))
         tap(button("stop"))
         XCTAssertTrue(button("play").waitForExistence(timeout: 15))
+        tap(app.buttons[german ? "Startseite" : "Home"].firstMatch)
+        let resume = app.buttons["home.continueListening"].firstMatch
+        let collection = app.buttons["home.audiobooks"].firstMatch
+        XCTAssertTrue(resume.waitForExistence(timeout: 10))
+        capture("Continue listening on Home")
+        tap(collection)
+        let books = app.navigationBars[german ? "Hörbücher" : "Audiobooks"].firstMatch
+        XCTAssertTrue(books.waitForExistence(timeout: 10))
+        tap(books.buttons.firstMatch)
+        tap(resume)
+        tap(button("toggle"))
+        tap(button("collapse"))
+        XCTAssertTrue(button("expand").waitForExistence(timeout: 15))
+        XCTAssertFalse(resume.exists)
+        XCTAssertTrue(collection.exists)
+        tap(button("stop"))
+        XCTAssertTrue(resume.waitForExistence(timeout: 10))
+        tap(app.buttons[library].firstMatch)
         tap(app.navigationBars[library].buttons[sources].firstMatch)
         tap(button("source"))
         let visibility = app.switches["listening.visibility"].firstMatch
@@ -145,7 +172,7 @@ final class AudiobookUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 15))
         capture("ConfirmRemoval")
         tap(confirm)
-        XCTAssertTrue(media.waitForExistence(timeout: 20))
+        XCTAssertTrue((phone ? media : button("source")).waitForExistence(timeout: 20))
     }
 }
 #endif

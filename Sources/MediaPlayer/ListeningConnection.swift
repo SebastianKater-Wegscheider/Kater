@@ -1,7 +1,57 @@
 // SPDX-License-Identifier: MPL-2.0
-#if os(iOS)
 import MediaCore
 import SwiftUI
+
+/// Also available before a video source or a navigation stack exists.
+struct ListeningSourceButton: View {
+    @Environment(Library.self) private var library
+    @Environment(\.locale) private var locale
+    @State private var presenting = false
+
+    var body: some View {
+        Button { presenting = true } label: {
+            #if os(tvOS)
+                HStack(spacing: 20) {
+                    if library.listening.connection == nil {
+                        Text("Audiobookshelf").font(.headline.weight(.semibold))
+                        Spacer(minLength: 0)
+                        Text("Server address").foregroundStyle(.primary.opacity(0.74))
+                    } else {
+                        Label("Audiobookshelf", systemImage: "headphones")
+                        Spacer(minLength: 0)
+                    }
+                    Image(systemName: "chevron.right").font(.caption.bold()).accessibilityHidden(true)
+                }.frame(minHeight: 58)
+            #else
+                Label("Audiobookshelf", systemImage: "headphones")
+            #endif
+        }
+        .accessibilityIdentifier("listening.source")
+        #if os(tvOS)
+            .fullScreenCover(isPresented: $presenting) {
+                connection
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.black.ignoresSafeArea())
+                    .preferredColorScheme(.dark)
+            }
+        #else
+            .sheet(isPresented: $presenting) { connection }
+        #endif
+    }
+
+    private var connection: some View {
+        NavigationStack {
+            ListeningConnection(audio: library.listening, standalone: true) { presenting = false }
+                #if os(tvOS)
+                    .frame(maxWidth: 1120)
+                #endif
+        }
+        .environment(\.locale, locale)
+        #if os(macOS)
+            .frame(width: 520, height: 570)
+        #endif
+    }
+}
 
 struct ListeningConnection: View {
     let audio: Listening
@@ -40,11 +90,17 @@ struct ListeningConnection: View {
                         if let book = books.first(where: \.hasCover) {
                             BookCover(audio: audio, book: book, size: 158, preview: candidate)
                                 .frame(maxWidth: .infinity).padding(.bottom)
-                                .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                                .listRowBackground(Color.clear)
+                            #if os(iOS)
+                                .listRowSeparator(.hidden)
+                            #endif
                         }
                         LabeledContent("Audiobooks", value: books.count.formatted())
                             .font(.headline)
-                            .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
+                            #if os(iOS)
+                                .listRowSeparator(.hidden)
+                            #endif
                         Button {
                             perform {
                                 try await audio.connect(candidate, catalogue: books)
@@ -67,7 +123,7 @@ struct ListeningConnection: View {
                         perform { try await audio.setVisible(active) }
                     })).accessibilityIdentifier("listening.visibility")
                 } footer: {
-                    Text("Hiding audiobooks stops playback. Your sign-in and listening positions stay on this iPhone.")
+                    Text("Hiding audiobooks stops playback. Your sign-in and listening positions stay on this device.")
                 }
                 Section {
                     LabeledContent("Server", value: saved.address)
@@ -96,19 +152,30 @@ struct ListeningConnection: View {
             } else {
                 login
             }
+            #if os(tvOS)
+                if standalone {
+                    Button("Back", action: finish).accessibilityIdentifier("listening.close")
+                }
+            #endif
         }
         .navigationTitle("Audiobookshelf")
-        .navigationBarTitleDisplayMode(.inline)
+        #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+        #elseif os(macOS)
+            .formStyle(.grouped)
+        #endif
         .disabled(saving)
-        .toolbar {
-            if standalone {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark", action: finish)
-                        .disabled(saving)
-                        .accessibilityIdentifier("listening.close")
+        #if !os(tvOS)
+            .toolbar {
+                if standalone {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close", systemImage: "xmark", action: finish)
+                            .disabled(saving)
+                            .accessibilityIdentifier("listening.close")
+                    }
                 }
             }
-        }
+        #endif
         .interactiveDismissDisabled(saving)
         .navigationBarBackButtonHidden(saving)
         .overlay { if saving { ProgressView() } }
@@ -119,18 +186,32 @@ struct ListeningConnection: View {
         Group {
             Section {
                 TextField("Server URL", text: $address)
-                    .textContentType(.URL).keyboardType(.URL).textInputAutocapitalization(.never)
+                    #if !os(macOS)
+                        .textContentType(.URL).keyboardType(.URL).textInputAutocapitalization(.never)
+                    #endif
                     .autocorrectionDisabled().focused($focused, equals: .server)
-                    .submitLabel(.next).onSubmit { focused = .name }
+                    #if os(iOS)
+                        .submitLabel(.next)
+                    #endif
+                    .onSubmit { focused = .name }
                     .disabled(renewing).accessibilityIdentifier("listening.address")
                 TextField("Username", text: $username)
-                    .textContentType(.username).textInputAutocapitalization(.never)
+                    .textContentType(.username)
+                    #if !os(macOS)
+                        .textInputAutocapitalization(.never)
+                    #endif
                     .autocorrectionDisabled().focused($focused, equals: .name)
-                    .submitLabel(.next).onSubmit { focused = .password }
+                    #if os(iOS)
+                        .submitLabel(.next)
+                    #endif
+                    .onSubmit { focused = .password }
                     .accessibilityIdentifier("listening.username")
                 SecureField("Password", text: $password)
                     .textContentType(.password).focused($focused, equals: .password)
-                    .submitLabel(.go).onSubmit(connect)
+                    #if os(iOS)
+                        .submitLabel(.go)
+                    #endif
+                    .onSubmit(connect)
                     .accessibilityIdentifier("listening.password")
             } footer: {
                 Text("This server receives your sign-in, a device identifier and listening positions. Kater saves the session in Keychain.")
@@ -205,4 +286,3 @@ struct ListeningConnection: View {
         }
     }
 }
-#endif

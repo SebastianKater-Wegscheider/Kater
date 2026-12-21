@@ -144,9 +144,10 @@
         let play: (Film) -> Void
 
         var body: some View {
-            ForEach(ShelfRow.ordered(order)) { row in
+            ForEach(ShelfRow.ordered(order, listening: library.hasListening)) { row in
                 switch row {
                 case .resume: landscape(row, library.continueWatching)
+                case .listening: HomeListening(audio: library.listening).focusSection()
                 case .next: landscape(row, library.nextUp)
                 case .history: landscape(row, library.recentlyWatched)
                 case .episodes: landscape(row, library.discovery.episodes)
@@ -177,7 +178,7 @@
                                 }
                             }
                         }
-                    } else if library.films.isEmpty, playback.queue.items.isEmpty, !library.channels.isEmpty,
+                    } else if !library.hasListening, library.films.isEmpty, playback.queue.items.isEmpty, !library.channels.isEmpty,
                         library.failures.isEmpty {
                         ContentUnavailableView {
                             Label("No favourites yet", systemImage: "star")
@@ -215,6 +216,7 @@
                     Button { library.showFiles = true } label: {
                         Label("Network Folders", systemImage: "server.rack").frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    ListeningSourceButton()
                     ForEach(Source.allCases) { source in
                         Button {
                             manage(source)

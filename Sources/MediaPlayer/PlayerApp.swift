@@ -15,7 +15,7 @@ struct PlayerApp: App {
         @AppStorage("mac.above") private var above = false
         private var canBrowse: Bool {
             (playback.choice == nil || navigation.detached) && reportSheet == nil && !navigation.managing
-                && !library.accounts.isEmpty
+                && (!library.accounts.isEmpty || library.hasListening) && !library.listening.expanded
         }
     #endif
     #if os(iOS)
@@ -91,6 +91,7 @@ struct PlayerApp: App {
     }
 
     fileprivate static func connect(_ playback: Playback, to library: Library) {
+        playback.library = library
         #if !os(tvOS)
             library.notificationText = { Languages.current.label($0) }
             CurrentTitleIntent.player = playback
@@ -194,13 +195,14 @@ struct PlayerApp: App {
             .onChange(of: phase, initial: true) { previous, state in
                 if state == .background {
                     library.setServerForeground(false)
-                    #if os(iOS)
-                        library.listening.checkpoint()
-                    #endif
+                    library.listening.checkpoint()
                 }
                 if state == .active { library.setServerForeground(true) }
                 if state == .active, previous != state, library.restored {
                     library.refreshOnReturn(resumeOtherServers: playback.choice == nil)
+                    if library.hasListening, library.listening.current == nil {
+                        Task { await library.listening.refresh(force: true) }
+                    }
                 }
             }
     }
@@ -218,6 +220,7 @@ struct PlayerApp: App {
             quitting = true
             // Give an acknowledged stop priority over session revocation, with a bound for offline servers.
             Task {
+                await library?.listening.suspend()
                 await playback?.finish()
                 await library?.endTemporarySessions()
                 finishTermination()
@@ -246,7 +249,6 @@ struct PlayerApp: App {
         private var restoration: Task<Void, Never>?
 
         private init() {
-            playback.library = library
             PlayerApp.connect(playback, to: library)
         }
 

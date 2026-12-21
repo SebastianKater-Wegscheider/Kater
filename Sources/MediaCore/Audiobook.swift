@@ -16,6 +16,13 @@ public struct Audiobook: Codable, Identifiable, Equatable, Sendable {
     public func matches(_ text: String) -> Bool {
         [title, author, narrator].compactMap { $0 }.contains { $0.localizedStandardContains(text) }
     }
+
+    public static func lastInProgress(in books: [Audiobook]) -> Audiobook? {
+        books.lazy.filter { book in
+            guard let position = book.progress else { return false }
+            return position.resume > 0 && position.resume < book.duration
+        }.max { ($0.progress?.updated ?? .distantPast) < ($1.progress?.updated ?? .distantPast) }
+    }
 }
 
 public struct ListeningPosition: Codable, Equatable, Sendable {

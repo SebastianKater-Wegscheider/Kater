@@ -58,6 +58,7 @@
                     sourceButton(.jellyfin, hint: "Server address")
                     sourceButton(.emby, hint: "Server address or code")
                     sourceButton(.plex, hint: "Sign in with a code")
+                    ListeningSourceButton()
                 }
                 sourceGroup("Live TV") {
                     sourceButton(.playlist, hint: "Playlist URL")
@@ -142,6 +143,7 @@
                                 .buttonStyle(TVRowStyle())
                                 .accessibilityIdentifier("welcome." + source.rawValue)
                             }
+                            ListeningSourceButton().buttonStyle(TVRowStyle(inset: 30))
                             Button { library.showFiles = true } label: {
                                 Label("Network Folders", systemImage: "server.rack")
                             }.accessibilityIdentifier("welcome.network")

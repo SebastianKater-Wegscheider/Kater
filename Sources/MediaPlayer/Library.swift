@@ -7,18 +7,11 @@ import SwiftUI
 
 @Observable @MainActor
 final class Library {
-    #if os(iOS)
-        private(set) var listening = Listening()
-        var hasListening: Bool { listening.enabled }
-    #else
-        var hasListening: Bool { false }
-    #endif
+    private(set) var listening = Listening()
+    var hasListening: Bool { listening.enabled }
 
     func matchingBooks(_ query: String) -> [Audiobook] {
-        #if os(iOS)
-            if hasListening { return listening.books.filter { $0.matches(query) } }
-        #endif
-        return []
+        hasListening ? listening.books.filter { $0.matches(query) } : []
     }
 
     private let rootVault: Vault
@@ -75,10 +68,8 @@ final class Library {
         guard let actual = profiles.first(where: { $0.id == target.id }),
             editing.isEmpty, playback.choice == nil else { throw PlaybackIssue.busy }
         selectingProfile = true
-        #if os(iOS)
-            await listening.suspend()
-            listening = Listening()
-        #endif
+        await listening.suspend()
+        listening = Listening()
         await flushFiles()
         await trakt.suspend()
         revision.removeAll()
@@ -598,11 +589,7 @@ final class Library {
                 return
             }
         }
-        #if os(iOS)
-            if UIDevice.current.userInterfaceIdiom == .phone {
-                await listening.restore(vault: vault, defaults: defaults)
-            }
-        #endif
+        await listening.restore(vault: vault, defaults: defaults)
         await trakt.restore()
         do {
             do { live = try await vault.livePreferences(); persistedLive = live }

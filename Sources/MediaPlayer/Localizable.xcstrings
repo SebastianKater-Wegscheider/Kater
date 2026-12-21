@@ -595,6 +595,39 @@
         }
       }
     },
+    "All (%lld)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle (%lld)"
+          }
+        }
+      }
+    },
+    "All Audiobooks": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Hörbücher"
+          }
+        }
+      }
+    },
+    "All Favourite Channels": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Lieblingssender"
+          }
+        }
+      }
+    },
     "All Libraries": {
       "extractionState": "manual",
       "localizations": {
@@ -3884,13 +3917,13 @@
         }
       }
     },
-    "Hiding audiobooks stops playback. Your sign-in and listening positions stay on this iPhone.": {
+    "Hiding audiobooks stops playback. Your sign-in and listening positions stay on this device.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beim Ausblenden endet die Wiedergabe. Anmeldung und Hörstände bleiben auf diesem iPhone gespeichert."
+            "value": "Beim Ausblenden endet die Wiedergabe. Anmeldung und Hörstände bleiben auf diesem Gerät gespeichert."
           }
         }
       }

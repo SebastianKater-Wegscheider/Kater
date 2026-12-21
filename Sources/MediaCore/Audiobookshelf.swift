@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 import Foundation
+#if os(iOS)
+    import UIKit
+#endif
 
 /// Independent client for the Audiobookshelf HTTP API. The login password
 /// exists only in the initial request. Persistent sessions use Keychain.
@@ -273,8 +276,16 @@ public actor Audiobookshelf: AudiobookProvider {
         do { progress = try decoder.decode(Progress.self, from: await api("me/progress/\(book.id)")).position }
         catch PlaybackIssue.missing { progress = nil }
         try Task.checkCancellation()
+        // Identify the device family without exposing a personal device name.
+        #if os(iOS)
+            let family = await MainActor.run { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
+        #elseif os(tvOS)
+            let family = "Apple TV"
+        #else
+            let family = "Mac"
+        #endif
         let body = try JSONSerialization.data(withJSONObject: [
-            "deviceInfo": ["deviceId": access.connection.uuidString, "clientName": "Kater", "deviceName": "iPhone"],
+            "deviceInfo": ["deviceId": access.connection.uuidString, "clientName": "Kater", "deviceName": family],
             "supportedMimeTypes": ["audio/mpeg", "audio/mp4", "audio/aac", "audio/flac", "audio/x-m4b",
                                    "audio/m4b", "audio/m4a", "audio/x-m4a", "audio/wav"],
             "forceDirectPlay": true

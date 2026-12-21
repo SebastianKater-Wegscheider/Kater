@@ -54,34 +54,34 @@ struct LibraryGrid: View {
         #endif
         VStack(alignment: .leading, spacing: gap) {
             #if !os(iOS)
-                let header = type.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout())
-                header {
-                    sourcePicker
-                    if !type.isAccessibilitySize { Spacer(minLength: 4) }
-                    libraryActions(series: isTV)
+                if !showingBooks {
+                    let header = type.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout())
+                    header {
+                        sourcePicker
+                        if !type.isAccessibilitySize { Spacer(minLength: 4) }
+                        libraryActions(series: isTV)
+                    }
                 }
             #endif
             if library.hasListening {
-                #if os(iOS)
-                    let picker = Picker("Library", selection: Binding(
-                        get: { showingBooks ? 2 : (isTV ? 1 : 0) },
-                        set: { value in
-                            listening = value == 2
-                            if !listening { shows = value == 1 }
-                        })
-                    ) {
-                        Text("Movies").tag(0)
-                        Text("TV Shows").tag(1)
-                        Text("Audiobooks").tag(2)
-                    }
-                    if type.isAccessibilitySize {
-                        picker.pickerStyle(.menu)
-                    } else {
-                        picker.pickerStyle(.segmented).labelsHidden()
-                    }
-                    if showingBooks { ListeningShelf(audio: library.listening) }
-                #endif
+                let picker = Picker("Library", selection: Binding(
+                    get: { showingBooks ? 2 : (isTV ? 1 : 0) },
+                    set: { value in
+                        listening = value == 2
+                        if !listening { shows = value == 1 }
+                    })
+                ) {
+                    Text("Movies").tag(0)
+                    Text("TV Shows").tag(1)
+                    Text("Audiobooks").tag(2)
+                }
+                if type.isAccessibilitySize {
+                    picker.pickerStyle(.menu)
+                } else {
+                    picker.pickerStyle(.segmented).labelsHidden()
+                }
+                if showingBooks { ListeningShelf(audio: library.listening) }
             } else {
                 Picker("Library", selection: Binding(get: { isTV }, set: { shows = $0 })) {
                     Text("Movies").tag(false)
@@ -207,10 +207,10 @@ struct LibraryGrid: View {
                 }
             }
         }
+        .onChange(of: library.hasListening) { _, available in
+            if !available { listening = false }
+        }
         #if os(iOS)
-            .onChange(of: library.hasListening) { _, available in
-                if !available { listening = false }
-            }
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if !showingBooks { libraryActions(series: isTV) }

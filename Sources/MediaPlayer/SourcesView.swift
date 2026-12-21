@@ -118,15 +118,11 @@ struct SourcesView: View {
                 } else {
                     Section("Media Libraries") {
                         providers(media: true)
-                        #if os(iOS)
-                            if UIDevice.current.userInterfaceIdiom == .phone {
-                                NavigationLink {
-                                    ListeningConnection(audio: library.listening) { dismiss() }
-                                } label: {
-                                    Label("Audiobookshelf", systemImage: "headphones")
-                                }.accessibilityIdentifier("listening.source")
-                            }
-                        #endif
+                        NavigationLink {
+                            ListeningConnection(audio: library.listening) { dismiss() }
+                        } label: {
+                            Label("Audiobookshelf", systemImage: "headphones")
+                        }.accessibilityIdentifier("listening.source")
                     }
                     Section("Live TV") {
                         providers(media: false)

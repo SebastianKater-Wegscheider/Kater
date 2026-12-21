@@ -6,6 +6,8 @@ See [episode controls on Apple TV](TV-EPISODE-ACTIONS.md) for the original contr
 
 See [recognising Kater Test and adding the first source on iPhone](IPHONE-FIRST-SOURCE.md) for the Home Screen icons, welcome screen and provider choices.
 
+See [listening on iPad, Mac and Apple TV](LISTENING-PLATFORMS.md) for connecting Audiobookshelf, continuing from Home and returning from playback.
+
 See [optional audiobooks](AUDIOBOOKS.md) for the selected iPhone design, the [comparison with the running app](AUDIOBOOKS.md#iphone-simulator-comparison), the [live Audiobookshelf test on iPhone 16](AUDIOBOOKS.md#iphone-16-and-a-live-audiobookshelf-server) and [listening with a locked iPhone](AUDIOBOOKS.md#listening-with-a-locked-iphone). The note also covers the proposed Jellyfin handoff. The review remains open.
 
 See [collections and empty results](COLLECTIONS-AND-EMPTY-STATES.md) for Mac sidebar selection and the placement of messages below filters.
@@ -15,6 +17,8 @@ See [automatic Jellyfin refresh](AUTOMATIC-REFRESH.md) for new arrivals while Ka
 See [recent additions](RECENT-ADDITIONS.md) for the order of films, series and episodes on Home and in Library.
 
 See [switching live channels](CHANNEL-SURFING.md) for rapid steps, remote focus and recovery during playback.
+
+See [a shorter Home](COMPACT-HOME.md) for the three-channel preview, the full favourites list and continuing an audiobook on iPhone.
 
 See [favourite channels on Home](HOME-FAVOURITES.md) for the live highlight, row and last-star behaviour.
 

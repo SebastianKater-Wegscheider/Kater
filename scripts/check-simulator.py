@@ -194,8 +194,8 @@ def main():
     parser.add_argument("--boot-timeout", type=int, default=300, help="Maximum seconds to wait for Simulator to boot.")
     parser.add_argument("--settle", type=int, default=0, help="Seconds to wait for first-boot migrations after boot.")
     args = parser.parse_args()
-    if args.only in listening_cases and (args.device != "phone" or args.playback):
-        parser.error("Use a fresh iPhone with scripts/audiobookshelf-fixture.py for the listening tests.")
+    if args.only in listening_cases and (args.device == "tv" or args.playback):
+        parser.error("Use a fresh iPhone or iPad with scripts/audiobookshelf-fixture.py for the listening tests.")
     if args.clone_preview and (args.only not in synthetic or args.playback or args.accessibility):
         parser.error("--clone-preview is for the isolated lineup, listening and preferences checks only.")
     if args.accessibility and not (args.playback or args.only or args.ui):
@@ -311,7 +311,7 @@ def main():
             time.sleep(20)
             sim("terminate", device, "cloud.kater.player")
         print("Running", args.only or "all cases", flush=True)
-        # The listening checks need their own disposable phone and HTTP fixture.
+        # The listening checks need their own disposable simulator and HTTP fixture.
         if args.only in listening_cases:
             selection = [f"-only-testing:{tests}/AudiobookUITests/{args.only}"]
         elif args.only:

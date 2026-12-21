@@ -50,7 +50,7 @@ These are app captures with fictional media and original artwork. The iPhone men
 | Source | What you can do |
 | --- | --- |
 | [Jellyfin](docs/GUIDE.md#jellyfin-quick-connect) | Connect with Quick Connect or credentials, resume playback and save permitted [original files](docs/GUIDE.md#jellyfin-downloads) on iPhone, iPad and Mac. |
-| [Audiobookshelf](docs/GUIDE.md#audiobookshelf-on-iphone) | Experimental on iPhone. Opt in from Sources to stream audiobooks with chapters, a sleep timer and listening progress. |
+| [Audiobookshelf](docs/GUIDE.md#audiobookshelf) | Experimental on iPhone, iPad, Mac and Apple TV. Opt in from Sources to stream audiobooks with chapters, a sleep timer and listening progress. |
 | [Live TV](docs/GUIDE.md#live-tv-and-the-programme-guide) | Use M3U or Xtream independently of Jellyfin. Search stations, groups, versions and programmes. Open the guide or use catch-up where supported. |
 | [Files and folders](docs/GUIDE.md#files-and-downloads) | Open local files and browse read-only SMB, NFSv3 or WebDAV libraries. The [build guide](#building-and-testing) explains which builds include SMB. |
 | [Plex](docs/GUIDE.md#plex) and [Emby](docs/GUIDE.md#emby) | Experimental pairing and playback. Live account verification is still open. |

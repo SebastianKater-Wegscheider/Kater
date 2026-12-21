@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
-#if os(iOS)
 import AVFoundation
 import MediaCore
 import SwiftUI
+
+#if os(macOS)
+    typealias BookImage = NSImage
+#else
+    typealias BookImage = UIImage
+#endif
 
 /// Owned by one household profile. No player or server work before opt-in.
 @MainActor @Observable
@@ -129,9 +134,9 @@ final class Listening {
         }
     }
 
-    func cover(_ book: Audiobook) async -> UIImage? {
+    func cover(_ book: Audiobook) async -> BookImage? {
         guard enabled, book.hasCover, let bytes = try? await provider?.cover(book) else { return nil }
-        return UIImage(data: bytes)
+        return BookImage(data: bytes)
     }
 
     private(set) var current: Audiobook?
@@ -205,35 +210,39 @@ final class Listening {
     func begin(at seconds: Double?) {
         guard let session else { return }
         conflict = nil
-        let audio = AVAudioSession.sharedInstance()
-        do {
-            try audio.setCategory(.playback, mode: .spokenAudio)
-            try audio.setActive(true)
-        } catch { fail(error); return }
+        #if !os(macOS)
+            let audio = AVAudioSession.sharedInstance()
+            do {
+                try audio.setCategory(.playback, mode: .spokenAudio)
+                try audio.setActive(true)
+            } catch { fail(error); return }
+            observe(audio)
+        #endif
         queue = ListeningQueue(session: session)
         player?.defaultRate = speed
         controls.startListening(self)
-        observe(audio)
         playing = true
         let value = seconds ?? 0
         seek(value < session.duration ? value : 0)
     }
 
-    private func observe(_ audio: AVAudioSession) {
-        let center = NotificationCenter.default
-        observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: audio, queue: .main) {
-            [weak self] note in
-            if note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {
-                Task { @MainActor in self?.pause() }
-            }
-        })
-        observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: audio, queue: .main) {
-            [weak self] note in
-            if note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
-                Task { @MainActor in self?.pause() }
-            }
-        })
-    }
+    #if !os(macOS)
+        private func observe(_ audio: AVAudioSession) {
+            let center = NotificationCenter.default
+            observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: audio, queue: .main) {
+                [weak self] note in
+                if note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {
+                    Task { @MainActor in self?.pause() }
+                }
+            })
+            observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: audio, queue: .main) {
+                [weak self] note in
+                if note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+                    Task { @MainActor in self?.pause() }
+                }
+            })
+        }
+    #endif
 
     func seek(_ seconds: Double) {
         guard let session, let queue, issue == nil, seconds.isFinite else { return }
@@ -319,8 +328,10 @@ final class Listening {
 
     func play() {
         guard let player, issue == nil else { return }
-        do { try AVAudioSession.sharedInstance().setActive(true) }
-        catch { fail(error); return }
+        #if !os(macOS)
+            do { try AVAudioSession.sharedInstance().setActive(true) }
+            catch { fail(error); return }
+        #endif
         playing = true
         guard !loading else { return }
         if position >= duration { seek(0) }
@@ -443,7 +454,9 @@ final class Listening {
         if let queue {
             queue.stop()
             self.queue = nil
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            #if !os(macOS)
+                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            #endif
         }
         current = nil
         session = nil
@@ -458,4 +471,3 @@ final class Listening {
         listened = 0
     }
 }
-#endif

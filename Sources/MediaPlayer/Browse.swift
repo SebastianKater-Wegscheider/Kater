@@ -60,6 +60,45 @@ extension View {
     }
 }
 
+#if !os(tvOS)
+    enum HomeCollection: Hashable {
+        case favourites
+        case audiobooks
+
+        @MainActor func link(_ title: LocalizedStringKey) -> some View {
+            NavigationLink(value: self) {
+                HStack(spacing: 5) {
+                    Text(title)
+                    Image(systemName: "chevron.right").font(.caption.bold())
+                }
+                .foregroundStyle(Color.accentColor)
+                .frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    struct HomeSectionHeading<Link: View>: View {
+        let title: LocalizedStringKey
+        @ViewBuilder let link: () -> Link
+
+        var body: some View {
+            let heading = Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    heading.fixedSize()
+                    Spacer(minLength: 12)
+                    link().fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    heading
+                    link()
+                }
+            }
+        }
+    }
+#endif
+
 struct Browse: View {
     @Environment(\.locale) private var locale
     @Environment(Library.self) private var library
@@ -131,7 +170,7 @@ struct Browse: View {
                         text: $query, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Search")
                 #else
-                    content.searchable(text: $query, prompt: "Films, episodes and channels")
+                    content.searchable(text: $query, prompt: library.hasListening ? "Search" : "Films, episodes and channels")
                         #if os(macOS)
                             .searchFocused($searching)
                             .task(id: searchRequest) {
@@ -166,6 +205,22 @@ struct Browse: View {
                 ContentUnavailableView("Title unavailable", systemImage: "film")
             }
         }
+        #if !os(tvOS)
+            .navigationDestination(for: HomeCollection.self) { collection in
+                switch collection {
+                case .favourites:
+                    allFavourites
+                case .audiobooks:
+                    ScrollView {
+                        ListeningShelf(audio: library.listening).padding(catalogueInset)
+                    }
+                    .navigationTitle("Audiobooks")
+                    #if os(iOS)
+                        .navigationBarTitleDisplayMode(.inline)
+                    #endif
+                }
+            }
+        #endif
         .task(id: library.servers.map { library.libraries[$0.id]?.updated }) {
             if destination == .home, library.restored { await library.updateHome() }
         }
@@ -208,12 +263,7 @@ struct Browse: View {
                 looking = false
             } catch {}
         }
-        .task {
-            while !Task.isCancelled {
-                now = .now
-                try? await Task.sleep(for: .seconds(30))
-            }
-        }
+        .task { await updateTime() }
         #if !os(tvOS)
             .toolbar {
                 if destination == .live, library.accounts[.playlist] != nil || library.accounts[.xtream] != nil {
@@ -317,6 +367,7 @@ struct Browse: View {
                     }.buttonStyle(.plain)
                     Divider()
                 }
+                ListeningSourceButton()
                 if largeText { introduction }
                 #if os(iOS)
                     // This screen replaces the tab view after the last source is removed.
@@ -338,9 +389,18 @@ struct Browse: View {
         }
     }
 
-    private var content: some View {
+    private func updateTime() async {
+        while !Task.isCancelled {
+            now = .now
+            try? await Task.sleep(for: .seconds(30))
+        }
+    }
+
+    private var content: some View { restoringChannel(in: catalogue) }
+
+    private func restoringChannel(in list: some View) -> some View {
         ScrollViewReader { reader in
-            catalogue
+            list
                 .onChange(of: playback.choice != nil) { _, playing in
                     guard !playing, selection.lastChannel != nil, let selected = playback.selectedChannelID else {
                         return
@@ -489,9 +549,7 @@ struct Browse: View {
                             }.buttonStyle(.plain).accessibilityIdentifier("library.downloads")
                         }
                         if library.hasListening && library.films.isEmpty {
-                            #if os(iOS)
-                                ListeningShelf(audio: library.listening)
-                            #endif
+                            ListeningShelf(audio: library.listening)
                         } else if library.servers.isEmpty {
                             add(.jellyfin)
                         } else if library.films.isEmpty {
@@ -548,7 +606,9 @@ struct Browse: View {
                     QueueButton()
                     TVHome(now: now, tune: tune, play: play)
                 case .library:
-                    if library.servers.isEmpty {
+                    if library.hasListening && library.films.isEmpty {
+                        ListeningShelf(audio: library.listening)
+                    } else if library.servers.isEmpty {
                         add(.jellyfin)
                     } else if library.films.isEmpty {
                         empty("No films or episodes yet")
@@ -626,69 +686,99 @@ struct Browse: View {
         }
     }
 
-    @ViewBuilder private var home: some View {
-        let resume = library.continueWatching
-        let upcoming = library.nextUp.filter { $0.id != library.featuredFilm?.id }
-        ForEach(ShelfRow.ordered(rowOrder)) { row in
-            switch row {
-            case .resume:
-                if resume.count > 1 {
-                    heading(row.rawValue)
-                    rail(Array(resume.dropFirst()))
+    #if !os(tvOS)
+        private var allFavourites: some View {
+            restoringChannel(in: CatalogueScrollView {
+                let favourites = library.favourites
+                if favourites.isEmpty {
+                    ContentUnavailableView("No favourites yet", systemImage: "star",
+                        description: Text("Use the star next to a channel to add it here."))
+                } else {
+                    channels(favourites)
+                        .padding(catalogueInset)
+                        .frame(maxWidth: 1320)
+                        .frame(maxWidth: .infinity)
                 }
-            case .next:
-                if !upcoming.isEmpty {
-                    heading(row.rawValue)
-                    rail(upcoming)
+            })
+            .navigationTitle("Favourite Channels")
+            .task { await updateTime() }
+        }
+
+        @ViewBuilder private var favouritePreview: some View {
+            let favourites = library.favourites
+            let visible = 3
+            if favourites.count > visible {
+                HomeSectionHeading(title: "Favourite Channels") {
+                    HomeCollection.favourites.link("All (\(favourites.count))")
+                        .accessibilityLabel("All Favourite Channels")
+                        .accessibilityValue(Text(favourites.count, format: .number))
+                        .accessibilityIdentifier("home.allFavourites")
                 }
-            case .live:
-                let live = library.favourites
-                if !live.isEmpty {
-                    heading(row.title)
-                    channels(live)
-                }
-            case .saved: posterRow(row, library.watchlist)
-            case .picks: posterRow(row, library.discovery.recommendations)
-            case .movies: posterRow(row, library.discovery.movies)
-            case .shows: posterRow(row, library.discovery.shows)
-            case .history:
-                if !library.recentlyWatched.isEmpty {
-                    heading(row.rawValue)
-                    rail(library.recentlyWatched)
-                }
-            case .episodes:
-                if !library.discovery.episodes.isEmpty {
-                    heading(row.rawValue)
-                    rail(library.discovery.episodes)
+            } else if !favourites.isEmpty {
+                heading(ShelfRow.live.title)
+            }
+            if !favourites.isEmpty { channels(favourites, visibleLimit: visible) }
+        }
+
+        @ViewBuilder private var home: some View {
+            let resume = library.continueWatching
+            let upcoming = library.nextUp.filter { $0.id != library.featuredFilm?.id }
+            ForEach(ShelfRow.ordered(rowOrder, listening: library.hasListening)) { row in
+                switch row {
+                case .resume:
+                    if resume.count > 1 {
+                        heading(row.rawValue)
+                        rail(Array(resume.dropFirst()))
+                    }
+                case .listening:
+                    HomeListening(audio: library.listening)
+                case .next:
+                    if !upcoming.isEmpty {
+                        heading(row.rawValue)
+                        rail(upcoming)
+                    }
+                case .live: favouritePreview
+                case .saved: posterRow(row, library.watchlist)
+                case .picks: posterRow(row, library.discovery.recommendations)
+                case .movies: posterRow(row, library.discovery.movies)
+                case .shows: posterRow(row, library.discovery.shows)
+                case .history:
+                    if !library.recentlyWatched.isEmpty {
+                        heading(row.rawValue)
+                        rail(library.recentlyWatched)
+                    }
+                case .episodes:
+                    if !library.discovery.episodes.isEmpty {
+                        heading(row.rawValue)
+                        rail(library.discovery.episodes)
+                    }
                 }
             }
-        }
-        heading("Your sources")
-        #if !os(tvOS)
+            heading("Your sources")
             Button { library.showFiles = true } label: { Label("Files & Folders", systemImage: "folder") }
-        #endif
-        ForEach(Source.allCases) { source in
-            if library.accounts[source] != nil {
-                Button {
-                    manage(source)
-                } label: {
-                    StatusRow(source: source)
-                }.buttonStyle(.plain)
+            ForEach(Source.allCases) { source in
+                if library.accounts[source] != nil {
+                    Button {
+                        manage(source)
+                    } label: {
+                        StatusRow(source: source)
+                    }.buttonStyle(.plain)
+                }
             }
+            Button {
+                manage(nil)
+            } label: {
+                Label("Manage Sources", systemImage: "plus.circle")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            #if os(iOS)
+                .buttonStyle(.plain)
+            #endif
         }
-        Button {
-            manage(nil)
-        } label: {
-            Label("Manage Sources", systemImage: "plus.circle")
-                .font(.body.weight(.medium))
-                .foregroundStyle(.primary)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        #if os(iOS)
-            .buttonStyle(.plain)
-        #endif
-    }
+    #endif
 
     @ViewBuilder private var live: some View {
         if library.accounts[.playlist] == nil && library.accounts[.xtream] == nil {
@@ -867,12 +957,10 @@ struct Browse: View {
                     }
                 }
             }
-            #if os(iOS)
-                if !books.isEmpty {
-                    heading("Audiobooks")
-                    BookRows(audio: library.listening, books: Array(books.prefix(limit)))
-                }
-            #endif
+            if !books.isEmpty {
+                heading("Audiobooks")
+                BookRows(audio: library.listening, books: Array(books.prefix(limit)))
+            }
             if !stations.isEmpty {
                 heading("Live TV")
                 channels(Array(stations.prefix(limit)))
@@ -1001,9 +1089,10 @@ struct Browse: View {
         #endif
     }
 
-    @ViewBuilder private func channels(_ items: [Channel]) -> some View {
+    @ViewBuilder private func channels(_ items: [Channel], visibleLimit: Int? = nil) -> some View {
         stationRows(spacing: 12) {
-            ForEach(items) { channel in
+            // Only limit the rows. Stepping during playback still uses the entire launching list.
+            ForEach(items.prefix(visibleLimit ?? items.count)) { channel in
                 HStack(spacing: stationGap) {
                     Button {
                         tune(channel, within: items)

@@ -6,6 +6,21 @@ import Testing
 struct AudiobookTests {
     private let origin = URL(string: "https://library.example/abs")!
 
+    @Test func continueListeningUsesTheLatestUnfinishedRecording() {
+        func book(_ id: String, _ seconds: Double?, _ updated: Double, finished: Bool = false) -> Audiobook {
+            Audiobook(id: id, title: "North Sea", author: nil, narrator: nil, duration: 600, hasCover: false,
+                      progress: seconds.map {
+                          ListeningPosition(seconds: $0, finished: finished, updated: Date(timeIntervalSince1970: updated))
+                      })
+        }
+        let inactive = [book("new", nil, 5), book("reset", 0, 6), book("finished", 580, 7, finished: true),
+                        book("end", 600, 8)]
+        #expect(Audiobook.lastInProgress(in: inactive) == nil)
+        let recent = book("rewound", 32, 4)
+        let books = inactive + [recent, book("older", 402, 3)]
+        #expect(Audiobook.lastInProgress(in: books) == recent)
+    }
+
     @Test func filterItemsBeforeOfferingTheCollection() throws {
         let page = Data("""
             {"total":6,"results":[
@@ -112,9 +127,16 @@ extension AudiobookTests {
         }
         try await client.report(session, position: 132, listened: 2, close: false)
         try await client.report(session, position: 105, listened: 3, close: true)
-        let second = try await client.open(book)
+        // A second device should see the rewind both on Home and when opening the recording.
+        let other = try await Audiobookshelf.login(address: "http://127.0.0.1:18796", username: "Alex", password: "listen")
+        let updated = try await other.catalogue()
+        let resume = try #require(Audiobook.lastInProgress(in: updated))
+        #expect(resume.id == book.id)
+        #expect(resume.progress?.seconds == 105)
+        let second = try await other.open(resume)
         #expect(second.progress?.seconds == 105)
-        try await client.report(second, position: nil, listened: 0, close: true)
+        try await other.report(second, position: nil, listened: 0, close: true)
+        await other.logout()
         let saved = try await client.catalogue().first { $0.id == "ferry" }
         #expect(saved?.progress?.seconds == 105)
         await client.logout()

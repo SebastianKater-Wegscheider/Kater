@@ -435,8 +435,8 @@ final class Playback {
     #endif
     #if os(iOS)
         @ObservationIgnored let controls = SystemPlayback()
-        weak var library: Library?
     #endif
+    weak var library: Library?
     @MainActor private final class InitialSeek {
         var completed: Bool?
     }
@@ -699,9 +699,7 @@ final class Playback {
         requestedAt: ContinuousClock.Instant = .now, continuing: Bool = false,
         openAfter: ContinuousClock.Instant? = nil
     ) {
-        #if os(iOS)
-            library?.listening.stop()
-        #endif
+        library?.listening.stop()
         holdForDoubleSpeed(false)
         let replaced: Film?
         if began, case .film(let previous, _) = choice {

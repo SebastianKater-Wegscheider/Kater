@@ -278,13 +278,18 @@ struct Root: View {
             #endif
             if !Task.isCancelled && playback.ready { entered = true }
         }
-        #if os(iOS)
-            .onChange(of: library.hasListening, initial: true) { _, enabled in
-                if enabled {
-                    hasConnectedSource = true
-                    if library.restored && library.accounts.isEmpty { destination = .library }
-                }
+        .onChange(of: library.restored && library.hasListening, initial: true) { _, enabled in
+            guard enabled else { return }
+            hasConnectedSource = true
+            if library.accounts.isEmpty {
+                #if os(macOS)
+                    mac.open(.library)
+                #else
+                    destination = .library
+                #endif
             }
+        }
+        #if os(iOS)
             .onChange(of: playback.firstPicture) { _, start in
                 if playback.ready && start == playback.startedAt { entered = true }
             }
@@ -324,9 +329,6 @@ struct Root: View {
             if library.restored { incoming = link } else { pendingLink = link }
         }
         .onChange(of: library.restored) { _, restored in
-            #if os(iOS)
-                if restored, library.hasListening, library.accounts.isEmpty { destination = .library }
-            #endif
             if restored && !library.selectingProfile { incoming = pendingLink }
             pendingLink = nil
             #if os(tvOS)
@@ -441,6 +443,7 @@ struct Root: View {
                     .navigationTitle(inline ? playback.choice?.title ?? "Kater" : locale.label(mac.destination.rawValue))
                 }.id(mac.destination).id(mac.libraryRequest)
             }
+            .modifier(ListeningAccessory(audio: library.listening))
         #else
             if library.accounts.isEmpty && library.issues.isEmpty && !library.hasListening {
                 // All tabs would otherwise present identical setup screens. Give
@@ -473,6 +476,7 @@ struct Root: View {
                     .modifier(ListeningAccessory(audio: library.listening))
                 #elseif os(tvOS)
                     .preferredColorScheme(.dark)
+                    .modifier(ListeningAccessory(audio: library.listening))
                     .modifier(TVSidebar())
                     .modifier(TVGuideLayer())
                 #endif
@@ -660,8 +664,10 @@ private struct FirstSetup: View {
                         .accessibilityIdentifier("welcome.Jellyfin")
                         .buttonStyle(.plain)
                         Button("Connect Emby") { manage(.emby) }
-                        Button("Connect Plex") { manage(.plex) }
                             .accessibilityIdentifier("welcome.Emby")
+                        Button("Connect Plex") { manage(.plex) }
+                            .accessibilityIdentifier("welcome.Plex")
+                        ListeningSourceButton()
                         Menu {
                             Button("M3U playlist") { manage(.playlist) }
                             Button("Xtream Codes") { manage(.xtream) }

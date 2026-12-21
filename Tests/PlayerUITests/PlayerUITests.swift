@@ -53,11 +53,12 @@ final class PlayerUITests: XCTestCase {
                     ("Jellyfin", app.textFields["source.server"]),
                     ("Emby", app.buttons["Emby Connect verwenden"]),
                     ("Plex", app.buttons["Plex-Code abrufen"]),
+                    ("Audiobookshelf", app.textFields["listening.address"]),
                     ("M3U", app.secureTextFields["Playlist-URL"]),
                     ("Xtream Codes", app.secureTextFields["source.password"]),
                 ]
                 for (name, destination) in choices {
-                    let row = app.buttons["welcome." + name].firstMatch
+                    let row = app.buttons[name == "Audiobookshelf" ? "listening.source" : "welcome." + name].firstMatch
                     XCTAssertTrue(row.wait(for: \.hasFocus, toEqual: true, timeout: 10), name)
                     record("First connection – " + name)
                     remote.press(.select)
@@ -77,7 +78,7 @@ final class PlayerUITests: XCTestCase {
                 XCTAssertTrue(privacy.wait(for: \.hasFocus, toEqual: true, timeout: 8))
                 for (name, _) in choices.reversed() {
                     remote.press(.up)
-                    XCTAssertTrue(app.buttons["welcome." + name].firstMatch.wait(for: \.hasFocus, toEqual: true, timeout: 8), name)
+                    XCTAssertTrue(app.buttons[name == "Audiobookshelf" ? "listening.source" : "welcome." + name].firstMatch.wait(for: \.hasFocus, toEqual: true, timeout: 8), name)
                 }
             #endif
         }
@@ -1118,6 +1119,36 @@ final class PlayerUITests: XCTestCase {
     #endif
 
     #if os(iOS) && targetEnvironment(simulator)
+        func testHomePreviewsThreeFavouritesAndOpensTheRest() throws {
+            continueAfterFailure = false
+            let app = XCUIApplication()
+            app.launchArguments = ["--lineup-fixture", "--live-tab", "-AppleLanguages", "(de)", "-language.interface", "en"]
+            app.launch()
+            for name in ["Field 1 HD", "Field 2 HD", "Field 3 4K", "Field 4 HD"] {
+                let star = app.buttons["Add \(name) to favourites"].firstMatch
+                XCTAssertTrue(star.waitForExistence(timeout: 90))
+                if !star.isHittable { app.swipeUp() }
+                star.tap()
+                XCTAssertTrue(app.buttons["Remove \(name) from favourites"].firstMatch.waitForExistence(timeout: 8))
+            }
+            app.buttons["Home"].firstMatch.tap()
+            let all = app.buttons["home.allFavourites"].firstMatch
+            let fourth = app.buttons["channel.Field 4 HD"].firstMatch
+            XCTAssertTrue(all.waitForExistence(timeout: 10))
+            XCTAssertTrue(app.buttons["channel.Field 3 4K"].firstMatch.exists)
+            XCTAssertFalse(fourth.exists)
+            record("Three of four favourites")
+            all.tap()
+            XCTAssertTrue(fourth.waitForExistence(timeout: 8))
+            record("All four favourites")
+            app.buttons["Remove Field 1 HD from favourites"].firstMatch.tap()
+            XCTAssertTrue(app.buttons["channel.Field 1 HD"].firstMatch.waitForNonExistence(timeout: 8))
+            app.navigationBars["Favourite Channels"].buttons.firstMatch.tap()
+            XCTAssertTrue(app.staticTexts["Favourite Channels"].firstMatch.waitForExistence(timeout: 8))
+            XCTAssertFalse(all.exists)
+            XCTAssertTrue(fourth.exists)
+        }
+
         func testOnlyFavouritesOnHome() throws {
             continueAfterFailure = false
             let app = XCUIApplication()

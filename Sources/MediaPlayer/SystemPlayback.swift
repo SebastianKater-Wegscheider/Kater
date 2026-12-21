@@ -1,49 +1,49 @@
-#if os(iOS)
-    import AVFoundation
-    import MediaCore
-    import MediaPlayer
+import AVFoundation
+import MediaCore
+import MediaPlayer
 
-    /// Only media labels belong on a shared display. Some providers use the
-    /// entire stream address as a fallback channel name.
-    struct DisplayLabels: Equatable {
-        let title: String
-        let detail: String
+/// Only media labels belong on a shared display. Some providers use the
+/// entire stream address as a fallback channel name.
+struct DisplayLabels: Equatable {
+    let title: String
+    let detail: String
 
-        init(_ choice: Playback.Choice, at date: Date = .now) {
-            switch choice {
-            case .channel(let channel, _):
-                title = Self.label(channel.name, fallback: "Live TV")
-                detail = Self.label(channel.current(at: date)?.title, fallback: "Live")
-            case .file(let file):
-                title = Self.label(file.item.name, fallback: "Video")
-                detail = Self.label(file.item.subtitle, fallback: "Video")
-            case .film(let film, _):
-                title = Self.label(film.name, fallback: film.series == nil ? "Film" : "Series")
-                detail = Self.label(film.subtitle, fallback: film.episode ?? "Film")
-            }
-        }
-
-        static func label(_ text: String?, fallback: String) -> String {
-            guard let text, !text.isEmpty else { return fallback }
-            let lower = (text.removingPercentEncoding ?? text).lowercased()
-            let sensitive = ["://", "api_key=", "token=", "username=", "password=", "/live/", "?key="]
-            guard !sensitive.contains(where: lower.contains) else { return fallback }
-            let line = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            return line.isEmpty ? fallback : String(line.prefix(180))
+    init(_ choice: Playback.Choice, at date: Date = .now) {
+        switch choice {
+        case .channel(let channel, _):
+            title = Self.label(channel.name, fallback: "Live TV")
+            detail = Self.label(channel.current(at: date)?.title, fallback: "Live")
+        case .file(let file):
+            title = Self.label(file.item.name, fallback: "Video")
+            detail = Self.label(file.item.subtitle, fallback: "Video")
+        case .film(let film, _):
+            title = Self.label(film.name, fallback: film.series == nil ? "Film" : "Series")
+            detail = Self.label(film.subtitle, fallback: film.episode ?? "Film")
         }
     }
 
-    /// The phone, lock screen and CarPlay all operate the active session.
-    /// No second MPNowPlayingSession is attached to AVKit's player.
-    @MainActor
-    final class SystemPlayback {
-        enum Action: Sendable { case play, pause, toggle, stop, next, previous, skip, back, scrub }
-        private var targets: [(MPRemoteCommand, Any)] = []
-        private var labels: DisplayLabels?
-        private var artwork: MPMediaItemArtwork?
-        private var artworkRequest: Task<Void, Never>?
-        private(set) var listeningRate: Float?
+    static func label(_ text: String?, fallback: String) -> String {
+        guard let text, !text.isEmpty else { return fallback }
+        let lower = (text.removingPercentEncoding ?? text).lowercased()
+        let sensitive = ["://", "api_key=", "token=", "username=", "password=", "/live/", "?key="]
+        guard !sensitive.contains(where: lower.contains) else { return fallback }
+        let line = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return line.isEmpty ? fallback : String(line.prefix(180))
+    }
+}
 
+/// System media commands operate the active session.
+/// No second MPNowPlayingSession is attached to AVKit's player.
+@MainActor
+final class SystemPlayback {
+    enum Action: Sendable { case play, pause, toggle, stop, next, previous, skip, back, scrub }
+    private var targets: [(MPRemoteCommand, Any)] = []
+    private var labels: DisplayLabels?
+    private var artwork: MPMediaItemArtwork?
+    private var artworkRequest: Task<Void, Never>?
+    private(set) var listeningRate: Float?
+
+    #if os(iOS)
         func prepare(_ item: AVPlayerItem, for choice: Playback.Choice) {
             let display = DisplayLabels(choice)
             labels = display
@@ -128,77 +128,83 @@
             }
             MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         }
+    #endif
 
-        func startListening(_ audio: Listening) {
-            let center = MPRemoteCommandCenter.shared()
-            let generation = audio.generation
-            func register(_ command: MPRemoteCommand, _ action: Action) {
-                let token = command.addTarget { @Sendable [weak audio] event in
-                    let seconds = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime
-                    Task { @MainActor in
-                        guard let audio, audio.generation == generation else { return }
-                        audio.perform(action, seconds: seconds)
-                    }
-                    return .success
+    func startListening(_ audio: Listening) {
+        let center = MPRemoteCommandCenter.shared()
+        let generation = audio.generation
+        func register(_ command: MPRemoteCommand, _ action: Action) {
+            let token = command.addTarget { @Sendable [weak audio] event in
+                let seconds = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime
+                Task { @MainActor in
+                    guard let audio, audio.generation == generation else { return }
+                    audio.perform(action, seconds: seconds)
                 }
-                command.isEnabled = true
-                targets.append((command, token))
+                return .success
             }
-            center.skipBackwardCommand.preferredIntervals = [15]
-            center.skipForwardCommand.preferredIntervals = [30]
-            register(center.playCommand, .play)
-            register(center.pauseCommand, .pause)
-            register(center.togglePlayPauseCommand, .toggle)
-            register(center.stopCommand, .stop)
-            register(center.skipBackwardCommand, .back)
-            register(center.skipForwardCommand, .skip)
-            register(center.changePlaybackPositionCommand, .scrub)
-            guard let book = audio.current, book.hasCover else { return }
-            artworkRequest = Task { [weak self, weak audio] in
-                guard let audio, let image = await audio.cover(book),
-                      !Task.isCancelled, audio.generation == generation, let self else { return }
-                // MediaPlayer requests the cover on its own queue, outside MainActor.
-                artwork = MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
-                updateListening(audio)
-            }
+            command.isEnabled = true
+            targets.append((command, token))
         }
-
-        func updateListening(_ audio: Listening) {
-            guard let book = audio.current, !targets.isEmpty else { return }
-            let rate = audio.effectiveRate
-            listeningRate = rate
-            var info: [String: Any] = [
-                MPMediaItemPropertyTitle: DisplayLabels.label(book.title, fallback: Languages.current.label("Audiobook")),
-                MPMediaItemPropertyArtist: DisplayLabels.label(book.author, fallback: ""),
-                MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
-                MPNowPlayingInfoPropertyIsLiveStream: false,
-                MPNowPlayingInfoPropertyPlaybackRate: rate,
-                MPNowPlayingInfoPropertyDefaultPlaybackRate: audio.speed,
-                MPNowPlayingInfoPropertyElapsedPlaybackTime: audio.position,
-                MPMediaItemPropertyPlaybackDuration: audio.duration,
-            ]
-            if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
-            if let chapter = audio.chapter, let chapters = audio.session?.chapters,
-               let index = chapters.firstIndex(where: { $0.id == chapter.id }) {
-                info[MPNowPlayingInfoPropertyChapterNumber] = index
-                info[MPNowPlayingInfoPropertyChapterCount] = chapters.count
-            }
-            MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-        }
-
-        func end() {
-            labels = nil
-            artworkRequest?.cancel()
-            artworkRequest = nil
-            artwork = nil
-            listeningRate = nil
-            guard !targets.isEmpty else { return }
-            for (command, token) in targets {
-                command.removeTarget(token)
-                command.isEnabled = false
-            }
-            targets.removeAll()
-            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        center.skipBackwardCommand.preferredIntervals = [15]
+        center.skipForwardCommand.preferredIntervals = [30]
+        register(center.playCommand, .play)
+        register(center.pauseCommand, .pause)
+        register(center.togglePlayPauseCommand, .toggle)
+        register(center.stopCommand, .stop)
+        register(center.skipBackwardCommand, .back)
+        register(center.skipForwardCommand, .skip)
+        register(center.changePlaybackPositionCommand, .scrub)
+        guard let book = audio.current, book.hasCover else { return }
+        artworkRequest = Task { [weak self, weak audio] in
+            guard let audio, let image = await audio.cover(book),
+                  !Task.isCancelled, audio.generation == generation, let self else { return }
+            // MediaPlayer requests the cover on its own queue, outside MainActor.
+            artwork = MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
+            updateListening(audio)
         }
     }
-#endif
+
+    func updateListening(_ audio: Listening) {
+        guard let book = audio.current, !targets.isEmpty else { return }
+        let rate = audio.effectiveRate
+        listeningRate = rate
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: DisplayLabels.label(book.title, fallback: Languages.current.label("Audiobook")),
+            MPMediaItemPropertyArtist: DisplayLabels.label(book.author, fallback: ""),
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+            MPNowPlayingInfoPropertyIsLiveStream: false,
+            MPNowPlayingInfoPropertyPlaybackRate: rate,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: audio.speed,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: audio.position,
+            MPMediaItemPropertyPlaybackDuration: audio.duration,
+        ]
+        if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
+        if let chapter = audio.chapter, let chapters = audio.session?.chapters,
+           let index = chapters.firstIndex(where: { $0.id == chapter.id }) {
+            info[MPNowPlayingInfoPropertyChapterNumber] = index
+            info[MPNowPlayingInfoPropertyChapterCount] = chapters.count
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        #if os(macOS)
+            MPNowPlayingInfoCenter.default().playbackState = audio.playing ? .playing : .paused
+        #endif
+    }
+
+    func end() {
+        labels = nil
+        artworkRequest?.cancel()
+        artworkRequest = nil
+        artwork = nil
+        listeningRate = nil
+        guard !targets.isEmpty else { return }
+        for (command, token) in targets {
+            command.removeTarget(token)
+            command.isEnabled = false
+        }
+        targets.removeAll()
+        #if os(macOS)
+            MPNowPlayingInfoCenter.default().playbackState = .stopped
+        #endif
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    }
+}

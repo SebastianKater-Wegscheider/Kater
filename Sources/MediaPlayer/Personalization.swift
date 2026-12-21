@@ -6,6 +6,7 @@ import SwiftUI
 
 enum ShelfRow: String, CaseIterable, Identifiable {
     case resume = "Continue Watching"
+    case listening = "Audiobooks"
     case next = "Up Next"
     case live = "Live Now"
     case saved = "Watchlist"
@@ -18,18 +19,25 @@ enum ShelfRow: String, CaseIterable, Identifiable {
     // Keep the original raw value in saved row orders.
     var title: String { self == .live ? "Favourite Channels" : rawValue }
 
-    static func ordered(_ setting: String) -> [Self] {
+    static func ordered(_ setting: String, listening: Bool = false) -> [Self] {
         var seen = Set<String>()
-        let list = setting.split(separator: "|").compactMap { Self(rawValue: String($0)) }
-        return (list + allCases).filter { seen.insert($0.id).inserted }
+        var list = setting.split(separator: "|").compactMap { Self(rawValue: String($0)) }
+        // Place the new row alongside Continue Watching in an older saved order.
+        if listening, !list.contains(.listening), let resume = list.firstIndex(of: .resume) {
+            list.insert(.listening, at: resume + 1)
+        }
+        return (list + allCases).filter { row in
+            if row == .listening && !listening { return false }
+            return seen.insert(row.id).inserted
+        }
     }
 }
 
 struct BrowseSettings: View {
     #if os(tvOS)
         @AppStorage("browse.topShelf") private var showShelf = false
-        @Environment(Library.self) private var library
     #endif
+    @Environment(Library.self) private var library
     @Environment(\.locale) private var locale
     @AppStorage("browse.hideSpoilers") private var hideSpoilers = false
     @AppStorage("browse.search") private var scope = SearchScope.all
@@ -62,7 +70,7 @@ struct BrowseSettings: View {
                 Text("Home")
             }
             Section {
-                let rows = ShelfRow.ordered(order)
+                let rows = ShelfRow.ordered(order, listening: library.hasListening)
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     HStack {
                         Text(LocalizedStringKey(row.title))
@@ -100,9 +108,15 @@ struct BrowseSettings: View {
         #endif
     }
     private func move(_ source: Int, _ offset: Int) {
-        var rows = ShelfRow.ordered(order)
-        guard rows.indices.contains(source + offset) else { return }
-        rows.swapAt(source, source + offset)
+        let visible = ShelfRow.ordered(order, listening: library.hasListening)
+        // Keep a previously positioned, now hidden listening row in its saved slot.
+        var rows = visible
+        if !library.hasListening, order.split(separator: "|").contains(Substring(ShelfRow.listening.rawValue)) {
+            rows = ShelfRow.ordered(order, listening: true)
+        }
+        guard visible.indices.contains(source), visible.indices.contains(source + offset),
+              let from = rows.firstIndex(of: visible[source]), let to = rows.firstIndex(of: visible[source + offset]) else { return }
+        rows.swapAt(from, to)
         order = rows.map(\.rawValue).joined(separator: "|")
     }
 }

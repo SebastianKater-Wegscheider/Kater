@@ -14,7 +14,10 @@ import SwiftUI
 final class Listening {
     private(set) var connection: Vault.ListeningState?
     private(set) var enabled = false
-    private(set) var books: [Audiobook] = []
+    private(set) var books: [Audiobook] = [] {
+        didSet { shelf = AudiobookShelf(books: books) }
+    }
+    private(set) var shelf = AudiobookShelf(books: [])
     private(set) var refreshing = false
     private(set) var catalogueIssue: PlaybackIssue?
     private(set) var saveIssue = false

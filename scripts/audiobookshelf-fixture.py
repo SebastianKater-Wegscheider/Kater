@@ -11,9 +11,10 @@ import re
 import struct
 import subprocess
 import time
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 import uuid
 import wave
+import zlib
 
 
 def recording(seconds, tone=False):
@@ -54,6 +55,55 @@ positions = {}
 expired = False
 
 
+def series_artwork(item):
+    """Make it visible when several episode rows use the same series cover."""
+    if item == "ferry_5" or item.startswith("sea_"):
+        return None
+    return {"ferry_1": "train", "ferry_2": "glass", "ferry_3": "salt",
+            "ferry_212": "glass"}.get(item, item.split("_")[0])
+
+
+def sample_cover(key):
+    """A distinct solid PNG per fixture jacket, also usable without --covers."""
+    def chunk(name, data):
+        return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
+    pixel = struct.pack(">I", zlib.crc32(key.encode()))[:3]
+    header = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+            + chunk(b"IDAT", zlib.compress(b"\0" + pixel)) + chunk(b"IEND", b""))
+
+
+def series_page(query):
+    """Keep the original recordings across the page boundary, including the missing 211."""
+    groups = [("ferry", "Hafenfunk", 218), ("train", "Hafenfunk – Specials", 4),
+              ("glass", "Archiv am Meer", 7), ("salt", "Küstenpfade", 5), ("sea", "Leuchttürme", 3)]
+    items = []
+    for key, name, last in groups:
+        members = []
+        for number in range(1, last + 1):
+            if number == 211:
+                continue
+            title = {1: "Das Signal", 2: "Nordlicht", 3: "Die Insel", 210: "Wurzeln",
+                     212: "Neuland"}.get(number, "Nachtschicht")
+            metadata = dict(title=f"{name} – Folge {number} – {title}", authorName="Mira Falk",
+                            seriesName=f"{name} #{number}")
+            item = f"{key}_{number}"
+            members.append(dict(id=item, media=dict(metadata=metadata, coverPath=series_artwork(item),
+                                                    numAudioFiles=2, duration=240)))
+        if query.get("collapseseries") == ["1"]:
+            group = dict(id=key, name=name, numBooks=len(members), libraryItemIds=[b["id"] for b in members])
+            items.append(dict(members[0], collapsedSeries=group))
+        else:
+            items.extend(members)
+    for key, title, author, narrator in BOOKS[1:3]:
+        items.append(dict(id=key, media=dict(metadata=dict(title=title, authorName=author),
+                                             coverPath=key, numAudioFiles=2, duration=240)))
+    items.sort(key=lambda item: item["media"]["metadata"]["title"])
+    size = int(query["limit"][0])
+    start = int(query["page"][0]) * size
+    return dict(results=items[start:start + size], total=len(items))
+
+
 def progress(book, at):
     positions[book] = dict(libraryItemId=book, currentTime=at, isFinished=at >= 240,
                            lastUpdate=int(time.time() * 1000))
@@ -91,6 +141,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/libraries":
             return self.send(dict(libraries=[dict(id="books", mediaType="book"), dict(id="pod", mediaType="podcast")]))
         if path == "/api/libraries/books/items":
+            if args.series:
+                return self.send(series_page(parse_qs(urlsplit(self.path).query)))
             items = [dict(id="text", media=dict(metadata=dict(title="Ebook"), numAudioFiles=0))]
             if not args.empty:
                 for key, title, author, narrator in BOOKS:
@@ -105,8 +157,11 @@ class Handler(BaseHTTPRequestHandler):
             entry = positions.get(path.split("/")[-1])
             return self.send(entry or {}, 200 if entry else 404)
         if match := re.fullmatch(r"/api/items/(\w+)/cover", path):
-            if args.covers and match[1] in {row[0] for row in BOOKS}:
-                return self.send((args.covers / f"{match[1]}.png").read_bytes(), kind="image/png")
+            key = series_artwork(match[1]) if args.series else match[1]
+            if args.covers and key in {row[0] for row in BOOKS} and (args.covers / f"{key}.png").is_file():
+                return self.send((args.covers / f"{key}.png").read_bytes(), kind="image/png")
+            if args.series and key in {row[0] for row in BOOKS}:
+                return self.send(sample_cover(key), kind="image/png")
         if match := re.fullmatch(r"/api/items/(\w+)/play", path):
             if not data.get("forceDirectPlay") or not data.get("deviceInfo", {}).get("deviceId"):
                 return self.send({}, 400)
@@ -156,6 +211,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--covers", type=Path)
     parser.add_argument("--rotate", action="store_true")
+    parser.add_argument("--series", action="store_true", help="Five series and two standalone recordings")
     parser.add_argument("--media", action="store_true", help="Generate quiet test tones and an M4B with ffmpeg")
     parser.add_argument("--empty", action="store_true")
     parser.add_argument("--fail-sync", action="store_true")
@@ -163,5 +219,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     TRACK = recording(120, args.media)
     singles = {"glass": audiobook()} if args.media else {}
-    progress("ferry", args.at)
+    if args.series:
+        progress("ferry_1", 240)
+    progress("ferry_210" if args.series else "ferry", args.at)
     ThreadingHTTPServer(("127.0.0.1", 18796), Handler).serve_forever()

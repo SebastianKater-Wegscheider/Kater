@@ -10,8 +10,15 @@ final class Library {
     private(set) var listening = Listening()
     var hasListening: Bool { listening.enabled }
 
-    func matchingBooks(_ query: String) -> [Audiobook] {
-        hasListening ? listening.books.filter { $0.matches(query) } : []
+    func matchingBooks(_ query: String) -> (series: [AudiobookSeries], books: [Audiobook]) {
+        guard hasListening else { return ([], []) }
+        let series = listening.shelf.series.filter { $0.name.localizedStandardContains(query) }
+        let books = listening.books.filter { book in
+            // A match in a shared series prefix would repeat hundreds of recordings.
+            if let name = book.series?.name, name.localizedStandardContains(query) { return false }
+            return book.matches(query)
+        }
+        return (series, books)
     }
 
     private let rootVault: Vault

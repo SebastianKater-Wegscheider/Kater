@@ -2,6 +2,8 @@
 
 > Apple template elements in these previews may only be used within UI mock-ups for eligible Apple platforms. Do not extract, reuse or redistribute individual elements. Keep this restriction with the previews and inform every recipient. See the [Apple Design Resources licence, section 2](https://developer.apple.com/support/downloads/terms/apple-design-resources/Apple-Design-Resources-License-20230621-English.pdf#page=2).
 
+See [taking media on a trip](DOWNLOADS.md) for downloaded playback and source availability.
+
 See [steady episode controls on iPhone and iPad](MOBILE-EPISODE-BUTTONS.md) for the skip button transitions and [iPhone volume alignment](MOBILE-EPISODE-BUTTONS.md#iphone-volume-alignment) for the speaker and slider comparison.
 
 See [episode controls on Apple TV](TV-EPISODE-ACTIONS.md) for the original controls, both FigCraft options and the implementation review of the single-button design.

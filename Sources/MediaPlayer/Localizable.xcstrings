@@ -11363,6 +11363,83 @@
           }
         }
       }
+    },
+    "Download Audiobook": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hörbuch laden"
+          }
+        }
+      }
+    },
+    "Keep Kater open while all audio files and chapters are saved.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lass Kater geöffnet, bis alle Audiodateien und Kapitel gespeichert sind."
+          }
+        }
+      }
+    },
+    "This audiobook can’t be downloaded right now.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Hörbuch kann gerade nicht geladen werden."
+          }
+        }
+      }
+    },
+    "Checking download size…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloadgröße wird geprüft …"
+          }
+        }
+      }
+    },
+    "The audiobook stays on the server. Your listening position is kept.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Hörbuch bleibt auf dem Server. Deine Hörposition bleibt erhalten."
+          }
+        }
+      }
+    },
+    "Could not remove the download. Try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Download konnte nicht entfernt werden. Versuche es erneut."
+          }
+        }
+      }
+    },
+    "Open Audiobook": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hörbuch öffnen"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

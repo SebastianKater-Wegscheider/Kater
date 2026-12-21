@@ -6,6 +6,57 @@ import Testing
 struct AudiobookTests {
     private let origin = URL(string: "https://library.example/abs")!
 
+    @Test func downloadedBookKeepsTrackOrderAndCrossFileChapter() async throws {
+        let book = Audiobook(id: "harbour", title: "Harbour", author: nil, narrator: nil,
+                             duration: 240, hasCover: false)
+        let json = """
+            {"id":"harbour","media":{"audioFiles":[
+              {"ino":"last","index":2,"duration":120,"metadata":{"size":6,"ext":".mp3","mtimeMs":2}},
+              {"ino":"first","index":1,"duration":120,"metadata":{"size":4,"ext":".mp3","mtimeMs":1}},
+              {"ino":"skip","index":3,"isExcluded":true,"metadata":{"size":5,"ext":".mp3"}}
+            ],"chapters":[{"start":90,"end":150,"title":"Night crossing"}]}}
+            """
+        var copy = try BookDownload.plan(Data(json.utf8), book: book)
+        #expect(copy.parts.map(\.ino) == ["first", "last"])
+        #expect(copy.bytes == 10)
+        let root = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
+        try FileManager.default.createDirectory(at: copy.directory(root), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data(count: 4).write(to: copy.file(root, index: 0))
+        copy.verified = [Data(count: 32)]
+        #expect(!copy.finished)
+        #expect(throws: DownloadError.self) { try copy.session(root, progress: nil) }
+        try Data(count: 6).write(to: copy.file(root, index: 1))
+        copy.verified.append(Data(count: 32))
+        let restored = try JSONDecoder().decode(BookDownload.self, from: JSONEncoder().encode(copy))
+        let session = try restored.session(root, progress: ListeningPosition(seconds: 122, finished: false))
+        #expect(session.track(at: 119) == 0)
+        #expect(session.track(at: 120) == 1)
+        #expect(session.chapter(at: 121)?.title == "Night crossing")
+        #expect(session.progress?.resume == 122)
+        try Data(count: 3).write(to: copy.file(root, index: 1))
+        #expect(throws: DownloadError.self) { try restored.session(root, progress: nil) }
+        for invalid in [json.replacingOccurrences(of: "last", with: "../unsafe"),
+                        json.replacingOccurrences(of: "last", with: "first"),
+                        json.replacingOccurrences(of: "harbour", with: "other")] {
+            #expect(throws: PlaybackIssue.self) { try BookDownload.plan(Data(invalid.utf8), book: book) }
+        }
+    }
+
+    @Test func singleFileDownloadWithoutChaptersDetectsChanges() throws {
+        let book = Audiobook(id: "b", title: "Episode", author: nil, narrator: nil, duration: 600, hasCover: false)
+        let json = """
+            {"id":"b","media":{"audioFiles":[
+              {"ino":"one","duration":600,"metadata":{"size":101,"ext":".M4B","mtimeMs":11}}
+            ]}}
+            """
+        let plan = try BookDownload.plan(Data(json.utf8), book: book)
+        #expect(plan.chapters.isEmpty && plan.parts.count == 1)
+        let changed = json.replacingOccurrences(of: "11", with: "12")
+        let updated = try BookDownload.plan(Data(changed.utf8), book: book)
+        #expect(plan.parts != updated.parts)
+    }
+
     @Test func continueListeningUsesTheLatestUnfinishedRecording() {
         func book(_ id: String, _ seconds: Double?, _ updated: Double, finished: Bool = false) -> Audiobook {
             Audiobook(id: id, title: "North Sea", author: nil, narrator: nil, duration: 600, hasCover: false,
@@ -382,7 +433,30 @@ extension AudiobookTests {
             #expect(bytes.range(of: Data(book.title.utf8)) == nil)
             #expect(bytes.range(of: Data(book.id.utf8)) == nil)
         }
+        let other = Vault(service: second.service)
+        let secondID = UUID()
+        let otherAccess = Audiobookshelf.Access(connection: secondID, server: origin, userID: "v", username: "Kim",
+                                               token: "second", refresh: nil)
+        try await other.connectListening(otherAccess, books: [book], replacing: nil)
+        let part = BookDownload.Part(ino: "track", ext: "mp3", bytes: 4, modified: nil, duration: book.duration)
+        let firstCopy = BookDownload(id: UUID(), book: book, chapters: [], parts: [part], verified: [Data(count: 32)])
+        let secondCopy = BookDownload(id: UUID(), book: book, chapters: [], parts: [part])
+        let root = try await vault.listeningDirectory(id)
+        try FileManager.default.createDirectory(at: firstCopy.directory(root), withIntermediateDirectories: true)
+        let file = firstCopy.file(root, index: 0)
+        try Data(count: 4).write(to: file)
+        async let saveFirst: Void = vault.saveBookDownload(firstCopy, connection: id)
+        async let saveSecond: Void = other.saveBookDownload(secondCopy, connection: secondID)
+        _ = try await (saveFirst, saveSecond)
+        #expect(try await vault.bookDownloads(id)[book.id]?.finished == true)
+        #expect(try await other.bookDownloads(secondID)[book.id]?.finished == false)
+        await #expect(throws: PlaybackIssue.self) { try await other.bookDownloads(id) }
+        try Data(count: 3).write(to: file)
+        #expect(try await vault.bookDownloads(id)[book.id]?.finished == false)
         try await vault.disconnectListening(id)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        #expect(try await other.bookDownloads(secondID)[book.id]?.id == secondCopy.id)
+        try await other.disconnectListening(secondID)
         #expect(try await vault.listeningState(includeBooks: true) == nil)
         await #expect(throws: PlaybackIssue.self) {
             try await vault.saveCheckpoints([book.id: point], connection: id)

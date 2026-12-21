@@ -145,6 +145,10 @@ struct BookDetail: View {
                     Text("Narrated by \(narrator)").frame(maxWidth: .infinity, alignment: .leading)
                 }
                 ListenButton(audio: audio, book: recording)
+                #if !os(tvOS)
+                    BookDownloadControls(audio: audio, book: recording)
+                        .id(recording.id).id(audio.connection?.connection)
+                #endif
                 BookChapters(audio: audio, book: recording)
                     .id(recording.id).id(audio.connection?.connection)
             }.padding(24)
@@ -1049,3 +1053,173 @@ private struct ListeningPlayer: View {
         #endif
     }
 }
+
+#if !os(tvOS)
+    struct BookDownloadControls: View {
+        let audio: Listening
+        let book: Audiobook
+        var showBook: (() -> Void)?
+        @Environment(Playback.self) private var playback
+        @Environment(\.dynamicTypeSize) private var type
+        @Environment(\.locale) private var locale
+        @State private var plan: BookDownload?
+        @State private var confirming = false
+        @State private var removing = false
+        @State private var unavailable = false
+        @State private var retry = 0
+
+        private func size(_ bytes: Int64) -> String {
+            bytes.formatted(.byteCount(style: .file).locale(locale))
+        }
+
+        var body: some View {
+            let copy = audio.downloads[book.id]
+            let active = audio.transfers[book.id] != nil
+            let received = audio.downloadedBytes[book.id] ?? 0
+            VStack(alignment: .leading, spacing: 8) {
+                if let copy {
+                    savedRow(copy, active: active, received: received)
+                } else if active {
+                    ProgressView("Preparing download…")
+                } else if let plan {
+                    Button { confirming = true } label: {
+                        Label {
+                            Text(verbatim: locale.label("Download Audiobook") + " · " + size(plan.bytes))
+                        } icon: { Image(systemName: "arrow.down.circle") }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered).controlSize(.large)
+                    .accessibilityIdentifier("book.download")
+                    .confirmationDialog("Download Audiobook", isPresented: $confirming, titleVisibility: .visible) {
+                        Button("Download Audiobook") { audio.download(plan) }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text(verbatim: book.title + " · " + size(plan.bytes))
+                        Text("Keep Kater open while all audio files and chapters are saved.")
+                    }
+                } else if unavailable {
+                    Text("This audiobook can’t be downloaded right now.").foregroundStyle(.secondary)
+                    Button("Try Again") { retry += 1 }.buttonStyle(.bordered)
+                } else {
+                    ProgressView("Checking download size…")
+                }
+                if let error = audio.downloadIssues[book.id] {
+                    Label(LocalizedStringKey(error), systemImage: "exclamationmark.triangle")
+                        .font(.footnote).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .task(id: retry) {
+                guard copy == nil else { return }
+                unavailable = false
+                do { plan = try await audio.downloadInfo(book) }
+                catch { if !Task.isCancelled { unavailable = true } }
+            }
+            .onChange(of: copy?.id) { old, new in
+                if old != nil && new == nil { plan = nil; retry += 1 }
+            }
+            .confirmationDialog("Remove this download from the device?", isPresented: $removing, titleVisibility: .visible) {
+                Button("Remove Download", role: .destructive) {
+                    Task { await audio.removeDownload(book.id) }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The audiobook stays on the server. Your listening position is kept.")
+            }
+        }
+
+        private func savedRow(_ copy: BookDownload, active: Bool, received: Int64) -> some View {
+            let accessible = audio.catalogueIssue != .rejected && audio.books.contains { $0.id == book.id }
+            let stack = type.isAccessibilitySize
+            let layout = stack
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout(spacing: 8))
+            return layout {
+                if let showBook, accessible {
+                    Button(action: showBook) {
+                        summary(copy, active: active, received: received, accessible: true)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Open Audiobook")
+                } else {
+                    summary(copy, active: active, received: received, accessible: accessible)
+                }
+                HStack(spacing: 0) {
+                    if accessible, copy.finished, showBook != nil {
+                        Button { audio.start(book) } label: {
+                            Label((book.progress?.resume ?? 0) > 0 ? "Continue Listening" : "Listen",
+                                  systemImage: "play.fill")
+                                .labelStyle(.iconOnly).font(.title3)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityValue(Text(verbatim: book.title))
+                        .accessibilityIdentifier("download.listen")
+                        .disabled(playback.choice != nil)
+                    } else if accessible && !copy.finished {
+                        Button {
+                            if active { audio.pauseDownload(book.id) } else { audio.download(copy) }
+                        } label: {
+                            Label(active ? "Pause" : "Resume", systemImage: active ? "pause.circle" : "arrow.down.circle")
+                                .labelStyle(.iconOnly).font(.title2)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityValue(Text(verbatim: book.title))
+                    }
+                    Menu {
+                        Button(role: .destructive) { removing = true } label: {
+                            Label(copy.finished ? "Delete Download" : "Cancel Download", systemImage: "trash")
+                        }
+                        .disabled(audio.current?.id == book.id)
+                    } label: {
+                        Label("Download Options", systemImage: "ellipsis")
+                            .labelStyle(.iconOnly).font(.headline)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden)
+                    .accessibilityValue(Text(verbatim: book.title))
+                    .accessibilityIdentifier("book.downloadOptions")
+                }
+            }
+        }
+
+        private func summary(_ copy: BookDownload, active: Bool, received: Int64, accessible: Bool) -> some View {
+            HStack(spacing: 12) {
+                if showBook != nil && !type.isAccessibilitySize {
+                    BookCover(audio: audio, book: book, size: 52)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    if showBook != nil {
+                        Text(verbatim: book.title).font(.headline)
+                            .lineLimit(type.isAccessibilitySize ? nil : 2)
+                    }
+                    Group {
+                        if !accessible {
+                            Text("Unavailable on this device")
+                        } else if copy.finished {
+                            Label {
+                                Text(verbatim: locale.label("Available Offline") + " · " + size(copy.bytes))
+                            } icon: { Image(systemName: "checkmark.circle.fill") }
+                        } else {
+                            Text(active ? (received >= copy.bytes ? "Verifying…" : "Downloading") : "Paused")
+                            ProgressView(value: Double(received), total: Double(copy.bytes))
+                                .accessibilityLabel("Download progress")
+                            Text("\(size(received)) of \(size(copy.bytes))").monospacedDigit()
+                        }
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+        }
+    }
+#endif

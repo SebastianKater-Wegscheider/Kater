@@ -62,7 +62,11 @@ Open **Library → Audiobooks**, or go straight to the books when there are no f
 
 Use the same Audiobookshelf account on each device to share progress. A new session checks the server position. If the last local change could not be sent and the server also changed, choose the position to keep. Open **Sources → Audiobookshelf** to refresh the list or sign in again. Turning **Show Audiobooks** off keeps the connection and local progress. **Remove Source** deletes both from this profile, including any unsent positions.
 
-This first version accepts one Audiobookshelf login per profile. It streams compatible original audio files with byte-range support. Playback needs a network connection. Podcasts, ebooks, downloads, transcoding, single sign-on and Jellyfin books are outside this version. See the [iPhone review](../design/AUDIOBOOKS.md#iphone-implementation-review--variant-a) and [other devices](../design/LISTENING-PLATFORMS.md) for test coverage.
+On iPhone, iPad and Mac, open a book and choose **Download Audiobook** below the listening button. Confirm the size and keep Kater open. The server must allow downloads of the original audio. You can pause, resume or cancel a transfer. Wait for **Available Offline** before leaving. A cover or chapter list alone does not mean the audio is on the device. If a file changed on the server, remove the partial download and start again.
+
+**Listen** and chapter buttons use the finished copy even when the server is reachable. If you have no connection, the position stays on the device until the next sync. To remove a copy, close the player, choose **Delete Download** and confirm. Your listening position stays in this profile. Removing the source also removes downloads and unsent changes. As with videos, the audio files are private to the app without an additional layer of file encryption.
+
+Kater accepts one Audiobookshelf login per profile and streams compatible original audio files with byte-range support. Apple TV requires a connection. Podcasts, ebooks, transcoding, single sign-on and Jellyfin books are outside this version. See the [iPhone review](../design/AUDIOBOOKS.md#iphone-implementation-review--variant-a) and [other devices](../design/LISTENING-PLATFORMS.md) for test coverage.
 
 ## Trakt
 

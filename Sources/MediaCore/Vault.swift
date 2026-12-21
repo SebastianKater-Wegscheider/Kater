@@ -807,9 +807,43 @@ extension Vault {
         try writeListening(values, id: connection, part: "positions")
     }
 
+    func listeningDirectory(_ id: UUID) throws -> URL {
+        guard try listeningAccess()?.connection == id else { throw PlaybackIssue.rejected }
+        return listeningFile(id, "recordings")
+    }
+
+    public func bookDownloads(_ id: UUID) throws -> [String: BookDownload] {
+        let root = try listeningDirectory(id)
+        var downloads = try readListening([String: BookDownload].self, id: id, part: "downloads") ?? [:]
+        for (key, var copy) in downloads {
+            if let first = copy.verified.indices.first(where: { !copy.present(root, index: $0) }) {
+                copy.verified.removeSubrange(first...)
+                downloads[key] = copy
+            }
+        }
+        return downloads
+    }
+
+    func saveBookDownload(_ copy: BookDownload, connection id: UUID) throws {
+        _ = try listeningDirectory(id)
+        var downloads = try readListening([String: BookDownload].self, id: id, part: "downloads") ?? [:]
+        downloads[copy.book.id] = copy
+        try writeListening(downloads, id: id, part: "downloads")
+    }
+
+    public func removeBookDownload(_ copy: BookDownload, connection id: UUID) throws {
+        let root = try listeningDirectory(id)
+        var downloads = try bookDownloads(id)
+        guard downloads[copy.book.id]?.id == copy.id else { throw PlaybackIssue.missing }
+        let folder = copy.directory(root)
+        if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
+        downloads[copy.book.id] = nil
+        try writeListening(downloads, id: id, part: "downloads")
+    }
+
     public func disconnectListening(_ id: UUID) throws {
         guard try listeningAccess()?.connection == id else { throw PlaybackIssue.rejected }
-        for part in ["books", "positions"] {
+        for part in ["recordings", "downloads", "books", "positions"] {
             let path = listeningFile(id, part)
             if FileManager.default.fileExists(atPath: path.path) { try FileManager.default.removeItem(at: path) }
         }

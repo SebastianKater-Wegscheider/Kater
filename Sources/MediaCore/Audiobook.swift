@@ -132,6 +132,7 @@ public struct ListeningCheckpoint: Codable, Sendable {
     public var baseline: ListeningPosition?
     public let duration: Double
     public var pending: Bool
+    public var fromDownload: Bool?
 
     public init(position: ListeningPosition, baseline: ListeningPosition?, duration: Double, pending: Bool) {
         self.position = position
@@ -166,7 +167,7 @@ public struct ListeningSession: Sendable {
         let size: Int64?
     }
 
-    public struct Chapter: Identifiable, Sendable, Decodable, Equatable {
+    public struct Chapter: Identifiable, Sendable, Codable, Equatable {
         public var id: Double { start }
         public let start: Double
         public let end: Double

@@ -468,11 +468,24 @@ struct FilesBrowser: View {
 
 #if !os(tvOS)
 struct DownloadsView: View {
+    @State private var selectedBook: String?
     @Environment(Library.self) private var library
 
     var body: some View {
         let copies = library.offlineCopies
+        let audio = library.listening
+        let books = audio.enabled && audio.catalogueIssue != .rejected
+            ? audio.downloads.values.sorted { $0.book.title.localizedStandardCompare($1.book.title) == .orderedAscending } : []
         List {
+            if !books.isEmpty {
+                Section("Audiobooks") {
+                    ForEach(books) { copy in
+                        let book = audio.books.first { $0.id == copy.book.id } ?? copy.book
+                        BookDownloadControls(audio: audio, book: book, showBook: { selectedBook = book.id })
+                            .padding(.vertical, 6)
+                    }
+                }
+            }
             let transfers = copies.filter { $0.digest == nil }
             let ready = library.readyVideos
             let unavailable = copies.filter { $0.digest != nil && !library.isAvailable($0) }
@@ -493,12 +506,19 @@ struct DownloadsView: View {
             }
         }
         .overlay {
-            if copies.isEmpty {
+            if copies.isEmpty && books.isEmpty {
                 ContentUnavailableView("No downloads", systemImage: "arrow.down.circle",
                     description: Text("Download a film or episode from its detail page."))
             }
         }
         .navigationTitle("Downloads")
+        .navigationDestination(item: $selectedBook) { id in
+            if let book = audio.books.first(where: { $0.id == id }) {
+                BookDetail(audio: audio, book: book)
+            } else {
+                ContentUnavailableView("Title unavailable", systemImage: "headphones")
+            }
+        }
         .task { await library.checkDownloads() }
     }
 }

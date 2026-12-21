@@ -34,6 +34,8 @@
         private var showTransport: Bool { presented && (playback.ready || playback.canStep) }
         private var compact: Bool { height == .compact }
         private var fade: Animation? { reduced ? nil : .easeInOut(duration: 0.18) }
+        private var actionFade: Animation? { reduced ? nil : .easeInOut(duration: 0.22) }
+        private var hasTimeline: Bool { playback.ticket != nil && playback.choice?.isLive != true }
 
         static func usesPortraitControls(_ height: UserInterfaceSizeClass?) -> Bool {
             UIDevice.current.userInterfaceIdiom == .phone && height == .regular
@@ -90,10 +92,9 @@
                 preview = nil
                 reveal()
             }
-            .onChange(of: playback.skipMarker?.kind) { _, marker in
-                if let marker, marker != "Intro" { reveal() }
+            .onChange(of: playback.canPlayNext) { _, next in
+                if next && playback.skipMarker == nil { reveal() }
             }
-            .onChange(of: playback.canPlayNext) { _, next in if next { reveal() } }
             .task(id: interaction) {
                 guard !portrait, playback.ready, !playback.paused, !browsing, !voiceOver else { return }
                 try? await Task.sleep(for: .seconds(5))
@@ -224,17 +225,13 @@
                     StyledCaption(text: text)
                 }
                 Spacer(minLength: 0)
-                if captionPosition != "top", let text = playback.displayedCaption, playback.ready {
-                    StyledCaption(text: text).padding(.bottom, captionPosition == "raised" ? 48 : 0)
+                if shown { bottomCaption }
+                // Leave captions at the bottom when only the episode action is visible.
+                if shown || (hasTimeline && presented && !locked) {
+                    footer.fixedSize(horizontal: false, vertical: true)
+                        .frame(height: shown ? nil : 0, alignment: .bottom)
                 }
-                if shown {
-                    footer
-                } else if presented, let marker = playback.skipMarker {
-                    Button(marker.skipLabel) { playback.skip(marker) }
-                        .buttonStyle(.glass).controlSize(.large)
-                        .accessibilityIdentifier("playback.skip")
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                }
+                if !shown { bottomCaption }
             }
             .padding(.horizontal, compact ? 12 : 18)
             .padding(.vertical, compact ? 6 : 12)
@@ -247,6 +244,12 @@
             if holding && playback.ticket != nil && !locked {
                 Text("2×").font(.headline).padding().glassEffect()
                     .frame(maxHeight: .infinity, alignment: .top).allowsHitTesting(false)
+            }
+        }
+
+        @ViewBuilder private var bottomCaption: some View {
+            if captionPosition != "top", let text = playback.displayedCaption, playback.ready {
+                StyledCaption(text: text).padding(.bottom, captionPosition == "raised" ? 48 : 0)
             }
         }
 
@@ -530,9 +533,6 @@
                 if !locked {
                     ScrollView {
                         VStack(spacing: 12) {
-                            if let next = playback.creditsNext, presented, panel == nil, !browsing, !info {
-                                NextActions(film: next, credits: true).id(next.id)
-                            }
                             if playback.secondChannel != nil || playback.multiviewIssue != nil {
                                 MultiviewTile(embedded: true)
                             }
@@ -541,7 +541,7 @@
                                 transport
                                 HStack(spacing: 14) {
                                     Image(systemName: "speaker.fill").accessibilityHidden(true)
-                                    VolumeSlider().frame(maxWidth: .infinity, minHeight: 44)
+                                    VolumeSlider(centerTrack: true).frame(maxWidth: .infinity, minHeight: 44)
                                         .accessibilityLabel("Volume")
                                     Image(systemName: "speaker.wave.3.fill").accessibilityHidden(true)
                                 }
@@ -557,31 +557,73 @@
             }
         }
 
+        private var episodeActions: some View {
+            let marker = playback.skipMarker
+            let canAdvance = playback.canPlayNext
+            let countdown = portrait && presented && panel == nil && !browsing && !info ? playback.creditsNext : nil
+            // Only the overlay changes size. The centred transport never measures the buttons.
+            return Color.clear.frame(height: 56)
+                .allowsHitTesting(false)
+                .overlay(alignment: .trailing) {
+                    HStack(spacing: 10) {
+                        if let marker {
+                            Button(marker.skipLabel) {
+                                playback.skip(marker)
+                                if shown { reveal() }
+                            }
+                            .buttonStyle(.glass)
+                            .accessibilityIdentifier("playback.skip")
+                            .id(marker.kind)
+                            .transition(.opacity)
+                        }
+                        if canAdvance {
+                            Button {
+                                playback.playNextNow()
+                            } label: {
+                                let next = Label("Next Episode", systemImage: "forward.end.fill")
+                                if marker == nil { next } else { next.labelStyle(.iconOnly) }
+                            }
+                            .buttonStyle(.glass)
+                            .accessibilityIdentifier("playback.next")
+                            .transition(.opacity)
+                        }
+                        if let countdown {
+                            NextActions(film: countdown, credits: true).id(countdown.id)
+                                .transition(.opacity)
+                        }
+                    }
+                    .controlSize(.large)
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                }
+                .animation(actionFade, value: marker)
+                .animation(actionFade, value: canAdvance)
+                .animation(actionFade, value: countdown?.id)
+        }
+
         private var footer: some View {
             VStack(alignment: .leading, spacing: 6) {
-                if let fallback = playback.fallback { Text(locale.label(fallback)).font(.footnote) }
-                if playback.reportFailed { Text("Progress hasn’t synced.").font(.footnote) }
+                if shown, let fallback = playback.fallback { Text(locale.label(fallback)).font(.footnote) }
+                if shown && playback.reportFailed { Text("Progress hasn’t synced.").font(.footnote) }
                 HStack(spacing: 12) {
-                    if !portrait { nowPlayingTitle }
-                    Spacer(minLength: 0)
-                    if let marker = playback.skipMarker {
-                        Button(marker.skipLabel) {
-                            playback.skip(marker)
-                            reveal()
-                        }.buttonStyle(.glass).accessibilityIdentifier("playback.skip")
+                    if !portrait {
+                        nowPlayingTitle
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .opacity(shown ? 1 : 0)
+                            .accessibilityHidden(!shown)
+                            .allowsHitTesting(shown)
                     }
-                    if playback.canPlayNext {
-                        Button {
-                            playback.playNextNow()
-                        } label: {
-                            Label("Next Episode", systemImage: "forward.end.fill")
-                        }.buttonStyle(.glass).accessibilityIdentifier("playback.next")
+                    if hasTimeline {
+                        episodeActions.frame(maxWidth: portrait ? .infinity : 320)
                     }
                 }
                 if let duration = playback.ticket?.item.duration, duration > 0, duration.isFinite {
                     let time = min(max(preview ?? playback.seekPreview ?? playback.position, 0), duration)
                     HStack(spacing: 12) {
-                        Text(time.timestamp)
+                        // Reserve both timestamps' widest form, even when a minute digit drops.
+                        Text(duration.timestamp).hidden()
+                            .overlay(alignment: .leading) { Text(time.timestamp) }
+                            .fixedSize()
                         PlaybackSlider(value: time, duration: duration) { value in
                             preview = value
                             if value == nil { reveal() }
@@ -590,8 +632,14 @@
                         }
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .accessibilityLabel("Playback position").accessibilityValue(time.timestamp)
-                        Text("−" + (duration - time).timestamp)
-                    }.font(.caption.monospacedDigit().weight(.medium))
+                        Text("−" + duration.timestamp).hidden()
+                            .overlay(alignment: .trailing) { Text("−" + (duration - time).timestamp) }
+                            .fixedSize()
+                    }
+                    .font(.caption.monospacedDigit().weight(.medium))
+                    .opacity(shown ? 1 : 0)
+                    .accessibilityHidden(!shown)
+                    .allowsHitTesting(shown)
                 }
             }
             .shadow(color: .black.opacity(0.85), radius: 4)
@@ -600,13 +648,30 @@
     }
 
     private struct VolumeSlider: UIViewRepresentable {
-        func makeUIView(context: Context) -> MPVolumeView {
-            MPVolumeView()
+        var centerTrack = false
+
+        final class Control: MPVolumeView {
+            var centerTrack = false
+            var slider: UISlider? { subviews.first { $0 is UISlider } as? UISlider }
+
+            override func layoutSubviews() {
+                super.layoutSubviews()
+                // MPVolumeView can place its track above the centre of the portrait speaker row.
+                guard centerTrack, let slider else { return }
+                let track = slider.trackRect(forBounds: slider.bounds)
+                guard !track.isEmpty else { return }
+                let offset = bounds.midY - slider.convert(track, to: self).midY
+                if offset != 0 { slider.center.y += offset }
+            }
         }
-        func updateUIView(_ uiView: MPVolumeView, context: Context) {
+
+        func makeUIView(context: Context) -> Control {
+            Control()
+        }
+        func updateUIView(_ uiView: Control, context: Context) {
+            uiView.centerTrack = centerTrack
             // The adjustable element is the UIKit slider, not its SwiftUI container.
-            let slider = uiView.subviews.compactMap { $0 as? UISlider }.first
-            slider?.accessibilityLabel = context.environment.locale.label("Volume")
+            uiView.slider?.accessibilityLabel = context.environment.locale.label("Volume")
         }
     }
 

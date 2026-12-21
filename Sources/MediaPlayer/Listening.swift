@@ -590,6 +590,27 @@ extension Listening {
         return books.filter { downloads[$0.id]?.finished == true }
     }
 
+    func checkDownloads() async {
+        guard enabled, let connection, let vault else { return }
+        let request = revision
+        let completed = downloads.filter { $0.value.finished }
+        guard !completed.isEmpty else { return }
+        do {
+            let checked = try await vault.bookDownloads(connection.connection)
+            guard request == revision else { return }
+            for (key, original) in completed where downloads[key]?.id == original.id && transfers[key] == nil {
+                if checked[key]?.id == original.id, let copy = checked[key], !copy.finished {
+                    downloads[key] = copy
+                    let bytes = try? await connection.client.receivedBytes(copy)
+                    guard request == revision else { return }
+                    if downloads[key]?.id == copy.id && transfers[key] == nil { downloadedBytes[key] = bytes }
+                } else if checked[key] == nil {
+                    downloads[key] = nil
+                }
+            }
+        } catch { saveIssue = true }
+    }
+
     private func restoreDownloads() async {
         guard enabled, let connection, let vault else { return }
         let request = revision

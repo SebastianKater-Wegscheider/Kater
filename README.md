@@ -45,7 +45,9 @@ See the [test plan](ALPHA.md) for what we’re checking in the hybrid player. Se
   <a href="design/native/iphone-downloads.png"><img src="design/native/iphone-downloads.png" width="23%" alt="Paused and active transfers above a playable offline movie"></a>
 </p>
 
-**Find a station or save an episode.** Live TV opens on channels. In portrait on iPhone, the station and controls sit [above and below the video](design/native/iphone-portrait.png). On a title page, **More (…)** beside Play or Resume opens the watchlist, download and version choices. The synopsis and episodes stay together.
+**Take media offline.** Open [Downloads](design/DOWNLOADS.md) from Home or Library. When sources go offline, Home prioritizes verified copies and keeps reachable libraries available.
+
+**Find a station or save an episode.** Live TV opens on channels. In portrait on iPhone, the station and controls sit [above and below the video](design/native/iphone-portrait.png). On a Jellyfin title page, use the download arrow beside Play or a specific episode. **More (…)** opens the watchlist, download and version choices. The synopsis and episodes stay together.
 
 These are app captures with fictional media and original artwork. The iPhone menu and download examples use an isolated test library. Media titles can keep their original language when the interface is in English. [Design walkthroughs](design/FEATURE-JOURNEYS.md)
 

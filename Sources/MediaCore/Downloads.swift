@@ -2,6 +2,19 @@ import CryptoKit
 import Darwin
 import Foundation
 
+/// Only failures from the configured sources count. A pending check, an
+/// empty account list or the lack of public internet cannot force local mode.
+public enum DownloadHome: Equatable, Sendable {
+    case normal, mixed, local
+
+    public init(sources: [PlaybackIssue?]) {
+        let failures = sources.compactMap { $0 }
+        if failures.isEmpty { self = .normal }
+        else if failures.count == sources.count { self = .local }
+        else { self = .mixed }
+    }
+}
+
 public enum DownloadError: LocalizedError {
     case space, damaged, permission, changed, version
 

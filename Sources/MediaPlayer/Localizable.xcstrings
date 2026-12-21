@@ -11440,6 +11440,72 @@
           }
         }
       }
+    },
+    "Sources unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quellen nicht erreichbar"
+          }
+        }
+      }
+    },
+    "Checking…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird geprüft …"
+          }
+        }
+      }
+    },
+    "No offline titles": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Offline-Titel"
+          }
+        }
+      }
+    },
+    "Open Downloads to check your transfers. Resume them when the source is available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unter „Downloads“ findest du deine Übertragungen. Sobald die Quelle erreichbar ist, kannst du sie fortsetzen."
+          }
+        }
+      }
+    },
+    "When a source is available, open a film, episode or audiobook and choose Download.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sobald eine Quelle erreichbar ist, kannst du auf der Detailseite Filme, Folgen oder Hörbücher laden."
+          }
+        }
+      }
+    },
+    "Saved playback positions": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Positionen"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

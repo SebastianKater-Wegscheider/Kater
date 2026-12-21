@@ -1,0 +1,17 @@
+name: Maintenance or documentation
+description: Propose a change to the build, tests, release process or guides.
+labels: [maintenance]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What needs attention?
+      description: Include the affected workflow or file. Remove private details and logs.
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: How will we verify the result?
+    validations:
+      required: true

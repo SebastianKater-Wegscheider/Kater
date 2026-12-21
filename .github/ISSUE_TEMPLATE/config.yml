@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security and privacy
+    url: https://github.com/SebastianKater-Wegscheider/Kater/blob/main/SECURITY.md
+    about: Report vulnerabilities and data exposure privately.
+  - name: Rights and private support
+    url: https://player.kater.cloud/support.html
+    about: Keep private sources, credentials and rights concerns out of public issues.

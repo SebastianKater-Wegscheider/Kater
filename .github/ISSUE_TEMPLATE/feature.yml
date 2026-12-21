@@ -1,4 +1,5 @@
 name: Feature or design proposal
+labels: [enhancement]
 description: Describe a viewing task that could work better.
 body:
   - type: markdown

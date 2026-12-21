@@ -4,6 +4,14 @@ A useful first contribution can be a failing test, a more precise translation or
 
 For sensitive findings, follow [Security](SECURITY.md). For a public issue, use fictional titles and remove account information, server addresses, playlist links and identifiers. Describe the starting screen, the action, the result and the expected behaviour. Include the device family, OS, Kater version and playback engine where relevant.
 
+## From an issue to a pull request
+
+Search [open and closed issues](https://github.com/SebastianKater-Wegscheider/Kater/issues?q=is%3Aissue) before making a change. [Open an issue](https://github.com/SebastianKater-Wegscheider/Kater/issues/new/choose) if the task is new. Describe the goal and a way to verify it. Use one issue for related fixes and tests. Propose independent improvements separately. We maintain project records in English and welcome reports in German too.
+
+The [work board](ROADMAP.md#work-board) tracks progress. Start a short branch from current `main`, for example `123-restore-tv-focus`. For visible changes, complete the [design review](#design-without-the-private-prototypes) before coding. Open a focused draft PR with a descriptive title and a line such as `Closes #123`. Use `Refs #123` for a partial change. Replace the example number with a Kater issue number. The `issue` check verifies the link.
+
+Describe how to test the change and include one sentence for the release notes. Maintainers label the PR and squash it once verification and required checks pass. An issue can close before the fix reaches a device. We track availability in the issue and the [release notes](docs/RELEASING.md).
+
 ## Media and rights
 
 Use generated or independently cleared test material. For new assets, record the creator, source, permission, scope and required notices. Keep private evidence outside Git. Only propose integrations that respect provider access, copy permissions, regional controls and concurrent stream limits. Leave working playlists, seller referrals and access credentials out of issues and patches. [Report rights concerns privately](https://player.kater.cloud/support.html).
@@ -50,7 +58,7 @@ For the development schemes in Xcode, run `xcodegen generate --spec project.yml`
 
 ## Design without the private prototypes
 
-Start with the [public design guide](design/README.md), [task list](design/FEATURE-JOURNEYS.md#tasks-and-acceptance-criteria) and [native comparisons](design/FEATURE-JOURNEYS.md#native-comparisons). The [design requirements](AGENTS.md) apply to interface changes. Tests, internal changes with no visible effect and documentation can proceed directly.
+Start with the [public design guide](design/README.md), [task list](design/FEATURE-JOURNEYS.md#tasks-and-acceptance-criteria) and [native comparisons](design/FEATURE-JOURNEYS.md#native-comparisons). The [design requirements](AGENTS.md) apply to interface changes. Tests, internal changes with no visible effect and documentation can skip the prototype.
 
 1. Reproduce the task with fictional data. Capture the starting point. Explain the first action, the expected result and the route back. For a proposal, a written walkthrough or an annotated screenshot is enough to start the discussion.
 2. For a new flow, create a small, independent linked FigCraft file locally using your own permitted resources. Walk through success, cancellation, failure and recovery before implementation. If you have no FigCraft access, open the design proposal first. A maintainer can complete the prototype step and share the frame references and permitted previews. Existing verified frames can cover a restoration exactly as described in the design requirements.

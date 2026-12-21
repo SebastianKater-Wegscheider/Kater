@@ -170,7 +170,8 @@ extension Jellyfin {
             let items: [MediaSegment]
             enum CodingKeys: String, CodingKey { case items = "Items" }
         }
-        let data = try await request("MediaSegments/\(id)", ["includeSegmentTypes": "Intro,Outro,Recap,Preview"])
+        // Jellyfin 12 rejects comma-separated segment types. playbackMarkers already filters unsupported kinds.
+        let data = try await request("MediaSegments/\(id)")
         return try JSONDecoder().decode(Page.self, from: data).items
     }
 }

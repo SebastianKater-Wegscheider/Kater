@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 
 class Library(BaseHTTPRequestHandler):
@@ -38,8 +38,14 @@ class Library(BaseHTTPRequestHandler):
         return {}
 
     def do_GET(self):
-        path = urlsplit(self.path).path
+        url = urlsplit(self.path)
+        path = url.path
         self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        if path.startswith("/MediaSegments/"):
+            # Jellyfin 12 rejects a comma-separated list in a single enum value.
+            if any("," in value for value in parse_qs(url.query).get("includeSegmentTypes", [])):
+                self.send_error(400, "Invalid includeSegmentTypes")
+                return
         if path.startswith("/Videos/"):
             media = self.server.media
             requested = self.headers.get("Range")

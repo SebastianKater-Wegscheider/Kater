@@ -476,39 +476,37 @@ struct DownloadsView: View {
         let audio = library.listening
         let books = audio.enabled && audio.catalogueIssue != .rejected
             ? audio.downloads.values.sorted { $0.book.title.localizedStandardCompare($1.book.title) == .orderedAscending } : []
+        let accessible = Set(audio.books.map(\.id))
+        let readyBooks = books.filter { $0.finished && accessible.contains($0.book.id) }
+        let pendingBooks = books.filter { !$0.finished && accessible.contains($0.book.id) }
+        let missingBooks = books.filter { !accessible.contains($0.book.id) }
+        let transfers = copies.filter { $0.digest == nil }
+        let ready = library.readyVideos
+        let unavailable = copies.filter { $0.digest != nil && !library.isAvailable($0) }
         List {
-            if !books.isEmpty {
-                Section("Audiobooks") {
-                    ForEach(books) { copy in
-                        let book = audio.books.first { $0.id == copy.book.id } ?? copy.book
-                        BookDownloadControls(audio: audio, book: book, showBook: { selectedBook = book.id })
-                            .padding(.vertical, 6)
-                    }
+            if !ready.isEmpty || !readyBooks.isEmpty {
+                Section("Available Offline") {
+                    recordings(readyBooks)
+                    ForEach(ready) { DownloadRow(copy: $0, grouped: true) }
                 }
             }
-            let transfers = copies.filter { $0.digest == nil }
-            let ready = library.readyVideos
-            let unavailable = copies.filter { $0.digest != nil && !library.isAvailable($0) }
-            if !unavailable.isEmpty {
-                Section("Unavailable downloads") {
-                    ForEach(unavailable) { DownloadRow(copy: $0) }
-                }
-            }
-            if !transfers.isEmpty {
+            if !transfers.isEmpty || !pendingBooks.isEmpty {
                 Section("Transfers") {
+                    recordings(pendingBooks)
                     ForEach(transfers) { DownloadRow(copy: $0) }
                 }
             }
-            if !ready.isEmpty {
-                Section("Available Offline") {
-                    ForEach(ready) { DownloadRow(copy: $0, grouped: true) }
+            if !unavailable.isEmpty || !missingBooks.isEmpty {
+                Section("Unavailable downloads") {
+                    recordings(missingBooks)
+                    ForEach(unavailable) { DownloadRow(copy: $0) }
                 }
             }
         }
         .overlay {
             if copies.isEmpty && books.isEmpty {
                 ContentUnavailableView("No downloads", systemImage: "arrow.down.circle",
-                    description: Text("Download a film or episode from its detail page."))
+                    description: Text("When a source is available, open a film, episode or audiobook and choose Download."))
             }
         }
         .navigationTitle("Downloads")
@@ -521,6 +519,15 @@ struct DownloadsView: View {
         }
         .task { await library.checkDownloads() }
     }
+
+    private func recordings(_ copies: [BookDownload]) -> some View {
+        let audio = library.listening
+        return ForEach(copies) { copy in
+            let book = audio.books.first { $0.id == copy.book.id } ?? copy.book
+            BookDownloadControls(audio: audio, book: book, showBook: { selectedBook = book.id })
+                .padding(.vertical, 6)
+        }
+    }
 }
 
 private struct DownloadRow: View {
@@ -531,10 +538,12 @@ private struct DownloadRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(verbatim: copy.film.name).font(.headline)
-            Text([copy.film.subtitle, library.account(for: copy.film)?.label ?? ""]
-                .filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
-            DownloadControls(film: copy.film, grouped: grouped, started: started)
+            if !grouped {
+                Text(verbatim: copy.film.name).font(.headline)
+                Text([copy.film.subtitle, library.account(for: copy.film)?.label ?? ""]
+                    .filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+            }
+            DownloadControls(film: copy.film, grouped: grouped, listRow: grouped, started: started)
         }.padding(.vertical, 6)
     }
 }
@@ -551,6 +560,14 @@ extension View {
     }
 }
 
+private struct TransferButtonStyle: ViewModifier {
+    let compact: Bool
+    func body(content: Content) -> some View {
+        if compact { content.buttonStyle(.borderless) }
+        else { content.buttonStyle(.bordered) }
+    }
+}
+
 struct DownloadControls: View {
     @Environment(Library.self) private var library
     @Environment(Playback.self) private var playback
@@ -563,10 +580,45 @@ struct DownloadControls: View {
     @State private var message: String?
     let film: Film
     var grouped = false
+    var listRow = false
     var started: () -> Void = {}
 
     private func size(_ bytes: Int64) -> String {
         bytes.formatted(.byteCount(style: .file).locale(locale))
+    }
+
+    private func open(_ saved: OfflineCopy) {
+        message = nil
+        opening = true
+        Task {
+            defer { opening = false }
+            do {
+                let file = try await library.openDownload(saved)
+                started()
+                playback.play(.file(file))
+            } catch { message = error.localizedDescription }
+        }
+    }
+
+    private func title(_ copy: OfflineCopy) -> some View {
+        let details = [film.subtitle, library.account(for: film)?.label ?? "", size(copy.bytes)]
+        return Button { open(copy) } label: {
+            HStack(spacing: 12) {
+                if !type.isAccessibilitySize {
+                    Artwork(film: film, still: film.isEpisode)
+                        .frame(width: 52, height: 52).clipShape(RoundedRectangle(cornerRadius: 6))
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: film.name).font(.headline)
+                    Text(verbatim: details.filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }.fixedSize(horizontal: false, vertical: true)
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(opening)
     }
 
     var body: some View {
@@ -582,38 +634,38 @@ struct DownloadControls: View {
                 let layout = stackActions
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
                 layout {
-                    VStack(alignment: .leading, spacing: 3) {
-                        if ready {
-                            if !grouped { Label("Available Offline", systemImage: "checkmark.circle.fill") }
-                        } else if unavailable {
-                            Label("Unavailable on this device", systemImage: "exclamationmark.triangle")
-                        } else if let received {
-                            Text(received >= saved.bytes ? "Verifying…" : "Downloading")
-                        } else {
-                            Text("Paused")
-                        }
-                        Group {
-                            if !ready, let progress {
-                                Text("\(size(progress)) of \(size(saved.bytes))")
+                    if listRow && ready {
+                        title(saved)
+                    } else {
+                        VStack(alignment: .leading, spacing: 3) {
+                            if ready {
+                                if !grouped { Label("Available Offline", systemImage: "checkmark.circle.fill") }
+                            } else if unavailable {
+                                Label("Unavailable on this device", systemImage: "exclamationmark.triangle")
+                            } else if let received {
+                                Text(received >= saved.bytes ? "Verifying…" : "Downloading")
                             } else {
-                                Text(size(saved.bytes))
+                                Text("Paused")
                             }
-                        }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    }.font(.subheadline.weight(.medium))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityElement(children: .combine)
-                    HStack(spacing: 6) {
+                            Group {
+                                if !ready, let progress {
+                                    Text("\(size(progress)) of \(size(saved.bytes))")
+                                } else {
+                                    Text(size(saved.bytes))
+                                }
+                            }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }.font(.subheadline.weight(.medium))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityElement(children: .combine)
+                    }
+                    HStack(spacing: listRow ? 0 : 6) {
                         if ready {
-                            Button(grouped || type.isAccessibilitySize ? "Play" : "Play Offline") {
-                                message = nil
-                                opening = true
-                                Task {
-                                    defer { opening = false }
-                                    do {
-                                        let file = try await library.openDownload(saved)
-                                        started()
-                                        playback.play(.file(file))
-                                    } catch { message = error.localizedDescription }
+                            Button { open(saved) } label: {
+                                if listRow {
+                                    Image(systemName: "play.fill").font(.title3)
+                                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                                } else {
+                                    Text(grouped || type.isAccessibilitySize ? "Play" : "Play Offline")
                                 }
                             }
                             .fixedSize(horizontal: !type.isAccessibilitySize, vertical: true)
@@ -632,8 +684,8 @@ struct DownloadControls: View {
                                 Label(saved.digest != nil ? "Delete Download" : "Cancel Download", systemImage: "trash")
                             }
                         } label: {
-                            Label("Download Options", systemImage: "ellipsis.circle")
-                                .labelStyle(.iconOnly).font(.title3).frame(minWidth: 44, minHeight: 44)
+                            Label("Download Options", systemImage: listRow ? "ellipsis" : "ellipsis.circle")
+                                .labelStyle(.iconOnly).font(listRow ? .headline : .title3).frame(minWidth: 44, minHeight: 44)
                         }
                         .menuStyle(.borderlessButton).menuIndicator(.hidden)
                         .disabled(playback.choice != nil || opening)
@@ -650,7 +702,7 @@ struct DownloadControls: View {
                             Text("Pending playback positions stay on this device until synced.")
                         }
                     }
-                    .buttonStyle(.bordered)
+                    .modifier(TransferButtonStyle(compact: listRow))
                     .fixedSize(horizontal: !stackActions, vertical: true)
                     .layoutPriority(1)
                 }

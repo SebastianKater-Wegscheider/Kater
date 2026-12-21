@@ -816,6 +816,9 @@ struct TitleDetail: View {
                     .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).padding(.vertical, 4)
             }.buttonStyle(.glassProminent).controlSize(.large).accessibilityIdentifier("title.play")
                 .contextMenu { FilmActions(film: title.suggested) }
+            #if !os(tvOS)
+                SaveVideo(film: title.suggested)
+            #endif
             TitleMenu(title: title)
         }
     }
@@ -1011,7 +1014,10 @@ struct TitleDetail: View {
                         }
                         LazyVStack(alignment: .leading, spacing: 16) {
                             ForEach(season.episodes) { episode in
-                                EpisodeRow(film: episode, play: play)
+                                HStack(alignment: .center, spacing: 8) {
+                                    EpisodeRow(film: episode, play: play)
+                                    SaveVideo(film: episode, compact: true)
+                                }
                                 Divider()
                             }
                         }
@@ -1090,6 +1096,97 @@ private struct BonusFeatures: View {
         }
     }
 }
+
+#if !os(tvOS)
+private struct DownloadPrompt: ViewModifier {
+    @Environment(Library.self) private var library
+    let film: Film
+    @Binding var confirming: Bool
+    @Binding var download: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .confirmOriginalDownload(film, showing: $confirming) {
+                library.download(film)
+                download = true
+            }
+            .sheet(isPresented: $download) {
+                NavigationStack {
+                    Form {
+                        Section {
+                            DownloadControls(film: film, grouped: true) { download = false }
+                        } header: {
+                            Text(verbatim: film.isEpisode ? film.subtitle : film.name).textCase(nil)
+                        }
+                    }
+                    .formStyle(.grouped)
+                    .navigationTitle("Downloads")
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { download = false } }
+                    }
+                }
+                #if os(macOS)
+                    .frame(minWidth: 450, minHeight: 260)
+                #else
+                    .presentationDetents([.medium, .large])
+                #endif
+            }
+    }
+}
+
+private struct SaveVideo: View {
+    @Environment(Library.self) private var library
+    @State private var confirming = false
+    @State private var download = false
+    let film: Film
+    var compact = false
+
+    private var state: (LocalizedStringKey, String) {
+        if let received = library.received[film.id] {
+            if let copy, received >= copy.bytes { return ("Verifying…", "clock") }
+            return ("Downloading", "arrow.down.to.line.circle")
+        }
+        if let copy {
+            if library.isAvailable(copy) { return ("Available Offline", "checkmark.circle.fill") }
+            if copy.digest == nil { return ("Paused", "pause.circle") }
+            return ("Unavailable on this device", "exclamationmark.triangle")
+        }
+        if library.downloadErrors[film.id] != nil { return ("Download Options", "exclamationmark.triangle") }
+        return ("Download Original", "arrow.down.circle")
+    }
+
+    private var copy: OfflineCopy? { library.shelf(for: film)?.downloads?[film.itemID] }
+
+    var body: some View {
+        if let account = library.account(for: film), account.source == .jellyfin, !library.isTemporary(account.id) {
+            let (label, symbol) = state
+            let button = Button {
+                if copy == nil && library.received[film.id] == nil && library.downloadErrors[film.id] == nil {
+                    confirming = true
+                } else {
+                    download = true
+                }
+            } label: {
+                Label(label, systemImage: symbol)
+                    .labelStyle(.iconOnly).font(.title3)
+                    .frame(minWidth: compact ? 44 : 26, minHeight: compact ? 44 : 26)
+                    .contentShape(Rectangle())
+            }
+            Group {
+                if compact {
+                    button.buttonStyle(.borderless)
+                } else {
+                    button.buttonBorderShape(.circle).buttonStyle(.glass).controlSize(.large)
+                }
+            }
+            .help(Text(label))
+            .accessibilityValue(Text(verbatim: film.isEpisode ? film.subtitle : film.name))
+            .accessibilityIdentifier(compact ? "episode.save" : "title.save")
+            .modifier(DownloadPrompt(film: film, confirming: $confirming, download: $download))
+        }
+    }
+}
+#endif
 
 struct TitleMenu: View {
     let title: Catalogue.Title
@@ -1192,31 +1289,7 @@ struct TitleOptions: ViewModifier {
             Button("OK", role: .cancel) {}
         }
         #if !os(tvOS)
-            .confirmOriginalDownload(film, showing: $confirming) {
-                library.download(film)
-                download = true
-            }
-            .sheet(isPresented: $download) {
-                NavigationStack {
-                    Form {
-                        Section {
-                            DownloadControls(film: film, grouped: true) { download = false }
-                        } header: {
-                            Text(verbatim: film.isEpisode ? film.subtitle : film.name).textCase(nil)
-                        }
-                    }
-                    .formStyle(.grouped)
-                    .navigationTitle("Downloads")
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) { Button("Done") { download = false } }
-                    }
-                }
-                #if os(macOS)
-                    .frame(minWidth: 450, minHeight: 260)
-                #else
-                    .presentationDetents([.medium, .large])
-                #endif
-            }
+            .modifier(DownloadPrompt(film: film, confirming: $confirming, download: $download))
         #endif
         .sheet(isPresented: $showing) {
             NavigationStack {

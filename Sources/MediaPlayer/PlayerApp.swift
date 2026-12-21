@@ -182,6 +182,11 @@ struct PlayerApp: App {
                     if library.restored { library.removeTMDBMatches() }
                     do { try await Task.sleep(for: .seconds(30)) } catch { return }
                     if library.restored, playback.choice == nil {
+                        #if !os(tvOS)
+                            if library.downloadHome != .normal && !library.listening.playing {
+                                await library.retryUnavailableSources(automatic: true)
+                            }
+                        #endif
                         library.trakt.retry()
                         await library.refreshDueGuides()
                     }

@@ -140,6 +140,25 @@ final class Library {
         private(set) var received: [String: Int64] = [:]
         private(set) var downloadErrors: [String: String] = [:]
 
+        var downloadHome: DownloadHome {
+            var issues = ordered.map { failures[$0.id] }
+            if hasListening { issues.append(listening.catalogueIssue) }
+            return DownloadHome(sources: issues)
+        }
+
+        func retryUnavailableSources(automatic: Bool = false) async {
+            let jobs = ordered.compactMap { account -> Task<Void, Never>? in
+                guard let issue = failures[account.id], issue != .rejected, issue != .keychain,
+                    !automatic || issue == .offline else { return nil }
+                return Task { await refresh(connection: account.id) }
+            }
+            if let issue = listening.catalogueIssue, issue != .rejected, issue != .keychain,
+                !automatic || issue == .offline {
+                await listening.refresh(force: true)
+            }
+            for job in jobs { await job.value }
+        }
+
         var offlineCopies: [OfflineCopy] {
             visibleServers.flatMap { account -> [OfflineCopy] in
                 guard let shelf = libraries[account.id] else { return [] }
@@ -160,6 +179,7 @@ final class Library {
         var readyVideos: [OfflineCopy] { offlineCopies.filter { isAvailable($0) } }
 
         func checkDownloads() async {
+            if restored { await listening.checkDownloads() }
             for account in visibleServers {
                 guard let entries = libraries[account.id]?.downloads, !entries.isEmpty,
                     let directory = try? await vault.downloadDirectory(account.id) else { continue }

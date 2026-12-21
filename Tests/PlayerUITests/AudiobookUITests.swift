@@ -17,6 +17,52 @@ final class AudiobookUITests: XCTestCase {
         element.tap()
     }
 
+    private func checkDownload(in app: XCUIApplication, german: Bool) {
+        let book = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Die letzte Fähre")).firstMatch
+        tap(book)
+        let offer = app.buttons["book.download"].firstMatch
+        XCTAssertTrue(offer.waitForExistence(timeout: 30))
+        if !offer.isHittable { app.swipeUp() }
+        capture("Offer")
+        tap(offer)
+        let confirm = app.buttons[german ? "Hörbuch laden" : "Download Audiobook"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 15))
+        capture("Confirm")
+        tap(confirm)
+        let available = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS %@", german ? "Offline verfügbar" : "Available Offline")).firstMatch
+        XCTAssertTrue(available.waitForExistence(timeout: 35))
+        capture("Saved")
+        let menu = app.buttons["book.downloadOptions"].firstMatch
+        if !menu.isHittable { app.swipeUp() }
+        tap(menu)
+        let delete = app.buttons[german ? "Download löschen" : "Delete Download"].firstMatch
+        tap(delete)
+        let remove = app.buttons[german ? "Download entfernen" : "Remove Download"].firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 15))
+        let cancel = app.buttons[german ? "Abbrechen" : "Cancel"].firstMatch
+        if cancel.exists && cancel.isHittable {
+            tap(cancel)
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.15)).tap()
+        }
+        XCTAssertTrue(remove.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(available.exists)
+        tap(app.navigationBars.buttons.firstMatch)
+        let downloads = app.descendants(matching: .any)["library.downloads"].firstMatch
+        XCTAssertTrue(downloads.waitForExistence(timeout: 15))
+        if !downloads.isHittable { app.swipeDown() }
+        tap(downloads)
+        let play = app.buttons["download.listen"].firstMatch
+        XCTAssertTrue(play.waitForExistence(timeout: 15))
+        capture("Downloads")
+        tap(menu)
+        tap(delete)
+        tap(remove)
+        XCTAssertTrue(play.waitForNonExistence(timeout: 15))
+        capture("Empty")
+    }
+
     func testFirstSource() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -70,7 +116,11 @@ final class AudiobookUITests: XCTestCase {
         try exercise(german: false)
     }
 
-    private func exercise(german: Bool) throws {
+    func testBookDownload() throws {
+        try exercise(german: true, download: true)
+    }
+
+    private func exercise(german: Bool, download: Bool = false) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-setup.hasConnectedSource", "NO", "-AppleLanguages", german ? "(en)" : "(de)",
@@ -108,6 +158,10 @@ final class AudiobookUITests: XCTestCase {
         tap(button("enable"))
         XCTAssertTrue(button("play").wait(for: \.isHittable, toEqual: true, timeout: 30))
         capture("Library")
+        if download {
+            checkDownload(in: app, german: german)
+            return
+        }
         if phone {
             let book = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Die letzte Fähre")).firstMatch
             tap(book)

@@ -88,7 +88,7 @@ The first build downloads pinned dependencies. For iPhone, iPad and Apple TV, ru
 
 Describe what you tried, the device and the result. Review the [playback report](docs/GUIDE.md#sharing-a-playback-report) before sharing it. Keep real media, credentials, server addresses and logs out of public issues. Follow [Security](SECURITY.md) for private reports.
 
-[Contribution guide](CONTRIBUTING.md) · [Design principles](MANIFESTO.md) · [Changes in builds 32–39](docs/ROADMAP-DELIVERY.md)
+[Contribution guide](CONTRIBUTING.md) · [Work board](https://github.com/users/SebastianKater-Wegscheider/projects/1) · [Milestones](https://github.com/SebastianKater-Wegscheider/Kater/milestones) · [Release process](docs/RELEASING.md) · [Design principles](MANIFESTO.md) · [Changes in builds 32–39](docs/ROADMAP-DELIVERY.md)
 
 ## Licence
 

@@ -30,6 +30,8 @@ jobs:
           tar -xzf gitleaks.tar.gz gitleaks
           ./gitleaks git --redact --log-opts="--all --full-history" "$GITHUB_WORKSPACE"
           ./gitleaks dir --redact "$GITHUB_WORKSPACE"
+      - name: Test issue links and release notifications
+        run: python3 scripts/test_issue_workflow.py
       - name: Check documentation, translations and licence records
         run: |
           python3 scripts/check-docs.py

@@ -1,5 +1,20 @@
 # Kater · One library across sources
 
+## Work board
+
+[Open the Kater board](https://github.com/users/SebastianKater-Wegscheider/projects/1) · [Open issues](https://github.com/SebastianKater-Wegscheider/Kater/issues) · [Milestones](https://github.com/SebastianKater-Wegscheider/Kater/milestones) · [Awaiting release](https://github.com/SebastianKater-Wegscheider/Kater/issues?q=is%3Aissue+is%3Aclosed+label%3Aawaiting-release)
+
+| Backlog | Planned | In Progress | Testing | Done |
+| --- | --- | --- | --- | --- |
+| New requests and ideas | Scoped for a milestone | Design or implementation underway | Verifying the change | Completed or merged |
+
+Use [issues](CONTRIBUTING.md#from-an-issue-to-a-pull-request) for individual tasks and acceptance criteria. The board tracks implementation. See [release notes](https://github.com/SebastianKater-Wegscheider/Kater/releases) and individual issue updates for availability.
+
+- [0.1.0](https://github.com/SebastianKater-Wegscheider/Kater/milestone/1) includes [checking the shipped builds and publishing the matching sources and notes](https://github.com/SebastianKater-Wegscheider/Kater/issues/2).
+- [0.2.0](https://github.com/SebastianKater-Wegscheider/Kater/milestone/2) is a provisional target for [audiobook series and progress](https://github.com/SebastianKater-Wegscheider/Kater/issues/3) and [the next episode and sleep timer](https://github.com/SebastianKater-Wegscheider/Kater/issues/4). These can ship separately.
+
+## Delivery and evidence
+
 **Current milestone · 0.1.0 (44).** The first [Alpha 1](ALPHA.md) builds with AVPlayer, mpv and SMB are on TestFlight for iOS, tvOS and macOS. Public invitations are pending. The [build 40 checklist](docs/PRIVATE-BETA.md) records an earlier AVPlayer trial.
 
 The [GnuTLS 3.8.14 update](docs/PLAYBACK.md#gnutls-update-on-the-build-43-app-sources) passed all eight Mac playback comparisons. The next device checks must use the signed candidate with those libraries.

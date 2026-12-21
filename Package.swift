@@ -7,7 +7,7 @@ let package = Package(
     products: [
         .library(name: "MediaCore", targets: ["MediaCore"]),
         .library(name: "MPVPlayback", targets: ["MPVPlayback"]),
-        .executable(name: "Kater", targets: ["MediaPlayer"]),
+        .executable(name: "Kater", targets: ["KaterApp"]),
         .executable(name: "PlaybackProbe", targets: ["PlaybackProbe"])
     ],
     dependencies: [
@@ -18,7 +18,9 @@ let package = Package(
         .target(name: "MediaCore", dependencies: [.product(name: "libsmb2", package: "SwiftSMB")],
             swiftSettings: [.define("KATER_SMB")]),
         .target(name: "MPVPlayback", dependencies: ["MediaCore", .product(name: "MPVUI", package: "MPVUI")]),
-        .executableTarget(name: "MediaPlayer", dependencies: ["MediaCore", "MPVPlayback"], exclude: ["Localizable.xcstrings"]),
+        // Keep Apple's MediaPlayer framework importable from the app target.
+        .executableTarget(name: "KaterApp", dependencies: ["MediaCore", "MPVPlayback"],
+            path: "Sources/MediaPlayer", exclude: ["Localizable.xcstrings"]),
         .executableTarget(name: "PlaybackProbe", dependencies: ["MediaCore"]),
         .testTarget(name: "MediaCoreTests", dependencies: ["MediaCore"]),
         .testTarget(name: "MPVTests", dependencies: ["MPVPlayback", "MediaCore"])

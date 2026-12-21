@@ -245,6 +245,7 @@ final class Library {
             guard shelf(for: film)?.downloads?[film.itemID]?.id == copy.id else { throw PlaybackIssue.missing }
             try copy.remove(in: directory)
             validatedDownloads.remove(copy.id)
+            journals[account.id]?.discardAcknowledgement(for: copy.id)
             libraries[account.id]?.downloads?[film.itemID] = nil
             downloadErrors[film.id] = nil
             try await persist(account.id)

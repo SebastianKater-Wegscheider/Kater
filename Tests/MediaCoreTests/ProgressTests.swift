@@ -41,12 +41,12 @@ private actor ProgressFixture: ProgressServer {
     }
 }
 
-private func sample(_ id: UUID) throws -> Ticket {
+private func sample(_ id: UUID, local: Bool = false) throws -> Ticket {
     let film = Film(
         id: id.uuidString + "/item", itemID: "item", title: "Test", series: nil, seriesID: nil,
         episode: nil, overview: "", position: 0, duration: 1500, imageID: nil, year: nil)
     return Ticket(
-        item: film, url: try #require(URL(string: "https://example.org/video?token=synthetic")),
+        item: film, url: local ? URL(fileURLWithPath: "/sample.mp4") : try #require(URL(string: "https://example.org/video?token=synthetic")),
         session: "test-session", mediaSource: "test-media", route: .direct, audio: [], captions: [],
         audioIndex: 1, captionIndex: 3)
 }
@@ -361,4 +361,52 @@ private func sample(_ id: UUID) throws -> Ticket {
     await history.flush()
     #expect(await server.events == [.play, .progress, .stop])
     #expect(history.positions.isEmpty)
+}
+
+@Test @MainActor func consecutiveDownloadedSessionsRespectRewindsAndOtherWriters() async throws {
+    let id = UUID(), copy = UUID(), server = ProgressFixture()
+    let history = ProgressJournal(server: server, accountID: id, vault: nil)
+    let ticket = try sample(id, local: true)
+    await server.move(to: 370)
+    let original = try await server.watchState("item")
+    for seconds in [1122, 1215, 800] {
+        history.recordOffline(ticket, seconds: Double(seconds), baseline: original, downloadID: copy)
+        try await history.retryPending()
+        #expect(history.positions.isEmpty)
+    }
+    await server.move(to: 980)
+    history.recordOffline(ticket, seconds: 1260, baseline: original, downloadID: copy)
+    try await history.retryPending()
+    let conflict = try #require(history.positions.first)
+    #expect(conflict.remote?.seconds == 980)
+    try await history.resolve(conflict, preferLocal: false)
+    history.recordOffline(ticket, seconds: 990, baseline: original, downloadID: copy)
+    try await history.retryPending()
+    #expect(history.positions.isEmpty)
+    #expect(await server.posted == [1122, 1215, 800, 990])
+}
+
+@Test @MainActor func downloadedPositionSurvivesDelayedAcknowledgement() async throws {
+    let id = UUID(), copy = UUID(), server = ProgressFixture()
+    let history = ProgressJournal(server: server, accountID: id, vault: nil)
+    let ticket = try sample(id, local: true)
+    let original = try await server.watchState("item")
+    await server.set(.stalled)
+    history.recordOffline(ticket, seconds: 180, baseline: original, downloadID: copy)
+    let first = Task { try await history.retryPending() }
+    for _ in 0..<100 where !(await server.stalled) { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(await server.stalled)
+    history.recordOffline(ticket, seconds: 400, baseline: original, downloadID: copy)
+    await server.set(.online)
+    try await first.value
+    #expect(history.positions.first?.local == 400)
+    try await history.retryPending()
+    #expect(history.positions.isEmpty)
+    #expect(await server.posted == [180, 400])
+    let old = try ProgressRecord(ticket: ticket, seconds: 20, baseline: original)
+    let legacy = try ProgressArchive.decode(JSONEncoder().encode(["item": old]))
+    #expect(legacy.pending["item"]?.seconds == 20)
+    let snapshot = ProgressArchive(acknowledged: [copy: original])
+    let restored = try ProgressArchive.decode(JSONEncoder().encode(snapshot))
+    #expect(restored.acknowledged[copy] == original)
 }

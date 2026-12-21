@@ -363,6 +363,7 @@ private struct EpisodeButton: View {
 struct BookEpisodes: View {
     let audio: Listening
     let id: AudiobookSeries.ID
+    @AppStorage(Listening.advanceKey) private var advance = false
 
     var body: some View {
         let group = audio.shelf.series.first { $0.id == id }
@@ -377,7 +378,7 @@ struct BookEpisodes: View {
                             #endif
                         EpisodeButton(audio: audio, book: book).padding(.bottom, 24)
                     }
-                    episodeCount(group.episodes.count).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    BookHeading(title: episodeCount(group.episodes.count), option: "Continue Automatically", enabled: $advance)
                         .padding(.bottom, 12)
                     ForEach(group.episodes) { book in
                         VStack(spacing: 0) {
@@ -742,6 +743,20 @@ private struct ListeningPlayer: View {
             if let remote = audio.session?.progress { choice("On the Server", remote) }
             Button("Cancel") { audio.stop() }
         } else if let session = audio.session {
+            if let next = audio.nextEpisode {
+                Button { audio.start(next) } label: {
+                    Label {
+                        VStack(alignment: .leading) {
+                            Text("Next Episode").font(.headline)
+                            if let number = next.series?.sequence {
+                                Text("\(Text("Episode \(number)")) · \(next.episodeTitle)").font(.subheadline)
+                            } else {
+                                Text(verbatim: next.episodeTitle).font(.subheadline)
+                            }
+                        }
+                    } icon: { Image(systemName: "forward.end.fill") }
+                }.buttonStyle(.borderedProminent).accessibilityIdentifier("listening.next")
+            }
             transport
             actions(session)
             if audio.saveIssue { Text("Couldn’t sync listening progress.").font(.footnote) }

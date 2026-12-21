@@ -2256,6 +2256,17 @@
         }
       }
     },
+    "Continue Automatically": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisch weiterhören"
+          }
+        }
+      }
+    },
     "Continue Listening": {
       "extractionState": "manual",
       "localizations": {

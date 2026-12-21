@@ -72,6 +72,12 @@ public struct AudiobookSeries: Identifiable, Sendable {
         }
     }
 
+    public func after(_ book: Audiobook) -> Audiobook? {
+        guard book.series?.id == id,
+              let index = episodes.firstIndex(where: { $0.id == book.id }),
+              episodes.indices.contains(index + 1) else { return nil }
+        return episodes[index + 1]
+    }
 }
 
 /// A projection of the playable recordings. Series never own playback state.

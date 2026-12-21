@@ -62,6 +62,13 @@ struct AudiobookTests {
         #expect(shelf.series.map(\.episodes.count) == [4, 1])
         let first = try #require(shelf.series.first)
         #expect(first.episodes.map(\.id) == ["a", "c", "b", "d"])
+        #expect(first.after(books[0])?.id == "c")
+        #expect(first.after(books[2])?.id == "b")
+        #expect(first.after(books[3]) == nil)
+        var sameID = books[0]
+        sameID.series = other.series
+        #expect(first.after(sameID) == nil)
+        #expect(first.after(other) == nil)
     }
 
     @Test func rejectExternalStreamsAndPreserveBasePaths() throws {
@@ -145,6 +152,7 @@ extension AudiobookTests {
         #expect(!episodes[4].hasCover)
         await #expect(throws: PlaybackIssue.self) { try await client.cover(episodes[4]) }
         #expect(catalogue.filter { $0.matches("wurzeln") } == [book])
+        #expect(group.after(book)?.series?.sequence == "212")
         #expect(episodes.first?.progress?.finished == true)
         let session = try await client.open(book)
         #expect(session.tracks.count == 2)

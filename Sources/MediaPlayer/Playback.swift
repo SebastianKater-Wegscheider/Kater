@@ -123,6 +123,7 @@ final class Playback {
     var owner: ((Film) -> Account?)?
     var markerIDs: ((Film) -> [String: String])?
     private var currentHistory: ProgressJournal?
+    private var localOriginal: OfflineCopy?
     private(set) var ready = false
     #if os(iOS)
         var firstPicture: ContinuousClock.Instant?
@@ -581,9 +582,13 @@ final class Playback {
 
     private var upcoming: Film? {
         guard case .film(let film, let account) = choice else { return nil }
-        if let queued = queue.items.first, owner?(queued) != nil { return queued }
-        if let queued = queue.first(for: account.id) { return queued }
-        return playingFromQueue ? nil : following?(film)
+        let queued = queue.items.first.flatMap { owner?($0) == nil ? nil : $0 } ?? queue.first(for: account.id)
+        guard let next = queued ?? (playingFromQueue ? nil : following?(film)) else { return nil }
+        #if !os(tvOS)
+            if let library, let source = library.account(for: next), library.failures[source.id] != nil,
+                library.matchingDownload(next, preferredSource: preferredVersion?(next)) == nil { return nil }
+        #endif
+        return next
     }
 
     #if os(tvOS)
@@ -795,6 +800,28 @@ final class Playback {
                 case .film(var film, let account):
                     guard let journal = history?(film), film.id.hasPrefix(account.id.uuidString + "/")
                     else { throw PlaybackIssue.rejected }
+                    #if !os(tvOS)
+                        if let library, library.account(for: film) == account, versionID == nil, !copyFallback,
+                            let copy = library.matchingDownload(film, preferredSource: version ?? preferredVersion?(film)),
+                            let file = try? await library.openDownload(copy),
+                            let local = try? await file.ticket(enableMPV: ViewingPreferences.enableMPV)
+                        {
+                            try Task.checkCancellation()
+                            guard library.matchingDownload(film, preferredSource: copy.source)?.id == copy.id
+                            else { throw PlaybackIssue.rejected }
+                            let tracks = preferences?(film)?.resolve(audio: local.audio, captions: local.captions)
+                            if tracks?.missing == true { fallback = "A saved track is unavailable. Check Audio & Subtitles." }
+                            localOriginal = copy
+                            currentHistory = journal
+                            ticket = local.selecting(
+                                audio: audio ?? tracks?.audio ?? local.audioIndex,
+                                captions: captions ?? tracks?.captions ?? local.captionIndex)
+                            position = seconds ?? file.item.position
+                            url = local.url
+                            break
+                        }
+                    #endif
+                    try Task.checkCancellation()
                     film.position = try await journal.startingPosition(film.itemID)
                     try Task.checkCancellation()
                     currentHistory = journal
@@ -1380,6 +1407,12 @@ final class Playback {
         if !restarting, let (session, title) = traktPlayback {
             session.observe(event, id: traktPlayID, title: title, seconds: position, duration: ticket.item.duration, paused: paused)
         }
+        if let localOriginal {
+            if event != .play && position.isFinite {
+                currentHistory?.recordOffline(ticket, seconds: max(0, position), baseline: localOriginal.baseline)
+            }
+            return
+        }
         if case .file(let file) = choice {
             if event != .play && position.isFinite {
                 let ended = ticket.item.duration > 0 && position + 0.5 >= ticket.item.duration
@@ -1674,6 +1707,7 @@ final class Playback {
         }
         traktPlayback = nil
         currentHistory = nil
+        localOriginal = nil
         #if os(iOS)
             controls.end()
         #endif

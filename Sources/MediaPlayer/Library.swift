@@ -221,12 +221,22 @@ final class Library {
             try await persist(account.id)
         }
 
+        func matchingDownload(_ film: Film, preferredSource: String?) -> OfflineCopy? {
+            guard !switching, let account = account(for: film), account.source == .jellyfin,
+                !editing.contains(account.id), let shelf = libraries[account.id],
+                shelf.hiddenTitles?.contains(film.titleItemID) != true,
+                let saved = shelf.downloads?[film.itemID], saved.matches(film, preferredSource: preferredSource)
+            else { return nil }
+            return saved
+        }
+
         func openDownload(_ copy: OfflineCopy) async throws -> FilePlayback {
             guard let account = account(for: copy.film),
                 let saved = shelf(for: copy.film)?.downloads?[copy.film.itemID], saved.id == copy.id,
                 let film = films.first(where: { $0.id == copy.film.id }) else { throw PlaybackIssue.missing }
             let folder = try await vault.downloadDirectory(account.id)
-            guard self.account(for: film) == account else { throw PlaybackIssue.rejected }
+            guard self.account(for: film) == account, matchingDownload(film, preferredSource: nil)?.id == saved.id
+            else { throw PlaybackIssue.rejected }
             return try FilePlayback(download: saved, directory: folder, film: film)
         }
     #endif

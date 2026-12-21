@@ -163,6 +163,24 @@ struct FileSourceTests {
         await #expect(throws: CancellationError.self) { try await cancelled.value }
     }
 
+    @Test func originalMatchesOnlyItsAccountAndEdition() {
+        func film(_ server: String, _ id: String) -> Film {
+            Film(id: server + "/" + id, itemID: id, title: "North", series: nil, seriesID: nil,
+                episode: nil, overview: "", position: 0, duration: 300, imageID: nil, year: nil)
+        }
+        let item = film("a", "42")
+        let state = WatchState(PlaybackPositionTicks: 0, LastPlayedDate: nil, PlayCount: 0, Played: false)
+        var copy = OfflineCopy(id: UUID(), film: item, bytes: 42, source: "original", container: "mp4",
+            revision: "v1", audio: [], captions: [], captionIndex: -1, baseline: state)
+        #expect(!copy.matches(item, preferredSource: nil))
+        copy.digest = Data(repeating: 1, count: 32)
+        #expect(copy.matches(item, preferredSource: nil))
+        #expect(copy.matches(item, preferredSource: "original"))
+        #expect(!copy.matches(item, preferredSource: "extended"))
+        #expect(!copy.matches(film("b", "42"), preferredSource: nil))
+        #expect(!copy.matches(film("a", "43"), preferredSource: nil))
+    }
+
     @Test func downloadedCopyRequiresVerifiedBytesAndFreeSpace() async throws {
         #expect(!DownloadWriter.hasSpace(remaining: 33_554_432, available: 33_554_432))
         #expect(DownloadWriter.hasSpace(remaining: 33_554_432, available: 67_108_864))

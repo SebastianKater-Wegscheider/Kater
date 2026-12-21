@@ -32,6 +32,13 @@ public struct OfflineCopy: Codable, Sendable, Identifiable {
     public var baseline: WatchState
     public var digest: Data?
 
+    /// Explicit version picks are server actions. Automatic playback must never
+    /// substitute an original from a different account, episode or edition.
+    public func matches(_ item: Film, preferredSource: String?) -> Bool {
+        film.id == item.id && film.itemID == item.itemID && digest?.count == 32
+            && (preferredSource == nil || preferredSource == source)
+    }
+
     public func file(in directory: URL) -> URL {
         directory.appending(component: id.uuidString).appendingPathExtension(container)
     }

@@ -1,6 +1,6 @@
 # Kater · One library across sources
 
-**Current milestone · 0.1.0 (44).** Prepare [private Alpha 1](ALPHA.md) with AVPlayer, mpv and SMB on all three app targets. Distribution is on hold. The [build 40 checklist](docs/PRIVATE-BETA.md) records an earlier AVPlayer trial.
+**Current milestone · 0.1.0 (44).** The first [Alpha 1](ALPHA.md) builds with AVPlayer, mpv and SMB are on TestFlight for iOS, tvOS and macOS. Public invitations are pending. The [build 40 checklist](docs/PRIVATE-BETA.md) records an earlier AVPlayer trial.
 
 The [GnuTLS 3.8.14 update](docs/PLAYBACK.md#gnutls-update-on-the-build-43-app-sources) passed all eight Mac playback comparisons. The next device checks must use the signed candidate with those libraries.
 
@@ -152,7 +152,7 @@ Follow the [Alpha 1 checklist](ALPHA.md#before-inviting-anyone) and the [hybrid 
 - [x] **I1** Define the release candidate’s scope. Document sign-in, search, playback, progress, offline operation and known limitations by service and platform. Compare the [feature list](https://firecore.com/infuse) and [release notes](https://firecore.com/releases). Keep a separate task for each remaining service. [Candidate scope](docs/CANDIDATE.md) records the service matrix, platform limits, comparison and individual follow-up tasks.
 - [ ] **I2** Test a fresh install and an in-place update with a disposable profile. Preserve sources, preferences, downloaded items and pending progress. Test the recovery path separately. For Alpha 1 run Jellyfin and live TV separately and together. Reserve the eight-connection scenario for wider integration testing.
 - [ ] **I3** Check the A4 player licence evidence, third-party notices, API rights, privacy declarations, credentials, permissions and actual network requests in the release build. Exclude real source addresses, accounts, private media and keys from the repository, reports and store images. [Archive checks](scripts/testflight.py) now include the app link scheme and known fixture, playlist and secret-file markers. Signed network and API approval reviews remain open.
-- [ ] **I4** Sign and verify all three hybrid archives from one clean commit. Match build numbers, app and library symbols, checksums and source packages. Verify installation, update and recovery without losing stored data. Development installs on iPhone and Apple TV used build 43. The TV install omitted Top Shelf.
+- [ ] **I4** Verify installation, update and recovery without losing stored data. The three signed TestFlight archives match [commit a7becee](https://github.com/SebastianKater-Wegscheider/Kater/tree/a7becee4ed26fd683215102ee8d74ca999742c3c). Build numbers, app and library symbols, checksums and source packages have been checked. Development installs on iPhone and Apple TV used build 43. The TV install omitted Top Shelf.
 - [ ] **I5** Run the A5 session through TestFlight with one invited tester. Reproduce issues using a sanitised report, fix them and repeat the affected checks. Provide a working, authorised test library and clear sign-in instructions for App Review.
 - [ ] **I6** Once approved for release, submit the verified platforms. Record questions and corrections. After publication check store installation, update, sign-in and first playback. Tag the tested revision with release notes.
 

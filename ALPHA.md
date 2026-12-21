@@ -1,10 +1,10 @@
 # The path to a private alpha
 
-**Alpha 1 · Draft · Distribution on hold**
+**Alpha 1 · Uploaded to TestFlight · Public invitations pending**
 
-Development version **0.1.0 (44)**. Choose the next available Apple build number when freezing the candidate. Reserve `0.1.0-alpha.1` for the revision that passes acceptance.
+We uploaded **0.1.0 (44)** from [commit a7becee](https://github.com/SebastianKater-Wegscheider/Kater/tree/a7becee4ed26fd683215102ee8d74ca999742c3c) for iOS, tvOS and macOS. Reserve `0.1.0-alpha.1` for the revision that passes acceptance.
 
-Keep the full [hybrid player](docs/HYBRID-TESTFLIGHT.md) on iPhone, iPad, Apple TV and Mac. The maintainer verifies the candidate first. After the [preparation checks](#before-inviting-anyone), invite one person privately through TestFlight. Keep public links off.
+Keep the full [hybrid player](docs/HYBRID-TESTFLIGHT.md) on iPhone, iPad, Apple TV and Mac. The maintainer verifies the candidate first. After the [preparation checks](#before-inviting-anyone), invite one person privately through TestFlight. Open the public beta only after the external build passes TestFlight App Review and the checks below are complete.
 
 [The manifesto](MANIFESTO.md) describes the whole product. For alpha, one evening should work end to end.
 
@@ -22,7 +22,7 @@ Other sources, file shares, downloads, audiobooks and optional services stay ava
 | --- | --- | --- |
 | Maintainer | Review the remaining dependencies and freeze a clean revision. Verify the [native build](docs/NATIVE-FROM-SOURCE.md) for all four platform and CPU combinations, repeat the eight Mac playback comparisons and check the matching source package. | Local comparison passed. Final candidate pending. |
 | Publisher | Confirm distribution rights for the linked libraries, codecs, patents, Apple terms and enabled services. Check notices, source delivery, privacy answers, actual network traffic and export declarations. | Open |
-| Release engineer | Verify the Apple team, bundle IDs, profiles and TV app group. Sign and verify all three [hybrid archives](docs/HYBRID-TESTFLIGHT.md) from the same commit, with matching symbols, build number and checksums. | Open |
+| Release engineer | Verify the Apple team, bundle IDs, profiles and TV app group. Sign and verify all three [hybrid archives](docs/HYBRID-TESTFLIGHT.md) from the same commit, with matching symbols, build number and checksums. | Verified for 0.1.0 (44) |
 | Maintainer | Run the [device checks](#5-decide-when-to-call-it-alpha) on that build, including fresh install, upgrade, recovery and a private report. Resolve any crash, leaked data, profile mix-up, lost progress or playback regression. | Open |
 
 Use the appropriate TestFlight group and complete any required beta review. Follow the [first invitation procedure](#scope-and-pacing) before widening access.
@@ -36,7 +36,7 @@ The [iPhone checks](docs/PLAYBACK.md#build-14-on-a-physical-iphone) cover changi
 | Area | Evidence to date | Still needed |
 | --- | --- | --- |
 | Design | The [latest walkthrough](design/FEATURE-JOURNEYS.md) covers 484 linked frames on four platforms. Title actions sit beside Play or Resume. Portrait playback on iPhone keeps controls clear of the picture. | Observe a first-time viewer and revise the flows they struggle with. |
-| App | Build 43 was installed with development signing on iPhone 16 and Apple TV. The TV build omitted Top Shelf. The [compact iPhone checks](docs/SIMULATORS.md#larger-text-and-contrast) cover the largest text setting with increased contrast in Simulator. | Check VoiceOver, focus, routes, lock-screen controls and Top Shelf privacy on signed hardware. |
+| App | Build 43 was installed with development signing on iPhone 16 and Apple TV. That development build omitted Top Shelf. The TestFlight archive includes it. The [compact iPhone checks](docs/SIMULATORS.md#larger-text-and-contrast) cover the largest text setting with increased contrast in Simulator. | Check VoiceOver, focus, routes, lock-screen controls and Top Shelf privacy on signed hardware. |
 | Native libraries | The [GnuTLS 3.8.14 update](docs/PLAYBACK.md#gnutls-update-on-the-build-43-app-sources) in `9c39616` includes GNU Libtasn1 4.21.0. All eight Mac comparisons matched both the previous hybrid and the original reference. | Repeat on the frozen candidate and verify playback on hardware. |
 | Hybrid playback | Nine automated, muted Apple TV runs completed in the earlier build 43 investigation. The 4K case used direct HEVC Main 10 with VideoToolbox. | Measure the first visible frame and listen for sync. Repeat early HD seeks during HDMI changes and compare dropped frames with stable output. |
 | Mac | The [viewing test](scripts/check-viewing.swift) exercised MP4 and MKV with the source-built player. It checked the toolbar, automatic advance, sleep timer, saved subtitles and timing after reopening. | Reopen Sources and Services & Privacy from the running app with an empty and a connected profile. Check keyboard focus, Back and window restoration. |
@@ -44,7 +44,7 @@ The [iPhone checks](docs/PLAYBACK.md#build-14-on-a-physical-iphone) cover changi
 | IPTV | The local M3U and Xtream provider supplies XMLTV, HLS and continuous TS. The iPhone guide includes a timeline, a programme search and a sample mode. Each simulator completed ten channel changes with no overlap. The iPad guide and playback ran in portrait and landscape. | Two live HLS stations played in a short hardware check. Verify continuous viewing and sound together for 30 minutes with an authorised provider. |
 | Audiobooks on iPhone | Two iOS Simulator runs with the [cover fix](Sources/MediaPlayer/SystemPlayback.swift) in `15b5251` verified background image requests, rapid changes, a book without a cover and Stop in Now Playing. | Repeat the [cover checks](ROADMAP.md#audiobook-covers-on-iphone) on a locked iPhone and change audio routes during playback. |
 | Background audio and CarPlay | iOS shares one player between the app and the CarPlay menu. iPhone and iPad simulators exercised background playback, Now Playing data and audio and video menu selections. | Verify actual controls, routes, vehicle permissions and display transitions. |
-| Delivery | All three targets offer an opt-in report. Public CI checks the separate AVPlayer archive. | Verify the signed hybrid, its source and symbols. Test installation by a second person. |
+| Delivery | All three targets offer an opt-in report. Public CI checks the separate AVPlayer archive. | The three signed hybrid archives match the same source revision, including the Libmpv symbols. Test installation by a second person. |
 
 ## 1. Design that evening in FigCraft
 
@@ -65,7 +65,7 @@ The first draft has 26 frames across five scenarios. A second FigCraft file adds
 
 - [x] Set up full [Xcode](https://developer.apple.com/support/xcode/) with iOS and tvOS runtimes and shared test schemes. Xcode 27.2 passed its first-launch check.
 - [x] Sign and launch on a physical iPhone with a Personal Team.
-- [x] Confirm development signing and deployment on a physical Apple TV with the hybrid player. Distribution signing and the TV extension remain open.
+- [x] Confirm development signing and deployment on a physical Apple TV with the hybrid player. Distribution signing and the TV extension were verified in the TestFlight archive. Hardware checks for Top Shelf remain open.
 - [x] Create SwiftUI app targets for iOS/iPadOS, macOS and tvOS. Share source clients, identifiers and playback state in Swift packages. Keep platform navigation, focus and presentation in the app targets.
 - [x] Build a tiny player with a source picker and a stop button. Start with AVPlayer and AVKit. Exercise a direct-play MP4, a multi-track MKV negotiated through [Jellyfin](https://jellyfin.org/docs/general/post-install/transcoding/), a known-good [HLS stream](https://developer.apple.com/streaming/) and an authorised continuous MPEG-TS channel over HTTP.
 - [ ] Compare authorised continuous TS with HLS. Measure the first picture, sound, recovery after interruption, energy use and track selection. Record which player handled the stream, any remux and any conversion. Test AirPlay separately for each player.

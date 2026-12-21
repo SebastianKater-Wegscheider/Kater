@@ -41,6 +41,29 @@ struct AudiobookTests {
         #expect(!book.hasCover)
     }
 
+    @Test func membershipIsScopedAndOldCataloguesRemainReadable() throws {
+        let old = Data(#"{"id":"old","title":"A","duration":20,"hasCover":false}"#.utf8)
+        #expect(try JSONDecoder().decode(Audiobook.self, from: old).series == nil)
+        let page = Data("""
+            {"total":6,"results":[
+             {"id":"a","media":{"metadata":{"title":"First","series":[{"id":"k","name":"Sea","sequence":"2"}]},"duration":2}},
+             {"id":"b","media":{"metadata":{"title":"Third","series":[{"id":"k","name":"Sea","sequence":10}]},"duration":50000}},
+             {"id":"c","media":{"metadata":{"title":"Second","series":[{"id":"k","name":"Sea","sequence":"3"}]},"duration":40}},
+             {"id":"d","media":{"metadata":{"title":"No number","series":[{"id":"k","name":"Sea"}]},"duration":60}},
+             {"id":"e","media":{"metadata":{"title":"Sea – Folge 4","seriesName":"Sea #4"},"duration":8}},
+             {"id":"f","media":{"metadata":{"title":"Book","series":false,"seriesName":2},"duration":60000}}]}
+            """.utf8)
+        let books = try Audiobookshelf.decodePage(page, library: "north").books
+        var other = try #require(Audiobookshelf.decodePage(page, library: "south").books.first)
+        other = Audiobook(id: "other", title: other.title, author: nil, narrator: nil,
+                          duration: other.duration, hasCover: false, series: other.series)
+        let shelf = AudiobookShelf(books: books + [other])
+        #expect(shelf.singles.map(\.id) == ["e", "f"])
+        #expect(shelf.series.map(\.episodes.count) == [4, 1])
+        let first = try #require(shelf.series.first)
+        #expect(first.episodes.map(\.id) == ["a", "c", "b", "d"])
+    }
+
     @Test func rejectExternalStreamsAndPreserveBasePaths() throws {
         for invalid in ["//outside.example/file.mp3", "https://outside.example/file.mp3",
                         "/s/../file.mp3", "/x/%2e%2e/file.mp3", "/file.mp3?token=private", "/file.mp3#fragment"] {
@@ -98,6 +121,42 @@ struct AudiobookTests {
 import AVFoundation
 
 extension AudiobookTests {
+    /// Start scripts/audiobookshelf-fixture.py --series on the Mac.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["KATER_AUDIOBOOK_SERIES"] == "1"))
+    func seriesAcrossCataloguePages() async throws {
+        let client = try await Audiobookshelf.login(address: "http://127.0.0.1:18796", username: "Alex", password: "listen")
+        let catalogue = try await client.catalogue()
+        let shelf = AudiobookShelf(books: catalogue)
+        #expect(catalogue.count == 238)
+        #expect(Set(catalogue.map(\.id)).count == 238)
+        #expect(shelf.singles.count == 2)
+        #expect(shelf.series.map(\.episodes.count).sorted() == [3, 4, 5, 7, 217])
+        let group = try #require(shelf.series.first { $0.name == "Hafenfunk" })
+        let episodes = group.episodes
+        #expect(episodes.compactMap { $0.series?.sequence } == (1...218).filter { $0 != 211 }.map(String.init))
+        let book = try #require(group.inProgress)
+        #expect(book.id == "ferry_210")
+        #expect(book.episodeTitle == "Wurzeln")
+        let first = try await client.cover(episodes[0])
+        let second = try await client.cover(episodes[1])
+        let resume = try await client.cover(book)
+        #expect(!first.isEmpty && !second.isEmpty && !resume.isEmpty)
+        #expect(Set([first, second, resume]).count == 3)
+        #expect(!episodes[4].hasCover)
+        await #expect(throws: PlaybackIssue.self) { try await client.cover(episodes[4]) }
+        #expect(catalogue.filter { $0.matches("wurzeln") } == [book])
+        #expect(episodes.first?.progress?.finished == true)
+        let session = try await client.open(book)
+        #expect(session.tracks.count == 2)
+        #expect(session.progress?.seconds == 97)
+        try await client.report(session, position: 151, listened: 2, close: true)
+        let refreshed = try await client.catalogue()
+        #expect(refreshed.first { $0.id == book.id }?.progress?.seconds == 151)
+        #expect(refreshed.first { $0.id == "ferry_212" }?.progress == nil)
+        #expect(refreshed.first { $0.id == "ferry_1" }?.progress?.finished == true)
+        await client.logout()
+    }
+
     /// Start scripts/audiobookshelf-fixture.py --rotate on the Mac.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["KATER_AUDIOBOOK_FIXTURE"] == "1"))
     func localPlaybackRoundTrip() async throws {
@@ -273,7 +332,8 @@ extension AudiobookTests {
                                            token: "fiction", refresh: nil)
         let client = Audiobookshelf(access)
         let book = Audiobook(id: "recording", title: "Test Recording", author: nil, narrator: nil,
-                             duration: 3600, hasCover: false)
+                             duration: 3600, hasCover: false,
+                             series: .init(id: .init(library: "library", series: "one"), name: "Test Series", sequence: "10"))
         _ = try await client.save(in: vault, books: [book])
         let point = ListeningCheckpoint(position: .init(seconds: 128, finished: false), baseline: nil,
                                         duration: 3600, pending: true)

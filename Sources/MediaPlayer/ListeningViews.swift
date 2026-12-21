@@ -33,6 +33,12 @@ struct BookCover: View {
     var preview: (any AudiobookProvider)?
     @State private var artwork: BookImage?
 
+    private struct Request: Equatable {
+        let connection: UUID?
+        let recording: String
+        let hasCover: Bool
+    }
+
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 6).fill(.secondary.opacity(0.14))
@@ -49,8 +55,9 @@ struct BookCover: View {
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .accessibilityHidden(true)
-        .task(id: book.id) {
+        .task(id: Request(connection: audio.connection?.connection, recording: book.id, hasCover: book.hasCover)) {
             artwork = nil
+            guard book.hasCover else { return }
             let image: BookImage?
             if let preview {
                 image = try? await BookImage(data: preview.cover(book))
@@ -69,8 +76,15 @@ private struct BookInfo: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(verbatim: book.title).font(prominent ? .title3.bold() : .headline)
-            if let author = book.author, !author.isEmpty {
+            if prominent, let series = book.series {
+                if let number = series.sequence {
+                    Text("\(series.name) · \(Text("Episode \(number)"))").font(.subheadline).foregroundStyle(.secondary)
+                } else {
+                    Text(verbatim: series.name).font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            Text(verbatim: prominent ? book.episodeTitle : book.title).font(prominent ? .title2.bold() : .headline)
+            if (!prominent || book.series == nil), let author = book.author, !author.isEmpty {
                 Text(verbatim: author).font(.subheadline).foregroundStyle(.secondary)
             }
             let start = min(book.progress?.resume ?? 0, book.duration)
@@ -84,7 +98,7 @@ private struct BookInfo: View {
             if start > 0 {
                 ProgressView(value: start, total: book.duration)
                     #if os(tvOS)
-                        .tint(.primary)
+                        .tint(.primary).background(.primary.opacity(0.18), in: Capsule())
                     #endif
                     .accessibilityLabel("Listening progress")
             }
@@ -98,12 +112,15 @@ private struct ListenButton: View {
     let audio: Listening
     let book: Audiobook
     @Environment(Playback.self) private var playback
+    var compact = false
+
     var body: some View {
+        let title: LocalizedStringKey = (book.progress?.resume ?? 0) > 0 ? "Continue Listening" : "Listen"
         Button {
             audio.start(book)
         } label: {
-            Text((book.progress?.resume ?? 0) > 0 ? "Continue Listening" : "Listen")
-                .font(.headline).frame(maxWidth: .infinity)
+            Label(title, systemImage: "play.fill")
+                .font(.headline).frame(maxWidth: compact ? nil : .infinity)
         }
         .buttonStyle(.borderedProminent).controlSize(.large)
         .disabled(playback.choice != nil)
@@ -111,9 +128,30 @@ private struct ListenButton: View {
     }
 }
 
+private struct BookDetail: View {
+    let audio: Listening
+    let book: Audiobook
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 22) {
+                BookCover(audio: audio, book: book, size: 212)
+                BookInfo(book: book, prominent: true)
+                if let narrator = book.narrator, !narrator.isEmpty {
+                    Text("Narrated by \(narrator)").frame(maxWidth: .infinity, alignment: .leading)
+                }
+                ListenButton(audio: audio, book: book)
+            }.padding(24)
+        }
+        .navigationTitle("Audiobook").listeningTitleStyle()
+    }
+}
+
 struct BookRows: View {
     let audio: Listening
     let books: [Audiobook]
+    var directEpisodes = false
+
     var body: some View {
         #if os(tvOS)
             let gap: CGFloat = 24
@@ -122,30 +160,242 @@ struct BookRows: View {
         #endif
         LazyVStack(spacing: gap) {
             ForEach(books) { book in
-                NavigationLink {
-                    ScrollView {
-                        VStack(spacing: 22) {
-                            BookCover(audio: audio, book: book, size: 212)
-                            BookInfo(book: book, prominent: true)
-                            if let narrator = book.narrator, !narrator.isEmpty {
-                                Text("Narrated by \(narrator)").frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            ListenButton(audio: audio, book: book)
-                        }.padding(24)
-                    }
-                    .navigationTitle("Audiobook").listeningTitleStyle()
-                } label: {
-                    HStack(spacing: 14) {
-                        BookCover(audio: audio, book: book, size: 70)
-                        BookInfo(book: book)
-                        Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
-                    }.padding(.vertical, 10).contentShape(Rectangle())
-                }.listeningRowStyle()
+                if directEpisodes, book.series != nil {
+                    EpisodeButton(audio: audio, book: book, showSeries: true)
+                } else {
+                    NavigationLink {
+                        BookDetail(audio: audio, book: book)
+                    } label: {
+                        HStack(spacing: 14) {
+                            BookCover(audio: audio, book: book, size: 70)
+                            BookInfo(book: book)
+                            Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
+                        }.padding(.vertical, 10).contentShape(Rectangle())
+                    }.listeningRowStyle()
+                }
                 #if !os(tvOS)
                     if book.id != books.last?.id { Divider().padding(.leading, 84) }
                 #endif
             }
         }
+    }
+}
+
+private func episodeCount(_ count: Int) -> Text {
+    count == 1 ? Text("1 episode") : Text("\(count) episodes")
+}
+
+private struct BookHeading: View {
+    let title: Text
+    let option: LocalizedStringKey
+    @Binding var enabled: Bool
+    @Environment(\.dynamicTypeSize) private var type
+    #if os(iOS)
+        @Environment(\.horizontalSizeClass) private var width
+    #endif
+
+    var body: some View {
+        HStack {
+            #if os(tvOS)
+                title.font(.title3.bold()).accessibilityAddTraits(.isHeader)
+            #else
+                title.font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            #endif
+            Spacer()
+            #if os(tvOS)
+                Button { enabled.toggle() } label: {
+                    if enabled { Label(option, systemImage: "checkmark") }
+                    else { Text(option) }
+                }
+                .font(.callout).accessibilityAddTraits(enabled ? .isSelected : [])
+            #elseif os(iOS)
+                if width == .compact || type.isAccessibilitySize {
+                    Menu {
+                        Toggle(option, isOn: $enabled)
+                    } label: {
+                        Label("Audiobook Options", systemImage: "ellipsis.circle")
+                            .labelStyle(.iconOnly).font(.title2).frame(minWidth: 44, minHeight: 44)
+                    }
+                } else {
+                    Toggle(option, isOn: $enabled).toggleStyle(.switch).fixedSize(horizontal: false, vertical: true)
+                }
+            #else
+                Toggle(option, isOn: $enabled).toggleStyle(.switch)
+            #endif
+        }
+    }
+}
+
+struct BookGrid: View {
+    let audio: Listening
+    let series: [AudiobookSeries]
+    let singles: [Audiobook]
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        #if os(tvOS)
+            let columns = Array(repeating: GridItem(.flexible(), spacing: TVLayout.gap, alignment: .top), count: 5)
+            let gap: CGFloat = 48
+        #else
+            let columns = [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 260 : 138), spacing: 18, alignment: .top)]
+            let gap: CGFloat = 24
+        #endif
+        LazyVGrid(columns: columns, alignment: .leading, spacing: gap) {
+            ForEach(series) { group in
+                if let book = group.episodes.first(where: \.hasCover) ?? group.episodes.first {
+                    tile(book, title: group.name, detail: summary(group)) {
+                        BookEpisodes(audio: audio, id: group.id)
+                    }
+                }
+            }
+            ForEach(singles) { book in
+                tile(book, title: book.title, detail: book.author.map { Text(verbatim: $0) }) {
+                    BookDetail(audio: audio, book: book)
+                }
+            }
+        }
+    }
+
+    private func summary(_ group: AudiobookSeries) -> Text {
+        let count = episodeCount(group.episodes.count)
+        if let number = group.inProgress?.series?.sequence {
+            return Text("\(count) · \(Text("Episode \(number)"))")
+        }
+        return count
+    }
+
+    private func tile<Destination: View>(_ book: Audiobook, title: String, detail: Text?,
+                                         @ViewBuilder destination: () -> Destination) -> some View {
+        let art = Color.clear.aspectRatio(1, contentMode: .fit).overlay {
+            GeometryReader { area in
+                BookCover(audio: audio, book: book, size: area.size.width)
+            }
+        }
+        let caption = VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: title).font(.headline)
+            detail?.font(.subheadline).foregroundStyle(.secondary)
+        }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+        #if os(tvOS)
+            return VStack(alignment: .leading, spacing: 28) {
+                NavigationLink(destination: destination, label: { art })
+                    .buttonStyle(.card)
+                    .buttonBorderShape(.roundedRectangle(radius: TVLayout.corner))
+                    .accessibilityLabel(Text(verbatim: title))
+                    .accessibilityValue(detail ?? Text(verbatim: ""))
+                caption.accessibilityHidden(true)
+            }
+        #else
+            return NavigationLink(destination: destination) {
+                VStack(alignment: .leading, spacing: 10) { art; caption }.contentShape(Rectangle())
+            }.buttonStyle(.plain)
+        #endif
+    }
+}
+
+private struct EpisodeButton: View {
+    let audio: Listening
+    let book: Audiobook
+    var showSeries = false
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.locale) private var locale
+    @Environment(Playback.self) private var playback
+
+    var body: some View {
+        #if os(tvOS)
+            let size: CGFloat = 96
+            let spacing: CGFloat = 22
+        #else
+            let size: CGFloat = 56
+            let spacing: CGFloat = 14
+        #endif
+        let layout = type.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: spacing))
+        Button {
+            audio.start(book)
+        } label: {
+            HStack(spacing: 8) {
+                layout {
+                    BookCover(audio: audio, book: book, size: size)
+                    details
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "play.fill").accessibilityHidden(true)
+            }
+            .padding(.vertical, 12).multilineTextAlignment(.leading).contentShape(Rectangle())
+        }
+        #if os(tvOS)
+            .buttonStyle(TVRowStyle(inset: 24, background: .clear))
+        #else
+            .buttonStyle(.plain)
+        #endif
+        .accessibilityHint("Listen")
+        .disabled(playback.choice != nil)
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if showSeries, let name = book.series?.name {
+                Text(verbatim: name).font(.subheadline).foregroundStyle(.secondary)
+            }
+            let duration = Duration.seconds(book.duration).formatted(
+                .units(allowed: [.hours, .minutes], width: .abbreviated, fractionalPart: .hide(rounded: .up)).locale(locale))
+            HStack {
+                if let number = book.series?.sequence {
+                    Text("\(Text("Episode \(number)")) · \(duration)")
+                } else { Text(verbatim: duration) }
+                if book.progress?.finished == true {
+                    Image(systemName: "checkmark.circle.fill").accessibilityLabel("Finished")
+                }
+            }.font(.subheadline).foregroundStyle(.secondary)
+            Text(verbatim: book.episodeTitle).font(.headline)
+            if let position = book.progress?.resume, position > 0 {
+                ProgressView(value: min(position, book.duration), total: book.duration)
+                    .accessibilityLabel("Listening progress").frame(maxWidth: 520)
+                    #if os(tvOS)
+                        .tint(.primary)
+                    #endif
+            }
+        }
+    }
+}
+
+struct BookEpisodes: View {
+    let audio: Listening
+    let id: AudiobookSeries.ID
+
+    var body: some View {
+        let group = audio.shelf.series.first { $0.id == id }
+        ScrollView {
+            if let group {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if let book = group.inProgress ?? group.lastPlayed {
+                        Text(book.progress?.finished == true ? "Last Played" : "Continue Listening")
+                            .font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                            #if os(tvOS)
+                                .padding(.bottom, 22)
+                            #endif
+                        EpisodeButton(audio: audio, book: book).padding(.bottom, 24)
+                    }
+                    episodeCount(group.episodes.count).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                        .padding(.bottom, 12)
+                    ForEach(group.episodes) { book in
+                        VStack(spacing: 0) {
+                            EpisodeButton(audio: audio, book: book)
+                            Divider()
+                        }
+                    }
+                }
+                #if os(tvOS)
+                    .padding(.horizontal, TVLayout.margin).padding(.vertical, 60)
+                #else
+                    .padding(20)
+                #endif
+            } else {
+                ContentUnavailableView("No audiobooks found", systemImage: "headphones")
+            }
+        }
+        .navigationTitle(Text(verbatim: group?.name ?? "")).listeningTitleStyle()
     }
 }
 
@@ -220,29 +470,64 @@ struct HomeListening: View {
 struct ListeningShelf: View {
     let audio: Listening
     @Environment(\.dynamicTypeSize) private var type
+    @AppStorage("browse.listening.individual") private var individual = false
+    #if os(iOS)
+        @Environment(\.horizontalSizeClass) private var width
+    #endif
+
+    @ViewBuilder private func resume(_ book: Audiobook) -> some View {
+        #if os(tvOS)
+            HStack(spacing: 52) {
+                BookCover(audio: audio, book: book, size: 252)
+                VStack(alignment: .leading, spacing: 34) {
+                    BookInfo(book: book, prominent: true)
+                    ListenButton(audio: audio, book: book, compact: true)
+                }.frame(maxWidth: 760, alignment: .leading)
+            }.padding(.bottom, 32)
+        #else
+            #if os(iOS)
+                let narrow = width == .compact || type.isAccessibilitySize
+            #else
+                let narrow = type.isAccessibilitySize
+            #endif
+            let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 20))
+            layout {
+                BookCover(audio: audio, book: book, size: narrow ? 108 : 152)
+                VStack(alignment: .leading, spacing: 16) {
+                    BookInfo(book: book, prominent: true)
+                    if !narrow { ListenButton(audio: audio, book: book, compact: true) }
+                }.frame(maxWidth: 490, alignment: .leading)
+            }
+            if narrow { ListenButton(audio: audio, book: book) }
+        #endif
+    }
+
     var body: some View {
-        let featured = audio.resumeBook
-        let others = audio.books.filter { $0.id != featured?.id && $0.id != audio.current?.id }
-        VStack(alignment: .leading, spacing: 16) {
+        let shelf = audio.shelf
+        #if os(tvOS)
+            let spacing: CGFloat = 40
+        #else
+            let spacing: CGFloat = 16
+        #endif
+        VStack(alignment: .leading, spacing: spacing) {
             if let issue = audio.catalogueIssue {
                 Text(LocalizedStringKey(issue.localizedDescription)).foregroundStyle(.secondary)
                 Button("Try Again") { Task { await audio.refresh(force: true) } }
             }
             if audio.saveIssue { Text("Couldn’t sync listening progress.").foregroundStyle(.secondary) }
-            if let featured {
-                Text("Last Played").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 16))
-                layout {
-                    BookCover(audio: audio, book: featured, size: 112)
-                    BookInfo(book: featured, prominent: true)
-                }
-                ListenButton(audio: audio, book: featured).padding(.bottom, 8)
+            if let featured = audio.resumeBook { resume(featured) }
+            if !shelf.series.isEmpty {
+                BookHeading(title: Text("Shelf"), option: "Show All Individually", enabled: $individual)
             }
-            if !others.isEmpty {
-                Text(featured == nil && audio.current == nil ? "Audiobooks" : "More Audiobooks")
-                    .font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                BookRows(audio: audio, books: others)
-            } else if audio.books.isEmpty {
+            if !individual && !shelf.series.isEmpty {
+                BookGrid(audio: audio, series: shelf.series, singles: shelf.singles)
+            } else if !audio.books.isEmpty {
+                #if os(tvOS)
+                    BookGrid(audio: audio, series: [], singles: audio.books)
+                #else
+                    BookRows(audio: audio, books: audio.books)
+                #endif
+            } else {
                 if audio.refreshing { ProgressView().frame(maxWidth: .infinity, minHeight: 180) }
                 else if audio.catalogueIssue == nil {
                     ContentUnavailableView {
@@ -251,10 +536,6 @@ struct ListeningShelf: View {
                         Button("Refresh") { Task { await audio.refresh(force: true) } }
                             .buttonStyle(.bordered).controlSize(.large)
                     }
-                }
-            } else if let book = audio.current {
-                Button { audio.expanded = true } label: {
-                    Label(book.title, systemImage: "headphones")
                 }
             }
         }.task { await audio.refresh() }
@@ -383,41 +664,22 @@ private struct ListeningPlayer: View {
         NavigationStack {
             GeometryReader { space in
                 ScrollView {
-                    VStack(spacing: 22) {
+                    Group {
                         #if os(tvOS)
-                            let coverHeight = space.size.height * 0.25
+                            HStack(spacing: 136) {
+                                cover(size: min(550, space.size.width * 0.32))
+                                VStack(spacing: 48) {
+                                    title
+                                    controls
+                                }.frame(width: min(860, space.size.width * 0.49))
+                            }
                         #else
-                            let coverHeight = space.size.height * 0.35
+                            VStack(spacing: 22) {
+                                cover(size: min(space.size.width * 0.68, max(120, space.size.height * 0.35)))
+                                title
+                                controls
+                            }
                         #endif
-                        BookCover(audio: audio, book: book, size: min(space.size.width * 0.68, max(120, coverHeight)))
-                            .id(audio.generation)
-                            .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
-                        VStack(spacing: 6) {
-                            Text(verbatim: book.title).font(.title.bold())
-                            if let author = book.author { Text(verbatim: author) }
-                            if let name = book.narrator, !name.isEmpty { Text("Narrated by \(name)").font(.subheadline) }
-                        }.multilineTextAlignment(.center)
-                        if let issue = audio.issue {
-                            Text(LocalizedStringKey(issue.localizedDescription)).multilineTextAlignment(.center)
-                            Button("Try Again") { audio.start(book) }.buttonStyle(.bordered).controlSize(.large)
-                            Button("Cancel") { audio.stop() }
-                        } else if let local = audio.conflict {
-                            Text("Where would you like to continue?")
-                            choice("On This Device", local.position)
-                            if let remote = audio.session?.progress { choice("On the Server", remote) }
-                            Button("Cancel") { audio.stop() }
-                        } else if let session = audio.session {
-                            transport
-                            actions(session)
-                            #if os(tvOS)
-                                Button("Stop Listening") { audio.stop() }
-                                    .accessibilityIdentifier("listening.stop")
-                            #endif
-                            if audio.saveIssue { Text("Couldn’t sync listening progress.").font(.footnote) }
-                        } else if audio.current != nil {
-                            ProgressView("Opening audiobook…")
-                            Button("Cancel") { audio.stop() }
-                        }
                     }
                     .padding(.horizontal, 28).padding(.vertical, 16)
                     .frame(maxWidth: .infinity, minHeight: space.size.height)
@@ -448,6 +710,47 @@ private struct ListeningPlayer: View {
         .tint(.white).preferredColorScheme(.dark)
     }
 
+    private func cover(size: CGFloat) -> some View {
+        BookCover(audio: audio, book: book, size: size)
+            .id(audio.generation)
+            .shadow(color: .black.opacity(0.18), radius: 16, y: 8)
+    }
+
+    private var title: some View {
+        VStack(spacing: 8) {
+            #if os(tvOS)
+                if let series = book.series, let number = series.sequence {
+                    Text("\(series.name) · \(Text("Episode \(number)"))").font(.callout).foregroundStyle(.secondary)
+                }
+                Text(verbatim: book.episodeTitle).font(.title.bold())
+            #else
+                Text(verbatim: book.title).font(.title.bold())
+            #endif
+            if let author = book.author { Text(verbatim: author) }
+            if let name = book.narrator, !name.isEmpty { Text("Narrated by \(name)").font(.subheadline) }
+        }.multilineTextAlignment(.center)
+    }
+
+    @ViewBuilder private var controls: some View {
+        if let issue = audio.issue {
+            Text(LocalizedStringKey(issue.localizedDescription)).multilineTextAlignment(.center)
+            Button("Try Again") { audio.start(book) }.buttonStyle(.bordered).controlSize(.large)
+            Button("Cancel") { audio.stop() }
+        } else if let local = audio.conflict {
+            Text("Where would you like to continue?")
+            choice("On This Device", local.position)
+            if let remote = audio.session?.progress { choice("On the Server", remote) }
+            Button("Cancel") { audio.stop() }
+        } else if let session = audio.session {
+            transport
+            actions(session)
+            if audio.saveIssue { Text("Couldn’t sync listening progress.").font(.footnote) }
+        } else if audio.current != nil {
+            ProgressView("Opening audiobook…")
+            Button("Cancel") { audio.stop() }
+        }
+    }
+
     private func choice(_ label: LocalizedStringKey, _ position: ListeningPosition) -> some View {
         Button { audio.begin(at: position.resume) } label: {
             HStack {
@@ -464,16 +767,19 @@ private struct ListeningPlayer: View {
         let end = audio.chapter?.end ?? audio.duration
         let time = scrubbing ?? audio.position
         VStack(spacing: 4) {
-            Group {
-                if let chapter = audio.chapter { chapterLabel(chapter, in: audio.session) }
-                else { Text("Whole Audiobook") }
-            }.font(.headline).multilineTextAlignment(.center)
             #if os(tvOS)
+                if let chapter = audio.chapter {
+                    chapterLabel(chapter, in: audio.session).font(.headline).multilineTextAlignment(.center).padding(.bottom, 12)
+                }
                 ProgressView(value: min(max(time - start, 0), end - start), total: end - start)
                     .progressViewStyle(.linear)
                     .accessibilityLabel("Playback position")
                     .accessibilityValue(timecode(time - start))
             #else
+                Group {
+                    if let chapter = audio.chapter { chapterLabel(chapter, in: audio.session) }
+                    else { Text("Whole Audiobook") }
+                }.font(.headline).multilineTextAlignment(.center)
                 Slider(value: Binding(get: { min(max(time, start), end) }, set: { scrubbing = $0 }),
                     in: start...end, onEditingChanged: { editing in
                         if !editing, let scrubbing { audio.seek(scrubbing); self.scrubbing = nil }
@@ -514,7 +820,7 @@ private struct ListeningPlayer: View {
             }.accessibilityLabel("Forward 30 seconds").accessibilityIdentifier("listening.forward")
         }
         #if os(tvOS)
-            .font(.title2)
+            .font(.title2).buttonStyle(.glass).buttonBorderShape(.circle)
         #else
             .font(.title).buttonStyle(.plain)
         #endif
@@ -523,7 +829,11 @@ private struct ListeningPlayer: View {
     private func rate(_ value: Float) -> String { value.formatted(.number.locale(locale)) + "×" }
 
     private func actions(_ session: ListeningSession) -> some View {
-        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 18)) : AnyLayout(HStackLayout())
+        #if os(tvOS)
+            let layout = HStackLayout(spacing: 36)
+        #else
+            let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 18)) : AnyLayout(HStackLayout())
+        #endif
         return layout {
             Menu {
                 Picker("Speed", selection: Binding(get: { audio.speed }, set: audio.changeSpeed)) {
@@ -532,18 +842,26 @@ private struct ListeningPlayer: View {
                     }
                 }
             } label: {
-                VStack(spacing: 10) {
-                    Text(verbatim: rate(audio.speed)).font(.title3.bold())
-                    Text("Speed")
-                }.frame(maxWidth: .infinity, minHeight: 54)
+                #if os(tvOS)
+                    Text(verbatim: rate(audio.speed)).accessibilityLabel("Speed").accessibilityValue(rate(audio.speed))
+                #else
+                    VStack(spacing: 10) {
+                        Text(verbatim: rate(audio.speed)).font(.title3.bold())
+                        Text("Speed")
+                    }.frame(maxWidth: .infinity, minHeight: 54)
+                #endif
             }.tint(audio.speed == 1 ? .white : .yellow)
             .accessibilityIdentifier("listening.speed")
             if !session.chapters.isEmpty {
                 Button { chapters = true } label: {
-                    VStack(spacing: 10) {
-                        Image(systemName: "list.bullet").font(.title2)
-                        Text("Chapters")
-                    }.frame(maxWidth: .infinity, minHeight: 54)
+                    #if os(tvOS)
+                        Label("Chapters", systemImage: "list.bullet").labelStyle(.iconOnly)
+                    #else
+                        VStack(spacing: 10) {
+                            Image(systemName: "list.bullet").font(.title2)
+                            Text("Chapters")
+                        }.frame(maxWidth: .infinity, minHeight: 54)
+                    #endif
                 }.accessibilityIdentifier("listening.chapters")
                 .sheet(isPresented: $chapters) {
                     NavigationStack {
@@ -578,16 +896,28 @@ private struct ListeningPlayer: View {
                     Button("\(minutes) min") { audio.sleepAfter(minutes) }
                 }
             } label: {
-                VStack(spacing: 10) {
-                    Image(systemName: "timer").font(.title2)
-                    if let end = audio.timerEnd { Text(end, style: .timer).monospacedDigit() }
-                    else if audio.chapterEnd != nil { Text("End of Chapter") }
-                    else { Text("Timer") }
-                }.frame(maxWidth: .infinity, minHeight: 54)
+                #if os(tvOS)
+                    if let end = audio.timerEnd { Text(end, style: .timer).monospacedDigit().frame(width: 132) }
+                    else { Label("Timer", systemImage: "timer").labelStyle(.iconOnly) }
+                #else
+                    VStack(spacing: 10) {
+                        Image(systemName: "timer").font(.title2)
+                        if let end = audio.timerEnd { Text(end, style: .timer).monospacedDigit() }
+                        else if audio.chapterEnd != nil { Text("End of Chapter") }
+                        else { Text("Timer") }
+                    }.frame(maxWidth: .infinity, minHeight: 54)
+                #endif
             }.tint(audio.timerEnd != nil || audio.chapterEnd != nil ? .yellow : .white)
             .accessibilityIdentifier("listening.timer")
+            #if os(tvOS)
+                Button { audio.stop() } label: {
+                    Label("Stop Listening", systemImage: "stop.fill").labelStyle(.iconOnly)
+                }.accessibilityIdentifier("listening.stop")
+            #endif
         }.font(.subheadline).padding(.vertical, 12)
-        #if os(macOS)
+        #if os(tvOS)
+            .buttonStyle(.glass).buttonBorderShape(.capsule)
+        #elseif os(macOS)
             .menuStyle(.borderlessButton)
         #endif
     }

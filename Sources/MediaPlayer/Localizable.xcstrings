@@ -925,6 +925,17 @@
         }
       }
     },
+    "Audiobook Options": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hörbuchoptionen"
+          }
+        }
+      }
+    },
     "Audiobooks": {
       "extractionState": "manual",
       "localizations": {
@@ -3187,6 +3198,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Folge"
+          }
+        }
+      }
+    },
+    "Episode %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folge %@"
           }
         }
       }
@@ -8548,6 +8570,17 @@
         }
       }
     },
+    "Shelf": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regal"
+          }
+        }
+      }
+    },
     "Shortcuts": {
       "extractionState": "manual",
       "localizations": {
@@ -8566,6 +8599,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ anzeigen"
+          }
+        }
+      }
+    },
+    "Show All Individually": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle einzeln anzeigen"
           }
         }
       }

@@ -596,7 +596,7 @@ struct Browse: View {
                     } else if let channel = featuredFavourite {
                         liveHeader(channel).padding(.top, 60)
                     }
-                } else if destination != .search {
+                } else if destination != .search && !(destination == .library && library.hasListening && library.films.isEmpty) {
                     Text(LocalizedStringKey(destination.rawValue)).font(.title.bold()).accessibilityAddTraits(.isHeader)
                 }
                 pendingPositions
@@ -917,11 +917,11 @@ struct Browse: View {
         } else if looking {
             ProgressView().centeredResult().accessibilityLabel("Searching…")
         } else {
-            let books = filtered ? [] : library.matchingBooks(term)
+            let (bookSeries, books) = filtered ? ([], []) : library.matchingBooks(term)
             let stations = scope.includes(.channels) ? stationResults.filter(\.nameMatch).map(\.channel) : []
             let shows = scope.includes(.programmes) ? stationResults.filter { !$0.shows.isEmpty } : []
             if stations.isEmpty && shows.isEmpty && mediaResults.titles.isEmpty && mediaResults.episodes.isEmpty
-                && mediaResults.people.isEmpty && books.isEmpty
+                && mediaResults.people.isEmpty && books.isEmpty && bookSeries.isEmpty
             {
                 ContentUnavailableView {
                     Label("No results for “\(term)”", systemImage: "magnifyingglass")
@@ -957,9 +957,12 @@ struct Browse: View {
                     }
                 }
             }
-            if !books.isEmpty {
+            if !books.isEmpty || !bookSeries.isEmpty {
                 heading("Audiobooks")
-                BookRows(audio: library.listening, books: Array(books.prefix(limit)))
+                if !bookSeries.isEmpty {
+                    BookGrid(audio: library.listening, series: Array(bookSeries.prefix(limit)), singles: [])
+                }
+                BookRows(audio: library.listening, books: Array(books.prefix(limit)), directEpisodes: true)
             }
             if !stations.isEmpty {
                 heading("Live TV")
@@ -1005,7 +1008,7 @@ struct Browse: View {
             }
             if [
                 stations.count, shows.count, mediaResults.people.count, mediaResults.titles.count,
-                mediaResults.episodes.count, books.count,
+                mediaResults.episodes.count, books.count, bookSeries.count,
             ].contains(where: { $0 > limit }) {
                 Button("Show More") { limit += 60 }
             }

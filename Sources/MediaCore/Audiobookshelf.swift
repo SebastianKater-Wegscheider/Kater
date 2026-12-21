@@ -123,11 +123,66 @@ public actor Audiobookshelf: AudiobookProvider {
         struct Library: Decodable { let id: String; let mediaType: String }
         let libraries: [Library]
     }
+    private struct SeriesReference: Decodable {
+        let id, name: String
+        let sequence: String?
+
+        private enum CodingKeys: CodingKey { case id, name, sequence }
+
+        init(from decoder: Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            id = try fields.decode(String.self, forKey: .id)
+            name = try fields.decode(String.self, forKey: .name)
+            sequence = (try? fields.decode(String.self, forKey: .sequence)) ??
+                (try? fields.decode(Decimal.self, forKey: .sequence)).map { String(describing: $0) }
+        }
+    }
+
+    private struct GroupPage: Decodable {
+        struct Item: Decodable {
+            struct Group: Decodable {
+                let id, name: String
+                let libraryItemIds: [String]
+            }
+            let collapsedSeries: Group?
+        }
+        let total: Int
+        let results: [Item]
+    }
+
     private struct Page: Decodable {
         struct Item: Decodable {
             struct Media: Decodable {
                 struct Metadata: Decodable {
-                    let title, authorName, narratorName: String?
+                    let title, authorName, narratorName, seriesName: String?
+                    let series: [SeriesReference]?
+
+                    private enum CodingKeys: CodingKey { case title, authorName, narratorName, seriesName, series }
+
+                    init(from decoder: Decoder) throws {
+                        let fields = try decoder.container(keyedBy: CodingKeys.self)
+                        title = try fields.decodeIfPresent(String.self, forKey: .title)
+                        authorName = try fields.decodeIfPresent(String.self, forKey: .authorName)
+                        narratorName = try fields.decodeIfPresent(String.self, forKey: .narratorName)
+                        seriesName = try? fields.decode(String.self, forKey: .seriesName)
+                        series = try? fields.decode([SeriesReference].self, forKey: .series)
+                    }
+
+                    func membership(in library: String, group: AudiobookSeries.Membership?) -> AudiobookSeries.Membership? {
+                        let references = series?.filter { valid($0.id) && !$0.name.isEmpty }
+                        let reference = references?.first { $0.id == group?.id.series } ?? references?.first
+                        guard let name = reference?.name ?? group?.name,
+                              let id = reference?.id ?? group?.id.series else { return nil }
+                        // Minified items carry "Name #210". Only use the suffix after an ID-based match.
+                        let prefix = name + " #"
+                        var sequence = reference?.sequence
+                        if sequence == nil, let seriesName, seriesName.hasPrefix(prefix) {
+                            sequence = String(seriesName.dropFirst(prefix.count))
+                        }
+                        sequence = sequence?.trimmingCharacters(in: .whitespacesAndNewlines)
+                        return .init(id: .init(library: library, series: id), name: name,
+                                     sequence: sequence?.isEmpty == true ? nil : sequence)
+                    }
                 }
                 let metadata: Metadata
                 let numAudioFiles: Int?
@@ -162,7 +217,7 @@ public actor Audiobookshelf: AudiobookProvider {
         !id.isEmpty && id.utf8.count <= 256 && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_".contains($0)) }
     }
 
-    static func decodePage(_ data: Data) throws -> (books: [Audiobook], total: Int, received: Int) {
+    static func decodePage(_ data: Data, library: String = "", groups: [String: AudiobookSeries.Membership] = [:]) throws -> (books: [Audiobook], total: Int, received: Int) {
         let page = try JSONDecoder().decode(Page.self, from: data)
         let books = page.results.compactMap { item -> Audiobook? in
             guard valid(item.id), item.mediaType == nil || item.mediaType == "book",
@@ -170,9 +225,39 @@ public actor Audiobookshelf: AudiobookProvider {
                   (media.numAudioFiles ?? 1) > 0, let duration = media.duration, duration > 0, duration < 1e9,
                   let title = media.metadata.title, !title.isEmpty else { return nil }
             return Audiobook(id: item.id, title: title, author: media.metadata.authorName,
-                             narrator: media.metadata.narratorName, duration: duration, hasCover: media.coverPath != nil)
+                             narrator: media.metadata.narratorName, duration: duration, hasCover: media.coverPath != nil,
+                             series: media.metadata.membership(in: library, group: groups[item.id]))
         }
         return (books, page.total, page.results.count)
+    }
+
+    private func items(in library: String, collapsed: Bool,
+                       consume: (Data) throws -> (received: Int, total: Int)) async throws {
+        var seen = 0
+        for page in 0..<5000 {
+            try Task.checkCancellation()
+            var query = ["limit": "200", "page": String(page), "minified": "1", "sort": "media.metadata.title"]
+            if collapsed { query["collapseseries"] = "1" }
+            let result = try consume(await api("libraries/\(library)/items", query: query))
+            seen += result.received
+            if result.received == 0 || seen >= result.total { return }
+        }
+        throw PlaybackIssue.invalidData
+    }
+
+    private func memberships(in library: String) async throws -> [String: AudiobookSeries.Membership] {
+        var groups = [String: AudiobookSeries.Membership]()
+        try await items(in: library, collapsed: true) { data in
+            let page = try decoder.decode(GroupPage.self, from: data)
+            for item in page.results {
+                guard let group = item.collapsedSeries, Self.valid(group.id), !group.name.isEmpty else { continue }
+                let membership = AudiobookSeries.Membership(id: .init(library: library, series: group.id),
+                                                           name: group.name, sequence: nil)
+                for id in group.libraryItemIds where groups[id] == nil { groups[id] = membership }
+            }
+            return (page.results.count, page.total)
+        }
+        return groups
     }
 
     public func catalogue() async throws -> [Audiobook] {
@@ -180,18 +265,13 @@ public actor Audiobookshelf: AudiobookProvider {
         var books: [Audiobook] = []
         var ids = Set<String>()
         for library in libraries where library.mediaType == "book" && Self.valid(library.id) {
-            var page = 0, seen = 0
-            repeat {
-                try Task.checkCancellation()
-                let result = try Self.decodePage(await api("libraries/\(library.id)/items", query: [
-                    "limit": "200", "page": String(page), "minified": "1", "sort": "media.metadata.title"
-                ]))
+            // Older servers can reject grouping. The complete catalogue still works independently.
+            let groups = (try? await memberships(in: library.id)) ?? [:]
+            try await items(in: library.id, collapsed: false) { data in
+                let result = try Self.decodePage(data, library: library.id, groups: groups)
                 books += result.books.filter { ids.insert($0.id).inserted }
-                seen += result.received
-                guard result.received > 0, seen < result.total else { break }
-                page += 1
-                guard page < 5000 else { throw PlaybackIssue.invalidData }
-            } while true
+                return (result.received, result.total)
+            }
         }
         guard !books.isEmpty else { return [] }
         let me: User

@@ -31,9 +31,10 @@
     /// logos. tvOS supplies focus movement, the remote click and accessibility.
     struct TVRowStyle: ButtonStyle {
         var inset: CGFloat = 0
+        var background: Color = Color(white: 0.145)
 
         func makeBody(configuration: Configuration) -> some View {
-            Row(configuration: configuration, inset: inset)
+            Row(configuration: configuration, inset: inset, background: background)
         }
 
         private struct Row: View {
@@ -42,6 +43,7 @@
             @Environment(\.colorSchemeContrast) private var contrast
             let configuration: Configuration
             let inset: CGFloat
+            let background: Color
 
             var body: some View {
                 let shape = RoundedRectangle(cornerRadius: TVLayout.corner, style: .continuous)
@@ -50,7 +52,7 @@
                     .padding(.vertical, inset == 0 ? 0 : 14)
                     .foregroundStyle(focused ? Color.black : Color.white)
                     .environment(\.colorScheme, focused ? .light : .dark)
-                    .background(focused ? Color.white : Color(white: 0.145), in: shape)
+                    .background(focused ? Color.white : background, in: shape)
                     .overlay { if contrast == .increased { shape.strokeBorder(.white.opacity(0.7), lineWidth: 2) } }
                     .contentShape(shape)
                     .scaleEffect(reduceMotion ? 1 : configuration.isPressed ? 0.985 : focused ? 1.018 : 1)

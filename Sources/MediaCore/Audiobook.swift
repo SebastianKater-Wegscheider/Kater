@@ -12,6 +12,19 @@ public struct Audiobook: Codable, Identifiable, Equatable, Sendable {
     public let duration: Double
     public let hasCover: Bool
     public var progress: ListeningPosition?
+    public var series: AudiobookSeries.Membership?
+
+    /// Only remove a redundant prefix when it agrees with the provider's metadata.
+    public var episodeTitle: String {
+        guard let series, let number = series.sequence else { return title }
+        for label in ["Folge", "Episode"] {
+            let prefix = "\(series.name) – \(label) \(number) – "
+            if title.hasPrefix(prefix), title.count > prefix.count {
+                return String(title.dropFirst(prefix.count))
+            }
+        }
+        return title
+    }
 
     public func matches(_ text: String) -> Bool {
         [title, author, narrator].compactMap { $0 }.contains { $0.localizedStandardContains(text) }
@@ -22,6 +35,75 @@ public struct Audiobook: Codable, Identifiable, Equatable, Sendable {
             guard let position = book.progress else { return false }
             return position.resume > 0 && position.resume < book.duration
         }.max { ($0.progress?.updated ?? .distantPast) < ($1.progress?.updated ?? .distantPast) }
+    }
+}
+
+public struct AudiobookSeries: Identifiable, Sendable {
+    public struct ID: Hashable, Codable, Sendable {
+        public let library: String
+        public let series: String
+
+        public init(library: String, series: String) {
+            self.library = library
+            self.series = series
+        }
+    }
+
+    public struct Membership: Codable, Equatable, Sendable {
+        public let id: ID
+        public let name: String
+        public let sequence: String?
+
+        public init(id: ID, name: String, sequence: String?) {
+            self.id = id
+            self.name = name
+            self.sequence = sequence
+        }
+    }
+
+    public let id: ID
+    public let name: String
+    public let episodes: [Audiobook]
+    public let inProgress: Audiobook?
+
+    public var lastPlayed: Audiobook? {
+        episodes.lazy.filter { $0.progress != nil }.max {
+            ($0.progress?.updated ?? .distantPast) < ($1.progress?.updated ?? .distantPast)
+        }
+    }
+
+}
+
+/// A projection of the playable recordings. Series never own playback state.
+public struct AudiobookShelf: Sendable {
+    public let series: [AudiobookSeries]
+    public let singles: [Audiobook]
+
+    public init(books: [Audiobook]) {
+        let groups = Dictionary(grouping: books, by: { $0.series?.id })
+        singles = groups[nil] ?? []
+        series = groups.compactMap { key, members -> AudiobookSeries? in
+            guard let key, let name = members.first?.series?.name else { return nil }
+            return AudiobookSeries(id: key, name: name, episodes: members.sorted(by: Self.precedes),
+                                   inProgress: Audiobook.lastInProgress(in: members))
+        }.sorted {
+            if $0.name != $1.name { return $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            if $0.id.library != $1.id.library { return $0.id.library < $1.id.library }
+            return $0.id.series < $1.id.series
+        }
+    }
+
+    private static func precedes(_ a: Audiobook, _ b: Audiobook) -> Bool {
+        switch (a.series?.sequence, b.series?.sequence) {
+        case let (lhs?, rhs?):
+            let order = lhs.compare(rhs, options: .numeric)
+            if order != .orderedSame { return order == .orderedAscending }
+        case (_?, nil): return true
+        case (nil, _?): return false
+        default: break
+        }
+        let order = a.title.localizedStandardCompare(b.title)
+        return order == .orderedSame ? a.id < b.id : order == .orderedAscending
     }
 }
 

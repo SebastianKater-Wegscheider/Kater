@@ -142,6 +142,13 @@ final class Listening {
         return BookImage(data: bytes)
     }
 
+    static let advanceKey = "playback.listening.advance"
+
+    var nextEpisode: Audiobook? {
+        guard let current, let session, position >= session.duration, let id = current.series?.id else { return nil }
+        return shelf.series.first { $0.id == id }?.after(current)
+    }
+
     private(set) var current: Audiobook?
     var expanded = false
     private(set) var session: ListeningSession?
@@ -312,6 +319,14 @@ final class Listening {
                 case .boundary, .finished:
                     ticker = nil
                     queue.player.pause()
+                    // A sleep boundary always wins, even at the end of the last chapter.
+                    if case .finished = sample, timerEnd == nil, chapterEnd == nil,
+                       defaults?.bool(forKey: Self.advanceKey) == true, let nextEpisode {
+                        let presented = expanded
+                        start(nextEpisode)
+                        expanded = presented
+                        return
+                    }
                     cancelTimer()
                     pause()
                     return

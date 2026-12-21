@@ -166,7 +166,7 @@ public struct ListeningSession: Sendable {
         let size: Int64?
     }
 
-    public struct Chapter: Identifiable, Sendable {
+    public struct Chapter: Identifiable, Sendable, Decodable, Equatable {
         public var id: Double { start }
         public let start: Double
         public let end: Double
@@ -192,10 +192,15 @@ public struct ListeningSession: Sendable {
         self.tracks = tracks
         self.duration = cursor
         self.progress = progress
-        // Bad or absent chapter tags must not prevent listening to the recording.
+        self.chapters = Self.validChapters(chapters, duration: cursor)
+    }
+
+    // Both the detail page and the player use the book clock and unique start times.
+    static func validChapters(_ chapters: [Chapter], duration: Double) -> [Chapter] {
         var lastEnd = 0.0
-        self.chapters = chapters.filter { chapter in
-            guard chapter.start >= lastEnd, chapter.end > chapter.start, chapter.end <= cursor + 0.25 else { return false }
+        return chapters.filter { chapter in
+            guard chapter.start >= lastEnd, chapter.start < duration,
+                  chapter.end > chapter.start, chapter.end <= duration + 0.25 else { return false }
             lastEnd = chapter.end
             return true
         }

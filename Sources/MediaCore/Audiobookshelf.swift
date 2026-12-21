@@ -291,6 +291,34 @@ public actor Audiobookshelf: AudiobookProvider {
         return try await authorized { try await HTTP.image(url, authorization: $0, limit: 3 * 1024 * 1024) }
     }
 
+    // A malformed tag must not discard the other chapters or block playback.
+    private struct ChapterList: Decodable {
+        var values: [ListeningSession.Chapter] = []
+
+        init(from decoder: Decoder) throws {
+            guard var list = try? decoder.unkeyedContainer() else { return }
+            while !list.isAtEnd {
+                let entry = try list.superDecoder()
+                if let chapter = try? ListeningSession.Chapter(from: entry) { values.append(chapter) }
+            }
+        }
+    }
+
+    static func decodeChapters(_ data: Data, duration: Double) throws -> [ListeningSession.Chapter] {
+        struct Item: Decodable {
+            struct Media: Decodable { let chapters: ChapterList? }
+            let media: Media
+        }
+        let media = try JSONDecoder().decode(Item.self, from: data).media
+        return ListeningSession.validChapters(media.chapters?.values ?? [], duration: duration)
+    }
+
+    /// Browsing a book must never open a playback session or change its position.
+    public func chapters(for book: Audiobook) async throws -> [ListeningSession.Chapter] {
+        guard Self.valid(book.id) else { throw PlaybackIssue.invalidData }
+        return try Self.decodeChapters(await api("items/\(book.id)"), duration: book.duration)
+    }
+
     private struct Response: Decodable {
         struct Track: Decodable {
             struct Metadata: Decodable {
@@ -303,10 +331,9 @@ public actor Audiobookshelf: AudiobookProvider {
             let contentUrl: String
             let metadata: Metadata?
         }
-        struct Chapter: Decodable { let start, end: Double; let title: String? }
         let id: String
         let audioTracks: [Track]
-        let chapters: [Chapter]?
+        let chapters: ChapterList?
         let startTime: Double?
         let playMethod: Int?
     }
@@ -344,7 +371,7 @@ public actor Audiobookshelf: AudiobookProvider {
             return ListeningSession.Track(offset: track.startOffset, duration: track.duration,
                 file: RemoteFile(client: self, url: url), filename: "track." + ext, size: track.metadata?.size)
         }
-        let chapters = (response.chapters ?? []).map { ListeningSession.Chapter(start: $0.start, end: $0.end, title: $0.title) }
+        let chapters = response.chapters?.values ?? []
         let start = response.startTime ?? 0
         let remote = progress ?? (start > 0 ? ListeningPosition(seconds: start, finished: false) : nil)
         return try ListeningSession(id: response.id, tracks: tracks, chapters: chapters, progress: remote)

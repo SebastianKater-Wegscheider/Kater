@@ -55,6 +55,13 @@ positions = {}
 expired = False
 
 
+def chapters(book):
+    if book != "ferry":
+        return []
+    return [dict(start=0, end=90, title="Am Kai"), dict(start=90, end=150, title="Nebelbank"),
+            dict(start=150, end=240, title="Morgenrot")]
+
+
 def series_artwork(item):
     """Make it visible when several episode rows use the same series cover."""
     if item == "ferry_5" or item.startswith("sea_"):
@@ -156,6 +163,8 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/me/progress/"):
             entry = positions.get(path.split("/")[-1])
             return self.send(entry or {}, 200 if entry else 404)
+        if match := re.fullmatch(r"/api/items/(\w+)", path):
+            return self.send(dict(id=match[1], media=dict(chapters=chapters(match[1]))))
         if match := re.fullmatch(r"/api/items/(\w+)/cover", path):
             key = series_artwork(match[1]) if args.series else match[1]
             if args.covers and key in {row[0] for row in BOOKS} and (args.covers / f"{key}.png").is_file():
@@ -174,10 +183,8 @@ class Handler(BaseHTTPRequestHandler):
                 # Opaque URL, no server chapters. Read the actual QuickTime chapter track.
                 tracks = [dict(startOffset=0, duration=240, contentUrl=f"/api/items/{book}/file/0",
                                mimeType="audio/x-m4b", metadata=dict(size=len(singles[book])))]
-            chapters = [dict(start=0, end=90, title="Am Kai"), dict(start=90, end=150, title="Nebelbank"),
-                        dict(start=150, end=240, title="Morgenrot")] if book == "ferry" else []
             expired = args.rotate
-            return self.send(dict(id=session, playMethod=0, audioTracks=tracks, chapters=chapters))
+            return self.send(dict(id=session, playMethod=0, audioTracks=tracks, chapters=chapters(book)))
         if match := re.fullmatch(r"/api/items/(\w+)/file/[01]", path):
             payload = singles.get(match[1], TRACK)
             kind = "audio/mp4" if match[1] in singles else "audio/wav"

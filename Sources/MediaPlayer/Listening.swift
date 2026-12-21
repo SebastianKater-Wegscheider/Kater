@@ -142,6 +142,11 @@ final class Listening {
         return BookImage(data: bytes)
     }
 
+    func chapters(for book: Audiobook) async throws -> [ListeningSession.Chapter] {
+        guard enabled, let client = connection?.client else { throw PlaybackIssue.offline }
+        return try await client.chapters(for: book)
+    }
+
     static let advanceKey = "playback.listening.advance"
 
     var nextEpisode: Audiobook? {
@@ -166,6 +171,7 @@ final class Listening {
     private var baseline: ListeningPosition?
     private var queue: ListeningQueue?
     private var chapterRead: Task<Void, Never>?
+    private var requestedChapter: ListeningSession.Chapter?
     private var listened = 0.0
     private var started = false
     private(set) var generation = UUID()
@@ -180,15 +186,33 @@ final class Listening {
         return player?.rate ?? 0
     }
 
-    func start(_ book: Audiobook) {
+    func retry() {
+        guard let current, issue != nil else { return }
+        start(current, at: requestedChapter)
+    }
+
+    func start(_ book: Audiobook, at chapter: ListeningSession.Chapter? = nil) {
         guard enabled, let provider else { return }
         if current?.id == book.id, issue == nil {
             expanded = true
-            if !playing, conflict == nil { play() }
+            if let chapter {
+                requestedChapter = chapter
+                guard let session else { return } // The pending open will pick up the selection.
+                guard chapter.start < session.duration else { return }
+                if conflict != nil {
+                    begin(at: chapter.start)
+                } else {
+                    seek(chapter.start)
+                    if !playing { play() }
+                }
+            } else if !playing, conflict == nil {
+                play()
+            }
             return
         }
         stop()
         current = book
+        requestedChapter = chapter
         expanded = true
         loading = true
         let request = generation
@@ -203,6 +227,12 @@ final class Listening {
                 }
                 session = opened
                 baseline = opened.progress
+                // A chapter tap explicitly chooses a position. Ordinary resume still
+                // reconciles progress from this device and the server below.
+                if let requestedChapter, requestedChapter.start < opened.duration {
+                    begin(at: requestedChapter.start)
+                    return
+                }
                 let local = checkpoints[book.id]
                 let choice = local?.choice(remote: opened.progress, duration: opened.duration) ?? .server
                 if choice == .ask {
@@ -275,6 +305,7 @@ final class Listening {
             do {
                 try await queue.seek(to: target, stoppingAt: chapterEnd)
                 try Task.checkCancellation()
+                requestedChapter = nil
                 loading = false
                 started = true
                 if playing { queue.player.playImmediately(atRate: speed) }
@@ -477,6 +508,7 @@ final class Listening {
             #endif
         }
         current = nil
+        requestedChapter = nil
         session = nil
         issue = nil
         conflict = nil

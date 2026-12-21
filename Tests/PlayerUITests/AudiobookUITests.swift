@@ -108,6 +108,18 @@ final class AudiobookUITests: XCTestCase {
         tap(button("enable"))
         XCTAssertTrue(button("play").wait(for: \.isHittable, toEqual: true, timeout: 30))
         capture("Library")
+        if phone {
+            let book = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Die letzte Fähre")).firstMatch
+            tap(book)
+            let current = button("chapter.2")
+            XCTAssertTrue(current.waitForExistence(timeout: 20))
+            XCTAssertTrue(current.isSelected)
+            XCTAssertTrue(button("chapter.3").label.contains("Morgenrot"))
+            XCTAssertFalse(button("expand").exists)
+            capture("Book chapters")
+            tap(app.navigationBars.buttons.firstMatch)
+            XCTAssertTrue(current.waitForNonExistence(timeout: 10))
+        }
         tap(button("play"))
         XCTAssertTrue(button("toggle").waitForExistence(timeout: 40))
         capture("Player")

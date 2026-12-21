@@ -1420,6 +1420,17 @@
         }
       }
     },
+    "Chapters unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapitel nicht verfügbar"
+          }
+        }
+      }
+    },
     "Check": {
       "extractionState": "manual",
       "localizations": {
@@ -4628,6 +4639,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Freigaben werden geladen …"
+          }
+        }
+      }
+    },
+    "Loading chapters…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapitel werden geladen …"
           }
         }
       }

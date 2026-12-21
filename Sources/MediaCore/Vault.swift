@@ -291,22 +291,22 @@ public actor Vault {
         return entry.key
     }
 
-    func progress(_ id: UUID) throws -> [String: ProgressRecord] {
+    func progress(_ id: UUID) throws -> ProgressArchive {
         let secret = try serverKey(id)
         let url = cache(id).appendingPathExtension("progress")
-        guard FileManager.default.fileExists(atPath: url.path) else { return [:] }
+        guard FileManager.default.fileExists(atPath: url.path) else { return ProgressArchive() }
         let box = try AES.GCM.SealedBox(combined: Data(contentsOf: url))
         let clear = try AES.GCM.open(box, using: SymmetricKey(data: secret), authenticating: Data(id.uuidString.utf8))
-        return try JSONDecoder().decode([String: ProgressRecord].self, from: clear)
+        return try ProgressArchive.decode(clear)
     }
 
-    func saveProgress(_ records: [String: ProgressRecord], accountID id: UUID) throws {
+    func saveProgress(_ records: ProgressArchive, accountID id: UUID) throws {
         try write(records, id: id, key: serverKey(id))
     }
 
-    private func write(_ records: [String: ProgressRecord], id: UUID, key: Data) throws {
+    private func write(_ records: ProgressArchive, id: UUID, key: Data) throws {
         let url = cache(id).appendingPathExtension("progress")
-        if records.isEmpty {
+        if records.pending.isEmpty && records.acknowledged.isEmpty {
             if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
             return
         }
@@ -345,7 +345,7 @@ public actor Vault {
         let value = try JSONEncoder().encode(Entry(account: account, key: key))
         try store(Self.seal(shelf, key: key), at: cache(account.id))
         do {
-            if !records.isEmpty { try write(records, id: account.id, key: key) }
+            if !records.isEmpty { try write(ProgressArchive(pending: records), id: account.id, key: key) }
             try put(value, in: slot(account.id), updating: false)
         } catch {
             discard(account)

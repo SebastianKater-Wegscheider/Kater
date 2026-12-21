@@ -25,6 +25,7 @@ struct ProgressRecord: Codable, Identifiable, Sendable {
     let captions: Int
     let created: Date
     var baseline: WatchState?
+    var downloadID: UUID?
 
     init(ticket: Ticket, seconds: Double, baseline: WatchState?) throws {
         guard seconds.isFinite, seconds >= 0, seconds < 1e10 else { throw PlaybackIssue.invalidData }
@@ -45,6 +46,19 @@ struct ProgressRecord: Codable, Identifiable, Sendable {
     var seconds: Double { Double(ticks) / 10_000_000 }
 }
 
+/// Store pending writes and their acknowledgements in the same encrypted
+/// document so a restart cannot restore only half of a successful sync.
+struct ProgressArchive: Codable, Sendable {
+    var pending: [String: ProgressRecord] = [:]
+    var acknowledged: [UUID: WatchState] = [:]
+
+    static func decode(_ data: Data) throws -> Self {
+        let decoder = JSONDecoder()
+        if let archive = try? decoder.decode(Self.self, from: data) { return archive }
+        return try Self(pending: decoder.decode([String: ProgressRecord].self, from: data))
+    }
+}
+
 public struct PendingPosition: Identifiable, Sendable {
     public let id: UUID
     public let accountID: UUID
@@ -61,6 +75,7 @@ public final class ProgressJournal {
     private let accountID: UUID
     private let vault: Vault?
     private var records: [String: ProgressRecord] = [:]
+    private var acknowledged: [UUID: WatchState] = [:]
     private var conflicts: [String: WatchState] = [:]
     private var confirmed: [String: WatchState] = [:]
     private var activeItem: String?
@@ -113,6 +128,7 @@ public final class ProgressJournal {
             journal.records = old.records
             journal.conflicts = old.conflicts
         }
+        if let old, old.accountID == account.id { journal.acknowledged = old.acknowledged }
         if remember {
             try await vault.save(account, shelf: shelf, transferring: journal.records,
                 replacing: old?.vault == nil ? nil : old?.accountID)
@@ -127,7 +143,8 @@ public final class ProgressJournal {
         guard let vault, !disconnected else { return }
         let saved = try await vault.progress(accountID)
         guard !disconnected else { return }
-        records = saved
+        records = saved.pending
+        acknowledged = saved.acknowledged
     }
 
     /// Check the authoritative position immediately before opening a title.
@@ -233,12 +250,17 @@ public final class ProgressJournal {
 
     /// Local copies never request a server session. On reconnect the normal
     /// recovery path compares the remote state against the acknowledged baseline.
-    public func recordOffline(_ ticket: Ticket, seconds: Double, baseline: WatchState) {
+    public func discardAcknowledgement(for id: UUID) {
+        if acknowledged.removeValue(forKey: id) != nil { persist() }
+    }
+
+    public func recordOffline(_ ticket: Ticket, seconds: Double, baseline: WatchState, downloadID: UUID) {
         let item = ticket.item.itemID
         guard !disconnected, ticket.url.isFileURL, ticket.item.id.hasPrefix(accountID.uuidString + "/"),
-            let record = try? ProgressRecord(ticket: ticket, seconds: seconds,
-                baseline: records[item]?.baseline ?? confirmed[item] ?? baseline)
+            var record = try? ProgressRecord(ticket: ticket, seconds: seconds,
+                baseline: records[item]?.baseline ?? confirmed[item] ?? acknowledged[downloadID] ?? baseline)
         else { return }
+        record.downloadID = downloadID
         records[item] = record
         persist()
     }
@@ -259,6 +281,7 @@ public final class ProgressJournal {
             guard let previouslyShown = position.remote else { return }
             try await recover(record, replacing: previouslyShown)
         } else {
+            if let id = record.downloadID { acknowledged[id] = position.remote }
             clear(position.item)
         }
         await writes?.value
@@ -274,6 +297,7 @@ public final class ProgressJournal {
         guard !disconnected, records[item]?.id == record.id else { return }
         if remote.PlaybackPositionTicks == record.ticks {
             // The server received the report but the connection dropped before the reply.
+            if let id = record.downloadID { acknowledged[id] = remote }
             clear(item)
             return
         }
@@ -282,7 +306,26 @@ public final class ProgressJournal {
             return
         }
         try await server.send(.stop, record: record, paused: true)
-        guard !disconnected, records[item]?.id == record.id else { return }
+        guard !disconnected else { return }
+        if let id = record.downloadID {
+            // Jellyfin also changes the play count and date. Capture the full
+            // server state before removing the pending write.
+            let state = try await server.watchState(item)
+            guard !disconnected, records[item]?.downloadID == id else { return }
+            if state.PlaybackPositionTicks == record.ticks || (state.Played && state.seconds == 0) {
+                acknowledged[id] = state
+                if records[item]?.id != record.id {
+                    records[item]?.baseline = state
+                    persist()
+                    return
+                }
+            } else {
+                // A stale read after Stop is not an acknowledgement.
+                if state != remote { conflicts[item] = state }
+                return
+            }
+        }
+        guard records[item]?.id == record.id else { return }
         clear(item)
         networkFailed = false
     }
@@ -296,7 +339,7 @@ public final class ProgressJournal {
 
     private func persist() {
         guard let vault, !disconnected else { return }
-        let current = records
+        let current = ProgressArchive(pending: records, acknowledged: acknowledged)
         let previous = writes
         writes = Task {
             await previous?.value
@@ -321,6 +364,7 @@ public final class ProgressJournal {
         writes?.cancel()
         records.removeAll()
         confirmed.removeAll()
+        acknowledged.removeAll()
         conflicts.removeAll()
     }
 }

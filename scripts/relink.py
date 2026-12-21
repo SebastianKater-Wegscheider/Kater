@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 
 import lgpl
+import native_symbols
 import native_credits as credits
 from rebuild_support import PINS, TARGETS
 
@@ -147,7 +148,7 @@ def exported(path, arch):
     return sorted(set(lgpl.output("xcrun", "nm", "-arch", arch, "-gUj", path).splitlines()))
 
 
-def link(key, original, libs, dest, *, separate_inputs=False):
+def link(key, original, libs, dest, *, separate_inputs=False, symbols_bundle=False):
     platform, arch = key.split("/")
     _, sdk, minimum = TARGETS[platform]
     sdk_root = Path(lgpl.output("xcrun", "--sdk", sdk, "--show-sdk-path"))
@@ -180,6 +181,8 @@ def link(key, original, libs, dest, *, separate_inputs=False):
                  "-Xlinker", "-map", "-Xlinker", dest / "link.map", "-o", dest / "Libmpv",
                  *(v for name in symbols for v in ("-Xlinker", "-u", "-Xlinker", name)),
                  *(libs if separate_inputs else [merged]))
+        if symbols_bundle:
+            native_symbols.generate(dest / "Libmpv", work)
     binary = dest / "Libmpv"
     lgpl.require(exported(binary, arch) == symbols, "The public interface changed")
     lgpl.check_binary(binary, [arch])
@@ -188,11 +191,17 @@ def link(key, original, libs, dest, *, separate_inputs=False):
     return binary
 
 
-def rebuild(inputs, kit, out, platforms, replacements=None, support=None):
+def rebuild(inputs, kit, out, platforms, replacements=None, support=None, *, symbols=False):
     baseline = inputs / "MPVUI/Libmpv.xcframework"
     lgpl.verify_inputs(baseline, inputs / "NativeEvidence")
     record = lgpl.read(baseline / "build-record.json")
     index = checked_inventory(inputs)
+    rebuild_checked(inputs, kit, out, platforms, index, record, replacements, support, symbols=symbols)
+
+
+def rebuild_checked(inputs, kit, out, platforms, index, record, replacements=None, support=None, *, symbols=False):
+    """Use a verified inventory. A recipient bundle already contains the final selected inputs."""
+    baseline = inputs / "MPVUI/Libmpv.xcframework"
     outputs = {}
     if replacements:
         supplied = {p.relative_to(replacements).as_posix() for p in replacements.rglob("*.a")}
@@ -213,7 +222,7 @@ def rebuild(inputs, kit, out, platforms, replacements=None, support=None):
                          "Input records differ from the original build")
             libs, changed = select(rows, key, kit, replacements, support)
             print("Linking", key, sorted(changed), flush=True)
-            binary = link(key, original, libs, out / "Evidence" / key)
+            binary = link(key, original, libs, out / "Evidence" / key, symbols_bundle=symbols)
             check_objects(binary.parent / "link.map", changed)
             binaries.append(binary)
             outputs[key] = {"replacements": changed, "sha256": credits.digest(binary),
@@ -227,6 +236,8 @@ def rebuild(inputs, kit, out, platforms, replacements=None, support=None):
         else:
             lgpl.run("xcrun", "lipo", "-create", *binaries, "-output", result)
         lgpl.check_binary(result, lgpl.ARCHES[platform])
+        if symbols:
+            native_symbols.assemble(out, platform, result, binaries)
         identical = credits.digest(result) == credits.digest(original)
         print(platform, "byte-identical" if identical else "changed", flush=True)
         for arch in lgpl.ARCHES[platform]:

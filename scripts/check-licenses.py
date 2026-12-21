@@ -9,11 +9,11 @@ import native_credits
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {
-    "scripts/lgpl/source-build.json": "25d97feeb61b4bc08d0a67a1215d4fe87c3856d6296035e3edc5cc61058ab3e0",
+    "scripts/lgpl/source-build.json": "9f7e45d5c57b825649421a5ff67d2a38a86e2c33840cda92598e25783f38b1df",
     "LICENSE": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
     "Config/Brand.xcassets/TMDB.imageset/TMDB.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c",
     "Config/DevelopmentNotices.txt": "9391db26c51f421eefbbb34e2563c77caaac9a039aba84cb146b342d97a398b8",
-    "scripts/lgpl/sources.json": "97a80648870b55a09d672950a5adecf9ecdc62c43ab05a2ea00481916015c213",
+    "scripts/lgpl/sources.json": "0186df8500279ddffc2f0f54619afecffb19915f0871bd214e04b524b2fe54ef",
     "scripts/lgpl/recipes.json": "ac291dd613960b8ff3c3508ae08923620efd776ca84eaa47ed36b1e3025cb15f",
     "scripts/lgpl/Unicode-LICENSE.txt": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96",
 }

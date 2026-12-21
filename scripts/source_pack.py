@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Include the app, tests, build recipes and notices. No private kits, gallery or build products.
 PATHS = ("Sources", "Tests", "Config", "scripts", "LICENSE", "NOTICE.md", "BUILDING.md", "Package.swift",
          "Package.resolved", "project.yml", "testflight.yml", "testflight-lgpl.yml", "docs/LGPL-BUILD.md",
-         "docs/HYBRID-TESTFLIGHT.md", "docs/NATIVE-FROM-SOURCE.md")
+         "docs/HYBRID-TESTFLIGHT.md", "docs/NATIVE-FROM-SOURCE.md", "docs/RELINKING.md")
 
 
 def git(*args):

@@ -82,6 +82,12 @@ Run playback tests on an idle Mac with VideoToolbox HEVC Main 10 support and the
 
 Keep the recipes, records, Cargo locks, source archives, original and replacement checksums, link maps, notices and test results together in private storage. Paths in the records can identify the build machine. Keep unchanged test inputs available for independent replay. Review header compatibility with the retained mpv and FFmpeg objects, source delivery, licences, signing and installation before distribution.
 
+## Private debug symbols
+
+The pinned mpv and FFmpeg recipes produce optimized code with debug line tables. The [native verifier](../scripts/native_verify.py) runs [dsymutil](../scripts/native_symbols.py) on each actual link while its merged object archive still exists. It removes the private debug map from the shipping library afterwards. The two Mac DWARF slices share one universal dSYM. Keep `Final/Inputs/Symbols` next to the reviewed build. The release proposal records a DWARF hash for each platform. New archives copy the bundles into `dSYMs/Libmpv.framework.dSYM` and check UUIDs and source lines for both `mpv_create` and `avcodec_license` on every architecture.
+
+Keep debug bundles private. A missing, empty, modified or wrong-architecture bundle fails the hybrid release check. Earlier binaries need their own matching symbols. A rebuild with a different UUID cannot supply them. The AVPlayer-only project has no Libmpv dependency.
+
 ## Review and archive the result
 
 Run the [release checker](../scripts/native_release.py) on the reference workspace and the completed source build. The output must be a new file.

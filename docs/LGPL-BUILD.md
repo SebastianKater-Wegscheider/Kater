@@ -16,7 +16,7 @@ python3 scripts/lgpl.py --check --test
 python3 scripts/testflight.py --lgpl
 ```
 
-- The [builder](../scripts/lgpl.py) uses `.local/lgpl/MPVUI` and leaves the development project’s SwiftPM cache untouched. It checks the working tree against the pinned commit plus the [Kater patch](../scripts/lgpl/mpvui.patch) and stops on unexpected changes. Before changing the patch, back up and rename the existing checkout. Tool versions must match the pinned list.
+- The [builder](../scripts/lgpl.py) uses `.local/lgpl/MPVUI-symbols` and leaves the development project’s SwiftPM cache untouched. It checks the working tree against the pinned commit plus the [Kater patch](../scripts/lgpl/mpvui.patch) and stops on unexpected changes. Before changing the patch, back up and rename the existing checkout. Tool versions must match the pinned list.
 - Homebrew supplies NASM and shaderc. The bottles can also be extracted locally. If Homebrew offers newer versions, obtain the matching older tools or verify and pin the new versions.
 - `--check` verifies the latest native build without recompiling. `--test` needs a graphical Mac session and the FFmpeg CLI with libx264, dca and truehd. It generates and plays a local H.264 MKV containing DTS, TrueHD and SRT. The fixture tools stay outside the app.
 - With `--lgpl`, the [archive script](../scripts/testflight.py) generates a [separate project](../testflight-lgpl.yml) under `.local/testflight/<UTC-timestamp>/Inputs/`. Each app uses only the local MPVUI package there. The root `Package.swift` still references the GPL development package. A missing local framework never triggers a fallback download.
@@ -118,6 +118,14 @@ Make a separate working copy of `Inputs`. Move the working copy's `MPVUI` outsid
 - **Provide source access.** Link a working, version-specific download and build instructions before first distribution. Test relinking, debugging with a modified library, signing and installation independently. Obtain qualified review of Apple’s agreements and licensing obligations for the intended distribution method. [Kater’s MPL 2.0](KATER-LICENSE.md) applies to its original source.
 - **Check distribution requirements.** Review [export and encryption](https://developer.apple.com/help/app-store-connect/manage-app-information/overview-of-export-compliance/) declarations for GnuTLS, OpenSSL and the components actually included. The hybrid project removes the AVPlayer profile’s declaration. Check the app privacy report, all package manifests, codec and patent rights, and Apple validation.
 - **Test on hardware.** On iPhone, iPad, Apple TV and Mac, test original files from real servers with valid HTTPS. Check startup time, tracks, PGS, HDR, seeking, AirPlay, Picture in Picture and live TV. A compiled device target does not establish playback.
+
+## Local results on 21 December 2026
+
+The unsigned 0.1.0 (43) rehearsal used native build `9aa3f619360255404b4964aac475003496d93b1a543f6e87c48fb9420dd64069`. All three archives passed inspection. Each Libmpv dSYM matched its embedded executable, including both Mac architectures. The line tables resolved `mpv_create` to `client.c` and `avcodec_license` to `version.c`. The iOS check rejected both missing symbols and the tvOS bundle. Earlier archives retain their original identities.
+
+The [relinking kit](HYBRID-TESTFLIGHT.md#prepare-recipient-materials) matched 114 link inputs across four variants. The generated licence evidence records the exact object names in each mpv archive. No names matched the GPL-only source patterns in the pinned mpv Copyright file. The headers showed `HAVE_GPL=0`, `CONFIG_GPL=0`, `CONFIG_NONFREE=0` and `CONFIG_LGPLV3=1`. Eight extended playback comparisons on Apple silicon matched both the reference and the prior build.
+
+All four relinks contained the changed mpv version. An unchanged ad hoc signed Mac client reported the new version after the library swap. The separate SMB replacement also passed. The extracted source package verified 234 player files and generated a local Xcode project with an alternative framework. Its verifier rejected a changed evidence file. These checks cover a local rehearsal. Repeat them for the signed release, confirm the recipient download and test installation with an independent identity.
 
 ## Local results on 14 December 2026
 

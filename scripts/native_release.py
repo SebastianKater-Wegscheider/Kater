@@ -17,6 +17,7 @@ from lgpl import read, require
 from native_credits import INDEX, digest
 import native_notices
 import native_rust
+import native_symbols
 import native_verify
 import rebuild_support
 import relink
@@ -147,10 +148,12 @@ def candidate(inputs, base, dest):
     require(read(final / FRAMEWORK / "build-record.json") == private, "Unexpected comparison build record")
     linked = read(final / "relink.json")
     require(set(linked) == SLOTS, "Missing link records")
-    binaries = {}
+    binaries, symbols = {}, {}
     for platform, arches in lgpl.ARCHES.items():
         source = lgpl.binary_for(final / FRAMEWORK, platform)
         binaries[platform] = lgpl.check_binary(source, arches)
+        symbols[platform] = native_symbols.verify(
+            source, final / "Symbols" / platform / native_symbols.BUNDLE, arches)
         for arch in arches:
             key = platform + "/" + arch
             require(fresh[key]["libraries"] == proof[key]["libraries"], "Mismatched build receipts " + key)
@@ -177,7 +180,7 @@ def candidate(inputs, base, dest):
     baseline = digest(lgpl.binary_for(original, "macos"))
     validate_quality(read(base / "quality.json"), baseline, binaries["macos"])
     collect_sources(base, dest, proof)
-    return dict(schema=1, reference=lgpl.NATIVE_INPUTS, referenceRecord=identity(record),
+    return dict(schema=2, symbols=symbols, reference=lgpl.NATIVE_INPUTS, referenceRecord=identity(record),
                 referenceInventory=identity(reference), referenceMac=baseline, binaries=binaries,
                 inputs=identity(combined(selected)), evidence=tree(dest),
                 baseNotices=digest(inputs / "PlayerNotices.txt"))
@@ -245,7 +248,8 @@ def verify(inputs):
     dest = sources / "SourceBuild"
     lock = read(LOCK)
     fingerprint = identity(lock)
-    require(lock["schema"] == 1 and lock["reference"] == lgpl.NATIVE_INPUTS and
+    require(lock["schema"] == 2 and set(lock["symbols"]) == set(lgpl.ARCHES) and
+            lock["reference"] == lgpl.NATIVE_INPUTS and
             read(sources / "lgpl" / LOCK.name) == lock, "Unreviewed release lock")
     require(tree(dest) == lock["evidence"], "Changed source build evidence")
     record = read(evidence / "ReferenceBuild.json")

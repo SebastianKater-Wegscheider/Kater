@@ -150,7 +150,7 @@ def prove(inputs, kit, base, out):
             for name, row in report[key]["libraries"].items():
                 if row["component"] not in rebuild_support.PINS:
                     os.link(base / "replace" / key / (name + ".a"), replacements / key / (name + ".a"))
-        relink.rebuild(inputs, kit, out, platforms, replacements, base / "support")
+        relink.rebuild(inputs, kit, out, platforms, replacements, base / "support", symbols=True)
         actual = lgpl.read(out / "relink.json")
         for key in slots:
             confirm_selected(report[key]["libraries"], actual[key]["replacements"])

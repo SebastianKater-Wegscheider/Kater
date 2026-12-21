@@ -82,13 +82,7 @@ def check_build(folder, hybrid=False):
                 check_symbols(app / "PlugIns/KaterTopShelf.appex/KaterTopShelf",
                               archive / "dSYMs/KaterTopShelf.appex.dSYM")
         if result["signed"]:
-            entitlements = plistlib.loads(subprocess.check_output(
-                ["codesign", "-d", "--entitlements", "-", "--xml", app], stderr=subprocess.DEVNULL))
-            team = entitlements.get("com.apple.developer.team-identifier", "")
-            if re.fullmatch("[A-Z0-9]{10}", team):
-                teams.add(team)
-            else:
-                teams.add(None)
+            teams.add(result["signingTeam"])
         actual.append(result)
     if recorded != actual:
         raise ValueError("Archive contents differ from the build report")

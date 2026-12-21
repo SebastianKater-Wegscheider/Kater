@@ -16,6 +16,7 @@ import tempfile
 import lgpl
 import native_credits
 import native_release
+import native_symbols
 import relink
 import smb
 import source_pack
@@ -75,6 +76,21 @@ def checked_links(executable, listing, hybrid):
     check(not BAD_DEPENDENCY.search(reviewed),
           "Unexpected player, CarPlay or crypto dependency linked")
     return links
+
+
+def signing_team(app, entitlements, *, macos=False):
+    """Verify the certificate team even when a sandboxed Mac app needs no embedded profile."""
+    details = subprocess.check_output(["codesign", "-dv", "--verbose=4", app],
+                                      text=True, stderr=subprocess.STDOUT)
+    match = re.search(r"^TeamIdentifier=([A-Z0-9]{10})$", details, re.M)
+    check(match, "Missing signing team in code signature")
+    team = match[1]
+    key = "com.apple.developer.team-identifier"
+    if not macos or key in entitlements:
+        check(entitlements.get(key) == team, "Signing entitlement differs from certificate team")
+    requirement = f'anchor apple generic and certificate leaf[subject.OU] = "{team}"'
+    subprocess.run(["codesign", "--verify", "--strict", "--deep", "-R=" + requirement, app], check=True)
+    return team
 
 
 def inspect(archive, scheme, team=None, hybrid=False):
@@ -174,16 +190,21 @@ def inspect(archive, scheme, team=None, hybrid=False):
         check(links.count(lgpl.INSTALL_NAME) == len(architectures), "Missing dynamic Libmpv link")
         player = lgpl.inspect_framework(archive.parent / "Inputs", native, resources,
                                         platform.lower(), architectures)
+        reference = lgpl.binary_for(archive.parent / "Inputs" / native_release.FRAMEWORK, platform.lower())
+        player["libmpvSymbolsSHA256"] = native_symbols.check_archive(
+            archive, reference, platform.lower(), lgpl.read(native_release.LOCK))
     check((archive / "dSYMs/Kater.app.dSYM").is_dir(), "Missing dSYM")
     signed = (contents / "_CodeSignature/CodeResources").exists()
     if signed or team:
-        subprocess.run(["codesign", "--verify", "--strict", "--deep", app], check=True)
         entitlements = plistlib.loads(subprocess.check_output(["codesign", "-d", "--entitlements", "-", "--xml", app]))
+        actual_team = signing_team(app, entitlements, macos=sdk == "macosx")
         if team:
-            check(entitlements.get("com.apple.developer.team-identifier") == team, "Wrong signing team")
+            check(actual_team == team, "Wrong signing team")
+        player["signingTeam"] = actual_team
         if sdk == "appletvos":
             extension_entitlements = plistlib.loads(subprocess.check_output(
                 ["codesign", "-d", "--entitlements", "-", "--xml", extension]))
+            check(signing_team(extension, extension_entitlements) == actual_team, "Wrong Top Shelf signing team")
             for bundle in (entitlements, extension_entitlements):
                 check(provider["KaterShelfGroup"] in bundle.get("com.apple.security.application-groups", []),
                       "Missing shared Top Shelf group in the signed TV app or extension")
@@ -234,13 +255,14 @@ def archive_all(folder, args):
     else:
         check("XCLocalSwiftPackageReference" not in spec and "KATER_AV_ONLY" in spec
               and "MPVPlayback" not in spec, "Unexpected distribution graph")
-    revision = source_pack.revision()
-    source_pack.prepare(folder, revision)
+    # A recipient can prepare the libraries from an extracted source tarball without Git.
     if args.prepare_only:
         native_credits.verify(inputs, lgpl.NATIVE_INPUTS)
         relink.verify_inventory(inputs)
         print(f"Private hybrid workspace prepared in {folder}. No app archived, signed or uploaded.")
         return
+    revision = source_pack.revision()
+    source_pack.prepare(folder, revision)
     if args.lgpl:
         check(not revision.endswith("-modified"), "Commit the hybrid source snapshot before archiving")
     flags = [f"DEVELOPMENT_TEAM={args.team}"] if args.team else ["CODE_SIGNING_ALLOWED=NO"]
@@ -257,6 +279,9 @@ def archive_all(folder, args):
                                      "-jobs", str(args.jobs), f"KATER_REVISION={revision}", *flags, "archive"],
                                     cwd=inputs, stdout=stream, stderr=subprocess.STDOUT)
             check(result.returncode == 0, f"{scheme} failed. See {log}")
+            if args.lgpl:
+                native_symbols.attach(folder / f"{scheme}.xcarchive", source_build / "Final/Inputs",
+                                      platform.lower(), lgpl.read(native_release.LOCK))
             subprocess.run([sys.executable, ROOT / "scripts/check-localizations.py",
                             Path(temp) / "DerivedData/Build/Intermediates.noindex"], check=True)
 
@@ -298,7 +323,8 @@ def main():
         item = inspect(folder / f"{scheme}.xcarchive", scheme, args.team, args.lgpl)
         print(f"OK {scheme} {item['version']} ({item['build']}) {item['arch']} signed={item['signed']}")
         report.append(item)
-    check(len({(r["version"], r["build"], r["revision"], r["signed"]) for r in report}) == 1, "Mixed archives")
+    check(len({(r["version"], r["build"], r["revision"], r["signed"], r.get("signingTeam"))
+               for r in report}) == 1, "Mixed archives")
     if args.lgpl:
         check(len({r["nativeBuild"] for r in report}) == 1, "Mixed native builds")
     if not (report[0]["revision"] or "").endswith("-modified"):

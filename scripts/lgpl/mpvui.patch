@@ -149,7 +149,7 @@ index 28829fd..61b0e6a 100644
          "--enable-filter=estdif",
          "--enable-filter=firequalizer",
 diff --git a/Build/Sources/MPVBuildCore/Recipes/MPVRecipe.swift b/Build/Sources/MPVBuildCore/Recipes/MPVRecipe.swift
-index b3218e1..2c52b83 100644
+index b3218e1..b0e357a 100644
 --- a/Build/Sources/MPVBuildCore/Recipes/MPVRecipe.swift
 +++ b/Build/Sources/MPVBuildCore/Recipes/MPVRecipe.swift
 @@ -9,7 +9,7 @@ enum MPVRecipe {
@@ -161,15 +161,28 @@ index b3218e1..2c52b83 100644
              "-Dbuild-date=false",
              "-Dauto_features=disabled",
              "-Dzlib=enabled",
+@@ -51,2 +51,3 @@ enum MPVRecipe {
+             let arguments = [
++                "-gline-tables-only",
+                 "-sdk",
+@@ -77,3 +78,3 @@ enum MPVRecipe {
+         let cross = c.work.appendingPathComponent("cross.meson")
+-        let flags = c.flags.map(mesonQuote).joined(separator: ", ")
++        let flags = (c.flags + ["-gline-tables-only"]).map(mesonQuote).joined(separator: ", ")
+         let links = c.linkFlags.map(mesonQuote).joined(separator: ", ")
 diff --git a/Build/Sources/MPVBuildCore/Recipes/NativeRecipe.swift b/Build/Sources/MPVBuildCore/Recipes/NativeRecipe.swift
-index 816dce3..d908212 100644
+index 816dce3..ae50ebb 100644
 --- a/Build/Sources/MPVBuildCore/Recipes/NativeRecipe.swift
 +++ b/Build/Sources/MPVBuildCore/Recipes/NativeRecipe.swift
-@@ -216,7 +216,7 @@ enum FFmpegRecipe {
+@@ -214,9 +214,9 @@ enum FFmpegRecipe {
+             "--target-os=darwin",
+             "--cc=/usr/bin/clang",
              "--cxx=/usr/bin/clang++",
-             "--disable-debug",
-             "--enable-stripping",
+-            "--disable-debug",
+-            "--enable-stripping",
 -            "--enable-gpl",
++            "--enable-debug=1",
++            "--disable-stripping",
 +            "--disable-gpl", "--disable-nonfree",
              "--host-cc=/usr/bin/clang",
              "--host-cflags=@mpvbuild-hostflags.rsp",

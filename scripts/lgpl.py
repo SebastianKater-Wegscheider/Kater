@@ -17,11 +17,11 @@ import native_credits
 ROOT = Path(__file__).resolve().parents[1]
 PATCH = ROOT / "scripts/lgpl/mpvui.patch"
 LOCAL = ROOT / ".local/lgpl"
-REPO = LOCAL / "MPVUI"
+REPO = LOCAL / "MPVUI-symbols"
 STORE = REPO / ".build/mpvbuild"
 PIN = "07a68c789fc33c33f1a1d8e8d090467594b7e859"  # MPVUI 0.11.0
 # Hash of Apple build inputs, recipe sources, support files and privacy manifest.
-NATIVE_INPUTS = "479827b6bca1887d0ace67fefde23b7b6bc38e61179bceeef75a3d9433b32286"
+NATIVE_INPUTS = "a74ca8933627119c2e61833eafc67a0c1607315b4d6326800b318ae675817039"
 ARCHES = {"macos": ["arm64", "x86_64"], "ios": ["arm64"], "tvos": ["arm64"]}
 INSTALL_NAME = "@rpath/Libmpv.framework/Libmpv"
 
@@ -241,9 +241,11 @@ def save_sources(inputs):
                    "check-relink.py", "check-smb-replacement.py", "hybrid_evidence.py",
                    "hybrid_link_map.py", "internal_beta.py", "check-hybrid.py",
                    "native_build.py", "native_verify.py", "native_release.py", "native_rust.py",
-                   "native_notices.py", "check-native.py", "check-release.py"):
+                   "native_notices.py", "native_symbols.py", "check-native.py", "check-release.py",
+                   "check-player-replacement.py", "relink_kit.py"):
         shutil.copy2(ROOT / "scripts" / script, dest / script)
     shutil.copy2(inputs / "NativeEvidence/LinkInputs.json", dest)
+    shutil.copy2(ROOT / "docs/RELINKING.md", dest)
     shutil.copy2(ROOT / "docs/LGPL-BUILD.md", dest)
     shutil.copy2(ROOT / "docs/HYBRID-TESTFLIGHT.md", dest)
     shutil.copy2(ROOT / "docs/NATIVE-FROM-SOURCE.md", dest)

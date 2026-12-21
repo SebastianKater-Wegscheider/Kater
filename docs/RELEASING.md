@@ -26,6 +26,6 @@ Merging to `main` completes the implementation. Store distribution is a separate
 
 ## Git mirror
 
-GitHub owns issues, PRs, checks and releases. A local scheduled job synchronises GitHub `main` and `v*` tags to Gitea while the maintainer's Mac is online. Keep the mirror address and credentials private. Avoid dual push URLs on `origin`. Never mirror draft branches, force updates or propagate deletions.
+GitHub owns issues, PRs, checks and releases. Run the scheduled sync on the mirror server. Copy only GitHub `main` and `v*` tags to Gitea. Use a deploy key dedicated to the destination repository. Keep board management on GitHub. Keep the mirror address and credentials private. Avoid dual push URLs on `origin`. Never mirror draft branches, force updates or propagate deletions.
 
 Check `git ls-remote --refs origin refs/heads/main 'refs/tags/v*'` against the same command with `gitea`. If a branch diverges or a tag differs, stop and investigate before continuing. Issues, release assets and review history are separate from Git refs.

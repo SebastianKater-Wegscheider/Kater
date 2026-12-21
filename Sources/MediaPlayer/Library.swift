@@ -149,6 +149,32 @@ final class Library {
             }.sorted { $0.film.name.localizedStandardCompare($1.film.name) == .orderedAscending }
         }
 
+        private var validatedDownloads = Set<UUID>()
+        private var visibleFilmIDs = Set<String>()
+
+        func isAvailable(_ copy: OfflineCopy) -> Bool {
+            validatedDownloads.contains(copy.id) && visibleFilmIDs.contains(copy.film.id)
+                && matchingDownload(copy.film, preferredSource: copy.source)?.id == copy.id
+        }
+
+        var readyVideos: [OfflineCopy] { offlineCopies.filter { isAvailable($0) } }
+
+        func checkDownloads() async {
+            for account in visibleServers {
+                guard let entries = libraries[account.id]?.downloads, !entries.isEmpty,
+                    let directory = try? await vault.downloadDirectory(account.id) else { continue }
+                let copies = entries.values.filter { $0.digest != nil }
+                let present = await Task.detached(priority: .userInitiated) {
+                    Set(copies.filter { $0.hasCompleteFile(in: directory) }.map(\.id))
+                }.value
+                guard connections[account.id] == account else { continue }
+                for copy in copies where libraries[account.id]?.downloads?[copy.film.itemID]?.id == copy.id {
+                    if present.contains(copy.id) { validatedDownloads.insert(copy.id) }
+                    else { validatedDownloads.remove(copy.id) }
+                }
+            }
+        }
+
         func pausedByteCount(_ copy: OfflineCopy) async -> Int64? {
             guard copy.digest == nil, let account = account(for: copy.film),
                 shelf(for: copy.film)?.downloads?[copy.film.itemID]?.id == copy.id,
@@ -188,6 +214,7 @@ final class Library {
                     try Task.checkCancellation()
                     guard self.account(for: film) == account, libraries[id]?.downloads?[film.itemID]?.id == copy.id else { return }
                     libraries[id]?.downloads?[film.itemID]?.digest = digest
+                    validatedDownloads.insert(copy.id)
                     try await persist(id)
                 } catch {
                     if !Task.isCancelled, self.account(for: film) == account {
@@ -215,7 +242,9 @@ final class Library {
             await transfers[film.id]?.value
             let directory = try await vault.downloadDirectory(account.id)
             guard self.account(for: film) == account else { return }
+            guard shelf(for: film)?.downloads?[film.itemID]?.id == copy.id else { throw PlaybackIssue.missing }
             try copy.remove(in: directory)
+            validatedDownloads.remove(copy.id)
             libraries[account.id]?.downloads?[film.itemID] = nil
             downloadErrors[film.id] = nil
             try await persist(account.id)
@@ -225,7 +254,8 @@ final class Library {
             guard !switching, let account = account(for: film), account.source == .jellyfin,
                 !editing.contains(account.id), let shelf = libraries[account.id],
                 shelf.hiddenTitles?.contains(film.titleItemID) != true,
-                let saved = shelf.downloads?[film.itemID], saved.matches(film, preferredSource: preferredSource)
+                let saved = shelf.downloads?[film.itemID], validatedDownloads.contains(saved.id),
+                visibleFilmIDs.contains(film.id), saved.matches(film, preferredSource: preferredSource)
             else { return nil }
             return saved
         }
@@ -237,7 +267,11 @@ final class Library {
             let folder = try await vault.downloadDirectory(account.id)
             guard self.account(for: film) == account, matchingDownload(film, preferredSource: nil)?.id == saved.id
             else { throw PlaybackIssue.rejected }
-            return try FilePlayback(download: saved, directory: folder, film: film)
+            do { return try FilePlayback(download: saved, directory: folder, film: film) }
+            catch {
+                validatedDownloads.remove(saved.id)
+                throw error
+            }
         }
     #endif
 
@@ -504,6 +538,9 @@ final class Library {
             for id in shelf.savedTitles ?? [] { saved.insert(account.mediaID(id)) }
         }
         displayedFilms = items
+        #if !os(tvOS)
+            visibleFilmIDs = Set(items.map(\.id))
+        #endif
         indexHistory()
         index = Catalogue(items, resumeIDs: resumeIDs, nextIDs: nextIDs)
         discovery = LibraryDiscovery(catalogue: index, films: items, metadata: metadata, saved: saved, scoped: true)
@@ -631,6 +668,9 @@ final class Library {
             }
         } catch { initialErrors[.jellyfin] = .keychain }
         indexFilms()
+        #if !os(tvOS)
+            await checkDownloads()
+        #endif
         for account in visibleServers where !account.usesEmbyConnect { startArtwork(account) }
         await reindex(.playlist)
         restored = true
@@ -1083,6 +1123,9 @@ final class Library {
     }
 
     func refreshOnReturn(resumeOtherServers: Bool) {
+        #if !os(tvOS)
+            Task { await checkDownloads() }
+        #endif
         for account in visibleServers {
             if account.source == .jellyfin {
                 jellyfinUpdates[account.id]?.request(.activation)

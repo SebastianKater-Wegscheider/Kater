@@ -163,7 +163,7 @@ struct FileSourceTests {
         await #expect(throws: CancellationError.self) { try await cancelled.value }
     }
 
-    @Test func originalMatchesOnlyItsAccountAndEdition() {
+    @Test func originalMatchesOnlyItsAccountAndEdition() throws {
         func film(_ server: String, _ id: String) -> Film {
             Film(id: server + "/" + id, itemID: id, title: "North", series: nil, seriesID: nil,
                 episode: nil, overview: "", position: 0, duration: 300, imageID: nil, year: nil)
@@ -179,6 +179,14 @@ struct FileSourceTests {
         #expect(!copy.matches(item, preferredSource: "extended"))
         #expect(!copy.matches(film("b", "42"), preferredSource: nil))
         #expect(!copy.matches(film("a", "43"), preferredSource: nil))
+        let directory = FileManager.default.temporaryDirectory
+        let file = copy.file(in: directory)
+        #expect(!copy.hasCompleteFile(in: directory))
+        try Data(count: 42).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        #expect(copy.hasCompleteFile(in: directory))
+        try Data(count: 12).write(to: file)
+        #expect(!copy.hasCompleteFile(in: directory))
     }
 
     @Test func downloadedCopyRequiresVerifiedBytesAndFreeSpace() async throws {

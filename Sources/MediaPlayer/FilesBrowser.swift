@@ -474,7 +474,13 @@ struct DownloadsView: View {
         let copies = library.offlineCopies
         List {
             let transfers = copies.filter { $0.digest == nil }
-            let ready = copies.filter { $0.digest != nil }
+            let ready = library.readyVideos
+            let unavailable = copies.filter { $0.digest != nil && !library.isAvailable($0) }
+            if !unavailable.isEmpty {
+                Section("Unavailable downloads") {
+                    ForEach(unavailable) { DownloadRow(copy: $0) }
+                }
+            }
             if !transfers.isEmpty {
                 Section("Transfers") {
                     ForEach(transfers) { DownloadRow(copy: $0) }
@@ -493,6 +499,7 @@ struct DownloadsView: View {
             }
         }
         .navigationTitle("Downloads")
+        .task { await library.checkDownloads() }
     }
 }
 
@@ -549,7 +556,8 @@ struct DownloadControls: View {
         let progress = received ?? (paused == nil ? nil : pausedBytes)
         VStack(alignment: .leading, spacing: 8) {
             if let saved {
-                let ready = saved.digest != nil
+                let ready = library.isAvailable(saved)
+                let unavailable = !ready && saved.digest != nil
                 let stackActions = type >= .xxLarge || (ready && !grouped)
                 let layout = stackActions
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
@@ -557,6 +565,8 @@ struct DownloadControls: View {
                     VStack(alignment: .leading, spacing: 3) {
                         if ready {
                             if !grouped { Label("Available Offline", systemImage: "checkmark.circle.fill") }
+                        } else if unavailable {
+                            Label("Unavailable on this device", systemImage: "exclamationmark.triangle")
                         } else if let received {
                             Text(received >= saved.bytes ? "Verifying…" : "Downloading")
                         } else {
@@ -589,6 +599,8 @@ struct DownloadControls: View {
                             .fixedSize(horizontal: !type.isAccessibilitySize, vertical: true)
                             .accessibilityLabel("Play Offline")
                             .disabled(opening).accessibilityIdentifier("download.play")
+                        } else if unavailable {
+                            Button("Check Again") { Task { await library.checkDownloads() } }
                         } else if received != nil {
                             Button("Pause") { library.pauseDownload(film) }
                                 .accessibilityIdentifier("download.pause")
@@ -597,7 +609,7 @@ struct DownloadControls: View {
                         }
                         Menu {
                             Button(role: .destructive) { removing = true } label: {
-                                Label(ready ? "Delete Download" : "Cancel Download", systemImage: "trash")
+                                Label(saved.digest != nil ? "Delete Download" : "Cancel Download", systemImage: "trash")
                             }
                         } label: {
                             Label("Download Options", systemImage: "ellipsis.circle")
@@ -615,11 +627,16 @@ struct DownloadControls: View {
                             Button("Cancel", role: .cancel) {}
                         } message: {
                             Text("“\(film.name)” will be removed from this device. The original stays on the server.")
+                            Text("Pending playback positions stay on this device until synced.")
                         }
                     }
                     .buttonStyle(.bordered)
                     .fixedSize(horizontal: !stackActions, vertical: true)
                     .layoutPriority(1)
+                }
+                if unavailable {
+                    Text("Check the source or remove this copy and download it again.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
                 if let progress, !ready {
                     ProgressView(value: Double(progress), total: Double(saved.bytes))

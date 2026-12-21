@@ -543,7 +543,7 @@ struct Browse: View {
                                 HStack {
                                     Label("Downloads", systemImage: "arrow.down.circle")
                                     Spacer()
-                                    Text(library.offlineCopies.count, format: .number).foregroundStyle(.secondary)
+                                    Text(library.readyVideos.count, format: .number).foregroundStyle(.secondary)
                                     Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
                                 }.frame(minHeight: 44).contentShape(Rectangle())
                             }.buttonStyle(.plain).accessibilityIdentifier("library.downloads")

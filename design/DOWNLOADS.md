@@ -16,6 +16,14 @@ On the original Mac build, two independent fixture servers supplied different vi
 
 The revised Mac fixture run opened the original through ordinary playback with one source down. After restoring with both sources down the film resumed at 02:12 and the episode at 18:42. Local playback, pause, a seek and re-opening reached 02:58 and 19:28. A unit test checks edition and account mismatches.
 
+## Availability · #12
+
+[FigCraft recovery](previews/travel-mac-check.png) · [Mac fixture after truncation](native/travel-mac-check.png)
+
+Start at 03, press D for 30, then check 37 and 38. The native list keeps an unavailable item outside the playable count. The check action validates the local file. Removal uses the existing destructive confirmation before a new download. This keeps the original and pending position intact. The catalogue and local file are separate checks. An outage alone preserves the known catalogue. A successful empty response leaves a cleanup row. A rejected login hides the account.
+
+Tested local completion, a paused transfer, a 512-byte truncated copy, removal, lost access and an empty refresh on Mac. Opening the list, restoring and returning to the app check the saved verification marker, regular file and length. Full byte verification happens during download. The app does not reread every full movie at launch.
+
 ## Open review
 
 Hardware airplane mode, extended hybrid playback, interruption by calls, accessibility with assistive technology and an uncoached trip remain separate checks. No viewer wrong turn has been recorded. Keep the review open until those checks are available.

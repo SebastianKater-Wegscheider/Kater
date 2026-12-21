@@ -249,8 +249,7 @@ public struct FilePlayback: Sendable {
 
     public init(download: OfflineCopy, directory: URL, film: Film) throws {
         let file = download.file(in: directory)
-        guard download.film.id == film.id, download.digest?.count == 32,
-            let length = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize, length == download.bytes
+        guard download.film.id == film.id, download.hasCompleteFile(in: directory)
         else { throw DownloadError.damaged }
         self.init(access: FileAccess(file), library: download.id, url: file, item: film, captions: nil)
         self.download = download

@@ -11308,6 +11308,61 @@
           }
         }
       }
+    },
+    "Check Again": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut prüfen"
+          }
+        }
+      }
+    },
+    "Check the source or remove this copy and download it again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe die Quelle oder entferne diese Kopie und lade sie erneut."
+          }
+        }
+      }
+    },
+    "Pending playback positions stay on this device until synced.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offene Wiedergabepositionen bleiben bis zum Abgleich auf diesem Gerät."
+          }
+        }
+      }
+    },
+    "Unavailable downloads": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht verfügbare Downloads"
+          }
+        }
+      }
+    },
+    "Unavailable on this device": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Gerät nicht verfügbar"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -1132,9 +1132,11 @@ struct TitleOptions: ViewModifier {
                 !library.isTemporary(source.id) {
                 let copy = library.shelf(for: film)?.downloads?[film.itemID]
                 if copy != nil || library.received[film.id] != nil || library.downloadErrors[film.id] != nil {
+                    let ready = copy.map { library.isAvailable($0) } == true
                     Button { download = true } label: {
-                        Label("Download Options", systemImage: copy?.digest != nil ? "checkmark.circle" : "arrow.down.circle")
-                        if copy?.digest != nil { Text("Available Offline") }
+                        Label("Download Options", systemImage: ready ? "checkmark.circle" : "arrow.down.circle")
+                        if ready { Text("Available Offline") }
+                        else if copy?.digest != nil { Text("Unavailable on this device") }
                         else if library.received[film.id] != nil { Text("Downloading") }
                         else if copy != nil { Text("Paused") }
                     }

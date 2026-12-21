@@ -32,6 +32,16 @@ private actor Transfer {
 }
 
 struct FileSourceTests {
+    @Test func homeFollowsActualSourceFailures() {
+        #expect(DownloadHome(sources: []) == .normal)
+        #expect(DownloadHome(sources: [nil, nil]) == .normal)
+        #expect(DownloadHome(sources: [.offline, nil]) == .mixed)
+        #expect(DownloadHome(sources: [.offline, .rejected]) == .local)
+        #expect(DownloadHome(sources: [.offline]) == .local)
+        #expect(DownloadHome(sources: [nil, .offline]) == .mixed)
+        #expect(DownloadHome(sources: [nil]) == .normal)
+    }
+
     @Test func sessionsKeepCredentialsExplicit() {
         let config = HTTP.session.configuration
         #expect(config.urlCredentialStorage == nil)

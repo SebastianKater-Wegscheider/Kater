@@ -1094,8 +1094,8 @@ private struct ListeningPlayer: View {
                         Button("Download Audiobook") { audio.download(plan) }
                         Button("Cancel", role: .cancel) {}
                     } message: {
-                        Text(verbatim: book.title + " · " + size(plan.bytes))
-                        Text("Keep Kater open while all audio files and chapters are saved.")
+                        Text(verbatim: book.title + " · " + size(plan.bytes) + "\n"
+                            + locale.label("Keep Kater open while all audio files and chapters are saved."))
                     }
                 } else if unavailable {
                     Text("This audiobook can’t be downloaded right now.").foregroundStyle(.secondary)
@@ -1200,6 +1200,8 @@ private struct ListeningPlayer: View {
                     Group {
                         if !accessible {
                             Text("Unavailable on this device")
+                        } else if copy.finished, showBook != nil {
+                            Text(verbatim: [book.author ?? "", size(copy.bytes)].filter { !$0.isEmpty }.joined(separator: " · "))
                         } else if copy.finished {
                             Label {
                                 Text(verbatim: locale.label("Available Offline") + " · " + size(copy.bytes))

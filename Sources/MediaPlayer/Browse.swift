@@ -64,6 +64,8 @@ extension View {
     enum HomeCollection: Hashable {
         case favourites
         case audiobooks
+        case downloads
+        case book(String)
 
         @MainActor func link(_ title: LocalizedStringKey) -> some View {
             NavigationLink(value: self) {
@@ -208,6 +210,14 @@ struct Browse: View {
         #if !os(tvOS)
             .navigationDestination(for: HomeCollection.self) { collection in
                 switch collection {
+                case .downloads:
+                    DownloadsView()
+                case .book(let id):
+                    if let book = library.listening.availableBooks.first(where: { $0.id == id }) {
+                        BookDetail(audio: library.listening, book: book)
+                    } else {
+                        ContentUnavailableView("Title unavailable", systemImage: "headphones")
+                    }
                 case .favourites:
                     allFavourites
                 case .audiobooks:
@@ -265,7 +275,15 @@ struct Browse: View {
         }
         .task { await updateTime() }
         #if !os(tvOS)
+            .task(id: library.listening.connection?.connection) {
+                if destination == .home { await library.listening.refresh() }
+            }
             .toolbar {
+                if destination == .home {
+                    NavigationLink(value: HomeCollection.downloads) {
+                        Label("Downloads", systemImage: "arrow.down.circle")
+                    }.accessibilityIdentifier("home.downloads")
+                }
                 if destination == .live, library.accounts[.playlist] != nil || library.accounts[.xtream] != nil {
                     if library.loading.contains(.playlist) || library.loading.contains(.xtream) {
                         ProgressView().accessibilityLabel("Refresh")
@@ -513,8 +531,12 @@ struct Browse: View {
                 television(featuredFilm: featuredFilm)
             #else
                 VStack(alignment: .leading, spacing: compact ? 15 : 22) {
-                    pendingPositions
-                    if destination == .home {
+                    let mode = library.downloadHome
+                    if destination == .home, mode != .normal {
+                        DeviceShelf(mode: mode, play: play)
+                    }
+                    if mode == .normal { pendingPositions }
+                    if destination == .home, mode == .normal {
                         if let film = library.featuredFilm {
                             Highlights(first: film, compact: compact, play: play).id(film.id)
                         } else if let channel = featuredFavourite {
@@ -529,27 +551,41 @@ struct Browse: View {
                             ) { ArtworkPlaceholder(seed: channel.id) }
                         }
                     }
-                    notices
+                    if destination != .home && destination != .library { notices }
                     switch destination {
                     case .home:
-                        QueueButton()
-                        home
+                        if mode == .normal {
+                            notices
+                            QueueButton()
+                            home
+                        } else {
+                            if mode == .mixed { reachableRows }
+                            if library.hasListening && library.listening.catalogueIssue == .rejected {
+                                ListeningSourceButton()
+                            }
+                            if library.journals.values.contains(where: { !$0.positions.isEmpty }) {
+                                if library.journals.values.contains(where: { journal in
+                                    !journal.keepsOnDisk || journal.positions.contains { $0.remote != nil }
+                                }) {
+                                    pendingPositions
+                                } else {
+                                    DisclosureGroup("Saved playback positions") { pendingPositions }
+                                }
+                            }
+                            if library.failures.values.contains(where: { $0 != .offline }) { notices }
+                        }
                     case .live: live
                     case .library:
-                        if !library.offlineCopies.isEmpty || !library.listening.downloads.isEmpty {
-                            NavigationLink {
-                                DownloadsView()
-                            } label: {
-                                HStack {
-                                    Label("Downloads", systemImage: "arrow.down.circle")
-                                    Spacer()
-                                    Text(library.readyVideos.count + library.listening.availableBooks.count, format: .number).foregroundStyle(.secondary)
-                                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
-                                }.frame(minHeight: 44).contentShape(Rectangle())
-                            }.buttonStyle(.plain).accessibilityIdentifier("library.downloads")
+                        let booksOnly = library.hasListening && library.servers.isEmpty
+                        if booksOnly && mode == .local {
+                            DeviceShelf(mode: mode, play: play)
+                            if library.listening.catalogueIssue == .rejected { ListeningSourceButton() }
+                        } else {
+                            DownloadLink()
                         }
+                        notices
                         if library.hasListening && library.films.isEmpty {
-                            ListeningShelf(audio: library.listening)
+                            if !booksOnly || mode != .local { ListeningShelf(audio: library.listening) }
                         } else if library.servers.isEmpty {
                             add(.jellyfin)
                         } else if library.films.isEmpty {
@@ -718,6 +754,32 @@ struct Browse: View {
                 heading(ShelfRow.live.title)
             }
             if !favourites.isEmpty { channels(favourites, visibleLimit: visible) }
+        }
+
+        private func canReach(_ film: Film) -> Bool {
+            guard let account = library.account(for: film) else { return false }
+            return library.failures[account.id] == nil
+        }
+
+        @ViewBuilder private var reachableRows: some View {
+            let resume = library.continueWatching.filter { canReach($0) && library.matchingDownload($0, preferredSource: nil) == nil }
+            if !resume.isEmpty {
+                heading("Continue Watching")
+                rail(resume)
+            }
+            if library.hasListening, library.listening.catalogueIssue == nil {
+                HomeListening(audio: library.listening)
+            }
+            let favourites = library.favourites.filter { channel in
+                guard let account = library.account(for: channel) else { return false }
+                return library.failures[account.id] == nil
+            }
+            if !favourites.isEmpty {
+                heading("Favourites")
+                channels(favourites, visibleLimit: 5)
+            }
+            posterRow(.movies, library.catalogue.movies.filter { canReach($0.suggested) })
+            posterRow(.shows, library.catalogue.shows.filter { canReach($0.suggested) })
         }
 
         @ViewBuilder private var home: some View {
@@ -1329,3 +1391,184 @@ private struct GuideNotice: View {
         #endif
     }
 }
+
+#if !os(tvOS)
+    private struct DownloadLink: View {
+        @Environment(Library.self) private var library
+        @Environment(\.locale) private var locale
+
+        var body: some View {
+            let count = library.readyVideos.count + library.listening.availableBooks.count
+            NavigationLink(value: HomeCollection.downloads) {
+                HStack {
+                    Label("Downloads", systemImage: "arrow.down.circle")
+                    Spacer()
+                    Text(count, format: .number).monospacedDigit().foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                }.frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Downloads")
+            .accessibilityValue(Text(verbatim: locale.label("Available Offline") + " · " + count.formatted(.number.locale(locale))))
+            .accessibilityIdentifier("library.downloads")
+        }
+    }
+
+    /// The same saved title can be opened from Library, Home and Downloads.
+    /// Use the current catalogue entry for its position, never the download-time snapshot.
+    private struct DeviceShelf: View {
+        @Environment(Library.self) private var library
+        @Environment(Playback.self) private var playback
+        @Environment(\.locale) private var locale
+        @Environment(\.dynamicTypeSize) private var type
+        let mode: DownloadHome
+        let play: (Film) -> Void
+
+        private enum Item: Identifiable {
+            case video(Film)
+            case book(Audiobook)
+
+            var id: String {
+                switch self {
+                case .video(let film): "film." + film.id
+                case .book(let book): "book." + book.id
+                }
+            }
+
+            var position: Double {
+                switch self {
+                case .video(let film): film.hasProgress ? film.position : 0
+                case .book(let book): book.progress?.resume ?? 0
+                }
+            }
+        }
+
+        private var items: [Item] {
+            let ready = Set(library.readyVideos.map { $0.film.id })
+            let videos = ready.isEmpty ? [] : library.films.filter { ready.contains($0.id) }
+            return library.listening.availableBooks.map(Item.book) + videos.map(Item.video)
+        }
+
+        var body: some View {
+            let saved = items
+            let resumable = saved.filter { $0.position > 0 }
+            let remaining = saved.filter { $0.position == 0 }
+            let audio = library.listening
+            let paused = library.offlineCopies.contains { $0.digest == nil }
+                || (audio.enabled && audio.catalogueIssue != .rejected && audio.downloads.values.contains { !$0.finished })
+            VStack(alignment: .leading, spacing: 14) {
+                status
+                if saved.isEmpty && mode == .local {
+                    ContentUnavailableView {
+                        Label("No offline titles", systemImage: "arrow.down.circle")
+                    } description: {
+                        if paused {
+                            Text("Open Downloads to check your transfers. Resume them when the source is available.")
+                        } else {
+                            Text("When a source is available, open a film, episode or audiobook and choose Download.")
+                        }
+                    }
+                }
+                if !resumable.isEmpty { section("Resume", items: resumable) }
+                if !remaining.isEmpty { section("On This Device", items: remaining) }
+                DownloadLink()
+            }
+            .accessibilityIdentifier("home.device")
+        }
+
+        private var status: some View {
+            let unavailable = library.ordered.filter { library.failures[$0.id] != nil }
+            let audioFailed = library.hasListening && library.listening.catalogueIssue != nil
+            let names = unavailable.map(\.label) + (audioFailed ? ["Audiobookshelf"] : [])
+            let retryable = (unavailable.compactMap { library.failures[$0.id] }
+                + [library.listening.catalogueIssue].compactMap { $0 })
+                .contains { $0 != .rejected && $0 != .keychain }
+            let checking = unavailable.contains { library.busy.contains($0.id) } || library.listening.refreshing
+            let layout = type.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 12))
+            return layout {
+                Group {
+                    if mode == .local {
+                        Label("Sources unavailable", systemImage: "externaldrive.badge.exclamationmark")
+                    } else {
+                        Label("\(names.formatted(.list(type: .and).locale(locale))) unavailable",
+                              systemImage: "exclamationmark.triangle")
+                    }
+                }
+                .font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if retryable {
+                    Button {
+                        Task { await library.retryUnavailableSources() }
+                    } label: {
+                        Label(checking ? "Checking…" : "Try Again", systemImage: "arrow.clockwise")
+                            .fixedSize(horizontal: !type.isAccessibilitySize, vertical: true)
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(checking)
+                    .accessibilityIdentifier("home.retry")
+                }
+            }
+            .padding(.horizontal, 12)
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+        }
+
+        private func section(_ title: LocalizedStringKey, items: [Item]) -> some View {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                ForEach(items.prefix(6)) { item in
+                    switch item {
+                    case .book(let book):
+                        row(item, name: book.title, detail: book.author ?? locale.label("Audiobook"),
+                            route: HomeCollection.book(book.id), action: { library.listening.start(book) }) {
+                            BookCover(audio: library.listening, book: book, size: 60)
+                        }
+                    case .video(let film):
+                        row(item, name: film.name, detail: film.subtitle, route: TitleRoute(id: library.catalogue.title(for: film)?.id ?? film.id),
+                            action: { play(film) }) {
+                            Artwork(film: film, still: film.isEpisode)
+                                .frame(width: 60, height: 60)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                        }
+                    }
+                }
+            }
+        }
+
+        private func row<Route: Hashable, Art: View>(_ item: Item, name: String, detail: String,
+            route: Route, action: @escaping () -> Void, @ViewBuilder art: () -> Art
+        ) -> some View {
+            HStack(spacing: 12) {
+                NavigationLink(value: route) {
+                    HStack(spacing: 12) {
+                        if !type.isAccessibilitySize { art().accessibilityHidden(true) }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: name).font(.headline)
+                            if !detail.isEmpty {
+                                Text(verbatim: detail).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                            Label {
+                                Text(verbatim: locale.label("Available Offline")
+                                    + (item.position > 0 ? " · " + item.position.timestamp : ""))
+                            } icon: { Image(systemName: "checkmark.circle.fill") }
+                            .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
+                    }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Button(action: action) {
+                    Image(systemName: "play.circle.fill").font(.largeTitle).foregroundStyle(.tint)
+                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).disabled(playback.choice != nil)
+                .accessibilityLabel(Text(verbatim: name))
+                .accessibilityValue(item.position > 0 ? "Resume at \(item.position.timestamp)" : "Play")
+                .accessibilityIdentifier("home.local.play")
+            }
+        }
+    }
+#endif

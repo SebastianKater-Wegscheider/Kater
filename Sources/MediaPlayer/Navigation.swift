@@ -189,6 +189,8 @@ struct Root: View {
     @State private var incoming: CatalogueLink?
     @State private var pendingLink: CatalogueLink?
     #if os(tvOS)
+        @State private var revealSidebar = false
+        @FocusState private var navigationFocused: Bool
         @State private var pendingShelf: HomeShelf.Link?
 
         private func openShelf(_ link: HomeShelf.Link) {
@@ -292,7 +294,7 @@ struct Root: View {
             if library.accounts.isEmpty {
                 #if os(macOS)
                     mac.open(.library)
-                #else
+                #elseif os(iOS)
                     destination = .library
                 #endif
             }
@@ -495,39 +497,79 @@ struct Root: View {
                 // the source choices the full area, including on compact phones.
                 Browse(destination: .home, manage: manage)
             } else {
-                TabView(selection: $destination) {
-                    ForEach(Destination.allCases) { tab in
-                        Tab(
-                            LocalizedStringKey(tab.rawValue), systemImage: tab.symbol, value: tab,
-                            role: tab.role
-                        ) {
-                            NavigationStack {
-                                Browse(destination: tab, manage: manage)
-                                    #if !os(tvOS)
-                                        .navigationTitle(LocalizedStringKey(tab.rawValue))
-                                    #endif
-                            }
-                            #if os(iOS)
-                                .environment(\.horizontalSizeClass, windowWidth)
-                                .padding(.top, windowWidth == .regular && tab != .search ? 14 : 0)
-                            #endif
+                #if os(tvOS)
+                    // The system TabView takes sidebar focus as soon as it
+                    // appears. Mount it on the first Back from the Home root.
+                    if destination == .home && !revealSidebar {
+                        NavigationStack {
+                            Browse(destination: .home, manage: manage)
+                                .safeAreaInset(edge: .bottom) {
+                                    // Back requires a focus target even before the first
+                                    // favourite or when an empty source cannot refresh.
+                                    if library.films.isEmpty, library.favourites.isEmpty,
+                                        !library.hasListening, playback.queue.items.isEmpty {
+                                        VStack(spacing: 28) {
+                                            if library.channels.isEmpty, library.failures.isEmpty, library.busy.isEmpty {
+                                                Text("No films or episodes yet")
+                                            }
+                                            Button { revealSidebar = true } label: {
+                                                Label("Navigation", systemImage: "sidebar.left")
+                                            }
+                                            .focused($navigationFocused)
+                                            .onAppear { navigationFocused = true }
+                                            .accessibilityIdentifier("home.navigation")
+                                        }
+                                        .padding(.bottom, 60)
+                                    }
+                                }
+                                .onExitCommand { revealSidebar = true }
                         }
+                        .preferredColorScheme(.dark)
+                        .modifier(ListeningAccessory(audio: library.listening))
+                    } else {
+                        tabs
                     }
-                }
-                .tabViewStyle(.sidebarAdaptable)
-                #if os(iOS)
-                    // Only the tab strip uses the bottom placement. Each stack keeps its real window width.
-                    .environment(\.horizontalSizeClass, .compact)
-                    .modifier(ListeningAccessory(audio: library.listening))
-                #elseif os(tvOS)
-                    .preferredColorScheme(.dark)
-                    .modifier(ListeningAccessory(audio: library.listening))
-                    .modifier(TVSidebar())
-                    .modifier(TVGuideLayer())
+                #else
+                    tabs
                 #endif
             }
         #endif
     }
+
+    #if !os(macOS)
+        private var tabs: some View {
+            TabView(selection: $destination) {
+                ForEach(Destination.allCases) { tab in
+                    Tab(
+                        LocalizedStringKey(tab.rawValue), systemImage: tab.symbol, value: tab,
+                        role: tab.role
+                    ) {
+                        NavigationStack {
+                            Browse(destination: tab, manage: manage)
+                                #if !os(tvOS)
+                                    .navigationTitle(LocalizedStringKey(tab.rawValue))
+                                #endif
+                        }
+                        #if os(iOS)
+                            .environment(\.horizontalSizeClass, windowWidth)
+                            .padding(.top, windowWidth == .regular && tab != .search ? 14 : 0)
+                        #endif
+                    }
+                }
+            }
+            .tabViewStyle(.sidebarAdaptable)
+            #if os(iOS)
+                // Only the tab strip uses the bottom placement. Each stack keeps its real window width.
+                .environment(\.horizontalSizeClass, .compact)
+                .modifier(ListeningAccessory(audio: library.listening))
+            #elseif os(tvOS)
+                .preferredColorScheme(.dark)
+                .modifier(ListeningAccessory(audio: library.listening))
+                .modifier(TVSidebar())
+                .modifier(TVGuideLayer())
+            #endif
+        }
+    #endif
 }
 
 #if os(iOS)

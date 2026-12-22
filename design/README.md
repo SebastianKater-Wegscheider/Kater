@@ -40,6 +40,8 @@ See [choosing a first connection on Apple TV](TV-FIRST-RUN.md) for the tvOS setu
 
 See [Live TV when the guide cannot refresh](GUIDE-NOTICE.md) for saved listings, retry and empty favourites.
 
+See [Apple TV launch focus](TV-START.md) for the remote walkthrough and comparison.
+
 See [opening Kater](STARTUP.md) for the launch animation and handoff to the library.
 
 See [library matches before Live TV](SEARCH-ORDER.md) for the order of mixed search results.

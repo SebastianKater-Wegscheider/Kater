@@ -804,7 +804,12 @@ final class PlayerUITests: XCTestCase {
             app.launch()
             let remote = XCUIRemote.shared
             let home = app.buttons["tv.homeSettings"].firstMatch
-            XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: 45))
+            let navigation = app.buttons["home.navigation"].firstMatch
+            XCTAssertTrue(navigation.wait(for: \.hasFocus, toEqual: true, timeout: 45))
+            record("TV Home without favourites")
+            remote.press(.menu)
+            XCTAssertTrue(navigation.waitForNonExistence(timeout: 5))
+            XCTAssertEqual(app.state, .runningForeground)
             for _ in 0..<5 { remote.press(.down) }
             remote.press(.select)
             record("TV settings tab")
@@ -848,9 +853,8 @@ final class PlayerUITests: XCTestCase {
             let remote = XCUIRemote.shared
             let play = app.buttons["featured.play"].firstMatch
             XCTAssertTrue(play.waitForExistence(timeout: 45))
-            record("TV Home")
-            if !play.hasFocus { remote.press(.right) }
             XCTAssertTrue(play.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+            record("TV Home")
             let initialY = play.frame.midY
             let firstTile = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'film.'")).firstMatch
             remote.press(.down)
@@ -885,6 +889,8 @@ final class PlayerUITests: XCTestCase {
             remote.press(.menu)
             XCTAssertTrue(app.descendants(matching: .any)["Library"].firstMatch.waitForExistence(timeout: 6))
             record("TV sidebar")
+            remote.press(.right)
+            XCTAssertTrue(play.wait(for: \.hasFocus, toEqual: true, timeout: 5))
         }
 
         func testRemoteEpisodes() throws {

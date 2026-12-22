@@ -136,7 +136,21 @@ public actor DownloadWriter {
     private var hash = SHA256()
     private var cursor: Int64 = 0
 
+    #if os(iOS) && !KATER_IOS15
+        private let bookTransfer: (batch: DownloadBatch, index: Int)?
+
+        init(file: URL, size: Int64, batch: DownloadBatch, index: Int) {
+            self.file = file
+            self.size = size
+            checkpoint = file.appendingPathExtension("checkpoint")
+            bookTransfer = (batch, index)
+        }
+    #endif
+
     public init(file: URL, size: Int64) {
+        #if os(iOS) && !KATER_IOS15
+            bookTransfer = nil
+        #endif
         self.file = file
         self.size = size
         checkpoint = file.appendingPathExtension("checkpoint")
@@ -178,6 +192,26 @@ public actor DownloadWriter {
         // The source can still reject the final response after delivering
         // the last chunk. Keep the prior checkpoint until verification.
         if cursor < size { try saveCheckpoint() }
+    }
+
+    private func transfer(_ source: any FileSource, path: String, to handle: FileHandle,
+        progress: @Sendable (Int64) async -> Void) async throws {
+        #if os(iOS) && !KATER_IOS15
+            if path.isEmpty, let http = source as? HTTPFileSource, let authorization = http.authorization {
+                let batch = bookTransfer?.batch ?? DownloadBatch(
+                    files: [(http.url, size)], session: BackgroundDownloads.session)
+                try await batch.stream(index: bookTransfer?.index ?? 0, authorization: authorization,
+                    from: cursor, progress: progress) { data, end in
+                    try await self.write(data, to: handle, end: end)
+                }
+                return
+            }
+        #endif
+        let delivered = try await source.stream(path, from: cursor, chunkSize: 2 * 1024 * 1024) { data, end in
+            try await self.write(data, to: handle, end: end)
+            await progress(end)
+        }
+        guard delivered == size else { throw DownloadError.damaged }
     }
 
     private func saveCheckpoint() throws {
@@ -229,11 +263,7 @@ public actor DownloadWriter {
         }
         await progress(cursor)
         if cursor < size {
-            let delivered = try await source.stream(path, from: cursor, chunkSize: 2 * 1024 * 1024) { data, end in
-                try await self.write(data, to: handle, end: end)
-                await progress(end)
-            }
-            guard delivered == size else { throw DownloadError.damaged }
+            try await transfer(source, path: path, to: handle, progress: progress)
         }
         try Task.checkCancellation()
         guard cursor == size else { throw DownloadError.damaged }

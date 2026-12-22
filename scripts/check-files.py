@@ -98,21 +98,22 @@ class FileHandler(BaseHTTPRequestHandler):
                 pass
             return
         value = self.headers.get("Range")
-        content = PAYLOAD
+        payload = PAYLOAD * 35 if self.path == "/large" else PAYLOAD
+        content = payload
         if value and self.path != "/ignore":
             start, end = value.split("=")[1].split("-")
             first = int(start)
-            last = min(len(PAYLOAD), int(end) + 1 if end else len(PAYLOAD))
-            if first >= len(PAYLOAD):
+            last = min(len(payload), int(end) + 1 if end else len(payload))
+            if first >= len(payload):
                 self.send_response(416)
-                self.send_header("Content-Range", f"bytes */{len(PAYLOAD)}")
+                self.send_header("Content-Range", f"bytes */{len(payload)}")
                 self.end_headers()
                 return
-            content = PAYLOAD[first:last]
+            content = payload[first:last]
             self.send_response(206)
             if self.path == "/wrong":
                 first += 1
-            self.send_header("Content-Range", f"bytes {first}-{last - 1}/{len(PAYLOAD)}")
+            self.send_header("Content-Range", f"bytes {first}-{last - 1}/{len(payload)}")
         else:
             self.send_response(200)
         self.send_header("Content-Length", str(len(content)))

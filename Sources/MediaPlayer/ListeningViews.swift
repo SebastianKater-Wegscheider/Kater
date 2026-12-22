@@ -527,39 +527,58 @@ struct HomeListening: View {
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        Group {
             if let book = audio.resumeBook {
                 #if os(tvOS)
-                    Text("Continue Listening").font(.title3.bold()).accessibilityAddTraits(.isHeader)
-                        .padding(.bottom, 16)
+                    TVShelf(title: "Continue Listening") {
+                        HStack(spacing: TVLayout.gap) {
+                            resume(book)
+                            collectionLink("All Audiobooks").fixedSize(horizontal: true, vertical: false)
+                        }
+                    }
                 #else
-                    HomeSectionHeading(title: "Continue Listening") {
-                        collectionLink("All Audiobooks")
+                    VStack(alignment: .leading, spacing: 8) {
+                        HomeSectionHeading(title: "Continue Listening") {
+                            collectionLink("All Audiobooks")
+                        }
+                        resume(book)
                     }
-                #endif
-                Button {
-                    audio.start(book)
-                } label: {
-                    HStack(spacing: 14) {
-                        if !type.isAccessibilitySize { BookCover(audio: audio, book: book, size: 70) }
-                        BookInfo(book: book)
-                        Image(systemName: "play.circle.fill").font(.title).foregroundStyle(.tint)
-                            .accessibilityHidden(true)
-                    }
-                    .frame(minHeight: 44).contentShape(Rectangle())
-                }
-                .listeningRowStyle()
-                .disabled(playback.choice != nil)
-                .accessibilityHint("Continue Listening")
-                .accessibilityIdentifier("home.continueListening")
-                #if os(tvOS)
-                    collectionLink("All Audiobooks").padding(.top, 16)
                 #endif
             } else {
                 collectionLink("Audiobooks").font(.headline)
             }
         }
         .task(id: audio.connection?.connection) { await audio.refresh() }
+    }
+
+    private func resume(_ book: Audiobook) -> some View {
+        Button {
+            audio.start(book)
+        } label: {
+            #if os(tvOS)
+                HStack(spacing: 32) {
+                    BookCover(audio: audio, book: book, size: 184)
+                    BookInfo(book: book, prominent: true)
+                        .lineLimit(2)
+                    Image(systemName: "play.circle.fill").font(.title).accessibilityHidden(true)
+                }
+                .padding(.vertical, 12)
+                .frame(maxWidth: 1110, alignment: .leading)
+                .contentShape(Rectangle())
+            #else
+                HStack(spacing: 14) {
+                    if !type.isAccessibilitySize { BookCover(audio: audio, book: book, size: 70) }
+                    BookInfo(book: book)
+                    Image(systemName: "play.circle.fill").font(.title).foregroundStyle(.tint)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 44).contentShape(Rectangle())
+            #endif
+        }
+        .listeningRowStyle()
+        .disabled(playback.choice != nil)
+        .accessibilityHint("Continue Listening")
+        .accessibilityIdentifier("home.continueListening")
     }
 
     private func collectionLink(_ title: LocalizedStringKey) -> some View {

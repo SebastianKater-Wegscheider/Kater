@@ -44,6 +44,7 @@ struct TouchSetup: View {
             .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
         }
         .navigationBarTitleDisplayMode(.inline)
+        .background(TouchBackTitle())
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 NavigationLink(destination: TouchSettings()) {
@@ -178,6 +179,7 @@ struct TouchSources: View {
             NavigationLink("Files and folders") { TouchFiles() }
         }
         .navigationTitle("Sources")
+        .background(TouchBackTitle())
         .confirmationDialog("Remove source and its local data?",
                             isPresented: Binding(get: { remove != nil }, set: { if !$0 { remove = nil } }),
                             titleVisibility: .visible, presenting: remove) { account in
@@ -456,6 +458,7 @@ struct TouchFiles: View {
             }
         }
         .navigationTitle("Files and folders")
+        .background(TouchBackTitle())
         .task { hasToken = (try? await library.tmdbToken()) != nil }
         .fileImporter(isPresented: $choose, allowedContentTypes: [.folder]) { result in
             issue = nil
@@ -520,6 +523,7 @@ struct TouchFolder: View {
         }
         .searchable(text: $query)
         .navigationTitle(current.name)
+        .background(TouchBackTitle())
         .onDisappear { opening?.cancel() }
         .refreshable {
             do {

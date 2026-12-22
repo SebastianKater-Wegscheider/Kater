@@ -38,6 +38,7 @@ struct TouchBooks: View {
             ForEach(books) { TouchBookLink(book: $0) }
         }
         .navigationTitle("Audiobooks")
+        .background(TouchBackTitle())
         .searchable(text: $query)
         .refreshable { await audio.refresh(force: true) }
     }
@@ -58,6 +59,7 @@ struct TouchSeriesLink: View {
                     ForEach(current.episodes) { TouchBookLink(book: $0) }
                 }
             }.navigationTitle(current.name)
+                .background(TouchBackTitle())
         } label: {
             TouchRow(title: series.name, detail: series.inProgress?.title ?? series.lastPlayed?.title ?? "")
         }
@@ -102,9 +104,6 @@ private struct TouchCover: View {
 private struct TouchBookDetail: View {
     @EnvironmentObject private var audio: Listening
     let book: Audiobook
-    @State private var confirm = false
-    @State private var preparing = false
-    @State private var errorText: String?
     @State private var chapters: [ListeningSession.Chapter]?
     @State private var chapterIssue: String?
 
@@ -118,8 +117,9 @@ private struct TouchBookDetail: View {
                 Button { audio.start(book) } label: {
                     Label((book.progress?.resume ?? 0) > 0 ? "Resume" : "Play", systemImage: "play.fill")
                         .frame(maxWidth: .infinity, minHeight: 44)
+                        .modifier(TouchPlaybackLabel())
                 }.buttonStyle(.borderedProminent)
-                download
+                TouchBookDownload(book: book).id(audio.downloads[book.id]?.id)
             }
             Section("Chapters") {
                 if let chapters {
@@ -138,35 +138,94 @@ private struct TouchBookDetail: View {
             catch { chapterIssue = touchMessage(error) }
         }
     }
+}
 
-    @ViewBuilder private var download: some View {
+private struct TouchBookDownload: View {
+    @EnvironmentObject private var audio: Listening
+    @Environment(\.locale) private var locale
+    let book: Audiobook
+    @State private var plan: BookDownload?
+    @State private var unavailable = false
+    @State private var confirming = false
+    @State private var removing = false
+
+    private func size(_ bytes: Int64) -> String {
+        bytes.formatted(.byteCount(style: .file).locale(locale))
+    }
+
+    var body: some View {
         let copy = audio.downloads[book.id]
-        if let message = audio.downloadIssues[book.id] ?? errorText { Text(verbatim: Languages.current.label(message)) }
-        if audio.transfers[book.id] != nil {
-            if let copy {
-                ProgressView(value: Double(audio.downloadedBytes[book.id] ?? 0), total: Double(max(copy.bytes, 1)))
-            }
-            Button("Pause Download") { audio.pauseDownload(book.id) }
-        } else if copy?.finished != true {
-            Button(copy == nil ? "Download" : "Resume Download") {
-                Task {
-                    preparing = true
-                    errorText = nil
-                    defer { preparing = false }
-                    do {
-                        if let copy { audio.download(copy) }
-                        else { audio.download(try await audio.downloadInfo(book)) }
-                    } catch { errorText = touchMessage(error) }
+        let active = audio.transfers[book.id] != nil
+        if let copy {
+            if audio.catalogueIssue == .rejected {
+                Text("Unavailable on this device")
+            } else if copy.finished {
+                Label {
+                    Text(verbatim: locale.label("Available Offline") + " · " + size(copy.bytes))
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: { Image(systemName: "checkmark.circle.fill") }
+                .accessibilityIdentifier("book.available")
+            } else {
+                let received = audio.downloadedBytes[book.id] ?? 0
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(active ? (received >= copy.bytes ? "Verifying…" : "Downloading") : "Paused")
+                    ProgressView(value: Double(received), total: Double(max(copy.bytes, 1)))
+                        .accessibilityLabel("Download progress")
+                    Text("\(size(received)) of \(size(copy.bytes))").monospacedDigit()
+                        .font(.subheadline).foregroundStyle(.secondary)
                 }
-            }.disabled(preparing)
-        }
-        if copy != nil {
-            Button("Remove Download", role: .destructive) { confirm = true }
-                .confirmationDialog("Remove Download?", isPresented: $confirm, titleVisibility: .visible) {
+                if active {
+                    Button("Pause Download") { audio.pauseDownload(book.id) }
+                } else {
+                    Button("Resume Download") { audio.download(copy) }
+                }
+            }
+            Button("Remove Download", role: .destructive) { removing = true }
+                .disabled(audio.current?.id == book.id)
+                .confirmationDialog("Remove this download from the device?", isPresented: $removing,
+                                    titleVisibility: .visible) {
                     Button("Remove Download", role: .destructive) { Task { await audio.removeDownload(book.id) } }
                     Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("The audiobook stays on the server. Your listening position is kept.")
+                }
+        } else if active {
+            ProgressView("Preparing download…")
+        } else if let plan {
+            Button { confirming = true } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Download Audiobook")
+                        Text(verbatim: size(plan.bytes)).font(.subheadline).monospacedDigit()
+                    }
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                } icon: { Image(systemName: "arrow.down.circle") }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel(Text(verbatim: locale.label("Download Audiobook") + " · " + size(plan.bytes)))
+            .accessibilityIdentifier("book.download")
+            .confirmationDialog("Download Audiobook", isPresented: $confirming, titleVisibility: .visible) {
+                Button("Download Audiobook") { audio.download(plan) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(verbatim: book.title + " · " + size(plan.bytes) + "\n"
+                    + locale.label("Keep Kater open while all audio files and chapters are saved."))
+            }
+        } else if unavailable {
+            Text("This audiobook can’t be downloaded right now.").foregroundStyle(.secondary)
+            Button("Try Again") { unavailable = false }
+        } else {
+            ProgressView("Checking download size…")
+                .task(id: book.id) {
+                    do {
+                        let result = try await audio.downloadInfo(book)
+                        if !Task.isCancelled { plan = result }
+                    } catch { if !Task.isCancelled { unavailable = true } }
                 }
         }
+        if let message = audio.downloadIssues[book.id] { Text(verbatim: locale.label(message)) }
     }
 }
 
@@ -251,6 +310,7 @@ struct TouchBookPlayer: View {
                 }
                 .listStyle(.plain)
                 .navigationBarTitleDisplayMode(.inline)
+                .background(TouchBackTitle())
                 .toolbar {
                     ToolbarItem(placement: .navigationBarLeading) {
                         Button("Minimise") { audio.expanded = false }

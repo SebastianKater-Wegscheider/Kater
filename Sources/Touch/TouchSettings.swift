@@ -37,7 +37,7 @@ struct TouchSettings: View {
 
 // UIKit can replace a long title with "Back" in the device language.
 // Supply the compact label on the source item and keep the native pop gesture.
-private struct TouchBackTitle: UIViewControllerRepresentable {
+struct TouchBackTitle: UIViewControllerRepresentable {
     @Environment(\.locale) private var locale
 
     final class LabelController: UIViewController {

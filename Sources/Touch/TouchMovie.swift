@@ -253,6 +253,7 @@ struct TouchMovie: View {
                 Text(verbatim: touchMessage(issue))
                 Button { playback.retry() } label: {
                     Text("Retry").frame(minWidth: 44, minHeight: 44)
+                        .modifier(TouchPlaybackLabel())
                 }.buttonStyle(.borderedProminent)
             }.padding()
         } else if playback.ready {
@@ -368,6 +369,7 @@ private struct TouchNext: View {
                 let manual: LocalizedStringKey = film.isEpisode ? "Play Next Episode" : "Play Next"
                 Text(automatic && remaining > 0 ? "Play Next in \(remaining)" : manual)
                     .frame(maxWidth: .infinity, minHeight: 44)
+                    .modifier(TouchPlaybackLabel())
             }.buttonStyle(.borderedProminent).accessibilityIdentifier("next.play")
             if automatic {
                 Button("Cancel Autoplay") { playback.cancelAutoplay() }.frame(minHeight: 44)

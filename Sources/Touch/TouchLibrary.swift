@@ -63,6 +63,7 @@ struct TouchDetail: View {
                             Spacer()
                             if film.hasProgress { Text(verbatim: touchTime(film.position)).monospacedDigit() }
                         }.frame(minHeight: 44)
+                            .modifier(TouchPlaybackLabel())
                     }.buttonStyle(.borderedProminent)
                     if let title {
                         Label("More", systemImage: "ellipsis.circle")
@@ -113,6 +114,7 @@ struct TouchDownloads: View {
             ForEach(audio.books.filter { audio.downloads[$0.id] != nil }) { TouchBookLink(book: $0) }
         }
         .navigationTitle("Downloads")
+        .background(TouchBackTitle())
         .task { await library.checkDownloads() }
     }
 }
@@ -293,6 +295,7 @@ struct TouchChannel: View {
                     tune(channel)
                 } label: {
                     Label("Watch Live", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 44)
+                        .modifier(TouchPlaybackLabel())
                 }.buttonStyle(.borderedProminent)
                 Button(library.isFavourite(channel) ? "Remove from Favourites" : "Add to Favourites") {
                     Task { await library.toggle(channel) }

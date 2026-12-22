@@ -36,7 +36,12 @@ class TouchTestCase: XCTestCase {
     func tab(_ title: String) {
         let control = app.tabBars.buttons[title].firstMatch
         XCTAssertTrue(control.waitForExistence(timeout: 45), title)
+        // The tab bar may be in the hierarchy while the launch mark is still covering it.
+        expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: control)
+        waitForExpectations(timeout: 15)
         control.tap()
+        expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: control)
+        waitForExpectations(timeout: 10)
     }
 
     func back() {
@@ -130,8 +135,38 @@ final class TouchUITests: TouchTestCase {
         XCTAssertTrue(app.secureTextFields.firstMatch.waitForExistence(timeout: 15))
         capture("Sign in")
         press("Abbrechen")
+        press("welcome.files")
+        XCTAssertTrue(app.navigationBars.buttons["Zurück"].firstMatch.waitForExistence(timeout: 10))
+        back()
         press("privacy.open")
         press("Fertig")
+        XCTAssertTrue(app.buttons["welcome.media"].firstMatch.waitForExistence(timeout: 10))
+    }
+
+    func testFilesAndServers() {
+        continueAfterFailure = false
+        app.launchArguments = ["--ipod-layout", "-AppleLanguages", "(de)", "-language.interface", "en"]
+        app.launch()
+        press("welcome.files")
+        XCTAssertTrue(app.buttons["Choose Folder"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars.buttons["Back"].firstMatch.waitForExistence(timeout: 10))
+        capture("Files")
+        press("WebDAV")
+        XCTAssertTrue(app.secureTextFields.firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.navigationBars.buttons["Back"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Connect"].firstMatch.isEnabled)
+        back()
+        press("NFS")
+        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars.buttons["Back"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Connect"].firstMatch.isEnabled)
+        back()
+        back()
+        press("welcome.live")
+        press("M3U playlist")
+        XCTAssertTrue(app.textFields["touch.address"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["Connect"].firstMatch.isEnabled)
+        press("Cancel")
         XCTAssertTrue(app.buttons["welcome.media"].firstMatch.waitForExistence(timeout: 10))
     }
 
@@ -200,8 +235,12 @@ final class TouchProviderTests: TouchTestCase {
         press("touch.movies")
         let film = firstButton("Alpine Light")
         XCTAssertTrue(film.waitForExistence(timeout: 45))
+        expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: film)
+        waitForExpectations(timeout: 10)
         capture("Movies")
         film.tap()
+        XCTAssertTrue(app.buttons["title.more"].firstMatch.waitForExistence(timeout: 10))
+        capture("Film detail")
         openMenu("title.more")
         press("Add to Queue")
         back()
@@ -239,6 +278,10 @@ final class TouchProviderTests: TouchTestCase {
         let book = firstButton("Die letzte Fähre")
         XCTAssertTrue(book.waitForExistence(timeout: 45))
         book.tap()
+        let download = app.buttons["book.download"].firstMatch
+        XCTAssertTrue(download.waitForExistence(timeout: 30))
+        XCTAssertTrue(download.label.contains("Download Audiobook"))
+        XCTAssertTrue(download.label.contains(where: { $0.isNumber }))
         let chapter = firstButton("Nebelbank")
         XCTAssertTrue(chapter.waitForExistence(timeout: 15))
         capture("Chapters")
@@ -252,6 +295,95 @@ final class TouchProviderTests: TouchTestCase {
         let mini = app.buttons["touch.mini.toggle"].firstMatch
         expectation(for: NSPredicate(format: "label == 'Play' AND hittable == true"), evaluatedWith: mini)
         waitForExpectations(timeout: 20)
+        press("Stop")
+        press("book.download")
+        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 10))
+        capture("Transfer size")
+        press("Cancel")
+        XCTAssertTrue(download.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Remove Download"].firstMatch.exists)
+        press("book.download")
+        press("Download Audiobook")
+        let saved = app.staticTexts["book.available"].firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 45))
+        XCTAssertTrue(saved.label.hasPrefix("Available Offline"))
+        capture("Downloaded")
+        press("Remove Download")
+        press("Cancel")
+        XCTAssertTrue(saved.waitForExistence(timeout: 10))
+    }
+
+    /// Run after testListeningChapters with the local audiobook fixture stopped.
+    func testSavedBookWithoutProvider() {
+        continueAfterFailure = false
+        app.launchArguments = ["--ipod-layout", "-AppleLanguages", "(de)", "-language.interface", "en"]
+        app.launch()
+        tab("Library")
+        press("Downloads")
+        let book = firstButton("Die letzte Fähre")
+        XCTAssertTrue(book.waitForExistence(timeout: 30))
+        book.tap()
+        XCTAssertTrue(app.navigationBars.buttons["Back"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["book.available"].firstMatch.waitForExistence(timeout: 15))
+        capture("Offline")
+        let button = app.buttons.matching(NSPredicate(format: "label IN %@", ["Resume", "Play"])).firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 15))
+        button.tap()
+        let expanded = app.buttons["touch.listening.toggle"].firstMatch
+        expectation(for: NSPredicate(format: "label == 'Pause' AND hittable == true"), evaluatedWith: expanded)
+        waitForExpectations(timeout: 35)
+        expanded.tap()
+        XCTAssertTrue(app.staticTexts["Nebelbank"].firstMatch.waitForExistence(timeout: 10))
+        capture("Local playback")
+        press("Minimise")
+        let remove = app.buttons["Remove Download"].firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 10))
+        XCTAssertFalse(remove.isEnabled)
+        press("Stop")
+        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: remove)
+        waitForExpectations(timeout: 15)
+        press("Remove Download")
+        let sheet = app.sheets.buttons["Remove Download"].firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10))
+        sheet.tap()
+        XCTAssertTrue(remove.waitForNonExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Try Again"].firstMatch.waitForExistence(timeout: 15))
+        capture("Disconnected")
+        press("Try Again")
+        XCTAssertTrue(app.buttons["Try Again"].firstMatch.waitForExistence(timeout: 15))
+        back()
+        XCTAssertTrue(app.staticTexts["No downloads"].firstMatch.waitForExistence(timeout: 15))
+    }
+
+    /// Run separately on a fresh simulator without saved accounts.
+    func testSavedProfile() {
+        continueAfterFailure = false
+        app.launchArguments = ["--ipod-layout", "-AppleLanguages", "(de)", "-language.interface", "en"]
+        app.launch()
+        press("welcome.settings")
+        press("Profiles")
+        press("Add Profile")
+        let name = app.textFields.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap()
+        name.typeText("Marin")
+        let pin = app.secureTextFields.firstMatch
+        pin.tap()
+        pin.typeText("1357")
+        press("Save")
+        let profile = firstButton("Marin")
+        XCTAssertTrue(profile.waitForExistence(timeout: 10))
+        capture("Profile created")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(profile.waitForExistence(timeout: 30))
+        let input = app.secureTextFields.firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 10))
+        input.tap()
+        input.typeText("1357")
+        profile.tap()
+        XCTAssertTrue(app.buttons["welcome.media"].firstMatch.waitForExistence(timeout: 15))
+        capture("New profile")
     }
 }
 #endif

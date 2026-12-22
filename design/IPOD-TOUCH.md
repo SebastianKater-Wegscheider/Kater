@@ -108,7 +108,7 @@ The compact target now uses the shared Kater launch artwork, preferences, title 
 
 ### Repeating the provider tests
 
-Use a disposable simulator with no saved sources and fictional data only. Keep the two loopback services from the [playback experiment](../docs/PLAYBACK.md#repeat-the-mac-experiment) running. Start `python3 scripts/audiobookshelf-fixture.py` in a separate terminal, using its default silent audio. Run the four standard tests first. The additional tests use a separate compilation flag to avoid requiring Jellyfin or Audiobookshelf for regular UI checks.
+Use a disposable simulator with no saved sources and fictional data only. Keep the two loopback services from the [playback experiment](../docs/PLAYBACK.md#repeat-the-mac-experiment) running. Start `python3 scripts/audiobookshelf-fixture.py` in a separate terminal, using its default silent audio. Run the five standard tests first. The additional tests use a separate compilation flag to avoid requiring Jellyfin or Audiobookshelf for regular UI checks.
 
 ```sh
 xcodegen generate --spec ipod-tests.yml
@@ -117,7 +117,7 @@ xcodebuild -project KaterTouch.xcodeproj -scheme KaterTouch \
   'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) KATER_PROVIDER_TESTS' build-for-testing
 ```
 
-For the film test, put the temporary fixture password file in the installed development app's Caches directory as described by the local simulator harness. Use only the disposable simulator above. The listening test connects to the loopback service and writes its test account to the simulator Keychain. Discard the simulator after both tests.
+For the film test, put the temporary fixture password file in the installed development app's Caches directory as described by the local simulator harness. Use only the disposable simulator above. The listening test connects to the loopback service and writes its test account to the simulator Keychain. Use the same installation for the download and offline checks. Start the profile check on a separate clean installation. Discard the disposable simulators when finished.
 
 ```sh
 set -eu
@@ -125,16 +125,20 @@ data=$(xcrun simctl get_app_container "$SIMULATOR_ID" cloud.kater.player.touch.d
 test -n "$data"
 mkdir -p "$data/Library/Caches"
 install -m 600 .local/jf/test-password "$data/Library/Caches/local-fixture-password"
-for task in testMovieAndQueue testListeningChapters; do
+run_touch_provider_test() {
   xcodebuild -project KaterTouch.xcodeproj -scheme KaterTouch \
     -destination "id=$SIMULATOR_ID" -derivedDataPath .local/touch-ui \
-    -parallel-testing-enabled NO "-only-testing:TouchUITests/TouchProviderTests/$task" test-without-building
-done
+    -parallel-testing-enabled NO "-only-testing:TouchUITests/TouchProviderTests/$1" test-without-building
+}
+run_touch_provider_test testMovieAndQueue
+run_touch_provider_test testListeningChapters
 ```
+
+Stop the local audiobook fixture and run `run_touch_provider_test testSavedBookWithoutProvider` in the same shell. This relaunches Kater, resumes the downloaded book, checks that the playing item is protected, then stops and removes only the local copy. Leave the test provider stopped through the retry and empty list checks. On a second fresh simulator of the same type, set SIMULATOR_ID to its UUID and run `run_touch_provider_test testSavedProfile`. This creates a fictional profile and exercises the PIN after relaunch. Avoid running all provider tests together because they deliberately require different source states.
 
 ### Host and device checks
 
-The iOS 15 compatibility harness and the unsigned arm64 device build passed. The package check verified the minimum OS, phone family, background audio, development identifier, 2× icon and KaterMark template. The device and simulator localization scans each report 1,104 entries, 130 dynamic keys and 496 extracted keys. The unsigned optimized hybrid build with the staged inputs from #31 passed the minimum OS and embedded-library checks. Its executable, Libmpv and libsmb2 each report arm64 iOS 15.0. Its localization scan found 498 extracted keys.
+The iOS 15 compatibility harness and the unsigned arm64 device build passed. The package check verified the minimum OS, phone family, background audio, development identifier, 2× icon and KaterMark template. At 2065d30 the device and simulator localization scans each reported 1,104 entries, 130 dynamic keys and 496 extracted keys. The unsigned optimized hybrid build with the staged inputs from #31 passed the minimum OS and embedded-library checks. Its executable, Libmpv and libsmb2 each report arm64 iOS 15.0. Its localization scan found 498 extracted keys.
 
 The default host runs reported 254 MediaCore and eight MPV cases, including 45 skipped cases. Follow-up runs covered every one of those 45 by name. The additional checks exercised storage and migration, Jellyfin including Quick Connect, Plex, WebDAV, guides, redirects, high-definition transport, local MKV and live playback. The file harness passed 17 MediaCore and one MPV case. Four Plex cases passed on the two local endpoints. Host playback results apply to the Mac.
 
@@ -166,4 +170,48 @@ The test switch initially stayed off when tapping the row. Tapping the visible t
 
 ### Remaining evidence
 
-These samples do not establish full feature parity. The compact review still needs end-to-end validation of multi-server and protected-profile changes, disconnected downloads and conflicts, matching and collections, external account flows, sidecars, track changes, multiview, PiP, autoplay and system playback. The larger-text and contrast samples do not replace a VoiceOver and Reduce Motion walkthrough. The provider tests use local fictional data. No external services, physical devices or uncoached viewers were involved. Keep the iOS 15 runtime, memory, battery, background audio, volume, interruptions, network share and decoder checks open. No release, upload or change to the shipping app identifier is included.
+These samples do not establish full feature parity. The compact review still needs end-to-end validation of multi-server and profile isolation, disconnected movie downloads and conflicting playback positions, matching and collections, external account flows, sidecars, track changes, multiview, PiP, autoplay and system playback. The larger-text and contrast samples do not replace a VoiceOver and Reduce Motion walkthrough. The provider tests use local fictional data. No external services, physical devices or uncoached viewers were involved. Keep the iOS 15 runtime, memory, battery, background audio, volume, interruptions, network share and decoder checks open. No release, upload or change to the shipping app identifier is included.
+
+### Keep an audiobook for a journey
+
+On 2065d30, the [chapter screen](native/ipod-chapters.png) started an entire transfer in one tap without the size or a choice to cancel. Once downloaded, it offered to remove even the playing book. The player would silently refuse. Starting on Library, open Die letzte Fähre, check its size, cancel once, confirm and play it after the provider disconnects. Preserve the local copy until the viewer stops playback and confirms removal. Return to the same book or the empty Downloads list.
+
+Before changing the compact view, the local linked `design/iPod offline.figcraft` passed strict validation with 109 reachable frames, 487 connections and 13 starting frames. Present opened both ends of 355 distinct transitions. The additional start is P102 from P24. D advances the check, transfer or verification. F exercises a failure and I opens the active download from P29. Check P103 retry, P97 cancellation, P98–99 pause and resume, P105 verification and P104 protection while playing. P101, P106 and P107 return to the corresponding saved or partial transfer on cancellation. Confirming removal returns to P108. The modern listening view already has size, confirmation and protection during playback. Reuse its copy and native dialogs. Only the compact iOS 15 view changes.
+
+| [P96](previews/ipod-P96.png) before transfer | [P100](previews/ipod-P100.png) after verification |
+| --- | --- |
+| ![Size before confirmation](previews/ipod-P96.png) | ![Available offline](previews/ipod-P100.png) |
+
+### Modern iPhone comparison
+
+Build the existing KaterMobile scheme from the normal project specification at 46df58e (before the compatibility work) and 2065d30. Run both on a simulated iPhone 17 Pro with iOS 27.2. Fix the status clock at 09:41. Compare the native images at their original resolution and inspect the mismatched regions. The modern build extracted 805 localization keys. The subsequent offline controls live in the compact target only.
+
+| State | Before | With the iOS 15 target alongside |
+| --- | --- | --- |
+| German, English system, light | [Setup](native/ipod-modern-before-de.png) | [Setup](native/ipod-modern-parity-de.png) |
+| English, German system, dark | [Setup](native/ipod-modern-before-en.png) | [Setup](native/ipod-modern-parity-en.png) |
+| Large fictional lineup | [Live TV](native/ipod-modern-before-home.png) | [Live TV](native/ipod-modern-parity-home.png) |
+
+English setup was byte-identical. In German the only pixel differences were within the top 153 pixels at the sensor cutout and the top left corner. The app content matched exactly. On Live TV, programme end times and elapsed bars track the actual test time even with the status clock overridden. The station order, controls, tab selection and layout matched. These three screens do not establish performance or interaction parity across the modern app.
+
+### Return from a file source
+
+The dark, increased contrast pass on 2065d30 exposed the German device fallback “Zurück” when the app was set to English. Reuse the localized Back action from the settings review. P00 → P03 → P09 → P05 in the offline walkthrough above covers opening network folders, cancelling and returning to setup. Set the title on the originating item for setup, sources, folders and nested file views. Preserve the system navigation controller and back gesture. No change to other targets or the device language.
+
+### Read the playback action in increased contrast
+
+The [first dark pass](native/ipod-before-contrast.png) showed white text on the system's pale blue fill with increased contrast. The size unit also wrapped to a line on its own. The [file source capture](native/ipod-before-files.png) and the saved audiobook also showed the wrong Back language. Keep the same native playback actions. Use a dark foreground on the pale tint, keep the complete localized size together below the download action and give Downloads the same short localized Back item as file sources.
+
+Before implementing the adjustments, `design/iPod contrast.figcraft` passed the strict check with 111 reachable frames, 501 connections and 14 starts. Present verified both endpoints of 365 transitions. H opens [P109](previews/ipod-P109.png) from P96 and [P110](previews/ipod-P110.png) from P100. L returns to the light state. Check Play and Resume on Home, a film, a book and a channel. The shared style should keep the native press and disabled states on retry and the next episode. The modern targets retain their existing styling.
+
+### Follow-up on the compact simulator
+
+The full set of five standard tests passed together with increased contrast in dark mode. The [file source](native/ipod-files.png) now uses Back with an English interface on a German system. The reverse pairing shows Zurück. Empty WebDAV and NFS forms prevent connection, and cancelling M3U returns to the source picker. The movie test initially found Home still selected after tapping Library on launch. It now waits for an actionable tab, taps once and asserts selection before looking for the destination. Both subsequent runs reached the [film](native/ipod-film-detail.png), kept the title after cancelling Clear Queue in the [queue](native/ipod-queue.png) and returned from the player.
+
+| First pass | P109 and P110 in the running app | Confirmation |
+| --- | --- | --- |
+| [Low contrast and a split unit](native/ipod-before-contrast.png) | [Before download](native/ipod-book-size.png) · [Verified local copy](native/ipod-available.png) | [Title, size and cancellation](native/ipod-confirm-book.png) |
+
+The chapter test now checks the transfer size, starts Nebelbank, pauses, minimises and stops. Cancelling the first prompt keeps the download action available. Confirming downloads both files. Cancelling removal preserves the verified 3.8 MB copy. Both development builds retained a minimum of arm64 iOS 15.0. The device and simulator AVPlayer builds extracted 508 keys each. The Debug and Release hybrid builds with Libmpv and libsmb2 each extracted 510 keys. All four scans passed against 1,104 catalogue entries and 130 dynamic keys.
+
+After stopping the audiobook service, a new launch opened Downloads and [resumed Nebelbank](native/ipod-local-playback.png) at 1:37. The test paused and minimised, checked that removal was disabled, then stopped, confirmed deletion and exercised [retry while disconnected](native/ipod-retry-book.png). Back returned to the empty list. A separate installation added a [fictional protected profile](native/ipod-profiles.png), relaunched, accepted its PIN and showed setup. These tests used the compact app on iOS 18.4. There is still no iOS 15 runtime observation.

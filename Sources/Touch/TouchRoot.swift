@@ -86,6 +86,21 @@ private struct TouchTabs: View {
     }
 }
 
+// The native blue fill becomes pale when dark appearance and increased
+// contrast are combined. Keep the system button's shape and press feedback.
+struct TouchPlaybackLabel: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if scheme == .dark && contrast == .increased {
+            content.foregroundStyle(.black)
+        } else {
+            content
+        }
+    }
+}
+
 struct TouchRow: View {
     let title: String
     var detail = ""
@@ -219,6 +234,7 @@ private struct TouchHighlights: View {
                     Button { playback.play(.film(current, account)) } label: {
                         Label(current.hasProgress ? "Resume" : "Play", systemImage: "play.fill")
                             .frame(maxWidth: .infinity, minHeight: 44)
+                            .modifier(TouchPlaybackLabel())
                     }.buttonStyle(.borderedProminent)
                 }
                 if films.count > 1 {

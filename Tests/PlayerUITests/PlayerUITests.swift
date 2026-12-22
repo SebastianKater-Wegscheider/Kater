@@ -1526,11 +1526,15 @@ final class PlayerUITests: XCTestCase {
             field.tap()
             let close = app.buttons["playback.close"]
             XCTAssertTrue(app.buttons["Next channel"].wait(for: \.isHittable, toEqual: true, timeout: 35))
-            XCTAssertTrue(close.isHittable)
+            // The transport and the header can become interactive on different frames.
+            XCTAssertTrue(close.wait(for: \.isHittable, toEqual: true, timeout: 10))
             if UIDevice.current.userInterfaceIdiom == .phone {
                 let toggle = app.buttons["playback.toggle"].firstMatch
                 let first = app.buttons["portrait.channel.Field One"].firstMatch
                 XCTAssertTrue(first.waitForExistence(timeout: 5))
+                let title = liveTitle("Field One", in: app)
+                XCTAssertTrue(title.waitForExistence(timeout: 5))
+                XCTAssertLessThanOrEqual(close.frame.maxY, title.frame.minY)
                 XCTAssertLessThan(toggle.frame.maxY, first.frame.minY)
                 XCTAssertLessThan(app.buttons["Next channel"].firstMatch.frame.maxY, first.frame.minY)
                 // In portrait, controls below the picture must outlive the landscape fade.

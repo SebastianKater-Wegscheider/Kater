@@ -71,6 +71,14 @@ English with German as the launch language covered the following paths.
 
 German with English as the launch language used dark appearance, Accessibility Medium and Increase Contrast. The [guide](native/live35-de-guide.png) wrapped a long channel and programme title. The [portrait list](native/live35-de-player.png) used larger rows. [Scrolling](native/live35-de-scroll.png) left Field One playing. Tapping Lakeside displayed the [German recovery actions](native/live35-de-offline.png). Selecting [City News](native/live35-de-recovery.png) directly from that state started the stream without listings.
 
+### iPhone 17 Pro simulator · iOS 27.2
+
+In German with an English system, rapid changes ended on City News. With only Field One and City News marked as favourites, Next skipped Alpine and the list contained just those two stations. Locking the controls hid the list. Unlock restored it. The landscape controls changed stations, and closing in landscape returned to the portrait guide with the new station selected.
+
+In **01 Match**, XCTest repeatedly found the combined programme announcement extending over Close, even though the visible rows were separate. Waiting for the transition did not fix it. The title now has its own accessibility container. The [live TV test](../Tests/PlayerUITests/PlayerUITests.swift) checks that the title starts below Close, that the controls remain hittable after six seconds and that closing after the switch to Alpine restores the guide. The test passed. The visible layout is unchanged.
+
+The [portrait walkthrough](../docs/SIMULATORS.md#measure-startup-and-try-the-controls), channel swipes and German live controls also passed under XCTest. These runs covered a missing schedule, pause, both full screen actions, simulated device rotation and returning to the selected guide row.
+
 ### Remaining checks
 
-Repeat [the iPhone test](../docs/SIMULATORS.md#measure-startup-and-try-the-controls) under XCTest. Check rapid taps while tuning, cancellation, favourites, lock and unlock, switching and closing directly in landscape, normal device rotation and a denied rotation request. Verify the full German orientation path, long labels inside the player, retry button contrast, VoiceOver order and Reduce Motion. Test system orientation lock on hardware. No uncoached viewer has tried this path yet. Record the first wrong turn during the alpha walkthrough.
+Check cancellation and a denied rotation request. Verify long labels inside the player, retry button contrast, VoiceOver order and Reduce Motion. Test system orientation lock on hardware. No uncoached viewer has tried this path yet. Record the first wrong turn during the alpha walkthrough.

@@ -557,7 +557,9 @@
                     }
                     .frame(maxWidth: .infinity)
                 } else {
-                    portraitTitle
+                    // Keep the combined programme announcement inside its own row.
+                    // Otherwise its accessibility frame can cover the Close button.
+                    portraitTitle.accessibilityElement(children: .contain)
                 }
                 Spacer(minLength: 0)
             }

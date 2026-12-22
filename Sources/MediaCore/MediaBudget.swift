@@ -1,5 +1,7 @@
 import Dispatch
+#if !KATER_IOS15
 import Synchronization
+#endif
 
 /// Keep normal playback budgets until the OS reports pressure. Change the
 /// demuxer budget only at open, so an active decoder never has to restart.

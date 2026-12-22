@@ -1,6 +1,8 @@
 import Foundation
 import Security
+#if !KATER_IOS15
 import Synchronization
+#endif
 
 enum HTTP {
     static func address(_ string: String) throws -> URL {

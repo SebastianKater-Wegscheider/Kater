@@ -1,5 +1,7 @@
 import Foundation
+#if !KATER_IOS15
 import Synchronization
+#endif
 
 /// Only catalogue and image reads opt in. Playback, authentication and journal
 /// writes must never wait behind an artwork request or be automatically replayed.

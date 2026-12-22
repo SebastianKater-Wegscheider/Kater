@@ -11,11 +11,20 @@ public struct MediaLink: Sendable, Equatable, Identifiable {
         return (url.scheme ?? "") + "://" + host + (url.port.map { ":" + String($0) } ?? "")
     }
 
+    private static func strictURL(_ line: String) -> URL? {
+        #if !KATER_IOS15
+        return URL(string: line, encodingInvalidCharacters: false)
+        #else
+        guard let url = URL(string: line), url.absoluteString == line else { return nil }
+        return url
+        #endif
+    }
+
     public init(data: Data, kind: Kind) throws {
         guard data.count <= 8192, let value = String(data: data, encoding: .utf8) else { throw PlaybackIssue.invalidData }
         let line = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !line.contains(where: { $0.isWhitespace || $0 == "\\" || $0.isNewline }),
-            let url = URL(string: line, encodingInvalidCharacters: false),
+            let url = Self.strictURL(line),
             ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
             url.user == nil, url.password == nil, url.fragment == nil, url.host()?.isEmpty == false,
             !url.path.lowercased().contains(".strmlnk"), !url.path.lowercased().contains(".strm"),

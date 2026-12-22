@@ -57,6 +57,8 @@ jobs:
         run: |
           xcodebuild -version
           swift package resolve --force-resolved-versions
+      - name: Compile the iOS 15 media core and exercise compatibility paths
+        run: scripts/check-ios15-core.sh
       - name: Run Swift tests
         run: scripts/test.sh --jobs 3
       - name: Check HTTP limits and resumable transfers on loopback

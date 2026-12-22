@@ -1,10 +1,15 @@
 import Foundation
+#if !KATER_IOS15
 import Observation
+#endif
 
 /// One subtitle session per open player ticket. The saved item belongs to
 /// a profile, source, film and version. Online selections never become codec
 /// stream indices or get included in server track preferences.
-@MainActor @Observable
+#if !KATER_IOS15
+@Observable
+#endif
+@MainActor
 public final class SubtitleSession {
     private let edition: SubtitleEdition
     private let vault: Vault

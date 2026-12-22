@@ -299,7 +299,7 @@ struct TransportStream {
         if streamsParts || extendedWindow, let origin {
             lines.append(
                 "#EXT-X-PROGRAM-DATE-TIME:"
-                    + origin.ISO8601Format(.iso8601(timeZone: .gmt, includingFractionalSeconds: true)))
+                    + origin.ISO8601Format(Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
         }
         func list(_ parts: [Part], sequence: Int) {
             for (index, part) in parts.enumerated() {

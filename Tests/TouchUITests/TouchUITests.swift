@@ -320,6 +320,7 @@ final class TouchProviderTests: TouchTestCase {
         app.launch()
         tab("Library")
         press("Downloads")
+        XCTAssertTrue(app.navigationBars.buttons["Back"].firstMatch.waitForExistence(timeout: 10))
         let book = firstButton("Die letzte Fähre")
         XCTAssertTrue(book.waitForExistence(timeout: 30))
         book.tap()

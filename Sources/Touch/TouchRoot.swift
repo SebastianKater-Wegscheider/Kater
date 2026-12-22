@@ -292,7 +292,9 @@ private struct TouchLibrary: View {
                 }
                 NavigationLink("Add source") { TouchSetup() }
             }
-        }.refreshable { await library.refreshServers() }
+        }
+        .background(TouchBackTitle())
+        .refreshable { await library.refreshServers() }
     }
 }
 

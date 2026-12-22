@@ -143,6 +143,7 @@ private struct TouchBookDetail: View {
 private struct TouchBookDownload: View {
     @EnvironmentObject private var audio: Listening
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var type
     let book: Audiobook
     @State private var plan: BookDownload?
     @State private var unavailable = false
@@ -151,6 +152,7 @@ private struct TouchBookDownload: View {
 
     private func size(_ bytes: Int64) -> String {
         bytes.formatted(.byteCount(style: .file).locale(locale))
+            .replacingOccurrences(of: " ", with: "\u{00a0}")
     }
 
     var body: some View {
@@ -160,8 +162,9 @@ private struct TouchBookDownload: View {
             if audio.catalogueIssue == .rejected {
                 Text("Unavailable on this device")
             } else if copy.finished {
+                let separator = type.isAccessibilitySize ? "\n" : " · "
                 Label {
-                    Text(verbatim: locale.label("Available Offline") + " · " + size(copy.bytes))
+                    Text(verbatim: locale.label("Available Offline") + separator + size(copy.bytes))
                         .fixedSize(horizontal: false, vertical: true)
                 } icon: { Image(systemName: "checkmark.circle.fill") }
                 .accessibilityIdentifier("book.available")

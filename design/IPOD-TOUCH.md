@@ -215,3 +215,16 @@ The full set of five standard tests passed together with increased contrast in d
 The chapter test now checks the transfer size, starts Nebelbank, pauses, minimises and stops. Cancelling the first prompt keeps the download action available. Confirming downloads both files. Cancelling removal preserves the verified 3.8 MB copy. Both development builds retained a minimum of arm64 iOS 15.0. The device and simulator AVPlayer builds extracted 508 keys each. The Debug and Release hybrid builds with Libmpv and libsmb2 each extracted 510 keys. All four scans passed against 1,104 catalogue entries and 130 dynamic keys.
 
 After stopping the audiobook service, a new launch opened Downloads and [resumed Nebelbank](native/ipod-local-playback.png) at 1:37. The test paused and minimised, checked that removal was disabled, then stopped, confirmed deletion and exercised [retry while disconnected](native/ipod-retry-book.png). Back returned to the empty list. A separate installation added a [fictional protected profile](native/ipod-profiles.png), relaunched, accepted its PIN and showed setup. These tests used the compact app on iOS 18.4. There is still no iOS 15 runtime observation.
+
+### German offline reading at Accessibility Large
+
+At 81991c2 on an English system, the download list used the system's shortened Back string and the verified file size broke between the number and MB. The second chapter remained playable. The linked `design/iPod reading.figcraft` walkthrough added [P111](previews/ipod-P111.png) and [P112](previews/ipod-P112.png) before revising this layout. All 113 frames were reachable with 15 starts and 510 connections. Present opened both endpoints of 373 distinct transitions. Use A from P22 to open the large list. L returns to the regular layout. Keep the compact library's native Back item in the app language and show the complete size under the offline status at accessibility sizes. Confirm that the viewer can still scroll to the chapter and return from listening. The existing iPhone and iPad navigation is outside this compact change.
+
+| German on an English system | Before | Revised |
+| --- | --- | --- |
+| P111 | [System fallback](native/ipod-large-list-before.png) | [Localized return](native/ipod-large-list.png) |
+| P112 | [Separated unit](native/ipod-large-size-before.png) | [Status and size](native/ipod-large-size.png) |
+
+A supplemental run with Accessibility Large opened the saved copy with the fixture stopped. Both back buttons read Zurück and the complete size stayed on one line. Scrolling to Nebelbank started the [local player](native/ipod-large-audio.png) at 1:30. The simulator's surrounding margins remain visible.
+
+The existing iPhone UI tests for welcome, German preferences and a large channel lineup each passed on iOS 27.2. The first preferences run missed Services & Privacy at the bottom of the sheet. The same test passed separately after restarting the simulator, including Trakt and Files. The source view and existing test are unchanged from 46df58e. This is an intermittent result with no confirmed cause.

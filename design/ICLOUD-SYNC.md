@@ -1,0 +1,76 @@
+# Set up Kater on another device
+
+**Design proposal · [#16](https://github.com/SebastianKater-Wegscheider/Kater/issues/16) · [Roadmap F1 and F2](../ROADMAP.md#f-sync-and-services)**
+
+> Apple template elements must stay inside UI mock-ups for eligible Apple platforms. Do not extract, reuse or redistribute individual elements. Keep this notice with the previews. See [design sources and limits](README.md#design-sources-and-limits).
+
+Robin has a film library called Nord and twelve favourite channels on Panorama. On a new Apple TV, the goal is to watch an episode while the TV provider still needs a login. On a Mac already in use, the goal is to bring over three additional channels without losing nine existing favourites or replacing a deliberate audio choice.
+
+**Show the benefit before asking someone to turn on sync.** Show what will arrive, what will stay local and which sources need attention. Only ask about differences that change the outcome. A working source should be playable as soon as its sign-in succeeds. Ordinary setup and playback remain available with sync off.
+
+<p>
+  <a href="previews/icloud-phone-start.png"><img src="previews/icloud-phone-start.png" width="31%" alt="Manual sources followed by optional setup from iCloud"></a>
+  <a href="previews/icloud-phone-review.png"><img src="previews/icloud-phone-review.png" width="31%" alt="Preview for Robin with two sources, twelve channels and eight saved titles"></a>
+  <a href="previews/icloud-phone-ready.png"><img src="previews/icloud-phone-ready.png" width="31%" alt="Watch now from Nord or sign in to Panorama"></a>
+</p>
+
+## Entry and return
+
+| Platform | Starting point today | Proposed behaviour |
+| --- | --- | --- |
+| iPhone | [First source](native/iphone-first-source.png) and the [settings form](../Sources/MediaPlayer/SourcesView.swift) | Keep the three manual choices. Add **Set Up from iCloud** at the end. In Sources put **iCloud** beneath Profiles. Push the review in the same navigation stack. Back preserves the calling row and discards an unconfirmed draft. |
+| iPad | [Earlier setup](native/ipad-listening-setup.png) and [shared setup](../Sources/MediaPlayer/Navigation.swift) | Show the selected section beside a readable detail column. Compact widths follow the phone route. Keep the draft and selection through resizing. |
+| Mac | [Manage Sources](../Sources/MediaPlayer/Navigation.swift) opens the shared form. An isolated SwiftUI capture of the original form at `3a08f07` showed Profiles followed by Playback. | Insert iCloud after Profiles and expose the same selection in the wide settings sidebar. Tab through choices, Space toggles, Return activates the default, Escape cancels. Restore the initiating row and window. |
+| Apple TV | [Earlier welcome](native/tv-first-run.png), [settings](native/tv-settings-43.png) and [current source choices](../Sources/MediaPlayer/TVWelcome.swift) | Offer one optional setup row, keep provider sign-in on the TV and use a two-column review. Put focus on the next safe action. Back returns one level. Never focus Delete by default or reveal protected history. |
+
+CarPlay has no setup or account management task. A background change must not interrupt listening. The wide studies show only the navigation context needed for this task. Existing provider pickers, playback and unrelated settings are represented at their boundaries.
+
+## Walk the proposal
+
+Open the private `design/iCloud Sync.figcraft` (German) or `design/iCloud Sync EN.figcraft` (English). In FigCraft Present choose the iPhone, iPad, Mac or TV page. The same numbers work on all four. Click a control or press Return for the illustrated primary action. Escape follows the proposed Back path. On waiting frames Return simulates a successful external response. The letters below inject other outcomes. No account, password or service is required.
+
+| Frame | Try this in Present | Expected outcome |
+| --- | --- | --- |
+| **16** · First device | Open iCloud → 17 → 18. Press Return for 67. Change any of the three categories. Deselect all, then select one and confirm. | With nothing selected there is no upload action. A summary names only the chosen categories. Cancelling leaves sync off. |
+| **00** · New device | Choose iCloud → 02 → Return → 04. Inspect 06 and return. Confirm → 05 → Nord → 07 → Return → 08. Choose Watch Now → 48 → 79 and go back. Reconnect Panorama via 09. | Preview leaves local and iCloud data unchanged. Nord can play without Panorama. Home 10 opens Field One in one action and Back returns to the channel. Try Panorama first through 46 and 78. |
+| **02** · Exceptions | Use E for no data, O for offline, P for several profiles or L for a protected profile. On 104 use F to deny approval. On 07 use F for an expired code and request a replacement. | Manual setup and retry stay visible. A protected profile reveals no title before authorisation. An expired code changes on retry. |
+| **26** · Existing library | From 18 use C or start at 26. Inspect the combined counts. In 27 choose either language, then change it again or cancel before applying. | Nine local stars plus three new ones make twelve. Two new titles join six existing ones. Only the conflicting preference requires a choice. |
+| **20** · Daily use | Inspect sources in 41, use M for an ambiguous account or open 76 directly. Try the wrong account. Open Manage Selection → 53, toggle file progress and save. Try 42 with F for missing access. | Ambiguous identities need review. Show counts without restricted titles. Saving a category choice keeps local copies. |
+| **20** · Interrupted sync | Use O for offline, Q for full storage, A for a changed Apple Account. From 21 keep watching through 54 and 83. Retry via 23. On 34 use A for a different account. | Show two pending changes separately from the last successful time. Retain the queue for its original profile. No upload under a new account. No forced screen change or seek. |
+| **35** · Same file | Compare SMB with the longer WebDAV cut (40) and unavailable NFS folder (43). In 36 choose 06:10 or 18:42, or decide later. Play the chosen edition and return. | Preserve an intentional rewind. Only a confirmed choice travels to the other device. Preserve both times when deferred and keep different edits separate. |
+| **20** · Stop and delete | Open 22. Cancel a local stop in 29. Inspect 30 separately. Cancel once, then simulate deletion in 31. Use F for an unknown result, check 58, then F or Return. | Local stop affects one device. Removing Robin’s iCloud copy ends sync for the linked profile everywhere. Keep local copies. Show success only after acknowledgement. |
+
+[First device on Mac](previews/icloud-mac-select.png) · [Existing choices on iPad](previews/icloud-ipad-compare.png) · [Offline on iPhone](previews/icloud-phone-pending.png) · [Separate deletion confirmation](previews/icloud-phone-delete.png)
+
+![Apple TV comparison of the two saved positions for the theatrical cut](previews/icloud-tv-position.png)
+
+## Implementation boundaries
+
+| Implementation issue | What crosses devices | What stays local or requires another choice |
+| --- | --- | --- |
+| [Profile and account #17](https://github.com/SebastianKater-Wegscheider/Kater/issues/17) | Explicitly enabled categories for one linked profile. Track successful, pending and removed records separately. | No automatic association by profile name. Suspend on account change. An offline peer must recognise removal before it can upload again. The illustrated protected-profile approval requires a verified mechanism. If unavailable, keep the profile locked. |
+| [Source setup #18](https://github.com/SebastianKater-Wegscheider/Kater/issues/18) | Reviewed, minimal connection references for remembered sources only. | Reauthenticate on the device. Never upload passwords, PINs, session data, protected links, local bookmarks, files or downloads. Review the [configuration snapshot](../Sources/MediaCore/ConfigurationSnapshot.swift) field by field before transport. It can contain a Jellyfin address and user identifier. |
+| [Preferences #19](https://github.com/SebastianKater-Wegscheider/Kater/issues/19) | Home order, search scope, preferred audio and captions, autoplay. | Preserve device layout, app language, player, routes, accessibility and explicit title overrides. |
+| [Live TV #20](https://github.com/SebastianKater-Wegscheider/Kater/issues/20) | Stars, group names, pins, order and visibility on matched providers. | Keep guide data and recent tuning local. A delayed refresh cannot restore a removed star. |
+| [Library #21](https://github.com/SebastianKater-Wegscheider/Kater/issues/21) | Saved titles, collections and confirmed matches. | Preserve manual separation, editions and missing items. Never infer identity from a title alone. |
+| [File progress #22](https://github.com/SebastianKater-Wegscheider/Kater/issues/22) | Separately enabled progress on a confirmed matching file. | Authorise locations locally. Server media and Audiobookshelf retain their own progress rules. Download reconciliation remains a separate [offline task](https://github.com/SebastianKater-Wegscheider/Kater/issues/11). |
+
+Use native grouped forms, navigation, toggles, progress indicators, confirmation dialogs and the system focus engine. The blue cloud, symbol tiles, drawings, time bars and focus fills stand in for system symbols, artwork and native controls. There is no custom input gesture. Announce a row’s label, value, state and action together. For instance, read the edition, position and originating device before offering a resume action. At large sizes let hints wrap, stack columns and allow scrolling. Keep contrast and status text independent of colour, avoid automatic motion and announce completion once without moving focus.
+
+| English | Deutsch |
+| --- | --- |
+| Set Up from iCloud | Aus iCloud einrichten |
+| Turn On Sync | Sync aktivieren |
+| Watch Now | Jetzt schauen |
+| Changes Pending | Änderungen warten |
+| Decide Later | Später entscheiden |
+| Stop on This Device | Auf diesem Gerät stoppen |
+| Delete from iCloud | Aus iCloud löschen |
+
+## Evidence and open review
+
+The two editable studies use the local iOS and iPadOS 27 and macOS 27 libraries and an original TV focus study. Each language contains 130 frames per platform. FigCraft CLI 0.20.0 opened the endpoints of every link in Present. Each document has 520 reachable frames and 2,934 interactions, including keyboard events. The graph check also required a route back to a starting point. The examples use fictional data and fixed snapshots. Returning to a different scenario can reset the example data.
+
+An early walkthrough trapped the settings-only path in manual setup. Return at frame 81 now simulates provider completion and returns to Sources. The revised position comparison shows both times equally, with a secondary deferral action. A pending removal has its own recovery path. File progress starts off. The baseline Mac capture and the linked earlier app views describe the existing entry points only.
+
+**Implementation review remains open.** No new SwiftUI, entitlements, cloud records or distribution changes are included. Before enabling sync, run the linked issues on signed devices with separate test profiles and Apple Accounts. Compare the native screens with these frames, test real sign-in, offline replay, deletion and account changes, and record the first wrong turn in an uncoached trial. Check compact and wide layouts, both appearances, large text, high contrast, VoiceOver order, reduced motion, keyboard and remote focus in both directions. Verify the app language opposite the device language in both directions, extract strings and check the English and German catalogue. No participant, hardware or live iCloud result is claimed.

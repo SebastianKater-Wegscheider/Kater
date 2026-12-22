@@ -67,6 +67,7 @@ struct TouchDetail: View {
                     if let title {
                         Label("More", systemImage: "ellipsis.circle")
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
                             .modifier(TitleOptions(film: film, title: title))
                     }
                     if account.source == .jellyfin && !library.isTemporary(account.id) {

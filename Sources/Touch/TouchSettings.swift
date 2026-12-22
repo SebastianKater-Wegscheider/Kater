@@ -13,7 +13,7 @@ struct TouchSettings: View {
                 NavigationLink("Language") { LanguageSettings() }
                 NavigationLink("Home & Search") { BrowseSettings() }
                     .accessibilityIdentifier("touch.browse")
-                NavigationLink("Playback") { PlaybackSettings() }
+                NavigationLink("Playback") { PlaybackSettings().background(TouchBackTitle()) }
                     .accessibilityIdentifier("touch.playback")
                 NavigationLink("Trakt") { TraktSettings(session: library.trakt) }
                     .accessibilityIdentifier("touch.trakt")
@@ -31,6 +31,44 @@ struct TouchSettings: View {
                 ReportButton()
             }
         }.navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
+            .background(TouchBackTitle())
+    }
+}
+
+// UIKit can replace a long title with "Back" in the device language.
+// Supply the compact label on the source item and keep the native pop gesture.
+private struct TouchBackTitle: UIViewControllerRepresentable {
+    @Environment(\.locale) private var locale
+
+    final class LabelController: UIViewController {
+        var label = ""
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            applyLabel()
+        }
+
+        func applyLabel() {
+            var item = parent
+            while let controller = item {
+                if controller.parent is UINavigationController {
+                    controller.navigationItem.backButtonTitle = label
+                    return
+                }
+                item = controller.parent
+            }
+        }
+    }
+
+    func makeUIViewController(context: Context) -> LabelController {
+        let controller = LabelController()
+        controller.view.isUserInteractionEnabled = false
+        return controller
+    }
+
+    func updateUIViewController(_ controller: LabelController, context: Context) {
+        controller.label = locale.label("Back")
+        controller.applyLabel()
     }
 }
 

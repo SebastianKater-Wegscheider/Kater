@@ -67,9 +67,9 @@ The simulator run used a silent, one-minute colour bar video and the local test 
 
 The live controls use channel changes in place of movie seeks. This landscape pass covers rotation and accessible playback controls with test video. Film subtitles, long captions and provider-specific tracks remain open.
 
-## Scope and evidence still needed
+## Scope at the first review
 
-The proposed target uses the iPhone device family, which also includes iPod touch. Existing modern iPhone, iPad, Mac and Apple TV screens keep their native controls. CarPlay has no iPod setup path. No change to distribution is planned here. Native comparison remains open beyond setup, the TV-only Home, guide and live playback samples. Advanced library personalization, Trakt and TMDB workflows, provider-specific playback options, subtitle tools, queue management, Picture in Picture, handoff and system integrations need a full parity review. App Intents are unavailable on iOS 15. Exercise portrait and landscape, long provider labels, large text, light and dark appearance, contrast, VoiceOver, Reduce Motion, German with English system language and the reverse. Repeat on a physical seventh-generation iPod including headphones, lock-screen controls, battery and memory pressure. Verify modern devices separately. No independent viewer observation or first wrong turn is available yet.
+The proposed target uses the iPhone device family, which also includes iPod touch. Existing modern iPhone, iPad, Mac and Apple TV screens keep their native controls. CarPlay has no iPod setup path. No change to distribution is planned here. At the first review, native comparison remained open beyond setup, the TV-only Home, guide and live playback samples. Advanced library personalization, Trakt and TMDB workflows, provider-specific playback options, subtitle tools, queue management, Picture in Picture, handoff and system integrations were still pending. App Intents are unavailable on iOS 15. Exercise portrait and landscape, long provider labels, large text, light and dark appearance, contrast, VoiceOver, Reduce Motion, German with English system language and the reverse. Repeat on a physical seventh-generation iPod including headphones, lock-screen controls, battery and memory pressure. Verify modern devices separately. No independent viewer observation or first wrong turn is available yet.
 
 ## Second compact walkthrough
 
@@ -101,3 +101,69 @@ A further Present pass in the same file covered the interaction details. There a
 ### Launch review
 
 On 45f1451 the compact restore branch displayed only a progress indicator. Restore the exact existing [Kater launch sequence](STARTUP.md) before the viewer reaches P00, P10 or P16. The original editable `Kater Launch.figcraft` iPhone flow passed a separate Present run through all 16 frames and their linked destinations (81 endpoints including starts). Check 00, 01, 02, 03, 12 and 13, the 11/14/15 loop and the still mark with Reduce Motion. Use the same SwiftUI paths, 160-point artboard and timings. Keep restore work concurrent with the entrance. A tab change must preserve the open selection without another entrance.
+
+## Second native review
+
+The compact target now uses the shared Kater launch artwork, preferences, title actions, playback information, queue, group management, subtitle tools, Trakt and file matching. Its navigation uses a single push stack on iOS 15. Use the same poster, station and language data as the viewer's library. A choice of version, caption or download belongs to the selected source. The simulated portrait window reserves 20 points for the status bar and gives the app 320 × 548 points. The surrounding margins and system sheets belong to the SE simulator.
+
+### Repeating the provider tests
+
+Use a disposable simulator with no saved sources and fictional data only. Keep the two loopback services from the [playback experiment](../docs/PLAYBACK.md#repeat-the-mac-experiment) running. Start `python3 scripts/audiobookshelf-fixture.py` in a separate terminal, using its default silent audio. Run the four standard tests first. The additional tests use a separate compilation flag to avoid requiring Jellyfin or Audiobookshelf for regular UI checks.
+
+```sh
+xcodegen generate --spec ipod-tests.yml
+xcodebuild -project KaterTouch.xcodeproj -scheme KaterTouch \
+  -destination "id=$SIMULATOR_ID" -derivedDataPath .local/touch-ui \
+  'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) KATER_PROVIDER_TESTS' build-for-testing
+```
+
+For the film test, put the temporary fixture password file in the installed development app's Caches directory as described by the local simulator harness. Use only the disposable simulator above. The listening test connects to the loopback service and writes its test account to the simulator Keychain. Discard the simulator after both tests.
+
+```sh
+set -eu
+data=$(xcrun simctl get_app_container "$SIMULATOR_ID" cloud.kater.player.touch.dev data)
+test -n "$data"
+mkdir -p "$data/Library/Caches"
+install -m 600 .local/jf/test-password "$data/Library/Caches/local-fixture-password"
+for task in testMovieAndQueue testListeningChapters; do
+  xcodebuild -project KaterTouch.xcodeproj -scheme KaterTouch \
+    -destination "id=$SIMULATOR_ID" -derivedDataPath .local/touch-ui \
+    -parallel-testing-enabled NO "-only-testing:TouchUITests/TouchProviderTests/$task" test-without-building
+done
+```
+
+### Host and device checks
+
+The iOS 15 compatibility harness and the unsigned arm64 device build passed. The package check verified the minimum OS, phone family, background audio, development identifier, 2× icon and KaterMark template. The device and simulator localization scans each report 1,104 entries, 130 dynamic keys and 496 extracted keys. The unsigned optimized hybrid build with the staged inputs from #31 passed the minimum OS and embedded-library checks. Its executable, Libmpv and libsmb2 each report arm64 iOS 15.0. Its localization scan found 498 extracted keys.
+
+The default host runs reported 254 MediaCore and eight MPV cases, including 45 skipped cases. Follow-up runs covered every one of those 45 by name. The additional checks exercised storage and migration, Jellyfin including Quick Connect, Plex, WebDAV, guides, redirects, high-definition transport, local MKV and live playback. The file harness passed 17 MediaCore and one MPV case. Four Plex cases passed on the two local endpoints. Host playback results apply to the Mac.
+
+Two Jellyfin cases timed out while the host was under heavy load. Both passed separately with unchanged timeouts. A second fixture process was already using the default audiobook port. Repeating the audiobook tests with the loopback port changed in local test copies verified catalogue pagination, cross-file playback, M4B chapter boundaries and the playback round trip. No service credentials or private media are needed.
+
+### Compact Back label
+
+In the first settings run, UIKit shortened the originating title to the device's German “Zurück” beside the English “Audio & Subtitles” and “Home & Search” headings. P04, P56 and P63 in the linked review above already specify the short localized Back action and the return to the same selection. Use that label on the native navigation item in compact settings. Preserve the system back gesture, navigation history, target and focus. Avoid changing the process language or the appearance of any other navigation stack.
+
+### Hit testing
+
+In the first live and movie walkthrough, the player menu exposed two accessibility button elements in the same place. A centre tap in the wide title menu could also miss its text. Preserve the actions and destinations reviewed in P17, P47 and P56. Make the entire label area respond and let the native menu provide its single accessible label. Confirm with a real tap followed by an assertion on the destination.
+
+### Native comparisons on iOS 18.4
+
+Use the iPhone SE (third generation) with the compact simulator flag. The surrounding device canvas is wider and taller than the review area. Screens show fictional content.
+
+| Walkthrough | Observed result | Running app |
+| --- | --- | --- |
+| P04 → P63 → P55 | English on a German device. Open Home & Search, inspect the settings and return to setup. The shorter Back label now stays in English. | [Browse](native/ipod-browse.png) |
+| P56 → P57 → P62 | Open playback preferences and inspect the subtitle preview, appearance and position. The controls scroll with the list. | [Playback](native/ipod-preferences.png) · [Subtitles](native/ipod-captions.png) |
+| P63 → P64 | The code action stays unavailable with no client ID. Back returns to settings. No live Trakt account was used. | [Trakt](native/ipod-trakt.png) |
+| P70 → P30 | Toggle Original playlist in both directions, choose All channels and clear an empty search. Check the visible group names and list order. | [Manage groups](native/ipod-groups.png) · [Channels](native/ipod-channels.png) |
+| P27 → P21 → P26 → P29 | Connect to the local bookshelf and choose the second chapter at 1:30. Pause and minimise. Verify the mini player offers Play. The player and mini player now have distinct test identifiers. | [Chapters](native/ipod-chapters.png) · [Listening](native/ipod-listening.png) |
+| P31 → P56 → P59, P86 and P95 | Tune Alpine, lock and unlock, check AVPlayer in Playback Info, open Channels, pause, rotate and resume. Switch to City News, choose Last Channel, then close to the original guide. | [Info](native/ipod-playback-info.png) · [Landscape](native/ipod-live-paused.png) |
+| P52 → P17 → P47 → P48 | Connect temporarily to the local Jellyfin fixture. Add Alpine Light, cancel Clear Queue, play the retained item, pause, resume and return to Library. | [Movies](native/ipod-movies.png) |
+
+The test switch initially stayed off when tapping the row. Tapping the visible thumb and verifying both values exercised the native switch. The menu checks tap the centre of the named control, validate its minimum size and verify the resulting menu actions. The system volume view needs a physical route. The simulator does not render its track.
+
+### Remaining evidence
+
+These samples do not establish full feature parity. The compact review still needs end-to-end validation of multi-server and protected-profile changes, disconnected downloads and conflicts, matching and collections, external account flows, sidecars, track changes, multiview, PiP, autoplay and system playback. The larger-text and contrast samples do not replace a VoiceOver and Reduce Motion walkthrough. The provider tests use local fictional data. No external services, physical devices or uncoached viewers were involved. Keep the iOS 15 runtime, memory, battery, background audio, volume, interruptions, network share and decoder checks open. No release, upload or change to the shipping app identifier is included.

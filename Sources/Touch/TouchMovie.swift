@@ -235,8 +235,9 @@ struct TouchMovie: View {
                     }
                 }
             } label: {
-                Image(systemName: "ellipsis.circle").font(.title2).frame(width: 44, height: 44)
-            }.accessibilityLabel("More").accessibilityIdentifier("touch.options").disabled(!playback.ready)
+                Label("More", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+                    .font(.title2).frame(width: 44, height: 44).contentShape(Rectangle())
+            }.accessibilityIdentifier("touch.options").disabled(!playback.ready)
         }.padding(.horizontal, 6)
     }
 

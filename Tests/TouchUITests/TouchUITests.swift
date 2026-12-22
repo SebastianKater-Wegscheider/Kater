@@ -17,8 +17,20 @@ class TouchTestCase: XCTestCase {
     func press(_ label: String) {
         let button = app.buttons[label].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 30), label)
-        XCTAssertTrue(button.isHittable, label)
+        expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: button)
+        waitForExpectations(timeout: 10)
         button.tap()
+    }
+
+    func openMenu(_ id: String) {
+        // A SwiftUI Menu can expose its icon and wrapper at the same frame.
+        // Tap the visible centre and assert the actual menu action immediately after.
+        let more = app.buttons[id].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 15))
+        XCTAssertTrue(more.isEnabled)
+        XCTAssertGreaterThanOrEqual(more.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(more.frame.height, 44)
+        more.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     func tab(_ title: String) {
@@ -51,11 +63,13 @@ final class TouchUITests: TouchTestCase {
         XCTAssertTrue(app.staticTexts["Audio & Subtitles"].firstMatch.waitForExistence(timeout: 10))
         app.swipeUp()
         capture("Subtitle style")
+        XCTAssertFalse(app.navigationBars.buttons["Zurück"].firstMatch.exists)
         back()
         back()
         press("touch.browse")
         XCTAssertTrue(app.switches["settings.hideSpoilers"].firstMatch.waitForExistence(timeout: 10))
         capture("Browse preferences")
+        XCTAssertFalse(app.navigationBars.buttons["Zurück"].firstMatch.exists)
         back()
         press("touch.trakt")
         XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 10))
@@ -80,7 +94,7 @@ final class TouchUITests: TouchTestCase {
         let initial = original.value as? String
         XCTAssertNotNil(initial)
         for state in [initial == "1" ? "0" : "1", initial ?? ""] {
-            original.coordinate(withNormalizedOffset: CGVector(dx: 1 - 25 / original.frame.width, dy: 0.5)).tap()
+            original.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.5)).tap()
             let changed = NSPredicate(format: "value == %@", state)
             expectation(for: changed, evaluatedWith: original)
             waitForExpectations(timeout: 15)
@@ -137,15 +151,15 @@ final class TouchUITests: TouchTestCase {
         let pause = app.buttons["Pause"].firstMatch
         XCTAssertTrue(pause.waitForExistence(timeout: 45))
         capture("Player")
-        press("touch.options")
+        openMenu("touch.options")
         press("Lock Controls")
         press("Unlock Controls")
-        press("touch.options")
+        openMenu("touch.options")
         press("Playback Info")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "AVPlayer")).firstMatch.waitForExistence(timeout: 15))
         capture("Playback info")
         press("Done")
-        press("touch.options")
+        openMenu("touch.options")
         press("Channels")
         XCTAssertTrue(app.switches["Favourites only"].firstMatch.waitForExistence(timeout: 15))
         capture("Channel switcher")
@@ -164,7 +178,7 @@ final class TouchUITests: TouchTestCase {
         XCTAssertTrue(app.staticTexts["City News"].firstMatch.waitForExistence(timeout: 25))
         XCTAssertTrue(pause.waitForExistence(timeout: 45))
         capture("Channel change")
-        press("touch.options")
+        openMenu("touch.options")
         press("Last Channel")
         XCTAssertTrue(app.staticTexts["Alpine"].firstMatch.waitForExistence(timeout: 20))
         press("Close")
@@ -188,19 +202,20 @@ final class TouchProviderTests: TouchTestCase {
         XCTAssertTrue(film.waitForExistence(timeout: 45))
         capture("Movies")
         film.tap()
-        press("title.more")
+        openMenu("title.more")
         press("Add to Queue")
         back()
         back()
         press("queue.open")
-        capture("Queue")
         press("Clear Queue")
         press("Cancel")
         XCTAssertTrue(app.buttons["Clear Queue"].firstMatch.waitForExistence(timeout: 10))
         let queued = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Alpine Light")).firstMatch
         XCTAssertTrue(queued.waitForExistence(timeout: 10))
+        capture("Queue")
         queued.tap()
         press("Pause")
+        XCTAssertTrue(app.buttons["Play"].firstMatch.waitForExistence(timeout: 10))
         capture("Movie paused")
         press("Play")
         press("Close")
@@ -228,10 +243,15 @@ final class TouchProviderTests: TouchTestCase {
         XCTAssertTrue(chapter.waitForExistence(timeout: 15))
         capture("Chapters")
         chapter.tap()
-        press("Pause")
+        let expanded = app.buttons["touch.listening.toggle"].firstMatch
+        expectation(for: NSPredicate(format: "label == 'Pause' AND hittable == true"), evaluatedWith: expanded)
+        waitForExpectations(timeout: 30)
+        expanded.tap()
         capture("Listening")
         press("Minimise")
-        XCTAssertTrue(app.buttons["Play"].firstMatch.waitForExistence(timeout: 20))
+        let mini = app.buttons["touch.mini.toggle"].firstMatch
+        expectation(for: NSPredicate(format: "label == 'Play' AND hittable == true"), evaluatedWith: mini)
+        waitForExpectations(timeout: 20)
     }
 }
 #endif

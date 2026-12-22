@@ -183,6 +183,7 @@ struct TouchMiniPlayer: View {
                 if audio.issue == nil && audio.conflict == nil && !audio.loading {
                     TouchIcon(name: audio.playing ? "pause.fill" : "play.fill",
                               label: audio.playing ? "Pause" : "Play") { audio.toggle() }
+                        .accessibilityIdentifier("touch.mini.toggle")
                 }
                 TouchIcon(name: "xmark", label: "Stop") { audio.stop() }
             }.padding(.horizontal, 12).background(.regularMaterial)
@@ -272,6 +273,7 @@ struct TouchBookPlayer: View {
                 TouchIcon(name: audio.playing ? "pause.fill" : "play.fill",
                           label: audio.playing ? "Pause" : "Play") { audio.toggle() }
                     .foregroundColor(.white).background(Color.accentColor).clipShape(Circle())
+                    .accessibilityIdentifier("touch.listening.toggle")
                 Spacer()
                 TouchIcon(name: "goforward.30", label: "Forward 30 Seconds") { audio.seek(audio.position + 30) }
             }.buttonStyle(.borderless)

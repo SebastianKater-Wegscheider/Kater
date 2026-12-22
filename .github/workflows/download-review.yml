@@ -25,15 +25,8 @@ jobs:
           command -v xcodegen || brew install xcodegen
           xcodegen generate --spec testflight.yml
           xcrun simctl list runtimes |grep '^iOS'
-          device=$(python3 - <<'PY'
-          import os, json, subprocess
-          data=json.loads(subprocess.check_output(['xcrun','simctl','list','-j']))
-          version=lambda s: tuple(map(int,s.split('.')))
-          runtime=max((r for r in data['runtimes'] if r['isAvailable'] and r['name'].startswith('iOS ') and version(r['version'])>=(26,)), key=lambda r:version(r['version']))
-          model=next(m for m in runtime['supportedDeviceTypes'] if m['name'].startswith(os.environ['MODEL']) and 'Duo' not in m['name'])
-          print(subprocess.check_output(['xcrun','simctl','create','Offline review',model['identifier'],runtime['identifier']],text=True).strip())
-          PY
-          )
+          if [[ "$MODEL" = iPhone ]]; then type=iPhone-17e; else type=iPad-mini-A20-Pro; fi
+          device=$(xcrun simctl create 'Offline review' "com.apple.CoreSimulator.SimDeviceType.$type" com.apple.CoreSimulator.SimRuntime.iOS-27-2)
           echo "DEVICE=$device" >> "$GITHUB_ENV"
           xcrun simctl boot "$device"
       - name: Prepare simulator lock and verify the locked interval
@@ -73,11 +66,16 @@ jobs:
           python3 -u scripts/audiobookshelf-fixture.py --slow-downloads > fixture.log 2>&1 &
           server=$!
           trap 'kill "$server" || true' EXIT
+          echo 'Building the simulator target'
+          xcodebuild -project KaterTestFlight.xcodeproj -scheme KaterMobile -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath Build -jobs 3 ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO SWIFT_EMIT_LOC_STRINGS=YES build-for-testing > compile.log 2>&1 || { grep 'error:' compile.log |cut -c1-160|head -6; exit 1; }
+          echo 'Waiting for the simulator'
           xcrun simctl bootstatus "$DEVICE" -b > boot.log
+          echo 'Performing the walkthrough'
+          file=$(find Build/Build/Products -name 'KaterMobile_iphonesimulator*.xctestrun' | head -1)
           bash lock.sh > lock.log 2>&1 &
           watcher=$!
           trap 'kill "$server" "$watcher" 2>/dev/null || true' EXIT
-          xcodebuild -project KaterTestFlight.xcodeproj -scheme KaterMobile -configuration Debug -destination "id=$DEVICE" -derivedDataPath Build -parallel-testing-enabled NO COMPILER_INDEX_STORE_ENABLE=NO SWIFT_EMIT_LOC_STRINGS=YES -only-testing:MobileUITests/AudiobookUITests/testBackgroundBookDownload -resultBundlePath Review.xcresult test > test.log 2>&1 || result=$?
+          xcodebuild test-without-building -xctestrun "$file" -destination "id=$DEVICE" -parallel-testing-enabled NO -only-testing:MobileUITests/AudiobookUITests/testBackgroundBookDownload -resultBundlePath Review.xcresult > test.log 2>&1 || result=$?
           grep -E 'error:|Test Case|Pressing Home|Activate cloud|Added attachment|TEST (SUCCEEDED|FAILED)' test.log | cut -c1-196 | tail -25 || true
           grep -c '^Finished ' fixture.log || true
           grep -E 'Locked at|Returned at|Files sent|Files saved|[Ee]rror' lock.log |cut -c1-100 || true

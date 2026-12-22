@@ -202,8 +202,11 @@ struct CloudSettings: View {
             ForEach(CloudCategory.allCases, id: \.self) { category in
                 if category != .files || session.active {
                     Toggle(category.title, isOn: Binding(get: { review.link.categories.contains(category) }, set: { on in
-                        if on { draft?.link.categories.insert(category) }
-                        else { draft?.link.categories.remove(category) }
+                        var next = review
+                        if on { next.link.categories.insert(category) }
+                        else { next.link.categories.remove(category) }
+                        next.snapshot = library.cloudSnapshot(review.profile, link: next.link)
+                        draft = next
                     }))
                 }
             }
@@ -251,6 +254,9 @@ struct CloudSettings: View {
                         Text("Reconnect missing sources to see unavailable items.")
                     }
                 }
+            }
+            if review.link.categories.contains(.files) {
+                CloudFileReview(review: review) { draft = $0 }
             }
             CloudOtherChoices(review: review) { key, choice in draft?.choices[key] = choice }
             if review.link.categories.contains(.preferences) {

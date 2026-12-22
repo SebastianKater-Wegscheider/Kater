@@ -1580,3 +1580,22 @@ extension Library {
         }
     }
 }
+
+extension Library {
+    func applyCloudFiles(_ plan: CloudPlan, snapshot: CloudSnapshot) async throws {
+        guard !snapshot.folders.isEmpty else { return }
+        let owner = profile.id
+        let revision = fileRevision
+        var next = fileLibraries
+        var changed = false
+        for index in next.indices {
+            if plan.applyPositions(snapshot: snapshot, folder: &next[index]) { changed = true }
+        }
+        guard changed else { return }
+        await flushFiles()
+        guard readyForCloud, profile.id == owner, fileRevision == revision else { throw CloudFailure.changed }
+        try await vault.saveFileLibraries(next)
+        guard readyForCloud, profile.id == owner, fileRevision == revision else { throw CloudFailure.changed }
+        fileLibraries = next
+    }
+}

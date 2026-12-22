@@ -27,6 +27,7 @@ final class CloudSession {
         #endif
     }
 
+    private weak var player: Playback?
     private let store: (any CloudStore)?
     private var generation = UUID()
     private var operation: Task<Void, Never>?
@@ -82,6 +83,7 @@ final class CloudSession {
 
     func run(_ library: Library, playback: Playback) async {
         guard enabled, library.restored, !library.profile.protected else { return }
+        player = playback
         let id = library.profile.id
         do {
             let saved = try await library.rootVault.cloudLinks()
@@ -126,7 +128,7 @@ final class CloudSession {
         operation = Task {
             defer { if token == generation { working = false } }
             @MainActor func validate() throws {
-                guard token == generation, !Task.isCancelled, library.cloud === self,
+                guard token == generation, !Task.isCancelled, library.cloud === self, player?.choice == nil,
                     library.readyForCloud, library.profile.id == local else { throw CloudFailure.changed }
             }
             do {
@@ -249,6 +251,13 @@ extension Library {
         }
         snapshot.sources(allowed, profile: profile, link: link)
         snapshot.readPreferences(defaults)
+        if link.categories.contains(.files) {
+            for (scope, id) in link.folders {
+                if let folder = fileLibraries.first(where: { $0.id == id }) {
+                    snapshot.readFolder(folder, scope: scope, profile: profile)
+                }
+            }
+        }
         for (scope, id) in snapshot.matches {
             guard let account = connections[id], let shelf = libraries[id] else { continue }
             if account.source.isMediaServer {
@@ -262,6 +271,7 @@ extension Library {
 
     func applyCloud(_ plan: CloudPlan, snapshot: CloudSnapshot) async throws {
         try await applyCloudLibrary(plan, snapshot: snapshot)
+        try await applyCloudFiles(plan, snapshot: snapshot)
         plan.applyPreferences(to: defaults)
     }
 }

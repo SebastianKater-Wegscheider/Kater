@@ -17,11 +17,12 @@ public enum CloudDevice: String, Codable, Sendable {
 public struct CloudKey: Codable, Hashable, Sendable {
     public enum Kind: String, Codable, Sendable {
         case connection, preference, star, pin, hidden, alias, groupOrder
-        case saved, collection, correction
+        case saved, collection, correction, folder, position
         public var category: CloudCategory {
             switch self {
             case .connection, .star, .pin, .hidden, .alias, .groupOrder: .sources
             case .preference: .preferences
+            case .folder, .position: .files
             case .saved, .collection, .correction: .library
             }
         }
@@ -40,6 +41,7 @@ public struct CloudKey: Codable, Hashable, Sendable {
 
 public enum CloudValue: Codable, Equatable, Sendable {
     case source(Source)
+    case position(Double)
     case collection(CloudCollection), correction(MatchCorrection)
     case marked, label(String), order([String])
     case preference(ConfigurationSnapshot.Value)
@@ -96,6 +98,7 @@ public struct CloudLink: Codable, Equatable, Sendable {
     public var acknowledged: [CloudKey: CloudRecord] = [:]
     public var lastSuccess: Date?
     public var revision: UInt64 = 0
+    public var folders: [String: UUID] = [:]
     public var bindings: [String: UUID] = [:]
     public var removing = false
     public var suspended = false
@@ -121,6 +124,7 @@ public struct CloudSnapshot: Equatable, Sendable {
     public var available = Set<CloudKey>()
     // Local resolution only. These values never enter a cloud record.
     public internal(set) var addresses: [CloudKey: String] = [:]
+    public internal(set) var folders: [String: UUID] = [:]
     public internal(set) var matches: [String: UUID] = [:]
     public internal(set) var ambiguous: [String: [UUID]] = [:]
 

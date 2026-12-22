@@ -210,3 +210,63 @@ extension CloudSyncTests {
         #expect(!payload.contains("Northwind") && !payload.contains("extended"))
     }
 }
+
+#if os(macOS)
+extension CloudSyncTests {
+    @Test func mappedFilesRewindCompletionAndDifferentCut() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func folder(_ name: String) async throws -> FileLibrary {
+            let path = root.appending(component: name)
+            try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
+            try Data(repeating: 1, count: 8192).write(to: path.appending(component: "Northwind.mp4"))
+            try Data(repeating: 2, count: 8192).write(to: path.appending(component: "Northwind Extended.mp4"))
+            return try await FileLibrary(opening: path)
+        }
+        var a = try await folder("First")
+        var b = try await folder("Second")
+        let edition = try #require(a.index.videos.first?.id)
+        let cut = try #require(a.index.videos.last?.id)
+        #expect(a.id != b.id && edition != cut)
+        let profile = CloudProfile(name: "Robin")
+        let scope = UUID().uuidString
+        var link = CloudLink(owner: "A", local: UUID(), remote: profile.id, categories: CloudCategory.initial)
+        #expect(!link.categories.contains(.files))
+        link.categories.insert(.files)
+        func snapshot(_ folder: FileLibrary, _ profile: CloudProfile) -> CloudSnapshot {
+            var state = CloudSnapshot()
+            state.readFolder(folder, scope: scope, profile: profile)
+            return state
+        }
+        a.index.choices[edition, default: .init()].seconds = 1122
+        let first = try CloudPlan(local: snapshot(a, profile), remote: profile, link: link, device: .mac)
+        let payload = String(decoding: try JSONEncoder().encode(first.result), as: UTF8.self)
+        #expect(!payload.contains("Northwind") && !payload.contains("First") && !payload.contains(root.path))
+        let local = snapshot(b, first.result)
+        let incoming = try CloudPlan(local: local, remote: first.result, link: link, device: .phone)
+        #expect(incoming.applyPositions(snapshot: local, folder: &b))
+        #expect(b.index.choices[edition]?.seconds == 1122 && b.index.choices[cut] == nil)
+        link.acknowledged = incoming.applied
+        b.index.choices[edition]?.seconds = 370
+        a.index.choices[edition]?.seconds = 1250
+        let newer = try CloudPlan(local: snapshot(a, first.result), remote: first.result, link: link, device: .mac)
+        let offline = snapshot(b, newer.result)
+        let conflict = try CloudPlan(local: offline, remote: newer.result, link: link, device: .phone)
+        let key = try #require(conflict.conflicts.first)
+        #expect(!conflict.applyPositions(snapshot: offline, folder: &b))
+        let chosen = try CloudPlan(local: offline, remote: newer.result, link: link, device: .phone, choices: [key: .local])
+        link.acknowledged = newer.applied
+        let other = snapshot(a, chosen.result)
+        let rewind = try CloudPlan(local: other, remote: chosen.result, link: link, device: .mac)
+        #expect(rewind.applyPositions(snapshot: other, folder: &a))
+        #expect(a.index.choices[edition]?.seconds == 370)
+        link.acknowledged = rewind.applied
+        a.index.choices[edition]?.seconds = 0
+        let end = try CloudPlan(local: snapshot(a, rewind.result), remote: rewind.result, link: link, device: .mac)
+        let last = snapshot(b, end.result)
+        let complete = try CloudPlan(local: last, remote: end.result, link: link, device: .phone)
+        #expect(complete.applyPositions(snapshot: last, folder: &b))
+        #expect(b.index.choices[edition]?.seconds == 0)
+    }
+}
+#endif

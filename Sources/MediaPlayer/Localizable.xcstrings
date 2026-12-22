@@ -12144,6 +12144,83 @@
           }
         }
       }
+    },
+    "Decide Later": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Später entscheiden"
+          }
+        }
+      }
+    },
+    "Files & Progress": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateien & Fortschritt"
+          }
+        }
+      }
+    },
+    "Choose a folder on this device. Only matching editions share progress. Files and paths stay here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle einen Ordner auf diesem Gerät. Nur identische Fassungen teilen den Fortschritt. Dateien und Pfade bleiben hier."
+          }
+        }
+      }
+    },
+    "Unavailable or different editions: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fehlende oder abweichende Fassungen: %lld"
+          }
+        }
+      }
+    },
+    "Disconnect Folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner trennen"
+          }
+        }
+      }
+    },
+    "Choose a folder for %@ or skip it for now.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle einen Ordner für %@ oder überspringe ihn vorerst."
+          }
+        }
+      }
+    },
+    "Share progress for %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fortschritt für %@ teilen"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

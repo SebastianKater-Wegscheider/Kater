@@ -483,20 +483,31 @@ extension Audiobookshelf {
         if book.hasCover, let image = try? await cover(book) {
             try? image.write(to: folder.appending(component: "cover"), options: .atomic)
         }
+        let files = copy.parts.map { part in
+            (url: access.server.appending(path: "api/items/\(book.id)/file/\(part.ino)/download"), size: part.bytes)
+        }
+        #if os(iOS) && !KATER_IOS15
+            let batch = DownloadBatch(files: files, session: BackgroundDownloads.session)
+        #endif
         var completed: Int64 = 0
         for index in copy.parts.indices {
             try Task.checkCancellation()
             let part = copy.parts[index]
             if !copy.present(root, index: index) {
                 if index < copy.verified.count { copy.verified.removeSubrange(index...) }
-                let url = access.server.appending(path: "api/items/\(book.id)/file/\(part.ino)/download")
+                let url = files[index].url
                 let file = copy.file(root, index: index)
+                #if os(iOS) && !KATER_IOS15
+                    let writer = DownloadWriter(file: file, size: part.bytes, batch: batch, index: index)
+                #else
+                    let writer = DownloadWriter(file: file, size: part.bytes)
+                #endif
                 let snapshot = copy, start = completed
                 let digest: Data
                 do {
                     digest = try await authorized { token in
                         let source = try HTTPFileSource(url: url, authorization: token)
-                        return try await DownloadWriter(file: file, size: part.bytes).run(source: source) { bytes in
+                        return try await writer.run(source: source) { bytes in
                             await progress(snapshot, start + bytes)
                         }
                     }

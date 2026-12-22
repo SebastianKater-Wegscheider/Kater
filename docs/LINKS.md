@@ -7,7 +7,7 @@ The [link parser](../Sources/MediaCore/MediaLink.swift) accepts a local connecti
 | `kater://open/<connection>/<item>` | Display details for a visible title |
 | `kater://play/<connection>/<item>` | Confirm playback of the specified film or episode |
 | `kater://save/<connection>/<item>` | Confirm adding to the server watchlist. A repeated request leaves a saved title in place. |
-| `kater://download/<connection>/<item>` | Review a foreground download on Mac, iPhone or iPad. Server policy and source checks still apply. |
+| `kater://download/<connection>/<item>` | Review a download on Mac, iPhone or iPad. Server policy and source checks still apply. |
 
 Actions are lowercase. The connection is a UUID. The item is one to 128 ASCII letters, digits, hyphens or underscores. Extra path components, URL parameters, user information, fragments, redirects and callbacks are outside this interface. A link cannot switch profiles, unlock a PIN, replace active playback or connect a new server. Locked profiles ignore incoming links. Opening an unavailable item produces the same result as opening a hidden one.
 

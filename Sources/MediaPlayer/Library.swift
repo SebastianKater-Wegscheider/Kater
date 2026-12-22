@@ -1540,3 +1540,34 @@ private extension Shelf {
         nextIDs = old.nextIDs?.map(remap)
     }
 }
+
+extension Library {
+    func applyCloudLibrary(_ plan: CloudPlan, snapshot: CloudSnapshot) async throws {
+        var next = live
+        let owner = profile.id
+        for (scope, id) in snapshot.matches {
+            guard let account = connections[id], var shelf = libraries[id], !temporary.contains(id),
+                shelf.accessRevoked != true, readyForCloud, profile.id == owner else { throw CloudFailure.changed }
+            if !account.source.isMediaServer {
+                let before = shelf.favourites
+                plan.applyLive(snapshot: snapshot, scope: scope, stars: &shelf.favourites, live: &next)
+                if shelf.favourites != before {
+                    try await vault.saveFavourites(shelf.favourites, for: account)
+                    guard profile.id == owner, readyForCloud, libraries[id]?.favourites == before else {
+                        throw CloudFailure.changed
+                    }
+                    libraries[id]?.favourites = shelf.favourites
+                }
+            }
+        }
+        if next != live {
+            let before = live
+            await liveWrite?.value
+            let saved = Set(ordered.filter { !$0.source.isMediaServer && !isTemporary($0.id) }.map(\.id))
+            guard profile.id == owner, readyForCloud, before == live else { throw CloudFailure.changed }
+            try await vault.saveLivePreferences(next.restricted(to: saved))
+            guard profile.id == owner, readyForCloud, before == live else { throw CloudFailure.changed }
+            updateLive { $0 = next }
+        }
+    }
+}

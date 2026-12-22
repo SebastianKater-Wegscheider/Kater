@@ -210,6 +210,8 @@ struct CloudSettings: View {
                 Section("Sources") {
                     let entries = plan.result.connections
                     let matched = entries.filter { review.snapshot.matches[$0.scope] != nil }
+                    let stars = plan.result.records.filter { $0.key.kind == .star && $0.value.value != nil }
+                    Text("Favourite channels: \(stars.count)")
                     Text("Already connected: \(matched.count)")
                     ForEach(entries, id: \.scope) { entry in
                         if review.snapshot.matches[entry.scope] == nil {

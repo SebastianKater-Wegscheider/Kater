@@ -113,3 +113,55 @@ extension CloudSyncTests {
         #expect(defaults.string(forKey: "playback.player") == "local")
     }
 }
+
+extension CloudSyncTests {
+    @Test func liveProviderIsolationAndOfflineRemoval() throws {
+        func playlist(_ name: String) throws -> Account {
+            try Account(source: .playlist, address: "https://tv.example/" + name + "?token=private")
+        }
+        let a = try playlist("a"), b = try playlist("a"), c = try playlist("b")
+        func shelf(_ account: Account) throws -> Shelf {
+            var value = Shelf()
+            value.channels = try IPTV(account).parse(Data("#EXTM3U\n#EXTINF:-1 tvg-id=\"abc\" group-title=\"Sport\",One\n1.ts".utf8)).channels
+            return value
+        }
+        let profile = CloudProfile(name: "Robin")
+        let scope = try profile.sourceReference(a)
+        let group = try LiveGroup.key(#require(shelf(a).channels.first))
+        var local = try shelf(a)
+        local.favourites = [try #require(local.channels.first?.id)]
+        var options = LivePreferences()
+        options.pinned = [group]
+        options.organisation.aliases[group] = "Matches"
+        options.organisation.hidden = [group]
+        options.organisation.order = [group]
+        var link = CloudLink(owner: "A", local: UUID(), remote: profile.id, categories: [.sources])
+        var phone = CloudSnapshot()
+        phone.sources([a], profile: profile, link: link)
+        phone.readLive(scope: scope, account: a, shelf: local, live: options, profile: profile)
+        let first = try CloudPlan(local: phone, remote: profile, link: link, device: .phone)
+        let bytes = String(decoding: try JSONEncoder().encode(first.result), as: UTF8.self)
+        #expect(!bytes.contains("tv.example") && !bytes.contains("1.ts") && !bytes.contains("token"))
+        var tv = CloudSnapshot()
+        tv.sources([b, c], profile: first.result, link: link)
+        tv.readLive(scope: scope, account: b, shelf: try shelf(b), live: .init(), profile: first.result)
+        let incoming = try CloudPlan(local: tv, remote: first.result, link: link, device: .tv)
+        var stars = Set<String>()
+        var prefs = LivePreferences()
+        incoming.applyLive(snapshot: tv, scope: scope, stars: &stars, live: &prefs)
+        let target = try #require(shelf(b).channels.first)
+        #expect(stars == [target.id] && prefs.pinned == [LiveGroup.key(target)])
+        #expect(prefs.organisation.aliases[LiveGroup.key(target)] == "Matches")
+        #expect(prefs.organisation.order == prefs.pinned && prefs.organisation.hidden == Set(prefs.pinned))
+        link.acknowledged = first.applied
+        local.favourites = []
+        phone.readLive(scope: scope, account: a, shelf: local, live: options, profile: first.result)
+        let removed = try CloudPlan(local: phone, remote: first.result, link: link, device: .phone)
+        var refreshed = try shelf(b)
+        refreshed.favourites = stars
+        tv.readLive(scope: scope, account: b, shelf: refreshed, live: prefs, profile: removed.result)
+        let delayed = try CloudPlan(local: tv, remote: removed.result, link: link, device: .tv)
+        delayed.applyLive(snapshot: tv, scope: scope, stars: &stars, live: &prefs)
+        #expect(stars.isEmpty)
+    }
+}

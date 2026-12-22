@@ -16,10 +16,10 @@ public enum CloudDevice: String, Codable, Sendable {
 /// Identifiers are scoped, opaque references. Never use a local URL or a Keychain slot.
 public struct CloudKey: Codable, Hashable, Sendable {
     public enum Kind: String, Codable, Sendable {
-        case connection, preference
+        case connection, preference, star, pin, hidden, alias, groupOrder
         public var category: CloudCategory {
             switch self {
-            case .connection: .sources
+            case .connection, .star, .pin, .hidden, .alias, .groupOrder: .sources
             case .preference: .preferences
             }
         }
@@ -38,6 +38,7 @@ public struct CloudKey: Codable, Hashable, Sendable {
 
 public enum CloudValue: Codable, Equatable, Sendable {
     case source(Source)
+    case marked, label(String), order([String])
     case preference(ConfigurationSnapshot.Value)
 }
 
@@ -115,6 +116,8 @@ public struct CloudLink: Codable, Equatable, Sendable {
 public struct CloudSnapshot: Equatable, Sendable {
     public var values: [CloudKey: CloudValue] = [:]
     public var available = Set<CloudKey>()
+    // Local resolution only. These values never enter a cloud record.
+    public internal(set) var addresses: [CloudKey: String] = [:]
     public internal(set) var matches: [String: UUID] = [:]
     public internal(set) var ambiguous: [String: [UUID]] = [:]
 

@@ -249,10 +249,17 @@ extension Library {
         }
         snapshot.sources(allowed, profile: profile, link: link)
         snapshot.readPreferences(defaults)
+        for (scope, id) in snapshot.matches {
+            guard let account = connections[id], let shelf = libraries[id] else { continue }
+            if !account.source.isMediaServer {
+                snapshot.readLive(scope: scope, account: account, shelf: shelf, live: live, profile: profile)
+            }
+        }
         return snapshot
     }
 
     func applyCloud(_ plan: CloudPlan, snapshot: CloudSnapshot) async throws {
+        try await applyCloudLibrary(plan, snapshot: snapshot)
         plan.applyPreferences(to: defaults)
     }
 }

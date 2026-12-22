@@ -39,6 +39,9 @@ targets:
         INFOPLIST_FILE: Config/DistributionMobile.plist
         "EXCLUDED_SOURCE_FILE_NAMES[sdk=iphoneos*]": "CarScene.swift"
   KaterTV:
+    settings:
+      base:
+        INFOPLIST_FILE: Config/DistributionTV.plist
     dependencies:
       - target: MediaCore_tvOS
   KaterMac:

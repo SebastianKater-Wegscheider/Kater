@@ -677,14 +677,23 @@ struct ListeningAccessory: ViewModifier {
 
     func body(content: Content) -> some View {
         #if os(tvOS)
-            content.fullScreenCover(isPresented: $audio.expanded, onDismiss: { audio.stop() }) {
-                if let book = audio.current {
-                    ListeningPlayer(audio: audio, book: book)
-                        .environment(\.locale, locale)
-                        .onPlayPauseCommand { audio.perform(.toggle) }
-                        .onExitCommand { audio.stop() }
+            content
+                .safeAreaInset(edge: .bottom) {
+                    if let book = audio.current, !audio.expanded {
+                        TVListeningBar(audio: audio, book: book)
+                    }
                 }
-            }
+                .onPlayPauseCommand {
+                    if audio.current != nil, !audio.expanded { audio.perform(.toggle) }
+                }
+                .fullScreenCover(isPresented: $audio.expanded) {
+                    if let book = audio.current {
+                        ListeningPlayer(audio: audio, book: book)
+                            .environment(\.locale, locale)
+                            .onPlayPauseCommand { audio.perform(.toggle) }
+                            .onExitCommand { audio.expanded = false }
+                    }
+                }
         #else
             Group {
                 #if os(iOS)
@@ -752,6 +761,48 @@ struct ListeningAccessory: ViewModifier {
         }
     #endif
 }
+
+#if os(tvOS)
+    private struct TVListeningBar: View {
+        let audio: Listening
+        let book: Audiobook
+
+        var body: some View {
+            HStack(spacing: 30) {
+                Button { audio.expanded = true } label: {
+                    HStack(spacing: 18) {
+                        BookCover(audio: audio, book: book, size: 72)
+                        Text(verbatim: book.title).font(.callout.bold()).lineLimit(1)
+                        Spacer(minLength: 10)
+                        if audio.loading {
+                            ProgressView()
+                        } else if audio.issue != nil || audio.conflict != nil {
+                            Image(systemName: "exclamationmark.circle").accessibilityLabel("Audiobook")
+                        } else {
+                            Text(verbatim: timecode(audio.position) + " / " + timecode(audio.duration))
+                                .font(.caption.monospacedDigit())
+                        }
+                    }
+                }
+                .buttonStyle(TVRowStyle(inset: 20))
+                .accessibilityIdentifier("listening.expand")
+                if !audio.loading, audio.issue == nil, audio.conflict == nil {
+                    BookToggle(audio: audio, size: 34)
+                        .accessibilityIdentifier("listening.miniToggle")
+                }
+                Button { audio.stop() } label: {
+                    Label("Stop Listening", systemImage: "stop.fill").labelStyle(.iconOnly)
+                }.accessibilityIdentifier("listening.stop")
+            }
+            .buttonStyle(.glass)
+            .frame(maxWidth: 1300)
+            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity)
+            .background(.regularMaterial)
+            .focusSection()
+        }
+    }
+#endif
 
 private struct BookToggle: View {
     let audio: Listening

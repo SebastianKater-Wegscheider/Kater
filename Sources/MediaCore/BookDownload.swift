@@ -61,7 +61,7 @@ public struct BookDownload: Codable, Sendable, Identifiable {
         return try Self(id: UUID(), book: book, chapters: Audiobookshelf.decodeChapters(data, duration: duration), parts: parts)
     }
 
-    func directory(_ root: URL) -> URL { root.appending(component: id.uuidString, directoryHint: .isDirectory) }
+    func directory(_ root: URL) -> URL { root.appendingPathComponent(id.uuidString, isDirectory: true) }
     func file(_ root: URL, index: Int) -> URL {
         directory(root).appending(component: String(index)).appendingPathExtension(parts[index].ext)
     }

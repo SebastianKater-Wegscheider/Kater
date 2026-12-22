@@ -1,5 +1,7 @@
 import Foundation
+#if !KATER_IOS15
 import Observation
+#endif
 
 struct TraktRecord: Codable, Sendable {
     var account: TraktAccount
@@ -26,7 +28,10 @@ struct TraktRecord: Codable, Sendable {
 /// A session lives in exactly one household profile. Remote reads are display
 /// only. Neither this session nor its delivery queue has access to a server
 /// journal, account, resume position, or the library's watched flags.
-@Observable @MainActor
+#if !KATER_IOS15
+@Observable
+#endif
+@MainActor
 public final class TraktSession {
     private let vault: Vault
     private let client: TraktClient

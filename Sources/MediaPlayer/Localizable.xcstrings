@@ -4313,6 +4313,17 @@
         }
       }
     },
+    "You can switch apps while downloading. Only embedded audio and subtitles are included.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du kannst die App wechseln. Nur eingebettete Tonspuren und Untertitel sind enthalten."
+          }
+        }
+      }
+    },
     "Keep Kater open while downloading. Only embedded audio and subtitles are included.": {
       "extractionState": "manual",
       "localizations": {
@@ -11371,6 +11382,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hörbuch laden"
+          }
+        }
+      }
+    },
+    "You can switch apps while Kater saves all audio files and chapters.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du kannst die App wechseln, während Kater alle Audiodateien und Kapitel speichert."
           }
         }
       }

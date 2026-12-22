@@ -17,7 +17,7 @@ final class AudiobookUITests: XCTestCase {
         element.tap()
     }
 
-    private func checkDownload(in app: XCUIApplication, german: Bool) {
+    private func checkDownload(in app: XCUIApplication, german: Bool, background: Bool = false) {
         let book = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Die letzte Fähre")).firstMatch
         tap(book)
         let offer = app.buttons["book.download"].firstMatch
@@ -27,11 +27,30 @@ final class AudiobookUITests: XCTestCase {
         tap(offer)
         let confirm = app.buttons[german ? "Hörbuch laden" : "Download Audiobook"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 15))
+        let hint = german ? "Du kannst die App wechseln" : "You can switch apps"
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", hint)).firstMatch.exists)
         capture("Confirm")
         tap(confirm)
+        if background {
+            let pause = app.buttons["Pause"].firstMatch
+            tap(pause)
+            let resume = app.buttons[german ? "Fortsetzen" : "Resume"].firstMatch
+            XCTAssertTrue(resume.waitForExistence(timeout: 12))
+            capture("Paused")
+            tap(resume)
+            XCTAssertTrue(pause.waitForExistence(timeout: 12))
+            capture("Downloading")
+            XCUIDevice.shared.press(.home)
+            XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10)
+                || app.state == .runningBackgroundSuspended)
+            // Allow a lock, a full transfer and an unlock on slower simulators
+            // before interacting with Kater again.
+            sleep(120)
+            app.activate()
+        }
         let available = app.descendants(matching: .any).matching(NSPredicate(
             format: "label CONTAINS %@", german ? "Offline verfügbar" : "Available Offline")).firstMatch
-        XCTAssertTrue(available.waitForExistence(timeout: 35))
+        XCTAssertTrue(available.waitForExistence(timeout: background ? 15 : 35))
         capture("Saved")
         let menu = app.buttons["book.downloadOptions"].firstMatch
         if !menu.isHittable { app.swipeUp() }
@@ -44,7 +63,12 @@ final class AudiobookUITests: XCTestCase {
         if cancel.exists && cancel.isHittable {
             tap(cancel)
         } else {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.15)).tap()
+            // A compact popover has a separate dismissal surface. Wait for
+            // presentation to finish before tapping outside the dialog.
+            let outside = app.otherElements["PopoverDismissRegion"].firstMatch
+            XCTAssertTrue(remove.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            let surface = outside.exists ? outside : app
+            surface.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
         }
         XCTAssertTrue(remove.waitForNonExistence(timeout: 10))
         XCTAssertTrue(available.exists)
@@ -120,7 +144,12 @@ final class AudiobookUITests: XCTestCase {
         try exercise(german: true, download: true)
     }
 
-    private func exercise(german: Bool, download: Bool = false) throws {
+    /// Run separately on a fresh simulator with the fixture's --slow-downloads option.
+    func testBackgroundBookDownload() throws {
+        try exercise(german: UIDevice.current.userInterfaceIdiom == .phone, download: true, background: true)
+    }
+
+    private func exercise(german: Bool, download: Bool = false, background: Bool = false) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-setup.hasConnectedSource", "NO", "-AppleLanguages", german ? "(en)" : "(de)",
@@ -159,7 +188,7 @@ final class AudiobookUITests: XCTestCase {
         XCTAssertTrue(button("play").wait(for: \.isHittable, toEqual: true, timeout: 30))
         capture("Library")
         if download {
-            checkDownload(in: app, german: german)
+            checkDownload(in: app, german: german, background: background)
             return
         }
         if phone {

@@ -1,5 +1,7 @@
 import Foundation
+#if !KATER_IOS15
 import Observation
+#endif
 
 /// An immutable copy of the user's Jellyfin watch state. A seek backwards is a real
 /// change too, so comparing only the furthest position would lose that choice.
@@ -69,7 +71,10 @@ public struct PendingPosition: Identifiable, Sendable {
 
 /// One instance per connected Jellyfin identity. Network requests are ordered,
 /// but a stalled request must never block saving the newest position to disk.
-@MainActor @Observable
+#if !KATER_IOS15
+@Observable
+#endif
+@MainActor
 public final class ProgressJournal {
     private let server: any ProgressServer
     private let accountID: UUID

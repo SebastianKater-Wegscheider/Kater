@@ -1,5 +1,7 @@
 import Foundation
+#if !KATER_IOS15
 import Synchronization
+#endif
 
 /// One redirect chain per transport stream. Keep every origin in the chain so
 /// an intermediate same-origin redirect cannot hide the original sign-in.

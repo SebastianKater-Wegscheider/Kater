@@ -105,9 +105,13 @@
         }
 
         private func layout(in available: CGSize) -> some View {
-            let videoHeight = portraitHeight(in: available)
+            let showChannels = portrait && playback.canBrowsePortraitChannels
+            // Keep the picture and list still when a channel changes aspect ratio.
+            let videoHeight = showChannels
+                ? min(available.width * 9 / 16, max(0, available.height - 420))
+                : portraitHeight(in: available)
             let remaining: CGFloat = available.height - videoHeight
-            let headerHeight: CGFloat = min(210, max(120, remaining * 0.41))
+            let headerHeight: CGFloat = showChannels ? 150 : min(210, max(120, remaining * 0.41))
             return VStack(spacing: 0) {
                 if portrait {
                     portraitHeader.frame(height: headerHeight)
@@ -122,6 +126,13 @@
                 if portrait {
                     if timing {
                         LiveTimingPanel(presented: $timing).frame(maxHeight: .infinity)
+                    } else if showChannels && !locked {
+                        VStack(spacing: 0) {
+                            if playback.fallback != nil || playback.reportFailed { footer }
+                            portraitTransport
+                        }
+                        .padding(.horizontal, 22).padding(.top, 8)
+                        PortraitChannelList()
                     } else {
                         portraitControls
                     }
@@ -528,6 +539,20 @@
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }
 
+        @ViewBuilder private var portraitTransport: some View {
+            if showTransport {
+                transport
+                HStack(spacing: 14) {
+                    Image(systemName: "speaker.fill").accessibilityHidden(true)
+                    VolumeSlider(centerTrack: true).frame(maxWidth: .infinity, minHeight: 44)
+                        .accessibilityLabel("Volume")
+                    Image(systemName: "speaker.wave.3.fill").accessibilityHidden(true)
+                }
+                .font(.subheadline).foregroundStyle(.secondary)
+                .padding(.horizontal, 10).padding(.top, playback.canBrowsePortraitChannels ? 0 : 8)
+            }
+        }
+
         private var portraitControls: some View {
             GeometryReader { space in
                 if !locked {
@@ -537,17 +562,7 @@
                                 MultiviewTile(embedded: true)
                             }
                             footer
-                            if showTransport {
-                                transport
-                                HStack(spacing: 14) {
-                                    Image(systemName: "speaker.fill").accessibilityHidden(true)
-                                    VolumeSlider(centerTrack: true).frame(maxWidth: .infinity, minHeight: 44)
-                                        .accessibilityLabel("Volume")
-                                    Image(systemName: "speaker.wave.3.fill").accessibilityHidden(true)
-                                }
-                                .font(.subheadline).foregroundStyle(.secondary)
-                                .padding(.horizontal, 10).padding(.top, 8)
-                            }
+                            portraitTransport
                         }
                         .padding(.horizontal, 22).padding(.vertical, 12)
                         .frame(maxWidth: .infinity, minHeight: space.size.height)

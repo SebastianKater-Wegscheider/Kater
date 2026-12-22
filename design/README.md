@@ -26,6 +26,8 @@ See [automatic Jellyfin refresh](AUTOMATIC-REFRESH.md) for new arrivals while Ka
 
 See [recent additions](RECENT-ADDITIONS.md) for the order of films, series and episodes on Home and in Library.
 
+See [changing channels in portrait on iPhone](PORTRAIT-CHANNELS.md) for browsing the current list while watching.
+
 See [switching live channels](CHANNEL-SURFING.md) for rapid steps, remote focus and recovery during playback.
 
 See [a shorter Home](COMPACT-HOME.md) for the three-channel preview, the full favourites list and continuing an audiobook on iPhone.

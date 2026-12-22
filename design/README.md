@@ -4,7 +4,7 @@
 
 See [four-inch iPod touch](IPOD-TOUCH.md) for compact playback, onboarding and the open native checks.
 
-See [taking media on a trip](DOWNLOADS.md) for downloaded playback and source availability.
+See [taking media on a trip](DOWNLOADS.md) for downloaded playback and source availability, including [switching apps during a download](BACKGROUND-DOWNLOADS.md).
 
 See the [optional iCloud sync proposal](ICLOUD-SYNC.md) for a new device, an existing profile and recovery after an interruption.
 

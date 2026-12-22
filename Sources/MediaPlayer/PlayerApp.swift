@@ -19,6 +19,9 @@ struct PlayerApp: App {
         }
     #endif
     #if os(iOS)
+        #if !KATER_IOS15
+            @UIApplicationDelegateAdaptor(DownloadLifecycle.self) private var downloadLifecycle
+        #endif
         // The dashboard may connect before a phone window exists.
         private let library = MobileSession.shared.library
         private let playback = MobileSession.shared.playback
@@ -240,6 +243,22 @@ struct PlayerApp: App {
         }
     }
 }
+
+#if os(iOS) && !KATER_IOS15
+    @MainActor
+    final class DownloadLifecycle: NSObject, UIApplicationDelegate {
+        func application(_ application: UIApplication,
+            didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+            BackgroundDownloads.reconnect()
+            return true
+        }
+
+        func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+            completionHandler: @escaping () -> Void) {
+            BackgroundDownloads.handleEvents(identifier, completionHandler: completionHandler)
+        }
+    }
+#endif
 
 #if os(macOS)
     @MainActor

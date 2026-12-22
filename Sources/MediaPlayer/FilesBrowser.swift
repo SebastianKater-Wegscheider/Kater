@@ -556,7 +556,11 @@ extension View {
             Button("Download Original", action: action)
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Keep Kater open while downloading. Only embedded audio and subtitles are included.")
+            #if os(iOS)
+                Text("You can switch apps while downloading. Only embedded audio and subtitles are included.")
+            #else
+                Text("Keep Kater open while downloading. Only embedded audio and subtitles are included.")
+            #endif
         }
     }
 }

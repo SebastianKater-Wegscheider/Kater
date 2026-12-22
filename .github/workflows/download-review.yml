@@ -12,7 +12,7 @@ jobs:
       matrix:
         device: [iPhone, iPad]
     runs-on: xcode-27
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       MODEL: ${{ matrix.device }}
@@ -42,7 +42,7 @@ jobs:
           sleep 3
           root=$(xcrun simctl get_app_container "$DEVICE" cloud.kater.player data)
           before=$(find "$root" -name '*.wav' -size 1920044c | wc -l | tr -d ' ')
-          echo "Files sent before lock: $before"
+          echo "Files saved before lock: $before"
           tool=ReviewTools/axe
           "$tool" button lock --udid "$DEVICE"
           date -u '+Locked at %T'
@@ -52,11 +52,12 @@ jobs:
           after=$(find "$root" -name '*.wav' -size 1920044c | wc -l | tr -d ' ')
           echo "Files saved before wake: $after"
           "$tool" button lock --udid "$DEVICE"
-          sleep 1
+          sleep 3
           xcrun simctl io "$DEVICE" screenshot lock.png
           sips -Z 640 lock.png --out previews/Lock.png >/dev/null
           "$tool" gesture swipe-from-bottom-edge --udid "$DEVICE" || "$tool" button home --udid "$DEVICE"
           date -u '+Returned at %T'
+          test "$after" -eq 2
           test "$before" -eq 0
           test "$count" -eq 2
           touch lock-finished

@@ -30,6 +30,22 @@ With a fresh library and no audio playing, the test signed into the slow local A
 
 The native popover combines size and explanation in a single message. The German text wrapped without truncation at the default size. The system controls use the existing positions and the missing cover uses the standard placeholder. The subsequent test step to dismiss the deletion popover timed out after the saved state was verified. The test now waits for the button to become hittable and targets the system dismissal area.
 
+### iPad simulator, iPadOS 27.2
+
+| Step | FigCraft | English app with German system language requested |
+| --- | --- | --- |
+| Confirm a book | [05](previews/background-book.png) | [Confirmation](native/background-pad-confirm.png) |
+| Return after switching apps | 61 → 64 → 39 → 08 | [Available offline](native/background-pad-saved.png) |
+| Find the saved book | 03 → 48 | [Downloads](native/background-pad-downloads.png) |
+
+The [iPad walkthrough](https://github.com/SebastianKater-Wegscheider/Kater/actions/runs/51015765215/job/157503042772) passed on a fresh simulator. The confirmation kept the file size and complete instruction visible. The English text wrapped inside the native popover. After pausing and resuming, the test pressed Home for 62 seconds. “Available Offline” appeared on return with “Nebelbank” still selected. Cancelling removal kept the book available. Confirming removal from Downloads left the empty list. This run supersedes a local runner abort before launch.
+
+The first [iPad mini lock run](https://github.com/SebastianKater-Wegscheider/Kater/actions/runs/51018831391/job/157513354871) measured zero complete WAV files before locking, two complete files of 1,920,044 bytes each before wake, and the same saved book afterward. Both server responses finished before wake. The lock and unlock commands took 77 seconds together, overlapping the original one-minute wait. The later check for the removal dialog failed. A two-minute interval now separates the system gestures from the app interaction.
+
+An exploratory run on the dual-screen iPhone simulator could not establish that pressing Home had put the app in the background. It stopped before testing the download result. The single-screen iPhone 17e and iPad mini use the standard iOS runtime.
+
+### Checks and remaining coverage
+
 The iOS simulator build passed with localisation extraction (805 compiler keys, 131 dynamic keys). The Swift run on GitHub reported 257 core and eight player tests with 46 conditional skips. The dedicated loopback run exercised 18 core and one player test, including multi-range assembly, a server ignoring Range, following tracks, denial and cancellation. Loopback tests use an ephemeral session. The phone exercised the system background session.
 
 Physical screen lock, termination under memory pressure, hardware VoiceOver, an uncoached viewer, extended network interruption and live providers remain open. The new video wording shares the native dialog, but its rendering and an end-to-end Jellyfin transfer still need device comparison.

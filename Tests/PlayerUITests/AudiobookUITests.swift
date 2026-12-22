@@ -43,7 +43,9 @@ final class AudiobookUITests: XCTestCase {
             XCUIDevice.shared.press(.home)
             XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10)
                 || app.state == .runningBackgroundSuspended)
-            sleep(60)
+            // Allow a lock, a full transfer and an unlock on slower simulators
+            // before interacting with Kater again.
+            sleep(120)
             app.activate()
         }
         let available = app.descendants(matching: .any).matching(NSPredicate(

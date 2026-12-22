@@ -1,0 +1,55 @@
+name: KaterTouch
+options:
+  deploymentTarget:
+    iOS: "15.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KATER_IOS15 KATER_AV_ONLY"
+    SUPPORTS_MACCATALYST: NO
+  configs:
+    Debug:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DEBUG KATER_IOS15 KATER_AV_ONLY"
+targets:
+  MediaCore:
+    platform: iOS
+    type: library.static
+    sources: [Sources/MediaCore]
+    settings:
+      base:
+        DEFINES_MODULE: YES
+        SKIP_INSTALL: YES
+  KaterTouch:
+    platform: iOS
+    type: application
+    sources:
+      - Sources/Touch
+      - Sources/MediaPlayer/PlayerApp.swift
+      - Sources/MediaPlayer/Library.swift
+      - Sources/MediaPlayer/Listening.swift
+      - Sources/MediaPlayer/Playback.swift
+      - Sources/MediaPlayer/SystemPlayback.swift
+      - Sources/MediaPlayer/Languages.swift
+      - Sources/MediaPlayer/Localizable.xcstrings
+      - Config/InfoPlist.xcstrings
+      - Config/PrivacyInfo.xcprivacy
+      - Config/Brand.xcassets
+      - path: Config/Kater.icon
+        type: file
+        buildPhase: resources
+      - path: LICENSE
+        buildPhase: resources
+    dependencies:
+      - target: MediaCore
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: cloud.kater.player.touch.dev
+        CURRENT_PROJECT_VERSION: 1
+        MARKETING_VERSION: "0.1.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: Kater
+        INFOPLIST_FILE: Config/Touch.plist
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+    scheme:
+      gatherCoverageData: false

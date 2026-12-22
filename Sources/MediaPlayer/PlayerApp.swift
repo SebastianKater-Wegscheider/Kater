@@ -94,8 +94,10 @@ struct PlayerApp: App {
         playback.library = library
         #if !os(tvOS)
             library.notificationText = { Languages.current.label($0) }
+            #if !KATER_IOS15
             CurrentTitleIntent.player = playback
             CurrentTitleIntent.library = library
+            #endif
         #endif
         playback.traktLookup = { [weak library] film in
             guard let library, let title = library.traktTitle(film) else { return nil }
@@ -144,7 +146,14 @@ struct PlayerApp: App {
         playback.didSelectTracks = { [weak library] ticket in library?.remember(ticket) }
     }
 
-    var screen: some View {
+    @ViewBuilder private var content: some View {
+        #if KATER_IOS15
+        TouchRoot(library: library, playback: playback)
+            #if DEBUG && targetEnvironment(simulator)
+                .modifier(TouchReviewSize())
+            #endif
+            .task { await MobileSession.shared.restore() }
+        #else
         Root()
             #if os(tvOS)
                 .modifier(TVTopShelf())
@@ -176,6 +185,11 @@ struct PlayerApp: App {
                     }
                 #endif
             }
+        #endif
+    }
+
+    var screen: some View {
+        content
             .task(id: phase) {
                 guard phase == .active else { return }
                 while !Task.isCancelled {
@@ -197,19 +211,29 @@ struct PlayerApp: App {
                     }
                 }
             }
-            .onChange(of: phase, initial: true) { previous, state in
-                if state == .background {
-                    library.setServerForeground(false)
-                    library.listening.checkpoint()
-                }
-                if state == .active { library.setServerForeground(true) }
-                if state == .active, previous != state, library.restored {
-                    library.refreshOnReturn(resumeOtherServers: playback.choice == nil)
-                    if library.hasListening, library.listening.current == nil {
-                        Task { await library.listening.refresh(force: true) }
-                    }
-                }
+            #if KATER_IOS15
+            .onChange(of: phase) { state in
+                updatePhase(active: state == .active, state: state)
             }
+            #else
+            .onChange(of: phase, initial: true) { previous, state in
+                updatePhase(active: state == .active && previous != state, state: state)
+            }
+            #endif
+    }
+
+    private func updatePhase(active: Bool, state: ScenePhase) {
+        if state == .background {
+            library.setServerForeground(false)
+            library.listening.checkpoint()
+        }
+        if state == .active { library.setServerForeground(true) }
+        if active, library.restored {
+            library.refreshOnReturn(resumeOtherServers: playback.choice == nil)
+            if library.hasListening, library.listening.current == nil {
+                Task { await library.listening.refresh(force: true) }
+            }
+        }
     }
 }
 
@@ -266,7 +290,7 @@ struct PlayerApp: App {
     }
 #endif
 
-#if !os(tvOS)
+#if !os(tvOS) && !KATER_IOS15
     import AppIntents
 
     struct CurrentTitleIntent: AppIntent {

@@ -905,6 +905,9 @@ final class PlayerUITests: XCTestCase {
             remote.press(.select)
             let next = app.buttons["switch.S1 E2"]
             XCTAssertTrue(next.waitForExistence(timeout: 10))
+            let current = app.buttons["switch.S1 E1"].firstMatch
+            XCTAssertTrue(current.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+            XCTAssertGreaterThan(next.frame.minX, app.frame.midX)
             for _ in 0..<4 where !next.hasFocus { remote.press(.down) }
             record("TV episode picker")
             XCTAssertTrue(next.hasFocus)

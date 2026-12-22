@@ -1,6 +1,123 @@
 import MediaCore
 import SwiftUI
 
+#if os(tvOS)
+    struct TVBrowserPresentation: ViewModifier {
+        @Environment(Playback.self) private var playback
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @Binding var presented: Bool
+
+        func body(content: Content) -> some View {
+            if playback.choice?.isLive == true {
+                content.sheet(isPresented: $presented) {
+                    PlayerBrowser()
+                        .presentationBackground(Color(white: 0.08))
+                        .preferredColorScheme(.dark)
+                }
+            } else {
+                content
+                    .disabled(presented)
+                    .accessibilityHidden(presented)
+                    .overlay(alignment: .trailing) {
+                        if presented {
+                            TVEpisodeSidebar { presented = false }
+                                .transition(reduceMotion ? .identity : .move(edge: .trailing))
+                        }
+                    }
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: presented)
+                    .onChange(of: playback.choice?.filmID) { _, _ in presented = false }
+            }
+        }
+    }
+
+    private struct TVEpisodeSidebar: View {
+        @Environment(Playback.self) private var playback
+        @Environment(Library.self) private var library
+        @Environment(\.locale) private var locale
+        @State private var season: Int?
+        @FocusState private var focused: String?
+        let close: () -> Void
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 20) {
+                if case .film(let playing, _) = playback.choice,
+                    let title = library.catalogue.title(for: playing),
+                    let selected = title.seasons.first(where: { $0.id == (season ?? playing.seasonIndex) }),
+                    !selected.episodes.isEmpty {
+                    Text(verbatim: title.name).font(.title2.bold()).lineLimit(2)
+                        .accessibilityAddTraits(.isHeader)
+                    if title.seasons.count > 1 {
+                        Menu {
+                            Picker("Season", selection: Binding(get: { selected.id }, set: { season = $0 })) {
+                                ForEach(title.seasons) { Text(verbatim: locale.season($0)).tag($0.id) }
+                            }
+                        } label: {
+                            Label(locale.season(selected), systemImage: "chevron.down")
+                        }.accessibilityIdentifier("switch.season")
+                    } else {
+                        Text(verbatim: locale.season(selected)).font(.callout).foregroundStyle(.secondary)
+                    }
+                    episodes(selected, playing: playing)
+                } else {
+                    ContentUnavailableView("No results", systemImage: "list.bullet.rectangle")
+                    Button("Close", action: close)
+                }
+            }
+            .padding(38)
+            .frame(width: 720)
+            .frame(maxHeight: .infinity, alignment: .topLeading)
+            .background(Color(white: 0.085), in: RoundedRectangle(cornerRadius: 38))
+            .environment(\.colorScheme, .dark)
+            .focusSection()
+            .onExitCommand(perform: close)
+        }
+
+        private func episodes(_ selected: Catalogue.Season, playing: Film) -> some View {
+            ScrollViewReader { reader in
+                ScrollView {
+                    LazyVStack(spacing: 14) {
+                        ForEach(selected.episodes) { episode in
+                            let current = episode.id == playing.id
+                            Button {
+                                close()
+                                if !current { playback.switchEpisode(to: episode, in: library.catalogue) }
+                            } label: {
+                                HStack(spacing: 18) {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Text(verbatim: episode.title).font(.callout.bold()).lineLimit(2)
+                                        Text(verbatim: [episode.episode, current ? locale.label("Playing") : locale.runningTime(episode)]
+                                            .compactMap { $0 }.joined(separator: " · "))
+                                            .font(.caption).foregroundStyle(.secondary)
+                                        if episode.duration > 0, current || episode.position > 0 {
+                                            ProgressView(value: min(current ? playback.position : episode.position, episode.duration),
+                                                total: episode.duration).tint(.primary)
+                                        }
+                                    }.frame(maxWidth: .infinity, alignment: .leading)
+                                    if current { Image(systemName: "speaker.wave.2.fill") }
+                                    else if episode.played == true { Image(systemName: "checkmark.circle.fill") }
+                                }
+                            }
+                            .buttonStyle(TVRowStyle(inset: 20))
+                            .focused($focused, equals: episode.id)
+                            .accessibilityAddTraits(current ? .isSelected : [])
+                            .accessibilityIdentifier("switch." + (episode.episode ?? episode.itemID))
+                            .contextMenu { if !current { QueueActions(film: episode) } }
+                            .id(episode.id)
+                        }
+                    }
+                    .padding(10)
+                }
+                .task(id: selected.id) {
+                    guard let row = selected.episodes.first(where: { $0.id == playing.id }) ?? selected.episodes.first else { return }
+                    reader.scrollTo(row.id, anchor: .center)
+                    await Task.yield()
+                    if !Task.isCancelled { focused = row.id }
+                }
+            }
+        }
+    }
+#endif
+
 struct PlayerBrowser: View {
     #if KATER_IOS15
     @EnvironmentObject private var playback: Playback

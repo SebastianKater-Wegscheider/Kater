@@ -354,3 +354,37 @@ public struct ConfigurationImport: Codable, Sendable {
         return true
     }
 }
+
+extension CloudProfile {
+    /// Reuse the importer's exact account and guide identity. Jellyfin's
+    /// identity includes a URL and user ID, so never encode the snapshot itself.
+    public func sourceReference(_ account: Account) throws -> String {
+        let key = SymmetricKey(data: Data(SHA256.hash(data: Data(id.uuidString.utf8))))
+        let connection = try ConfigurationSnapshot.Connection(account, favourites: [], key: key)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return lowercaseHex(HMAC<SHA256>.authenticationCode(for: try encoder.encode(connection), using: key))
+    }
+}
+
+extension CloudSnapshot {
+    public mutating func sources(_ accounts: [Account], profile: CloudProfile, link: CloudLink) {
+        var groups: [String: [Account]] = [:]
+        for account in accounts {
+            guard let scope = try? profile.sourceReference(account) else { continue }
+            groups[scope, default: []].append(account)
+        }
+        for (scope, options) in groups {
+            let key = CloudKey(.connection, scope)
+            let selected: Account?
+            if let bound = link.bindings[scope] { selected = options.first { $0.id == bound } }
+            else { selected = options.count == 1 ? options.first : nil }
+            guard let selected else {
+                ambiguous[scope] = options.map(\.id)
+                continue
+            }
+            matches[scope] = selected.id
+            set(key, .source(selected.source))
+        }
+    }
+}

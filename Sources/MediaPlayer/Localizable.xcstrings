@@ -12199,6 +12199,721 @@
           }
         }
       }
+    },
+    "Bring your choices to another device. Check iCloud before deciding what to share.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übernimm deine Auswahl auf einem anderen Gerät. Prüfe zunächst iCloud und entscheide dann, was du teilen möchtest."
+          }
+        }
+      }
+    },
+    "Changes arrived during review. Check again before continuing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es gibt neue Änderungen. Prüfe sie, bevor du fortfährst."
+          }
+        }
+      }
+    },
+    "Changes pending: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausstehende Änderungen: %lld"
+          }
+        }
+      }
+    },
+    "Changes to upload: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderungen zum Hochladen: %lld"
+          }
+        }
+      }
+    },
+    "Check Removal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löschung prüfen"
+          }
+        }
+      }
+    },
+    "Check iCloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud prüfen"
+          }
+        }
+      }
+    },
+    "Check your Apple Account. Review the profile again to resume.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe deinen Apple Account. Bestätige das Profil erneut, um fortzufahren."
+          }
+        }
+      }
+    },
+    "Checking iCloud…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud wird geprüft …"
+          }
+        }
+      }
+    },
+    "Choices to review: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entscheidungen offen: %lld"
+          }
+        }
+      }
+    },
+    "Choose What to Sync": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auswahl für den Sync"
+          }
+        }
+      }
+    },
+    "Couldn’t confirm the change. Check iCloud and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Änderung wurde nicht bestätigt. Prüfe iCloud und versuche es erneut."
+          }
+        }
+      }
+    },
+    "Create a New iCloud Copy": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue iCloud-Kopie erstellen"
+          }
+        }
+      }
+    },
+    "Delete from iCloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus iCloud löschen"
+          }
+        }
+      }
+    },
+    "Delete from iCloud?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus iCloud löschen?"
+          }
+        }
+      }
+    },
+    "Deletion hasn’t been confirmed. Sync is paused.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Löschen wurde noch nicht bestätigt. Der Sync pausiert."
+          }
+        }
+      }
+    },
+    "File Progress": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateifortschritt"
+          }
+        }
+      }
+    },
+    "Finish playback to review sync.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beende die Wiedergabe, um den Sync zu prüfen."
+          }
+        }
+      }
+    },
+    "Home & Playback": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start & Wiedergabe"
+          }
+        }
+      }
+    },
+    "Last sync %@ ago": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzter Sync vor %@"
+          }
+        }
+      }
+    },
+    "Local data stays here. Other devices keep syncing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lokale Daten bleiben hier. Andere Geräte synchronisieren weiter."
+          }
+        }
+      }
+    },
+    "Manage Selection": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auswahl verwalten"
+          }
+        }
+      }
+    },
+    "Manage Sync": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync verwalten"
+          }
+        }
+      }
+    },
+    "No Kater profiles in iCloud yet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Kater-Profile in iCloud."
+          }
+        }
+      }
+    },
+    "Offline. Your changes stay on this device until iCloud is available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline. Deine Änderungen bleiben auf diesem Gerät, bis iCloud verfügbar ist."
+          }
+        }
+      }
+    },
+    "Passwords, PINs, media and downloads stay on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwörter, PINs, Medien und Downloads bleiben auf diesem Gerät."
+          }
+        }
+      }
+    },
+    "Review before syncing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vor dem Sync prüfen"
+          }
+        }
+      }
+    },
+    "Save Selection": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auswahl sichern"
+          }
+        }
+      }
+    },
+    "Set Up Manually": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manuell einrichten"
+          }
+        }
+      }
+    },
+    "Sources & Live TV": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quellen & Live-TV"
+          }
+        }
+      }
+    },
+    "Stop on This Device": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Gerät stoppen"
+          }
+        }
+      }
+    },
+    "Stop on This Device?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Gerät stoppen?"
+          }
+        }
+      }
+    },
+    "Stop syncing this profile everywhere. Keep local copies on each device. Pending changes won’t be shared.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Sync für dieses Profil endet auf allen Geräten. Lokale Kopien bleiben erhalten. Ausstehende Änderungen werden nicht übertragen."
+          }
+        }
+      }
+    },
+    "The iCloud copy was removed. Local data was kept.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die iCloud-Kopie wurde entfernt. Lokale Daten bleiben erhalten."
+          }
+        }
+      }
+    },
+    "This library is too large to sync. Your local copy is safe.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Mediathek ist zu groß für den Sync. Deine lokale Kopie bleibt erhalten."
+          }
+        }
+      }
+    },
+    "This profile is locked. Choose an unprotected profile.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Profil ist gesperrt. Wähle ein ungeschütztes Profil."
+          }
+        }
+      }
+    },
+    "Turn On Sync": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync aktivieren"
+          }
+        }
+      }
+    },
+    "Unavailable items: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht verfügbar: %lld"
+          }
+        }
+      }
+    },
+    "iCloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud"
+          }
+        }
+      }
+    },
+    "iCloud storage is full. Free up space and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein iCloud-Speicher ist voll. Schaffe Platz und versuche es erneut."
+          }
+        }
+      }
+    },
+    "Set Up from iCloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus iCloud einrichten"
+          }
+        }
+      }
+    },
+    "Watch Now": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt schauen"
+          }
+        }
+      }
+    },
+    "Review Connections": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindungen prüfen"
+          }
+        }
+      }
+    },
+    "Sign in to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei %@ anmelden"
+          }
+        }
+      }
+    },
+    "Sign in on this device. You can finish other sources later in Settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melde dich hier an. Weitere Quellen kannst du später in den Einstellungen verbinden."
+          }
+        }
+      }
+    },
+    "Already connected: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereits verbunden: %lld"
+          }
+        }
+      }
+    },
+    "Choose the matching connection or skip it for now.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle die passende Verbindung oder überspringe sie vorerst."
+          }
+        }
+      }
+    },
+    "Temporary sessions, Audiobookshelf and protected links stay here. Reconnect them manually.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporäre Sitzungen, Audiobookshelf und geschützte Links bleiben hier. Verbinde sie manuell."
+          }
+        }
+      }
+    },
+    "On": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein"
+          }
+        }
+      }
+    },
+    "This device · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Gerät · %@"
+          }
+        }
+      }
+    },
+    "App language and device controls stay here. Unresolved choices keep their local values.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App-Sprache und Gerätesteuerung bleiben hier. Offene Entscheidungen behalten ihre lokalen Werte."
+          }
+        }
+      }
+    },
+    "Favourite channels: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lieblingssender: %lld"
+          }
+        }
+      }
+    },
+    "Saved titles: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Titel: %lld"
+          }
+        }
+      }
+    },
+    "Collections: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sammlungen: %lld"
+          }
+        }
+      }
+    },
+    "Reconnect missing sources to see unavailable items.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbinde fehlende Quellen erneut, um nicht verfügbare Einträge zu sehen."
+          }
+        }
+      }
+    },
+    "Linked titles": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verknüpfte Titel"
+          }
+        }
+      }
+    },
+    "Groups: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppen: %lld"
+          }
+        }
+      }
+    },
+    "Removed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernt"
+          }
+        }
+      }
+    },
+    "Decide Later": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Später entscheiden"
+          }
+        }
+      }
+    },
+    "Files & Progress": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateien & Fortschritt"
+          }
+        }
+      }
+    },
+    "Choose a folder on this device. Only matching editions share progress. Files and paths stay here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle einen Ordner auf diesem Gerät. Nur identische Fassungen teilen den Fortschritt. Dateien und Pfade bleiben hier."
+          }
+        }
+      }
+    },
+    "Unavailable or different editions: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fehlende oder abweichende Fassungen: %lld"
+          }
+        }
+      }
+    },
+    "Disconnect Folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner trennen"
+          }
+        }
+      }
+    },
+    "Choose a folder for %@ or skip it for now.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle einen Ordner für %@ oder überspringe ihn vorerst."
+          }
+        }
+      }
+    },
+    "Share progress for %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fortschritt für %@ teilen"
+          }
+        }
+      }
+    },
+    "Connect to %@ in iCloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit %@ in iCloud verbinden"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

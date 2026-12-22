@@ -1,0 +1,23 @@
+# xcodegen generate --spec icloud-development.yml
+# Only for signed development tests. No distribution or extension entitlements change.
+include:
+  - project.yml
+name: KaterCloudDevelopment
+targetTemplates:
+  App:
+    settings:
+      base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KATER_ICLOUD"
+targets:
+  KaterMobile:
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: Config/CloudDevelopment.entitlements
+  KaterMac:
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: Config/CloudDevelopment.entitlements
+  KaterTV:
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: Config/CloudDevelopmentTV.entitlements

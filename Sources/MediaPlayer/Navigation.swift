@@ -1,3 +1,4 @@
+import CloudKit
 import MediaCore
 import SwiftUI
 
@@ -160,6 +161,7 @@ enum Destination: String, CaseIterable, Identifiable {
 #endif
 
 struct Root: View {
+    @Environment(\.scenePhase) private var cloudPhase
     #if os(iOS)
         @Environment(\.horizontalSizeClass) private var windowWidth
     #endif
@@ -231,6 +233,12 @@ struct Root: View {
                 content.id(library.profile.id)
             }
             KaterLaunch(ready: library.restored || library.selectingProfile)
+        }
+        .task(id: library.restored && !library.switching && !library.profile.protected && cloudPhase == .active) {
+            if cloudPhase == .active, !library.switching { await library.cloud.run(library, playback: playback) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .CKAccountChanged)) { _ in
+            library.cloud.pause(library, accountChanged: true)
         }
     }
 
@@ -356,6 +364,38 @@ struct Root: View {
                 #endif
             }
         #endif
+        #if os(tvOS)
+            .fullScreenCover(isPresented: Binding(get: { library.settingUpCloud }, set: { library.settingUpCloud = $0 })) {
+                NavigationStack {
+                    CloudSettings(setup: firstSetup)
+                }
+                .preferredColorScheme(.dark)
+                .background(Color.black.ignoresSafeArea())
+            }
+        #else
+            .sheet(isPresented: Binding(get: { library.settingUpCloud }, set: { library.settingUpCloud = $0 })) {
+                NavigationStack {
+                    CloudSettings(setup: firstSetup)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Done") { library.settingUpCloud = false }
+                            }
+                        }
+                }
+                #if os(macOS)
+                    .frame(minWidth: 520, minHeight: 560)
+                #endif
+            }
+        #endif
+        .onChange(of: library.cloudWatch) { _, _ in
+            library.settingUpCloud = false
+            sheet = nil
+            #if os(macOS)
+                mac.open(.home)
+            #else
+                destination = .home
+            #endif
+        }
         .sheet(item: $sheet) { selected in
             SourcesView(initial: selected.source, firstSetup: selected.firstSetup)
                 #if os(iOS)
@@ -428,6 +468,11 @@ struct Root: View {
                             Label("Manage Sources", systemImage: "plus.circle")
                         }
                         .buttonStyle(.plain)
+                        if library.cloud.enabled {
+                            Button { library.settingUpCloud = true } label: {
+                                Label("iCloud", systemImage: "icloud")
+                            }.buttonStyle(.plain)
+                        }
                     }
                 }
                 .onChange(of: mac.destination) { _, value in
@@ -516,6 +561,7 @@ private struct PhoneFirstSetup: View {
                             .padding(.top, 6)
                             .accessibilityIdentifier("welcome.introduction")
                         choices.padding(.top, height == .compact ? 20 : 36)
+                        CloudSetupButton().padding(.top, 16)
                         Spacer(minLength: 24)
                         PrivacyButton(title: "Privacy")
                             .font(.footnote)
@@ -680,6 +726,7 @@ private struct FirstSetup: View {
                         Button { library.showFiles = true } label: {
                             Label("Files & Folders", systemImage: "folder").frame(maxWidth: .infinity, minHeight: 44)
                         }.buttonStyle(.plain)
+                        CloudSetupButton()
                         if library.profiles.count > 1 {
                             Button("Profiles & Settings") { manage(nil) }
                         }

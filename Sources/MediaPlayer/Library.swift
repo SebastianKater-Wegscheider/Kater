@@ -24,12 +24,20 @@ final class Library {
         return (series, books)
     }
 
-    private let rootVault: Vault
+    #if !KATER_IOS15
+        var settingUpCloud = false
+        var cloudWatch = UUID()
+        private(set) var cloud: CloudSession
+    #endif
+    let rootVault: Vault
     private var vault: Vault
     var subtitleVault: Vault { vault }
     private(set) var trakt: TraktSession
-    private let defaults: UserDefaults
-    init(vault: Vault = Vault(), defaults: UserDefaults = .standard) {
+    let defaults: UserDefaults
+    init(vault: Vault = Vault(), defaults: UserDefaults = .standard, cloudStore: (any CloudStore)? = nil) {
+        #if !KATER_IOS15
+            cloud = CloudSession(store: cloudStore)
+        #endif
         self.vault = vault
         self.rootVault = vault
         self.trakt = TraktSession(vault: vault)
@@ -58,7 +66,12 @@ final class Library {
     func editProfile(existing: Bool, name: String, currentPIN: String, pin: String) async throws {
         let saved = try await rootVault.editProfile(id: existing ? profile.id : nil, name: name,
             currentPIN: currentPIN, pin: pin)
-        if existing { profile = saved }
+        if existing {
+            #if !KATER_IOS15
+                if saved.protected { cloud.pause(self, accountChanged: false) }
+            #endif
+            profile = saved
+        }
         profiles = try await rootVault.profiles()
     }
 
@@ -89,6 +102,10 @@ final class Library {
         let next = try await rootVault.openProfile(target.id, pin: pin)
         guard let actual = profiles.first(where: { $0.id == target.id }),
             editing.isEmpty, playback.choice == nil else { throw PlaybackIssue.busy }
+        #if !KATER_IOS15
+            cloud.invalidate()
+            cloud = CloudSession()
+        #endif
         selectingProfile = true
         await listening.suspend()
         listening = Listening()
@@ -465,7 +482,7 @@ final class Library {
     func shelf(for film: Film) -> Shelf? { account(for: film).flatMap { libraries[$0.id] } }
     func history(for film: Film) -> ProgressJournal? { account(for: film).flatMap { journals[$0.id] } }
     func artwork(for film: Film) -> ArtworkStore? { account(for: film).flatMap { images[$0.id] } }
-    func isSaved(_ title: Catalogue.Title) -> Bool { shelf(for: title.artwork)?.savedTitles?.contains(title.itemID) == true }
+    func isSaved(_ title: Catalogue.Title) -> Bool { shelf(for: title.artwork)?.effectiveSavedTitles.contains(title.itemID) == true }
 
     private func startArtwork(_ account: Account) {
         images[account.id]?.close()
@@ -618,7 +635,7 @@ final class Library {
             items += shelf.films.filter { !hidden.contains($0.titleItemID) }
                 .map { presentation.display($0, metadata: shelf.metadata?[$0.titleItemID]) }
             for (id, value) in shelf.metadata ?? [:] where !hidden.contains(id) { metadata[account.mediaID(id)] = value }
-            for id in shelf.savedTitles ?? [] { saved.insert(account.mediaID(id)) }
+            for id in shelf.effectiveSavedTitles { saved.insert(account.mediaID(id)) }
         }
         displayedFilms = items
         #if !os(tvOS)
@@ -1019,14 +1036,15 @@ final class Library {
             current = account.source == .plex ? [] : try await client.savedTitles()
         }
         guard connections[account.id] == account else { return }
-        let save = !current.contains(title.itemID)
+        let save = !(libraries[account.id]?.cloudSaved?[title.itemID] ?? current.contains(title.itemID))
         // Plex watchlist writes would require a separate cloud grant.
-        if account.source != .plex { try await client.setFavourite(title.itemID, saved: save) }
+        if account.source != .plex && current.contains(title.itemID) != save { try await client.setFavourite(title.itemID, saved: save) }
         guard connections[account.id] == account else { return }
         watchRevision[account.id] = UUID()
         var ids = libraries[account.id]?.savedTitles ?? current
         if save { ids.insert(title.itemID) } else { ids.remove(title.itemID) }
         libraries[account.id]?.savedTitles = ids
+        libraries[account.id]?.cloudSaved?[title.itemID] = nil
         indexFilms()
         try? await persist(account.id)
     }
@@ -1599,6 +1617,67 @@ private extension Shelf {
         audioOffsets = old.audioOffsets
         subtitleOffsets = old.subtitleOffsets
         savedTitles = old.savedTitles
+        cloudSaved = old.cloudSaved
         nextIDs = old.nextIDs?.map(remap)
     }
 }
+
+#if !KATER_IOS15
+extension Library {
+    func applyCloudLibrary(_ plan: CloudPlan, snapshot: CloudSnapshot) async throws {
+        let original = live
+        var next = original
+        let owner = profile.id
+        for (scope, id) in snapshot.matches {
+            guard let account = connections[id], var shelf = libraries[id], !temporary.contains(id),
+                shelf.accessRevoked != true, readyForCloud, profile.id == owner else { throw CloudFailure.changed }
+            if account.source.isMediaServer {
+                if plan.applyTitles(snapshot: snapshot, scope: scope, shelf: &shelf) {
+                    libraries[id] = shelf
+                    indexFilms()
+                    try await vault.update(account, shelf: shelf)
+                    guard profile.id == owner, readyForCloud else { throw CloudFailure.changed }
+                }
+            } else {
+                let before = shelf.favourites
+                plan.applyLive(snapshot: snapshot, scope: scope, stars: &shelf.favourites, live: &next)
+                if shelf.favourites != before {
+                    try await vault.saveFavourites(shelf.favourites, for: account)
+                    guard profile.id == owner, readyForCloud, libraries[id]?.favourites == before else {
+                        throw CloudFailure.changed
+                    }
+                    libraries[id]?.favourites = shelf.favourites
+                }
+            }
+        }
+        if next != original {
+            let before = original
+            await liveWrite?.value
+            let saved = Set(ordered.filter { !$0.source.isMediaServer && !isTemporary($0.id) }.map(\.id))
+            guard profile.id == owner, readyForCloud, before == live else { throw CloudFailure.changed }
+            try await vault.saveLivePreferences(next.restricted(to: saved))
+            guard profile.id == owner, readyForCloud, before == live else { throw CloudFailure.changed }
+            updateLive { $0 = next }
+        }
+    }
+}
+
+extension Library {
+    func applyCloudFiles(_ plan: CloudPlan, snapshot: CloudSnapshot) async throws {
+        guard !snapshot.folders.isEmpty else { return }
+        let owner = profile.id
+        let revision = fileRevision
+        var next = fileLibraries
+        var changed = false
+        for index in next.indices {
+            if plan.applyPositions(snapshot: snapshot, folder: &next[index]) { changed = true }
+        }
+        guard changed else { return }
+        await flushFiles()
+        guard readyForCloud, profile.id == owner, fileRevision == revision else { throw CloudFailure.changed }
+        try await vault.saveFileLibraries(next)
+        guard readyForCloud, profile.id == owner, fileRevision == revision else { throw CloudFailure.changed }
+        fileLibraries = next
+    }
+}
+#endif

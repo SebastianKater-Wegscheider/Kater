@@ -236,6 +236,7 @@
                     } label: {
                         Label("Profiles", systemImage: "person.2").frame(maxWidth: .infinity, alignment: .leading)
                     }.disabled(playback.choice != nil)
+                        if library.cloud.enabled { CloudSettingsLink() }
                     NavigationLink {
                         PlaybackSettings()
                     } label: {

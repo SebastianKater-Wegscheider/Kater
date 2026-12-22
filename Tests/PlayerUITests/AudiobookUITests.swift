@@ -17,7 +17,7 @@ final class AudiobookUITests: XCTestCase {
         element.tap()
     }
 
-    private func checkDownload(in app: XCUIApplication, german: Bool) {
+    private func checkDownload(in app: XCUIApplication, german: Bool, background: Bool = false) {
         let book = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Die letzte Fähre")).firstMatch
         tap(book)
         let offer = app.buttons["book.download"].firstMatch
@@ -27,11 +27,28 @@ final class AudiobookUITests: XCTestCase {
         tap(offer)
         let confirm = app.buttons[german ? "Hörbuch laden" : "Download Audiobook"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 15))
+        let hint = german ? "Du kannst die App wechseln" : "You can switch apps"
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", hint)).firstMatch.exists)
         capture("Confirm")
         tap(confirm)
+        if background {
+            let pause = app.buttons["Pause"].firstMatch
+            tap(pause)
+            let resume = app.buttons[german ? "Fortsetzen" : "Resume"].firstMatch
+            XCTAssertTrue(resume.waitForExistence(timeout: 12))
+            capture("Paused")
+            tap(resume)
+            XCTAssertTrue(pause.waitForExistence(timeout: 12))
+            capture("Downloading")
+            XCUIDevice.shared.press(.home)
+            XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10)
+                || app.state == .runningBackgroundSuspended)
+            sleep(60)
+            app.activate()
+        }
         let available = app.descendants(matching: .any).matching(NSPredicate(
             format: "label CONTAINS %@", german ? "Offline verfügbar" : "Available Offline")).firstMatch
-        XCTAssertTrue(available.waitForExistence(timeout: 35))
+        XCTAssertTrue(available.waitForExistence(timeout: background ? 15 : 35))
         capture("Saved")
         let menu = app.buttons["book.downloadOptions"].firstMatch
         if !menu.isHittable { app.swipeUp() }
@@ -120,7 +137,12 @@ final class AudiobookUITests: XCTestCase {
         try exercise(german: true, download: true)
     }
 
-    private func exercise(german: Bool, download: Bool = false) throws {
+    /// Run separately on a fresh simulator with the fixture's --slow-downloads option.
+    func testBackgroundBookDownload() throws {
+        try exercise(german: UIDevice.current.userInterfaceIdiom == .phone, download: true, background: true)
+    }
+
+    private func exercise(german: Bool, download: Bool = false, background: Bool = false) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-setup.hasConnectedSource", "NO", "-AppleLanguages", german ? "(en)" : "(de)",
@@ -159,7 +181,7 @@ final class AudiobookUITests: XCTestCase {
         XCTAssertTrue(button("play").wait(for: \.isHittable, toEqual: true, timeout: 30))
         capture("Library")
         if download {
-            checkDownload(in: app, german: german)
+            checkDownload(in: app, german: german, background: background)
             return
         }
         if phone {

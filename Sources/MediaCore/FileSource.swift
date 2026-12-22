@@ -143,7 +143,7 @@ public struct HTTPFileSource: FileSource {
         return end
     }
 
-    private var authorization: String?
+    private(set) var authorization: String?
     private var plexHeaders: [String: String]?
     init(plex request: URLRequest) throws {
         guard let url = request.url, request.value(forHTTPHeaderField: "X-Plex-Token") != nil else {

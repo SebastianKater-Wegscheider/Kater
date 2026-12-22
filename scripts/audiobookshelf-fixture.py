@@ -127,7 +127,18 @@ class Handler(BaseHTTPRequestHandler):
             if code == 206:
                 self.send_header("Content-Range", self.span)
         self.end_headers()
-        if self.command != "HEAD":
+        if self.command == "HEAD":
+            return
+        if args.slow_downloads and self.path.endswith("/download") and kind.startswith("audio/"):
+            # About 40 seconds per track, long enough for an ordinary app suspension.
+            try:
+                for start in range(0, len(data), 24000):
+                    self.wfile.write(data[start:start + 24000])
+                    time.sleep(0.5)
+            except (BrokenPipeError, ConnectionResetError):
+                return
+            print("Finished", self.path, flush=True)
+        else:
             self.wfile.write(data)
 
     def serve(self):
@@ -235,6 +246,7 @@ if __name__ == "__main__":
     parser.add_argument("--series", action="store_true", help="Five series and two standalone recordings")
     parser.add_argument("--media", action="store_true", help="Generate quiet test tones and an M4B with ffmpeg")
     parser.add_argument("--empty", action="store_true")
+    parser.add_argument("--slow-downloads", action="store_true")
     parser.add_argument("--deny-downloads", action="store_true")
     parser.add_argument("--fail-sync", action="store_true")
     parser.add_argument("--at", type=float, default=97)

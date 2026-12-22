@@ -1094,8 +1094,12 @@ private struct ListeningPlayer: View {
                         Button("Download Audiobook") { audio.download(plan) }
                         Button("Cancel", role: .cancel) {}
                     } message: {
-                        Text(verbatim: book.title + " · " + size(plan.bytes) + "\n"
-                            + locale.label("Keep Kater open while all audio files and chapters are saved."))
+                        #if os(iOS)
+                            let message = locale.label("You can switch apps while Kater saves all audio files and chapters.")
+                        #else
+                            let message = locale.label("Keep Kater open while all audio files and chapters are saved.")
+                        #endif
+                        Text(verbatim: book.title + " · " + size(plan.bytes) + "\n" + message)
                     }
                 } else if unavailable {
                     Text("This audiobook can’t be downloaded right now.").foregroundStyle(.secondary)

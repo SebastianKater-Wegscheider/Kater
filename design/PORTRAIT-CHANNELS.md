@@ -33,3 +33,21 @@ For [#34](https://github.com/SebastianKater-Wegscheider/Kater/issues/34), keep t
 The original 03 → 08 path required rotating the phone. The revised 01 → 18 → 08 → 19 → 04 path starts at the outward arrows, steps twice and returns via the inward arrows. Close remains at the opposite edge. The native button uses SF Symbols and system accessibility labels. The controls fade as before in landscape. A tap on the picture brings them back.
 
 The second headless Present pass covered 72 steps including 02 → 24 → 08 for a pending tune, 06 → 25 → 21 for retry and 11 → 22 → 23 → 12 for favourites. D on 01 simulates a [denied rotation request](previews/iphone-rotation-denied.png). OK returns to 01. All 26 frames have paths to and from a start and all 173 interactions resolve. Check the actual interface orientation and playback state in the app.
+
+## Comparison and checks
+
+| Before, iPhone simulator | 01 Match | 02 Tuning | 05 Offline |
+| --- | --- | --- | --- |
+| ![Earlier controls](native/iphone-tuning.png) | ![Channels under the picture](previews/iphone-portrait-channels.png) | ![Opening Alpine](previews/iphone-portrait-opening.png) | ![Retry or pick a row](previews/iphone-portrait-offline.png) |
+
+[08 Alpine in landscape](previews/iphone-channel-fullscreen.png) uses inward arrows to return to the list. The earlier capture comes from the [channel switching review](CHANNEL-SURFING.md). The numbered previews are FigCraft mock-ups. All streams and programme titles are fictional.
+
+The iPhone implementation keeps the same video layer and a stable 16:9 viewing area while switching. The native player fits the source inside it unless the viewer chooses Fill Screen. The station list uses the order that launched playback, including a filtered list. Missing rows after a guide refresh do not cause the list to expand to the full catalogue. The full browser remains available. The orientation button uses the player window's scene. System rotation requests can fail, so the button follows the actual layout and the viewer can dismiss an error.
+
+### Verification status
+
+- The AVPlayer KaterMobile simulator test build passed with a disposable fictional HLS fixture. The Xcode localisation check found 1,049 entries, 130 dynamic keys and 809 compiler keys. The documentation and catalogue checks passed.
+- [GitHub checks on the implementation](https://github.com/SebastianKater-Wegscheider/Kater/actions/runs/50962395693) passed, including unsigned archives for iOS, macOS and tvOS. Swift reported 217 passed and 45 skipped across MediaCore and MPV tests. The skips cover optional storage, service, subtitle, media and decoder fixtures. The separate HTTP checks passed. The redundant local Swift test build was stopped under host resource pressure.
+- The fresh iPhone simulator stalled during first boot. A separate clone reported a completed boot but stayed on the Apple logo during installation. The UI runs were stopped before the first media request. There is no new simulator capture or verified native interaction result yet.
+
+Repeat [the iPhone test](../docs/SIMULATORS.md#measure-startup-and-try-the-controls) and compare the frames above with the running app. Check list scrolling, selection across rapid taps, a failed stream, retry and cancellation, favourites, swipe and lock. Check the same paused stream through both orientation buttons, switching in landscape, closing directly from landscape and normal device rotation. Verify English and German against the opposite device language, long labels, compact and wide layouts, light and dark appearance, larger Dynamic Type, increased contrast, VoiceOver order and Reduce Motion. Test system orientation lock on hardware. No uncoached viewer has tried this path yet. Record the first wrong turn during the alpha walkthrough.

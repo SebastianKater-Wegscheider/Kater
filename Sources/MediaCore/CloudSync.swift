@@ -90,6 +90,7 @@ public struct CloudLink: Codable, Equatable, Sendable {
     public var acknowledged: [CloudKey: CloudRecord] = [:]
     public var lastSuccess: Date?
     public var revision: UInt64 = 0
+    public var bindings: [String: UUID] = [:]
     public var removing = false
     public var suspended = false
 
@@ -112,6 +113,8 @@ public struct CloudLink: Codable, Equatable, Sendable {
 public struct CloudSnapshot: Equatable, Sendable {
     public var values: [CloudKey: CloudValue] = [:]
     public var available = Set<CloudKey>()
+    public internal(set) var matches: [String: UUID] = [:]
+    public internal(set) var ambiguous: [String: [UUID]] = [:]
 
     public init() {}
 

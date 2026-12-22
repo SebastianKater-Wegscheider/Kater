@@ -364,6 +364,21 @@ struct Root: View {
                 #endif
             }
         #endif
+        .sheet(isPresented: Binding(get: { library.settingUpCloud }, set: { library.settingUpCloud = $0 })) {
+            NavigationStack {
+                CloudSettings(setup: true)
+                    #if !os(tvOS)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Done") { library.settingUpCloud = false }
+                            }
+                        }
+                    #endif
+            }
+            #if os(macOS)
+                .frame(minWidth: 520, minHeight: 560)
+            #endif
+        }
         .sheet(item: $sheet) { selected in
             SourcesView(initial: selected.source, firstSetup: selected.firstSetup)
                 #if os(iOS)
@@ -524,6 +539,7 @@ private struct PhoneFirstSetup: View {
                             .padding(.top, 6)
                             .accessibilityIdentifier("welcome.introduction")
                         choices.padding(.top, height == .compact ? 20 : 36)
+                        CloudSetupButton().padding(.top, 16)
                         Spacer(minLength: 24)
                         PrivacyButton(title: "Privacy")
                             .font(.footnote)
@@ -688,6 +704,7 @@ private struct FirstSetup: View {
                         Button { library.showFiles = true } label: {
                             Label("Files & Folders", systemImage: "folder").frame(maxWidth: .infinity, minHeight: 44)
                         }.buttonStyle(.plain)
+                        CloudSetupButton()
                         if library.profiles.count > 1 {
                             Button("Profiles & Settings") { manage(nil) }
                         }

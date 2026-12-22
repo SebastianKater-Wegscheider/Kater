@@ -5,7 +5,7 @@ import SwiftUI
 @MainActor struct CloudReview {
     let directory: CloudDirectory
     let profile: CloudProfile
-    let snapshot: CloudSnapshot
+    var snapshot: CloudSnapshot
     var link: CloudLink
     var choices: [CloudKey: CloudPlan.Choice] = [:]
 
@@ -242,7 +242,12 @@ extension Library {
     }
 
     func cloudSnapshot(_ profile: CloudProfile, link: CloudLink) -> CloudSnapshot {
-        let snapshot = CloudSnapshot()
+        var snapshot = CloudSnapshot()
+        let allowed = ordered.filter { account in
+            !isTemporary(account.id) && failures[account.id] != .rejected && failures[account.id] != .keychain
+                && libraries[account.id].map { $0.accessRevoked != true } == true
+        }
+        snapshot.sources(allowed, profile: profile, link: link)
         return snapshot
     }
 

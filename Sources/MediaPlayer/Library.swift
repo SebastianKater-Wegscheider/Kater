@@ -21,6 +21,7 @@ final class Library {
         return (series, books)
     }
 
+    var settingUpCloud = false
     private(set) var cloud = CloudSession()
     let rootVault: Vault
     private var vault: Vault

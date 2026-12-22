@@ -11935,6 +11935,105 @@
           }
         }
       }
+    },
+    "Set Up from iCloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus iCloud einrichten"
+          }
+        }
+      }
+    },
+    "Watch Now": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt schauen"
+          }
+        }
+      }
+    },
+    "Review Connections": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindungen prüfen"
+          }
+        }
+      }
+    },
+    "Sign in to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei %@ anmelden"
+          }
+        }
+      }
+    },
+    "Sign in on this device. You can finish other sources later in Settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melde dich hier an. Weitere Quellen kannst du später in den Einstellungen verbinden."
+          }
+        }
+      }
+    },
+    "Already connected: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereits verbunden: %lld"
+          }
+        }
+      }
+    },
+    "Choose the matching connection or skip it for now.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle die passende Verbindung oder überspringe sie vorerst."
+          }
+        }
+      }
+    },
+    "Temporary sessions, Audiobookshelf and protected links stay here. Reconnect them manually.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporäre Sitzungen, Audiobookshelf und geschützte Links bleiben hier. Verbinde sie manuell."
+          }
+        }
+      }
+    },
+    "Skip": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überspringen"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

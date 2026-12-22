@@ -49,3 +49,31 @@ struct CloudSyncTests {
         }
     }
 }
+
+extension CloudSyncTests {
+    @Test func sourceIdentityAndSafeEncoding() throws {
+        func server(_ user: String) throws -> Account {
+            try Account(source: .jellyfin, address: "https://nord.example", username: "viewer",
+                secret: "session-secret", userID: user, name: "Nord")
+        }
+        let profile = CloudProfile(name: "Robin")
+        var link = CloudLink(owner: "A", local: UUID(), remote: profile.id, categories: CloudCategory.initial)
+        let one = try server("user-a"), second = try server("user-b"), other = try server("user-a")
+        let scope = try profile.sourceReference(one)
+        #expect(try profile.sourceReference(other) == scope)
+        #expect(try profile.sourceReference(second) != scope)
+        #expect(try CloudProfile(name: "Robin").sourceReference(one) != scope)
+        var snapshot = CloudSnapshot()
+        snapshot.sources([one, second, other], profile: profile, link: link)
+        #expect(snapshot.matches.count == 1 && snapshot.ambiguous[scope]?.count == 2)
+        link.bindings[scope] = other.id
+        var paired = CloudSnapshot()
+        paired.sources([one, second, other], profile: profile, link: link)
+        #expect(paired.matches[scope] == other.id)
+        let plan = try CloudPlan(local: paired, remote: profile, link: link, device: .phone)
+        let payload = String(decoding: try JSONEncoder().encode(plan.result), as: UTF8.self)
+        for word in ["nord.example", "viewer", "session-secret", "user-a", "user-b", one.id.uuidString] {
+            #expect(!payload.contains(word))
+        }
+    }
+}

@@ -64,6 +64,7 @@
                     sourceButton(.playlist, hint: "Playlist URL")
                     sourceButton(.xtream, hint: "Sign-in details")
                 }
+                CloudSetupButton()
                 PrivacyButton(title: "Privacy")
             }
             .frame(maxWidth: .infinity)

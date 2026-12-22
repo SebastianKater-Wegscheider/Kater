@@ -22,13 +22,15 @@ final class Library {
     }
 
     var settingUpCloud = false
-    private(set) var cloud = CloudSession()
+    var cloudWatch = UUID()
+    private(set) var cloud: CloudSession
     let rootVault: Vault
     private var vault: Vault
     var subtitleVault: Vault { vault }
     private(set) var trakt: TraktSession
     let defaults: UserDefaults
-    init(vault: Vault = Vault(), defaults: UserDefaults = .standard) {
+    init(vault: Vault = Vault(), defaults: UserDefaults = .standard, cloudStore: (any CloudStore)? = nil) {
+        cloud = CloudSession(store: cloudStore)
         self.vault = vault
         self.rootVault = vault
         self.trakt = TraktSession(vault: vault)
@@ -1545,7 +1547,8 @@ private extension Shelf {
 
 extension Library {
     func applyCloudLibrary(_ plan: CloudPlan, snapshot: CloudSnapshot) async throws {
-        var next = live
+        let original = live
+        var next = original
         let owner = profile.id
         for (scope, id) in snapshot.matches {
             guard let account = connections[id], var shelf = libraries[id], !temporary.contains(id),
@@ -1569,8 +1572,8 @@ extension Library {
                 }
             }
         }
-        if next != live {
-            let before = live
+        if next != original {
+            let before = original
             await liveWrite?.value
             let saved = Set(ordered.filter { !$0.source.isMediaServer && !isTemporary($0.id) }.map(\.id))
             guard profile.id == owner, readyForCloud, before == live else { throw CloudFailure.changed }

@@ -366,7 +366,7 @@ struct Root: View {
         #endif
         .sheet(isPresented: Binding(get: { library.settingUpCloud }, set: { library.settingUpCloud = $0 })) {
             NavigationStack {
-                CloudSettings(setup: true)
+                CloudSettings(setup: firstSetup)
                     #if !os(tvOS)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
@@ -377,6 +377,15 @@ struct Root: View {
             }
             #if os(macOS)
                 .frame(minWidth: 520, minHeight: 560)
+            #endif
+        }
+        .onChange(of: library.cloudWatch) { _, _ in
+            library.settingUpCloud = false
+            sheet = nil
+            #if os(macOS)
+                mac.open(.home)
+            #else
+                destination = .home
             #endif
         }
         .sheet(item: $sheet) { selected in
@@ -451,6 +460,11 @@ struct Root: View {
                             Label("Manage Sources", systemImage: "plus.circle")
                         }
                         .buttonStyle(.plain)
+                        if library.cloud.enabled {
+                            Button { library.settingUpCloud = true } label: {
+                                Label("iCloud", systemImage: "icloud")
+                            }.buttonStyle(.plain)
+                        }
                     }
                 }
                 .onChange(of: mac.destination) { _, value in

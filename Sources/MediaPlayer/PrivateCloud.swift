@@ -11,7 +11,11 @@ actor PrivateCloud: CloudStore {
 
     private func account(_ expected: String?) async throws -> String {
         try Task.checkCancellation()
-        guard try await container.accountStatus() == .available else { throw CloudFailure.account }
+        switch try await container.accountStatus() {
+        case .available: break
+        case .couldNotDetermine, .temporarilyUnavailable: throw CloudFailure.offline
+        default: throw CloudFailure.account
+        }
         let name = try await container.userRecordID().recordName
         let owner = SHA256.hash(data: Data(name.utf8)).map { String(format: "%02x", $0) }.joined()
         guard expected == nil || owner == expected else { throw CloudFailure.account }
@@ -52,7 +56,7 @@ actor PrivateCloud: CloudStore {
             _ = try await account(previous.owner)
             try Task.checkCancellation()
             let result = try await container.privateCloudDatabase.modifyRecords(saving: [record], deleting: [],
-                savePolicy: .ifServerRecordUnchanged, atomically: true)
+                savePolicy: .ifServerRecordUnchanged, atomically: false)
             guard let saved = result.saveResults[record.recordID] else { throw CloudFailure.unavailable }
             _ = try saved.get()
             _ = try await account(previous.owner)

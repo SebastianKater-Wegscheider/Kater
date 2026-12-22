@@ -26,6 +26,24 @@ extension CloudFailure {
 }
 
 extension CloudCategory {
+    var icon: String {
+        switch self {
+        case .sources: "tv.fill"
+        case .preferences: "house.fill"
+        case .library: "bookmark.fill"
+        case .files: "folder.fill"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .sources: .indigo
+        case .preferences: .orange
+        case .library: .pink
+        case .files: .blue
+        }
+    }
+
     var title: LocalizedStringKey {
         switch self {
         case .sources: "Sources & Live TV"
@@ -40,6 +58,8 @@ struct CloudSettings: View {
     @Environment(Library.self) private var library
     @Environment(Playback.self) private var playback
     @Environment(\.dismiss) private var dismiss
+    private enum Focus: Hashable { case check, profile(UUID), confirm }
+    @FocusState private var focus: Focus?
     @State private var provider: Source?
     @State private var draft: CloudReview?
     @State private var confirming = false
@@ -49,21 +69,58 @@ struct CloudSettings: View {
     private var session: CloudSession { library.cloud }
     var setup = false
 
+    init(setup: Bool = false, review: CloudReview? = nil) {
+        self.setup = setup
+        _draft = State(initialValue: review)
+    }
+
     var body: some View {
         Group {
             #if os(tvOS)
                 HStack(alignment: .top, spacing: 80) {
-                    summary.frame(maxWidth: 480).padding(.top, 60)
+                    VStack(spacing: 36) {
+                        summary
+                        reviewActions
+                    }.frame(maxWidth: 510).padding(.top, 32)
                     List { controls }.frame(maxWidth: 920)
                 }
             #else
                 Form {
-                    Section { summary }
+                    Section {
+                        summary.frame(maxWidth: .infinity)
+                    }
                     controls
-                }.formStyle(.grouped)
+                }
+                .formStyle(.grouped)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if draft != nil {
+                        reviewActions
+                            .controlSize(.large)
+                            .padding()
+                            .frame(maxWidth: .infinity)
+                            .background(.regularMaterial)
+                    }
+                }
+                #if os(macOS)
+                    .frame(maxWidth: 620)
+                    .frame(maxWidth: .infinity)
+                #endif
             #endif
         }
         .navigationTitle("iCloud")
+        #if os(tvOS)
+            .onChange(of: draft != nil) { _, selected in
+                if selected { focus = .confirm }
+                else if let id = session.candidates.first?.id { focus = .profile(id) }
+            }
+            .onChange(of: session.directory != nil) { _, available in
+                if available, let id = session.candidates.first?.id { focus = .profile(id) }
+            }
+            .onExitCommand {
+                if draft != nil { draft = nil }
+                else { dismiss() }
+            }
+        #endif
         .sheet(item: $provider, onDismiss: {
             if session.active { session.start(library, .refresh) }
         }) { source in
@@ -90,15 +147,19 @@ struct CloudSettings: View {
     }
 
     private var summary: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label {
+        VStack(spacing: 8) {
+            Image(systemName: session.active && draft == nil ? "checkmark.icloud.fill" : "icloud.fill")
+                .font(.largeTitle).foregroundStyle(.blue.gradient).accessibilityHidden(true)
+            if draft != nil { Text("Review before syncing").font(.title2.bold()) }
+            else { Text("iCloud").font(.title2.bold()) }
+            Group {
                 if library.profile == .primary { Text("Main Profile") }
                 else { Text(verbatim: library.profile.name).privacySensitive() }
-            } icon: { Image(systemName: "icloud").foregroundStyle(Color.accentColor) }
-                .font(.headline)
+            }.font(.headline)
             if let draft {
-                Text("Review before syncing").font(.title3.bold())
-                Text(verbatim: draft.profile.name).privacySensitive()
+                if draft.directory.profiles[draft.profile.id] != nil {
+                    Text("Connect to \(draft.profile.name) in iCloud").privacySensitive()
+                }
             } else if session.active {
                 if let date = session.link?.lastSuccess {
                     Text("Last sync \(date, style: .relative) ago")
@@ -109,7 +170,10 @@ struct CloudSettings: View {
             }
             Text("Passwords, PINs, media and downloads stay on this device.")
                 .font(.callout).foregroundStyle(.secondary)
-        }.fixedSize(horizontal: false, vertical: true)
+        }
+        .multilineTextAlignment(.center)
+        .padding(.vertical, 8)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private var controls: some View {
@@ -147,6 +211,8 @@ struct CloudSettings: View {
                     Button { draft = session.review(library, profile: profile) } label: {
                         Text(verbatim: profile.name + " · " + profile.id.uuidString.prefix(4)).privacySensitive()
                     }
+                    .focused($focus, equals: .profile(profile.id))
+                    .accessibilityIdentifier("cloud.profile")
                 }
                 Button("Create a New iCloud Copy") {
                     draft = session.review(library, profile: CloudProfile(name: library.profile.name))
@@ -154,16 +220,19 @@ struct CloudSettings: View {
             }
         }
         Button("Check iCloud") { session.start(library, .preview) }
+            .buttonStyle(.borderedProminent)
+            .focused($focus, equals: .check)
+            .accessibilityIdentifier("cloud.check")
             .disabled(session.working || !library.readyForCloud)
         if setup { Button("Set Up Manually") { dismiss() } }
     }
 
     @ViewBuilder private var status: some View {
-        if let profile = session.current, let link = session.link, link.categories.contains(.sources) {
+        if let profile = session.current, let link = session.link, link.categories.contains(.sources), !profile.connections.isEmpty {
             let local = library.cloudSnapshot(profile, link: link)
             Section("Sources") {
                 if !local.matches.isEmpty {
-                    Button("Watch Now") { dismiss() }
+                    Button("Watch Now") { library.cloudWatch = UUID() }.buttonStyle(.borderedProminent)
                 }
                 ForEach(profile.connections, id: \.scope) { entry in
                     if let id = local.matches[entry.scope], let account = library.connections[id] {
@@ -192,7 +261,7 @@ struct CloudSettings: View {
             Button("Sync Now") { session.start(library, .refresh) }
         }.disabled(session.working)
         Section("Manage Sync") {
-            Button("Stop on This Device") { stopping = true }
+            Button("Stop on This Device") { stopping = true }.accessibilityIdentifier("cloud.stop")
             Button("Delete from iCloud", role: .destructive) { deleting = true }
         }.disabled(session.working)
     }
@@ -201,13 +270,19 @@ struct CloudSettings: View {
         Section("Choose What to Sync") {
             ForEach(CloudCategory.allCases, id: \.self) { category in
                 if category != .files || session.active {
-                    Toggle(category.title, isOn: Binding(get: { review.link.categories.contains(category) }, set: { on in
+                    Toggle(isOn: Binding(get: { review.link.categories.contains(category) }, set: { on in
                         var next = review
                         if on { next.link.categories.insert(category) }
                         else { next.link.categories.remove(category) }
                         next.snapshot = library.cloudSnapshot(review.profile, link: next.link)
                         draft = next
-                    }))
+                    })) {
+                        Label {
+                            Text(category.title)
+                        } icon: {
+                            Image(systemName: category.icon).foregroundStyle(category.tint)
+                        }
+                    }
                 }
             }
         }
@@ -217,8 +292,8 @@ struct CloudSettings: View {
                     let entries = plan.result.connections
                     let matched = entries.filter { review.snapshot.matches[$0.scope] != nil }
                     let stars = plan.result.records.filter { $0.key.kind == .star && $0.value.value != nil }
-                    Text("Favourite channels: \(stars.count)")
-                    Text("Already connected: \(matched.count)")
+                    if !stars.isEmpty { Text("Favourite channels: \(stars.count)") }
+                    if !matched.isEmpty { Text("Already connected: \(matched.count)") }
                     ForEach(entries, id: \.scope) { entry in
                         if review.snapshot.matches[entry.scope] == nil {
                             Text("Sign in to \(entry.name)")
@@ -244,12 +319,13 @@ struct CloudSettings: View {
                         .font(.callout).foregroundStyle(.secondary)
                 }
             }
-            if review.link.categories.contains(.library) {
+            if review.link.categories.contains(.library),
+                plan.result.records.contains(where: { $0.key.kind.category == .library && $0.value.value != nil }) {
                 Section("Library") {
                     let saved = plan.result.records.filter { $0.key.kind == .saved && $0.value.value != nil }
                     let groups = plan.result.records.filter { $0.key.kind == .collection && $0.value.value != nil }
-                    Text("Saved titles: \(saved.count)")
-                    Text("Collections: \(groups.count)")
+                    if !saved.isEmpty { Text("Saved titles: \(saved.count)") }
+                    if !groups.isEmpty { Text("Collections: \(groups.count)") }
                     if !plan.unavailable.isEmpty {
                         Text("Reconnect missing sources to see unavailable items.")
                     }
@@ -262,19 +338,33 @@ struct CloudSettings: View {
             if review.link.categories.contains(.preferences) {
                 CloudPreferenceReview(review: review) { key, choice in draft?.choices[key] = choice }
             }
-            Section {
-                Text("Changes to upload: \(plan.uploads.count)")
+        }
+    }
+
+    @ViewBuilder private var reviewActions: some View {
+        if let review = draft, let plan = review.plan, playback.choice == nil, !library.profile.protected {
+            VStack(spacing: 10) {
+                Text("Changes to upload: \(plan.uploads.count)").font(.callout).foregroundStyle(.secondary)
                 if !review.link.categories.isEmpty {
-                    Button(session.active ? "Save Selection" : "Turn On Sync") {
+                    Button {
                         confirming = true
                         session.start(library, .confirm(review))
+                    } label: {
+                        Text(session.active ? "Save Selection" : "Turn On Sync")
+                            .fontWeight(.semibold).frame(maxWidth: .infinity)
                     }
+                    .focused($focus, equals: .confirm)
+                    .accessibilityIdentifier("cloud.confirm")
                     .buttonStyle(.borderedProminent)
                     #if os(macOS)
                         .keyboardShortcut(.defaultAction)
                     #endif
                 }
                 Button("Cancel", role: .cancel) { draft = nil }
+                    .accessibilityIdentifier("cloud.cancel")
+                    #if os(macOS)
+                        .keyboardShortcut(.cancelAction)
+                    #endif
             }.disabled(session.working || !library.readyForCloud)
         }
     }

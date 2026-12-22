@@ -12221,6 +12221,17 @@
           }
         }
       }
+    },
+    "Connect to %@ in iCloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit %@ in iCloud verbinden"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

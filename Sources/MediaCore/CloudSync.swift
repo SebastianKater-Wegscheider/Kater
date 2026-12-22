@@ -62,7 +62,13 @@ public struct CloudProfile: Codable, Equatable, Identifiable, Sendable {
 
     public init(name: String) {
         id = UUID()
-        self.name = name
+        self.name = Self.safeLabel(name) ? name : "Kater"
+    }
+
+    public init(acknowledgedBy link: CloudLink) {
+        id = link.remote
+        name = "Kater"
+        records = link.acknowledged
     }
 }
 
@@ -100,6 +106,9 @@ public struct CloudLink: Codable, Equatable, Sendable {
     public var revision: UInt64 = 0
     public var folders: [String: UUID] = [:]
     public var bindings: [String: UUID] = [:]
+    /// Only a new, explicitly confirmed association can retry a first write,
+    /// and only while the original directory revision is still current.
+    public var creating: CloudProfile?
     public var removing = false
     public var suspended = false
 

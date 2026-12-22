@@ -2,7 +2,11 @@ import MediaCore
 import SwiftUI
 
 struct QueueActions: View {
+    #if KATER_IOS15
+    @EnvironmentObject private var playback: Playback
+    #else
     @Environment(Playback.self) private var playback
+    #endif
     let film: Film
 
     var body: some View {
@@ -26,7 +30,11 @@ struct QueueActions: View {
 }
 
 struct QueueButton: View {
+    #if KATER_IOS15
+    @EnvironmentObject private var playback: Playback
+    #else
     @Environment(Playback.self) private var playback
+    #endif
     @State private var show = false
 
     var body: some View {
@@ -70,8 +78,16 @@ struct ViewingSheet: View {
 }
 
 private struct QueueList: View {
+    #if KATER_IOS15
+    @EnvironmentObject private var playback: Playback
+    #else
     @Environment(Playback.self) private var playback
+    #endif
+    #if KATER_IOS15
+    @EnvironmentObject private var library: Library
+    #else
     @Environment(Library.self) private var library
+    #endif
     @Environment(\.dismiss) private var dismiss
 
     @State private var confirmingClear = false
@@ -117,7 +133,11 @@ private struct QueueList: View {
                                     .labelStyle(.iconOnly).font(.title3).frame(minWidth: 44, minHeight: 44)
                             }
                             #if !os(tvOS)
-                                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                                #if KATER_IOS15
+                                    .buttonStyle(.borderless)
+                                #else
+                                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                                #endif
                             #endif
                         }.padding(.vertical, 4)
                     }
@@ -136,8 +156,15 @@ private struct QueueList: View {
         }
         .overlay {
             if items.isEmpty {
+                #if KATER_IOS15
+                VStack(spacing: 12) {
+                    Label("Queue Empty", systemImage: "list.bullet").font(.headline)
+                    Text("Use Play Next or Add to Queue on a movie or episode.").foregroundColor(.secondary)
+                }.multilineTextAlignment(.center).padding()
+                #else
                 ContentUnavailableView("Queue Empty", systemImage: "list.bullet",
                     description: Text("Use Play Next or Add to Queue on a movie or episode."))
+                #endif
             }
         }
         .navigationTitle("Play Queue")
@@ -152,7 +179,11 @@ private struct QueueList: View {
 
 struct ViewingMenu: View {
     @Environment(\.locale) private var locale
+    #if KATER_IOS15
+    @EnvironmentObject private var playback: Playback
+    #else
     @Environment(Playback.self) private var playback
+    #endif
     @Binding var panel: ViewingPanel?
 
     var body: some View {
@@ -183,7 +214,11 @@ struct ViewingMenu: View {
 
 struct FinishTime: View {
     @Environment(\.locale) private var locale
+    #if KATER_IOS15
+    @EnvironmentObject private var playback: Playback
+    #else
     @Environment(Playback.self) private var playback
+    #endif
 
     var body: some View {
         HStack(spacing: 10) {
@@ -225,7 +260,11 @@ struct CaptionStyleSettings: View {
         Section {
             StyledCaption(text: locale.label("Subtitle preview"))
                 .frame(maxWidth: .infinity, minHeight: 72)
+                #if KATER_IOS15
+                .background(Color.indigo, in: RoundedRectangle(cornerRadius: 10))
+                #else
                 .background(.indigo.gradient, in: RoundedRectangle(cornerRadius: 10))
+                #endif
             Picker("Font", selection: $font) {
                 Text("System").tag("system")
                 Text("Rounded").tag("rounded")
@@ -297,7 +336,11 @@ struct StyledCaption: View {
 
     var body: some View {
         Text(verbatim: text)
+            #if KATER_IOS15
+            .font(.system(style, design: design).weight(.semibold)).multilineTextAlignment(.center)
+            #else
             .font(.system(style, design: design, weight: .semibold)).multilineTextAlignment(.center)
+            #endif
             .foregroundStyle(color == "yellow" ? Color.yellow : color == "cyan" ? .cyan : .white)
             .shadow(color: .black, radius: 2, y: 1)
             .padding(.horizontal, 10).padding(.vertical, 4)

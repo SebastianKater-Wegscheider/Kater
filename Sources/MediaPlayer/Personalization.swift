@@ -37,7 +37,11 @@ struct BrowseSettings: View {
     #if os(tvOS)
         @AppStorage("browse.topShelf") private var showShelf = false
     #endif
+    #if KATER_IOS15
+    @EnvironmentObject private var library: Library
+    #else
     @Environment(Library.self) private var library
+    #endif
     @Environment(\.locale) private var locale
     @AppStorage("browse.hideSpoilers") private var hideSpoilers = false
     @AppStorage("browse.search") private var scope = SearchScope.all
@@ -100,7 +104,9 @@ struct BrowseSettings: View {
             }
         }
         #if !os(tvOS)
+            #if !KATER_IOS15
             .formStyle(.grouped)
+            #endif
         #endif
         .navigationTitle("Home & Search")
         #if os(iOS)
@@ -123,8 +129,16 @@ struct BrowseSettings: View {
 
 struct FilmActions: View {
     @Environment(\.locale) private var locale
+    #if KATER_IOS15
+    @EnvironmentObject private var library: Library
+    #else
     @Environment(Library.self) private var library
+    #endif
+    #if KATER_IOS15
+    @EnvironmentObject private var playback: Playback
+    #else
     @Environment(Playback.self) private var playback
+    #endif
     let film: Film
 
     var body: some View {
@@ -145,7 +159,7 @@ struct FilmActions: View {
                 Label(saved ? "Remove from Watchlist" : "Add to Watchlist", systemImage: saved ? "minus" : "plus")
             }
             .disabled(library.saving.contains(title.id))
-            #if !os(tvOS)
+            #if !os(tvOS) && !KATER_IOS15
                 if let link = CatalogueLink(action: .open, connection: account.id, item: film.itemID) {
                     ShareLink(item: link.url) { Label("Share Local Link", systemImage: "link") }
                 }
@@ -178,6 +192,7 @@ struct FilmActions: View {
     }
 }
 
+#if !KATER_IOS15
 /// One text treatment on every device. The background never dictates title size.
 struct HeroTitle: View {
     @Environment(\.dynamicTypeSize) private var type
@@ -378,3 +393,4 @@ struct Highlights: View {
         }
     }
 }
+#endif

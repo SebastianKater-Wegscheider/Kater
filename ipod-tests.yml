@@ -1,0 +1,21 @@
+include:
+  - ipod.yml
+name: KaterTouch
+targets:
+  KaterTouch:
+    scheme:
+      testTargets: [TouchUITests]
+  TouchUITests:
+    type: bundle.ui-testing
+    # The current XCTest libraries require iOS 17. KaterTouch stays on iOS 15.
+    deploymentTarget: "17.0"
+    platform: iOS
+    sources: [Tests/TouchUITests]
+    dependencies:
+      - target: KaterTouch
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cloud.kater.player.touch.ui
+        TEST_TARGET_NAME: KaterTouch
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES

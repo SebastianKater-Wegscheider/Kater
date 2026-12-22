@@ -5,7 +5,10 @@ import SwiftUI
     import UserNotifications
 #endif
 
-@Observable @MainActor
+#if !KATER_IOS15
+@Observable
+#endif
+@MainActor
 final class Library {
     private(set) var listening = Listening()
     var hasListening: Bool { listening.enabled }
@@ -33,9 +36,21 @@ final class Library {
         self.defaults = defaults
     }
 
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var profiles: [HouseholdProfile] = []
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var profile = HouseholdProfile.primary
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var selectingProfile = false
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var switching = false
     private var queuedIDs: [UUID: [String]] = [:]
     private var profileSelected = false
@@ -137,7 +152,13 @@ final class Library {
 
     #if !os(tvOS)
         private var transfers: [String: Task<Void, Never>] = [:]
+        #if KATER_IOS15
+        @Published
+        #endif
         private(set) var received: [String: Int64] = [:]
+        #if KATER_IOS15
+        @Published
+        #endif
         private(set) var downloadErrors: [String: String] = [:]
 
         var downloadHome: DownloadHome {
@@ -297,6 +318,9 @@ final class Library {
     #endif
 
     var showFiles = false
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var fileLibraries = [FileLibrary]()
     private var fileWrites: Task<Void, Never>?
     private var fileRevision = UUID()
@@ -352,24 +376,53 @@ final class Library {
 
     func flushFiles() async { await fileWrites?.value }
 
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var connections: [UUID: Account] = [:]
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var libraries: [UUID: Shelf] = [:]
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var failures: [UUID: PlaybackIssue] = [:]
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var busy = Set<UUID>()
     private(set) var journals: [UUID: ProgressJournal] = [:]
     private var images: [UUID: ArtworkStore] = [:]
     private var temporary = Set<UUID>()
     private var revision: [UUID: UUID] = [:]
+    #if KATER_IOS15
+    private var serverForeground = true
+    #else
     @ObservationIgnored private var serverForeground = true
+    #endif
+    #if KATER_IOS15
+    private var jellyfinUpdates: [UUID: JellyfinUpdates] = [:]
+    #else
     @ObservationIgnored private var jellyfinUpdates: [UUID: JellyfinUpdates] = [:]
+    #endif
     private var editing = Set<UUID>()
     private var initialErrors: [Source: PlaybackIssue] = [:]
     private var resolvingIDs = Set<UUID>()
     private var updatingHome = Set<UUID>()
     private var watchRevision: [UUID: UUID] = [:]
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var saving = Set<String>()
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var restored = false
     private var restoring = false
+    #if KATER_IOS15
+    @Published
+    #endif
     var actionError: String?
 
     var ordered: [Account] {
@@ -477,6 +530,9 @@ final class Library {
         return Catalogue(films, resumeIDs: resumed.map(\.id), nextIDs: nextIDs)
     }
 
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var live = LivePreferences()
     private var liveWrite: Task<Void, Never>?
     private var persistedLive = LivePreferences()
@@ -517,6 +573,9 @@ final class Library {
         updateLive { $0.visited(channel.id) }
     }
 
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var stations = StationIndex()
     private var stationGeneration = UUID()
     private(set) var filmGeneration = UUID()
@@ -535,6 +594,9 @@ final class Library {
         if generation == stationGeneration { stations = snapshot }
     }
 
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var presentation = MediaLanguage()
     private var displayedFilms: [Film] = []
 
@@ -629,7 +691,7 @@ final class Library {
                 #if os(macOS)
                     let file = Bundle.main.bundleURL.deletingLastPathComponent().appending(path: "jf/test-password")
                 #else
-                    let file = URL.cachesDirectory.appending(component: "local-fixture-password")
+                    let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("local-fixture-password")
                 #endif
                 if let password = try? String(contentsOf: file, encoding: .utf8) {
                     do {
@@ -796,6 +858,9 @@ final class Library {
         }
     }
 
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var recentlyWatched = [Film]()
 
     private func indexHistory() {
@@ -1413,7 +1478,11 @@ final class Library {
             center.removeDeliveredNotifications(withIdentifiers: names)
         }
 
+        #if KATER_IOS15
+        var notificationText: (String) -> String = { $0 }
+        #else
         @ObservationIgnored var notificationText: (String) -> String = { $0 }
+        #endif
 
         private func schedule(_ key: UUID, for id: UUID, at date: Date? = nil) {
             let content = UNMutableNotificationContent()

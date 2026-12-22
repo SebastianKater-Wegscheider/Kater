@@ -10,20 +10,56 @@ import SwiftUI
 #endif
 
 /// Owned by one household profile. No player or server work before opt-in.
-@MainActor @Observable
+#if !KATER_IOS15
+@Observable
+#endif
+@MainActor
 final class Listening {
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var connection: Vault.ListeningState?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var enabled = false
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var books: [Audiobook] = [] {
         didSet { shelf = AudiobookShelf(books: books) }
     }
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var shelf = AudiobookShelf(books: [])
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var refreshing = false
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var catalogueIssue: PlaybackIssue?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var saveIssue = false
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var downloads: [String: BookDownload] = [:]
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var downloadedBytes: [String: Int64] = [:]
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var downloadIssues: [String: String] = [:]
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var transfers: [String: Task<Void, Never>] = [:]
     private var localPlayback = false
     private var remotePositions: [String: ListeningPosition] = [:]
@@ -186,16 +222,49 @@ final class Listening {
         return next
     }
 
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var current: Audiobook?
+    #if KATER_IOS15
+    @Published
+    #endif
     var expanded = false
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var session: ListeningSession?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var conflict: ListeningCheckpoint?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var position = 0.0
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var playing = false
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var loading = false
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var issue: PlaybackIssue?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var speed: Float = 1
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var timerEnd: Date?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var chapterEnd: Double?
     var chapter: ListeningSession.Chapter? { session?.chapter(at: position) }
     var duration: Double { session?.duration ?? current?.duration ?? 0 }
@@ -305,7 +374,7 @@ final class Listening {
             observe(audio)
         #endif
         queue = ListeningQueue(session: session)
-        player?.defaultRate = speed
+        if #available(iOS 16, *) { player?.defaultRate = speed }
         controls.startListening(self)
         playing = true
         let value = seconds ?? 0
@@ -461,7 +530,7 @@ final class Listening {
 
     func changeSpeed(_ value: Float) {
         speed = value
-        player?.defaultRate = value
+        if #available(iOS 16, *) { player?.defaultRate = value }
         if playing, !loading { player?.rate = speed }
         controls.updateListening(self)
     }

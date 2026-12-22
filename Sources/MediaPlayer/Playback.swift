@@ -1,6 +1,10 @@
 import AVKit
 import VideoToolbox
 import MediaCore
+#if KATER_IOS15
+    import enum MediaCore.ContinuousClock
+    import struct MediaCore.Duration
+#endif
 import SwiftUI
 #if !KATER_AV_ONLY && !KATER_LGPL
     import MPVPlayback
@@ -75,8 +79,19 @@ import SwiftUI
     }
 #endif
 
-@Observable @MainActor
+#if !KATER_IOS15
+@Observable
+#endif
+@MainActor
 final class Playback {
+    private static func wait(until deadline: ContinuousClock.Instant) async throws {
+        #if KATER_IOS15
+        try await Task.sleep(for: ContinuousClock.now.duration(to: deadline))
+        #else
+        try await Task.sleep(until: deadline, clock: .continuous)
+        #endif
+    }
+
     enum Choice {
         case film(Film, Account)
         case file(FilePlayback)
@@ -99,14 +114,32 @@ final class Playback {
         }
     }
 
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var choice: Choice?
     var channelOrder = ChannelOrder()
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var selectedChannelID: String?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var ticket: Ticket?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var issue: PlaybackIssue?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var versionChoice: VersionChoiceRequired?
     var preferredVersion: ((Film) -> String?)?
     var didSelectVersion: ((Ticket) -> Void)?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var pendingChannel: Channel?
     private var tuneRequest: Task<Void, Never>?
     private static let channelStepDelay: Duration = .milliseconds(220)
@@ -115,7 +148,13 @@ final class Playback {
     private(set) var sceneImages: SceneImages?
     private var sceneRequest: Task<Void, Never>?
     private(set) var liveRoute: PlaybackReport.Route = .opening
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var liveWindow: ClosedRange<Double>?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var audioChoice: AudioChoiceRequired?
     private var requestedPosition: Double?
     var reportFailed: Bool { currentHistory?.networkFailed == true || currentHistory?.storageFailed == true }
@@ -124,23 +163,44 @@ final class Playback {
     var markerIDs: ((Film) -> [String: String])?
     private var currentHistory: ProgressJournal?
     private var localOriginal: OfflineCopy?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var ready = false
     #if os(iOS)
         var firstPicture: ContinuousClock.Instant?
     #endif
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var reconnecting = false
     private(set) var recovery: PlaybackReport.Recovery?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var position = 0.0
     private var seekState = PlaybackSeek()
     var seekPreview: Double? { seekState.preview }
     private var pendingSeek: Double? { seekState.pending?.target }
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var paused = false
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var fallback: String?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var captions: Captions?
     var savedAudioDelay: ((Ticket) -> Int)?
     var didChangeAudioDelay: ((Ticket, Int) -> Void)?
     var savedLiveDelay: ((String) -> Int)?
     var didChangeLiveDelay: ((String, Int) -> Void)?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var sound: SoundPreset = .original
     func setSound(_ preset: SoundPreset) {
         guard let mpv else { return }
@@ -148,6 +208,9 @@ final class Playback {
         mpv.setSound(preset)
     }
 
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var audioDelayMS = 0
 
     var canAdjustLiveAudio: Bool {
@@ -176,7 +239,13 @@ final class Playback {
             startPaused: paused, preferMPV: true)
     }
 
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var aligning = false
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var alignmentMessage: String?
     private var alignmentRequest: Task<Void, Never>?
 
@@ -210,6 +279,9 @@ final class Playback {
     var savedDelay: ((Ticket) -> Int)?
     var didChangeDelay: ((Ticket, Int) -> Void)?
     var subtitleStorage: ((Ticket) -> (Vault, Bool)?)?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var subtitles: SubtitleSession?
     var usingDownloadedSubtitles: Bool { subtitles?.active != nil }
     private var originalDelay = 0
@@ -252,6 +324,9 @@ final class Playback {
         mpv?.setSubtitleDelay(subtitleDelayMS)
         didChangeDelay?(ticket, subtitleDelayMS)
     }
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var mpv: (any DirectSession)?
     private var mpvSeek: Task<Void, Never>?
     private var audioSwitch: Task<Void, Never>?
@@ -334,9 +409,21 @@ final class Playback {
             controller.player = nil
         }
     #endif
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var secondPlayer: AVPlayer?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var secondChannel: Channel?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var secondAudio = false
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var multiviewIssue: String?
     private var secondTask: Task<Void, Never>?
     private var priorMute = false
@@ -435,7 +522,11 @@ final class Playback {
         private let movieAudio = MovieAudio()
     #endif
     #if os(iOS)
+        #if KATER_IOS15
+        let controls = SystemPlayback()
+        #else
         @ObservationIgnored let controls = SystemPlayback()
+        #endif
     #endif
     weak var library: Library?
     @MainActor private final class InitialSeek {
@@ -469,17 +560,27 @@ final class Playback {
             let ms = elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000
             let seconds = currentTime
             guard seconds.isFinite else { return }
-            let location = URL.cachesDirectory.appending(component: "local-fixture-frames")
+            let location = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("local-fixture-frames")
             var frames = (try? String(contentsOf: location, encoding: .utf8)) ?? ""
             frames += "\(ticket?.method ?? "Live") \(ms) \(seconds)\n"
             try? frames.write(to: location, atomically: true, encoding: .utf8)
         }
     #endif
     var following: ((Film) -> Film?)?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var nextEpisode: Film?
     private var segments: [MediaSegment] = []
     private var segmentRequest: Task<Void, Never>?
+    #if KATER_IOS15
+    private var skipped = SegmentSkips()
+    #else
     @ObservationIgnored private var skipped = SegmentSkips()
+    #endif
+    #if KATER_IOS15
+    @Published
+    #endif
     var queue = PlaybackQueue()
     private var playingFromQueue = false
     private var completedCredits = false
@@ -495,12 +596,28 @@ final class Playback {
         }
         private var handoff: EpisodeHandoff?
     #endif
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var run = ViewingRun()
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var sleepDeadline: Date?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var sleepAtEnd = false
+    #if KATER_IOS15
+    private var sleepTask: Task<Void, Never>?
+    #else
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
+    #endif
     var savedSpeed: ((Film) -> Double)?
     var didChangeSpeed: ((Film, Double) -> Void)?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var speed: Double = 1
     private var normalSpeed: Double?
     func holdForDoubleSpeed(_ held: Bool) {
@@ -515,6 +632,9 @@ final class Playback {
     }
 
     private var tunedID: String?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var previousChannelID: String?
 
     func resetProfile() {
@@ -771,7 +891,7 @@ final class Playback {
             do {
                 // During a switch cancel the stale operation immediately. Let its
                 // teardown count towards the quiet interval before opening another URL.
-                if let openAfter { try await Task.sleep(until: openAfter, clock: .continuous) }
+                if let openAfter { try await Self.wait(until: openAfter) }
                 #if DEBUG && targetEnvironment(simulator)
                     if ProcessInfo.processInfo.arguments.contains("--local-fixtures"),
                         ProcessInfo.processInfo.arguments.contains("--slow-open")
@@ -1435,7 +1555,8 @@ final class Playback {
         guard !retainsVideoSurface else { return }
         if let mpv {
             if value { mpv.pause() } else { mpv.play() }
-        } else if value { player.pause() } else { player.play() }
+        } else if value { player.pause() } else if #available(iOS 16, *) { player.play() }
+        else { player.playImmediately(atRate: Float(speed)) }
     }
 
     func setSpeed(_ rate: Float) {
@@ -1448,7 +1569,7 @@ final class Playback {
         speed = Double(rate)
         if let mpv { mpv.setRate(Double(rate)) }
         else {
-            player.defaultRate = rate
+            if #available(iOS 16, *) { player.defaultRate = rate }
             if player.rate > 0 { player.rate = rate }
         }
     }
@@ -1537,7 +1658,7 @@ final class Playback {
         // to the current station above cancels the preview without a restart.
         pendingChannel = target
         tuneRequest = Task { [weak self] in
-            do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+            do { try await Self.wait(until: deadline) } catch { return }
             guard !Task.isCancelled, let self, self.pendingChannel?.id == target.id else { return }
             self.play(.channel(target, account), requestedAt: requestedAt)
         }

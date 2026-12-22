@@ -19,9 +19,13 @@ enum Languages {
     }
 
     static func locale(_ code: String) -> Locale {
+        #if KATER_IOS15
+        return Locale(identifier: code)
+        #else
         var components = Locale.Components(locale: .current)
         components.languageComponents = Locale.Language.Components(identifier: code)
         return Locale(components: components)
+        #endif
     }
 
     static var current: Locale {
@@ -33,6 +37,7 @@ enum Languages {
     }
 }
 
+#if !KATER_IOS15
 struct LanguageContext: ViewModifier {
     @Environment(Library.self) private var library
     @Environment(\.locale) private var systemLocale
@@ -50,6 +55,8 @@ struct LanguageContext: ViewModifier {
             .onChange(of: presentation, initial: true) { _, value in library.configure(value) }
     }
 }
+
+#endif
 
 struct LanguageSettings: View {
     @AppStorage(Languages.interfaceKey) private var interface = ""
@@ -81,7 +88,7 @@ struct LanguageSettings: View {
                 Text("Kater requests titles and descriptions in this language. If a translation is missing, it keeps the library text. Audio and subtitle preferences are independent.")
             }
         }
-        #if !os(tvOS)
+        #if !os(tvOS) && !KATER_IOS15
             .formStyle(.grouped)
         #endif
         .navigationTitle("Language")
@@ -105,7 +112,17 @@ extension Locale {
     func runningTime(_ film: Film) -> String? {
         guard film.duration.isFinite, film.duration > 0, film.duration < 1e10 else { return nil }
         let minutes = max(1, Int((film.duration / 60).rounded()))
+        #if KATER_IOS15
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = .abbreviated
+        formatter.allowedUnits = [.hour, .minute]
+        var calendar = Calendar.current
+        calendar.locale = self
+        formatter.calendar = calendar
+        return formatter.string(from: Double(minutes * 60))
+        #else
         return Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .narrow).locale(self))
+        #endif
     }
 
     func detail(_ title: Catalogue.Title) -> String {

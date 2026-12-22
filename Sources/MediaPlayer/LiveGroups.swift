@@ -17,7 +17,11 @@ private extension LiveGroup {
 }
 
 struct LiveGroups: View {
+    #if KATER_IOS15
+    @EnvironmentObject private var library: Library
+    #else
     @Environment(Library.self) private var library
+    #endif
     @Environment(\.locale) private var locale
     var focus: FocusState<String?>.Binding
     let choose: (String) -> Void
@@ -117,6 +121,15 @@ struct LiveGroups: View {
         #endif
         .sheet(isPresented: $managing) { LiveManagement() }
         .sheet(item: $editing) { group in NavigationStack { LiveGroupEditor(group: group) } }
+        #if KATER_IOS15
+        .task(id: library.live.scope) {
+            search = ""
+            if !live.original, live.organisation.folders,
+                let folder = LiveGroup.sections(groups, folders: true).first(where: {
+                    $0.prefix != nil && $0.groups.contains(where: { $0.id == live.scope })
+                }) { expanded.insert(folder.id) }
+        }
+        #else
         .onChange(of: library.live.scope, initial: true) { _, key in
             search = ""
             if !live.original, live.organisation.folders,
@@ -131,6 +144,7 @@ struct LiveGroups: View {
                 section.groups.contains(where: { $0.id == key })
             }) { expanded.insert(folder.id) }
         }
+        #endif
         #if os(tvOS)
             .padding(.horizontal, 15)
         #endif
@@ -234,7 +248,11 @@ struct LiveGroups: View {
 }
 
 private struct LiveManagement: View {
+    #if KATER_IOS15
+    @EnvironmentObject private var library: Library
+    #else
     @Environment(Library.self) private var library
+    #endif
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     @State private var search = ""
@@ -316,7 +334,11 @@ private struct LiveManagement: View {
 }
 
 private struct LiveGroupEditor: View {
+    #if KATER_IOS15
+    @EnvironmentObject private var library: Library
+    #else
     @Environment(Library.self) private var library
+    #endif
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     let group: LiveGroup
@@ -359,7 +381,9 @@ private struct LiveGroupEditor: View {
             Button("Cancel") { dismiss() }
         }
         #if !os(tvOS)
+            #if !KATER_IOS15
             .formStyle(.grouped)
+            #endif
         #endif
         .navigationTitle("Edit group")
         .onAppear {

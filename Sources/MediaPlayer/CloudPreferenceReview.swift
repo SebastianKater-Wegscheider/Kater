@@ -35,6 +35,18 @@ struct CloudPreferenceReview: View {
         }
     }
 
+    private func choiceLabel(_ title: Text, selected: Bool) -> some View {
+        Label {
+            #if os(iOS)
+                title.foregroundStyle(.primary)
+            #else
+                title
+            #endif
+        } icon: {
+            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+        }
+    }
+
     var body: some View {
         let initial = try? CloudPlan(local: review.snapshot, remote: review.profile,
             link: review.link, device: CloudSession.device)
@@ -46,11 +58,11 @@ struct CloudPreferenceReview: View {
                 if initial?.conflicts.contains(key) == true {
                     Text(title(field)).font(.headline)
                     Button { choose(key, .local) } label: {
-                        Label("This device · \(display(local))", systemImage: review.choices[key] == .local ? "checkmark.circle.fill" : "circle")
+                        choiceLabel(Text("This device · \(display(local))"), selected: review.choices[key] == .local)
                     }
                     Button { choose(key, .remote) } label: {
                         let source = incoming?.device.rawValue ?? "iCloud"
-                        Label("\(source) · \(display(incoming?.value))", systemImage: review.choices[key] == .remote ? "checkmark.circle.fill" : "circle")
+                        choiceLabel(Text("\(source) · \(display(incoming?.value))"), selected: review.choices[key] == .remote)
                     }
                 } else if let value = initial?.result.records[key]?.value {
                     LabeledContent(title(field), value: display(value))

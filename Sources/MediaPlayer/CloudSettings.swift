@@ -1,6 +1,16 @@
 import MediaCore
 import SwiftUI
 
+private extension View {
+    func cloudPrimaryAction() -> some View {
+        buttonStyle(.borderedProminent)
+            #if os(iOS)
+                // Increase Contrast lightens the blue fill in Dark Mode.
+                .foregroundStyle(Color(uiColor: .systemBackground))
+            #endif
+    }
+}
+
 struct CloudSettingsLink: View {
     #if os(tvOS)
         @State private var presenting = false
@@ -234,7 +244,7 @@ struct CloudSettings: View {
             }
         }
         Button("Check iCloud") { session.start(library, .preview) }
-            .buttonStyle(.borderedProminent)
+            .cloudPrimaryAction()
             .focused($focus, equals: .check)
             .accessibilityIdentifier("cloud.check")
             .disabled(session.working || !library.readyForCloud)
@@ -246,7 +256,7 @@ struct CloudSettings: View {
             let local = library.cloudSnapshot(profile, link: link)
             Section("Sources") {
                 if !local.matches.isEmpty {
-                    Button("Watch Now") { dismiss(); library.cloudWatch = UUID() }.buttonStyle(.borderedProminent)
+                    Button("Watch Now") { dismiss(); library.cloudWatch = UUID() }.cloudPrimaryAction()
                 }
                 ForEach(profile.connections, id: \.scope) { entry in
                     if let id = local.matches[entry.scope], let account = library.connections[id] {
@@ -358,7 +368,7 @@ struct CloudSettings: View {
     @ViewBuilder private var reviewActions: some View {
         if let review = draft, let plan = review.plan, playback.choice == nil, !library.profile.protected {
             VStack(spacing: 10) {
-                Text("Changes to upload: \(plan.uploads.count)").font(.callout).foregroundStyle(.secondary)
+                Text("Changes to upload: \(plan.uploads.count)").font(.callout)
                 if !review.link.categories.isEmpty {
                     Button {
                         confirming = true
@@ -369,7 +379,7 @@ struct CloudSettings: View {
                     }
                     .focused($focus, equals: .confirm)
                     .accessibilityIdentifier("cloud.confirm")
-                    .buttonStyle(.borderedProminent)
+                    .cloudPrimaryAction()
                     #if os(macOS)
                         .keyboardShortcut(.defaultAction)
                     #endif

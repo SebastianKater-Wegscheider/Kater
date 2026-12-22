@@ -13,6 +13,13 @@ final class CloudUITests: XCTestCase {
             #endif
             app.launchArguments = ["--cloud-review", "-setup.hasConnectedSource", "NO", "-playback.audio", "en"] + languages
             app.launch()
+            func revealProfile() {
+                #if os(iOS)
+                    // A long introduction can put the first lazy row below the visible form.
+                    let profile = app.buttons["cloud.profile"].firstMatch
+                    if !profile.waitForExistence(timeout: 2) { app.swipeUp() }
+                #endif
+            }
             func open(_ id: String) {
                 let button = app.buttons[id].firstMatch
                 XCTAssertTrue(button.waitForExistence(timeout: 25), id)
@@ -34,8 +41,23 @@ final class CloudUITests: XCTestCase {
             }
             open("welcome.icloud")
             open("cloud.check")
+            revealProfile()
             open("cloud.profile")
-            XCTAssertTrue(app.buttons["cloud.confirm"].firstMatch.waitForExistence(timeout: 10))
+            let confirm = app.buttons["cloud.confirm"].firstMatch
+            let cancel = app.buttons["cloud.cancel"].firstMatch
+            XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+            XCTAssertFalse(confirm.label.isEmpty)
+            XCTAssertFalse(cancel.label.isEmpty)
+            #if os(tvOS)
+                XCTAssertTrue(confirm.wait(for: \.hasFocus, toEqual: true, timeout: 6))
+                XCUIRemote.shared.press(.down)
+                XCTAssertTrue(cancel.wait(for: \.hasFocus, toEqual: true, timeout: 6))
+                XCUIRemote.shared.press(.up)
+                XCTAssertTrue(confirm.wait(for: \.hasFocus, toEqual: true, timeout: 6))
+            #else
+                XCTAssertTrue(confirm.isHittable)
+                XCTAssertTrue(cancel.isHittable)
+            #endif
             let capture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             capture.name = "Review"
             capture.lifetime = .keepAlways
@@ -44,6 +66,7 @@ final class CloudUITests: XCTestCase {
                 XCUIRemote.shared.press(.menu)
             #else
                 open("cloud.cancel")
+                revealProfile()
             #endif
             XCTAssertTrue(app.buttons["cloud.profile"].firstMatch.waitForExistence(timeout: 5))
             XCTAssertFalse(app.buttons["cloud.stop"].firstMatch.exists)

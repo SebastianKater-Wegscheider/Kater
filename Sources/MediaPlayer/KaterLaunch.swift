@@ -31,11 +31,21 @@ struct KaterLaunch: View {
                             .frame(width: side, height: side)
                     }
                     .ignoresSafeArea()
-                    #if os(iOS)
+                    #if KATER_IOS15
+                        .statusBar(hidden: true)
+                    #elseif os(iOS)
                         .statusBarHidden()
                     #endif
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Kater is loading…")
+                    #if KATER_IOS15
+                    .task(id: reduceMotion) {
+                        guard !reduceMotion, !finished else { finished = true; return }
+                        withAnimation(.linear(duration: 0.68)) { elapsed = 0.68 }
+                        do { try await Task.sleep(nanoseconds: 680_000_000) } catch { return }
+                        finished = true
+                    }
+                    #else
                     .onAppear {
                         guard !reduceMotion, !finished else { finished = true; return }
                         withAnimation(.linear(duration: 0.68)) {
@@ -44,6 +54,7 @@ struct KaterLaunch: View {
                             finished = true
                         }
                     }
+                    #endif
             }
         }
         .allowsHitTesting(visible)
@@ -57,6 +68,9 @@ struct KaterLaunch: View {
             Entrance(elapsed: elapsed)
         } else {
             // Keep the assembled mark still between flicks on longer restores.
+            #if KATER_IOS15
+            WaitingMark()
+            #else
             KeyframeAnimator(initialValue: CGFloat.zero) { flick in
                 LaunchMark(flick: flick)
             } keyframes: { _ in
@@ -65,17 +79,60 @@ struct KaterLaunch: View {
                 LinearKeyframe(-0.22, duration: 0.15, timingCurve: .easeInOut)
                 LinearKeyframe(0, duration: 0.21, timingCurve: .easeInOut)
             }
+            #endif
         }
     }
 }
 
+#if KATER_IOS15
+private struct WaitingMark: View {
+    @State private var flick: CGFloat = 0
+
+    var body: some View {
+        LaunchMark(flick: flick)
+            .task {
+                while !Task.isCancelled {
+                    do {
+                        try await Task.sleep(nanoseconds: 1_310_000_000)
+                        withAnimation(.easeInOut(duration: 0.14)) { flick = 1 }
+                        try await Task.sleep(nanoseconds: 140_000_000)
+                        withAnimation(.easeInOut(duration: 0.15)) { flick = -0.22 }
+                        try await Task.sleep(nanoseconds: 150_000_000)
+                        withAnimation(.easeInOut(duration: 0.21)) { flick = 0 }
+                        try await Task.sleep(nanoseconds: 210_000_000)
+                    } catch { return }
+                }
+            }
+    }
+}
+#endif
+
 /// One clock keeps the staggered entrance in sync even when a frame is skipped.
+#if !KATER_IOS15
 @Animatable
+#endif
 private struct Entrance: View {
     var elapsed: Double
+    #if KATER_IOS15
+    nonisolated var animatableData: Double {
+        get { elapsed }
+        set { elapsed = newValue }
+    }
+    #endif
 
     private func progress(_ start: Double, _ end: Double) -> Double {
+        #if KATER_IOS15
+        // Evaluate the standard ease-in-out Bézier at the elapsed time.
+        let x = min(1, max(0, (elapsed - start) / (end - start)))
+        var t = x
+        for _ in 0..<4 {
+            let time = t * (1.26 + t * (-0.78 + 0.52 * t))
+            t -= (time - x) / (1.26 - 1.56 * t + 1.56 * t * t)
+        }
+        return t * t * (3 - 2 * t)
+        #else
         UnitCurve.easeInOut.value(at: min(1, max(0, (elapsed - start) / (end - start))))
+        #endif
     }
 
     private func rise(_ start: Double, _ peak: Double) -> Double {
@@ -89,6 +146,10 @@ private struct Entrance: View {
     }
 }
 
+#if KATER_IOS15
+extension Entrance: Animatable {}
+#endif
+
 /// Config/Kater.icon/Assets/Kater.svg in its 1024-point grid. Each ear unfolds
 /// from the brow without moving the cheeks or the centre of the play cutout.
 private struct LaunchMark: Shape {
@@ -96,6 +157,12 @@ private struct LaunchMark: Shape {
     var right: CGFloat = 1
     var play: CGFloat = 1
     var flick: CGFloat = 0
+    #if KATER_IOS15
+    var animatableData: CGFloat {
+        get { flick }
+        set { flick = newValue }
+    }
+    #endif
 
     func path(in rect: CGRect) -> Path {
         let scale = min(rect.width, rect.height) / 1024

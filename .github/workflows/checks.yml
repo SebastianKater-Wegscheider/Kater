@@ -88,3 +88,5 @@ jobs:
         run: python3 scripts/testflight.py --av-only
       - name: Compare archives with source snapshot and debug symbols
         run: python3 scripts/internal_beta.py --av-only .local/testflight/20*T*Z
+      - name: Build the four-inch iOS 15 development app and verify its localizations
+        run: scripts/check-touch.sh

@@ -12,7 +12,11 @@ extension TraktSession {
 
 struct TraktRating: View {
     @Environment(\.locale) private var locale
+    #if KATER_IOS15
+    @ObservedObject var session: TraktSession
+    #else
     let session: TraktSession
+    #endif
     let title: TraktTitle
     let episode: String?
 
@@ -30,7 +34,11 @@ struct TraktRating: View {
 
 struct TraktSettings: View {
     @Environment(\.locale) private var locale
+    #if KATER_IOS15
+    @ObservedObject var session: TraktSession
+    #else
     let session: TraktSession
+    #endif
     @State private var client = ""
     @State private var redirect = "urn:ietf:wg:oauth:2.0:oob"
     @State private var confirming = false

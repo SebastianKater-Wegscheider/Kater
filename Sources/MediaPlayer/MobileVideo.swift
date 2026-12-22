@@ -1,11 +1,31 @@
 #if os(iOS)
     import AVKit
     import SwiftUI
+    #if KATER_IOS15
+        import enum MediaCore.ContinuousClock
+        import struct MediaCore.Duration
+    #endif
 
     /// A single video surface for inline video, full-screen viewing and PiP.
     /// No second media selection UI can override Jellyfin's stream choice.
-    @MainActor @Observable
+    #if !KATER_IOS15
+    @Observable
+    #endif
+    @MainActor
     final class MobilePicture: NSObject, @MainActor AVPictureInPictureControllerDelegate {
+        #if KATER_IOS15
+        @Published
+        private(set) var possible = false
+        private var controller: AVPictureInPictureController?
+        private var availability: NSKeyValueObservation?
+        private var observation: NSKeyValueObservation?
+        private weak var layer: AVPlayerLayer?
+        private weak var player: AVPlayer?
+        private var recovery: Task<Void, Never>?
+        private var inPicture = false
+        private var detached = false
+        private var start: ContinuousClock.Instant?
+        #else
         private(set) var possible = false
         @ObservationIgnored private var controller: AVPictureInPictureController?
         @ObservationIgnored private var availability: NSKeyValueObservation?
@@ -16,6 +36,7 @@
         @ObservationIgnored private var inPicture = false
         @ObservationIgnored private var detached = false
         @ObservationIgnored private var start: ContinuousClock.Instant?
+        #endif
 
         func install(_ layer: AVPlayerLayer, playback: Playback) {
             self.layer = layer
@@ -137,7 +158,11 @@
             override class var layerClass: AnyClass { AVPlayerLayer.self }
             var video: AVPlayerLayer { layer as! AVPlayerLayer }
         }
+        #if KATER_IOS15
+        @EnvironmentObject private var playback: Playback
+        #else
         @Environment(Playback.self) private var playback
+        #endif
         let picture: MobilePicture
         let fill: Bool
         func makeCoordinator() -> MobilePicture { picture }

@@ -50,7 +50,7 @@ def main():
         count = 0
         for path in folder.rglob("*.stringsdata"):
             record = json.loads(path.read_text())
-            if Path(record["source"]).parent.name != "MediaPlayer":
+            if Path(record["source"]).parent.name not in {"MediaPlayer", "Touch"}:
                 continue
             keys = record["tables"].get("Localizable", [])
             extracted.update(item["key"] for item in keys)

@@ -1,0 +1,68 @@
+name: Background download review
+on:
+  pull_request:
+    types: [synchronize]
+permissions:
+  contents: read
+jobs:
+  walkthrough:
+    if: github.head_ref == 'codex/38-background-downloads'
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
+    runs-on: xcode-27
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      MODEL: ${{ matrix.device }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Create an isolated simulator
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate --spec testflight.yml
+          xcrun simctl list runtimes |grep '^iOS'
+          device=$(python3 - <<'PY'
+          import os, json, subprocess
+          data=json.loads(subprocess.check_output(['xcrun','simctl','list','-j']))
+          version=lambda s: tuple(map(int,s.split('.')))
+          runtime=max((r for r in data['runtimes'] if r['isAvailable'] and r['name'].startswith('iOS ') and version(r['version'])>=(26,)), key=lambda r:version(r['version']))
+          model=next(m for m in runtime['supportedDeviceTypes'] if m['name'].startswith(os.environ['MODEL']))
+          print(subprocess.check_output(['xcrun','simctl','create','Offline review',model['identifier'],runtime['identifier']],text=True).strip())
+          PY
+          )
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
+      - name: Verify switching apps, return and removal
+        run: |
+          python3 -u scripts/audiobookshelf-fixture.py --slow-downloads > fixture.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          xcrun simctl bootstatus "$DEVICE" -b > boot.log
+          xcodebuild -project KaterTestFlight.xcodeproj -scheme KaterMobile -configuration Debug -destination "id=$DEVICE" -derivedDataPath Build -parallel-testing-enabled NO COMPILER_INDEX_STORE_ENABLE=NO SWIFT_EMIT_LOC_STRINGS=YES -only-testing:MobileUITests/AudiobookUITests/testBackgroundBookDownload -resultBundlePath Review.xcresult test > test.log 2>&1 || result=$?
+          grep -E 'error:|Test Case|Pressing Home|Activate cloud|Added attachment|TEST (SUCCEEDED|FAILED)' test.log | cut -c1-196 | tail -25 || true
+          grep -c '^Finished ' fixture.log || true
+          exit "${result:-0}"
+      - name: Collect only fictional book screens
+        if: always()
+        run: |
+          test -d Review.xcresult || exit 0
+          xcrun xcresulttool export attachments --path Review.xcresult --output-path Screens > /dev/null
+          mkdir -p previews
+          python3 - <<'PY'
+          import json, subprocess
+          for test in json.load(open('Screens/manifest.json')):
+              for shot in test['attachments']:
+                  name=shot['suggestedHumanReadableName'].split('_')[0]
+                  if name in ('Confirm','Paused','Saved','Downloads','Empty') and shot['exportedFileName'].endswith('.png'):
+                      subprocess.check_call(['sips','-Z','820','Screens/'+shot['exportedFileName'],'--out','previews/'+name+'.png'],stdout=subprocess.DEVNULL)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ${{ matrix.device }}-book
+          path: previews/
+          retention-days: 1

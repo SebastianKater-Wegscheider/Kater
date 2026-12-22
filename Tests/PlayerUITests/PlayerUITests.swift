@@ -895,12 +895,24 @@ final class PlayerUITests: XCTestCase {
             if !play.hasFocus { remote.press(.right) }
             XCTAssertTrue(play.hasFocus)
             remote.press(.select)
-            let browse = app.buttons["playback.browse"]
-            XCTAssertTrue(browse.wait(for: \.isHittable, toEqual: true, timeout: 45))
-            if !browse.hasFocus { remote.press(.up) }
-            if app.buttons["playback.close"].hasFocus { remote.press(.right) }
-            if app.buttons["playback.tracks"].hasFocus { remote.press(.left) }
+            let toggle = app.buttons["playback.toggle"].firstMatch
+            let options = app.buttons["playback.options"].firstMatch
+            XCTAssertTrue(toggle.waitForExistence(timeout: 45))
+            XCTAssertTrue(toggle.waitForNonExistence(timeout: 10))
+            remote.press(.select)
+            XCTAssertTrue(toggle.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+            XCTAssertFalse(app.staticTexts["playback.endTime"].exists)
+            XCTAssertTrue(app.buttons["playback.tracks"].exists)
+            XCTAssertFalse(app.buttons["playback.browse"].exists)
             record("TV episode controls")
+            remote.press(.up)
+            if !options.hasFocus { remote.press(.right) }
+            XCTAssertTrue(options.hasFocus)
+            remote.press(.select)
+            let browse = app.cells.containing(.button, identifier: "playback.browse").firstMatch
+            XCTAssertTrue(browse.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+            // The four-second fade must never dismiss an active menu.
+            XCTAssertFalse(browse.waitForNonExistence(timeout: 5))
             XCTAssertTrue(browse.hasFocus)
             remote.press(.select)
             let next = app.buttons["switch.S1 E2"]
@@ -910,7 +922,7 @@ final class PlayerUITests: XCTestCase {
             XCTAssertTrue(next.hasFocus)
             remote.press(.select)
             XCTAssertTrue(next.waitForNonExistence(timeout: 10))
-            XCTAssertTrue(browse.wait(for: \.isHittable, toEqual: true, timeout: 35))
+            XCTAssertTrue(toggle.wait(for: \.isHittable, toEqual: true, timeout: 35))
             remote.press(.menu)
             XCTAssertTrue(play.waitForExistence(timeout: 10))
         }

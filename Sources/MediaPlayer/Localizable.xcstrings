@@ -8658,6 +8658,28 @@
         }
       }
     },
+    "Show Controls": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steuerung einblenden"
+          }
+        }
+      }
+    },
+    "Show Finish Time": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Endzeit anzeigen"
+          }
+        }
+      }
+    },
     "Show %@": {
       "extractionState": "manual",
       "localizations": {

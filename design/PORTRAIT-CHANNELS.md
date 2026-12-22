@@ -55,4 +55,22 @@ The [native starting screen](native/iphone-portrait-start.png) corresponds to fr
 
 The first XCTest run timed out during app termination. After a fresh launch, XCTest could not determine a hit point for the Field One button. A separate run attached to the open guide, located the row and sent a tap at its visible position. The guide stayed on screen and the provider received no media request. The run was stopped while XCTest waited for the app to become idle. These observations cover the guide only. The cause of the stall remains unknown.
 
-Repeat [the iPhone test](../docs/SIMULATORS.md#measure-startup-and-try-the-controls) and compare the frames above with the running app. Check list scrolling, selection across rapid taps, a failed stream, retry and cancellation, favourites, swipe and lock. Check the same paused stream through both orientation buttons, switching in landscape, closing directly from landscape and normal device rotation. Verify English and German against the opposite device language, long labels, compact and wide layouts, light and dark appearance, larger Dynamic Type, increased contrast, VoiceOver order and Reduce Motion. Test system orientation lock on hardware. No uncoached viewer has tried this path yet. Record the first wrong turn during the alpha walkthrough.
+### iPhone 17e simulator · iOS 27.2
+
+The follow-up at `e5d3957` used the AVPlayer build with the isolated playlist port, fictional streams and a fresh simulator. The build and the 809-key compiler extraction check passed. XCTest aborted in its runner before the test started. These results come from direct simulated touches, screen captures and requests observed at the test provider. Some touches needed a repeat. This run does not establish reliable first-tap behaviour or timing.
+
+| Earlier player | 01 Match | Native player | 02 Tuning | Native switch |
+| --- | --- | --- | --- | --- |
+| ![Earlier](native/iphone-no-listings.png) | ![Prototype with list](previews/iphone-portrait-channels.png) | ![Watching Field One](native/live35-initial.png) | ![Prototype opening Alpine](previews/iphone-portrait-opening.png) | ![Opening Alpine](native/live35-alpine.png) |
+
+English with German as the launch language covered the following paths.
+
+- **00 → 01 → 02 → 03.** Field One played. Selecting Alpine changed the checkmark and opened the next stream in the same player. The picture area stayed in place.
+- **18 → 08 → 19.** With Alpine [paused](native/live35-pause.png), the [full screen button](native/live35-landscape.png) reached landscape without turning the phone. The [return to portrait](native/live35-paused-return.png) kept Alpine selected and paused.
+- **04 → 05 → 06.** Next played [City News without listings](native/live35-news.png). Lakeside returned an HTTP 404 and showed the [unavailable state](native/live35-unavailable.png). After restoring the fixture, Try Again [played Lakeside](native/live35-retry.png). Closing the player [returned to the selected guide row](native/live35-back.png).
+
+German with English as the launch language used dark appearance, Accessibility Medium and Increase Contrast. The [guide](native/live35-de-guide.png) wrapped a long channel and programme title. The [portrait list](native/live35-de-player.png) used larger rows. [Scrolling](native/live35-de-scroll.png) left Field One playing. Tapping Lakeside displayed the [German recovery actions](native/live35-de-offline.png). Selecting [City News](native/live35-de-recovery.png) directly from that state started the stream without listings.
+
+### Remaining checks
+
+Repeat [the iPhone test](../docs/SIMULATORS.md#measure-startup-and-try-the-controls) under XCTest. Check rapid taps while tuning, cancellation, favourites, lock and unlock, switching and closing directly in landscape, normal device rotation and a denied rotation request. Verify the full German orientation path, long labels inside the player, retry button contrast, VoiceOver order and Reduce Motion. Test system orientation lock on hardware. No uncoached viewer has tried this path yet. Record the first wrong turn during the alpha walkthrough.

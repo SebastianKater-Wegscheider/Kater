@@ -18,5 +18,12 @@ if [[ -f "$bin/MediaCore.o" && -e "$bin/MediaCore.swiftmodule" ]]; then
 else
     inputs=(-I "$bin/Modules" "$bin"/MediaCore.build/*.swift.o)
 fi
+# Small playback probes compile a subset of the app. Include the model
+# dependencies once, also when the caller supplied all app sources.
+if [[ " $* " == *" Sources/MediaPlayer/Library.swift "* ]]; then
+    for dependency in Sources/MediaPlayer/{CloudSession,Listening,SystemPlayback,Languages}.swift; do
+        if [[ " $* " != *" $dependency "* ]]; then set -- "$dependency" "$@"; fi
+    done
+fi
 exec swiftc -parse-as-library -D KATER_AV_ONLY "$opt" -swift-version 6 -target "$(uname -m)-apple-macos26.0" \
     "${inputs[@]}" -I .build/checkouts/SwiftSMB/Sources/libsmb2/include -L "$bin" -llibsmb2 -Xlinker -rpath -Xlinker "$bin" "$@"

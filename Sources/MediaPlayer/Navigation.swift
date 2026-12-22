@@ -364,21 +364,29 @@ struct Root: View {
                 #endif
             }
         #endif
-        .sheet(isPresented: Binding(get: { library.settingUpCloud }, set: { library.settingUpCloud = $0 })) {
-            NavigationStack {
-                CloudSettings(setup: firstSetup)
-                    #if !os(tvOS)
+        #if os(tvOS)
+            .fullScreenCover(isPresented: Binding(get: { library.settingUpCloud }, set: { library.settingUpCloud = $0 })) {
+                NavigationStack {
+                    CloudSettings(setup: firstSetup)
+                }
+                .preferredColorScheme(.dark)
+                .background(Color.black.ignoresSafeArea())
+            }
+        #else
+            .sheet(isPresented: Binding(get: { library.settingUpCloud }, set: { library.settingUpCloud = $0 })) {
+                NavigationStack {
+                    CloudSettings(setup: firstSetup)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
                                 Button("Done") { library.settingUpCloud = false }
                             }
                         }
-                    #endif
+                }
+                #if os(macOS)
+                    .frame(minWidth: 520, minHeight: 560)
+                #endif
             }
-            #if os(macOS)
-                .frame(minWidth: 520, minHeight: 560)
-            #endif
-        }
+        #endif
         .onChange(of: library.cloudWatch) { _, _ in
             library.settingUpCloud = false
             sheet = nil

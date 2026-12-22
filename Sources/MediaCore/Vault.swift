@@ -872,6 +872,12 @@ extension Vault {
             }) else { throw CloudFailure.locked }
         }
         links[local] = link
+        if links.isEmpty {
+            let url = directory.appending(component: "cloud.v1")
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            try delete("cloud/v1")
+            return
+        }
         guard let key = try documentKey(create: true, name: "cloud/v1") else { throw PlaybackIssue.keychain }
         let sealed = try AES.GCM.seal(JSONEncoder().encode(links), using: key,
             authenticating: Data("cloud/v1".utf8))

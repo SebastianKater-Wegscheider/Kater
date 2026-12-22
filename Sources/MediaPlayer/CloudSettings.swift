@@ -2,11 +2,25 @@ import MediaCore
 import SwiftUI
 
 struct CloudSettingsLink: View {
+    #if os(tvOS)
+        @State private var presenting = false
+    #endif
+
     var body: some View {
-        NavigationLink { CloudSettings() } label: {
-            Label("iCloud", systemImage: "icloud")
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
+        #if os(tvOS)
+            Button { presenting = true } label: {
+                Label("iCloud", systemImage: "icloud").frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .fullScreenCover(isPresented: $presenting) {
+                NavigationStack { CloudSettings() }
+                    .preferredColorScheme(.dark)
+                    .background(Color.black.ignoresSafeArea())
+            }
+        #else
+            NavigationLink { CloudSettings() } label: {
+                Label("iCloud", systemImage: "icloud")
+            }
+        #endif
     }
 }
 
@@ -232,7 +246,7 @@ struct CloudSettings: View {
             let local = library.cloudSnapshot(profile, link: link)
             Section("Sources") {
                 if !local.matches.isEmpty {
-                    Button("Watch Now") { library.cloudWatch = UUID() }.buttonStyle(.borderedProminent)
+                    Button("Watch Now") { dismiss(); library.cloudWatch = UUID() }.buttonStyle(.borderedProminent)
                 }
                 ForEach(profile.connections, id: \.scope) { entry in
                     if let id = local.matches[entry.scope], let account = library.connections[id] {

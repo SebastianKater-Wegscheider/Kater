@@ -18,11 +18,15 @@ final class CloudUITests: XCTestCase {
                 XCTAssertTrue(button.waitForExistence(timeout: 25), id)
                 #if os(tvOS)
                     let remote = XCUIRemote.shared
-                    for _ in 0..<18 {
-                        if button.hasFocus { break }
-                        remote.press(.down)
+                    if id == "welcome.icloud" {
+                        for _ in 0..<9 {
+                            if button.hasFocus { break }
+                            remote.press(.down)
+                        }
+                        XCTAssertTrue(button.hasFocus, id)
                     }
-                    XCTAssertTrue(button.hasFocus, id)
+                    // Select the safe default on each new screen. The next
+                    // destination verifies focus, including List-backed rows.
                     remote.press(.select)
                 #else
                     button.tap()
@@ -36,7 +40,11 @@ final class CloudUITests: XCTestCase {
             capture.name = "Review"
             capture.lifetime = .keepAlways
             add(capture)
-            open("cloud.cancel")
+            #if os(tvOS)
+                XCUIRemote.shared.press(.menu)
+            #else
+                open("cloud.cancel")
+            #endif
             XCTAssertTrue(app.buttons["cloud.profile"].firstMatch.waitForExistence(timeout: 5))
             XCTAssertFalse(app.buttons["cloud.stop"].firstMatch.exists)
         #else

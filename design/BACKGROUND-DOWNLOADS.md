@@ -17,3 +17,19 @@ Frames 61–63 illustrate elapsed time outside Kater. There is no new in-app scr
 ## Native verification
 
 Review open. Simulator, hardware and viewer observations are recorded separately.
+
+### iPhone 17e simulator, iOS 27.2
+
+| Step | FigCraft | German app on English system |
+| --- | --- | --- |
+| Confirm a book | [05](previews/background-book.png) | [Before](native/travel-phone-confirm.png) · [after](native/background-phone-confirm.png) |
+| Pause before switching apps | 07 | [Paused](native/background-phone-paused.png) |
+| Return after completion | 61 → 64 → 39 → 08 | [Available offline](native/background-phone-saved.png) |
+
+With a fresh library and no audio playing, the test signed into the slow local Audiobookshelf fixture, opened the book, confirmed the size, paused and resumed. It pressed Home about one second after both requests started. The two files (1,920,044 bytes each) reached their full sizes on disk about 41 and 42 seconds after Home. The server received the final book revision check before reactivation about 71 seconds after Home. Returning showed the same title, chapter selection and listening position with the saved indicator. No second transfer or manual restart was needed.
+
+The native popover combines size and explanation in a single message. The German text wrapped without truncation at the default size. The system controls use the existing positions and the missing cover uses the standard placeholder. The subsequent test step to dismiss the deletion popover timed out after the saved state was verified. The test now waits for the button to become hittable and targets the system dismissal area.
+
+The iOS simulator build passed with localisation extraction (805 compiler keys, 131 dynamic keys). The Swift run on GitHub reported 257 core and eight player tests with 46 conditional skips. The dedicated loopback run exercised 18 core and one player test, including multi-range assembly, a server ignoring Range, following tracks, denial and cancellation. Loopback tests use an ephemeral session. The phone exercised the system background session.
+
+Physical screen lock, termination under memory pressure, hardware VoiceOver, an uncoached viewer, extended network interruption and live providers remain open. The new video wording shares the native dialog, but its rendering and an end-to-end Jellyfin transfer still need device comparison.

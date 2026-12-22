@@ -61,7 +61,12 @@ final class AudiobookUITests: XCTestCase {
         if cancel.exists && cancel.isHittable {
             tap(cancel)
         } else {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.15)).tap()
+            // A compact popover has a separate dismissal surface. Wait for
+            // presentation to finish before tapping outside the dialog.
+            let outside = app.otherElements["PopoverDismissRegion"].firstMatch
+            XCTAssertTrue(remove.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            let surface = outside.exists ? outside : app
+            surface.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
         }
         XCTAssertTrue(remove.waitForNonExistence(timeout: 10))
         XCTAssertTrue(available.exists)

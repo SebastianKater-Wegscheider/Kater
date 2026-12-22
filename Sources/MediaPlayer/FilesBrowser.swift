@@ -3,6 +3,7 @@ import MediaCore
 import SwiftUI
 import UniformTypeIdentifiers
 
+#if !KATER_IOS15
 private struct FileSearch: ViewModifier {
     let available: Bool
     @Binding var query: String
@@ -750,8 +751,13 @@ struct DownloadControls: View {
 
 #endif
 
-private struct IdentifyFile: View {
+#endif
+struct IdentifyFile: View {
+    #if KATER_IOS15
+    @EnvironmentObject private var library: Library
+    #else
     @Environment(Library.self) private var library
+    #endif
     @Environment(\.dismiss) private var dismiss
     let locationID: UUID
     let video: FileIndex.Video
@@ -826,7 +832,9 @@ private struct IdentifyFile: View {
                     }
                 }
             }
+            #if !KATER_IOS15
             .formStyle(.grouped)
+            #endif
             .navigationTitle("Identify File")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
         }
@@ -846,9 +854,15 @@ private struct IdentifyFile: View {
             }
             if !Task.isCancelled { results = []; selected = nil }
         }
+        #if KATER_IOS15
+        .onChange(of: kind) { _ in results = [] }
+        .onChange(of: language) { _ in results = [] }
+        .onChange(of: query) { _ in results = [] }
+        #else
         .onChange(of: kind) { results = [] }
         .onChange(of: language) { results = [] }
         .onChange(of: query) { results = [] }
+        #endif
         .onDisappear { work?.cancel(); token = "" }
         .confirmationDialog("Save this match on this device?", isPresented: Binding(
             get: { selected != nil }, set: { if !$0 { selected = nil } }), presenting: selected
@@ -895,6 +909,7 @@ private struct IdentifyFile: View {
     }
 }
 
+#if !KATER_IOS15
 private struct FilePoster: View {
     let location: FileLibrary
     let video: FileIndex.Video
@@ -915,3 +930,4 @@ private struct FilePoster: View {
         }
     }
 }
+#endif

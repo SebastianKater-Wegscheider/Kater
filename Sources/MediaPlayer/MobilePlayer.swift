@@ -4,6 +4,7 @@
     import MediaCore
     import SwiftUI
 
+    #if !KATER_IOS15
     /// One set of controls with one lifetime. No navigation bar or second
     /// language selector around the video, including after rotating the phone.
     struct MobilePlayer: View {
@@ -647,7 +648,9 @@
         }
     }
 
-    private struct VolumeSlider: UIViewRepresentable {
+    #endif
+
+    struct VolumeSlider: UIViewRepresentable {
         var centerTrack = false
 
         final class Control: MPVolumeView {
@@ -675,7 +678,7 @@
         }
     }
 
-    private struct ScreenReader: UIViewRepresentable {
+    struct ScreenReader: UIViewRepresentable {
         let update: @MainActor (UIScreen?) -> Void
         func makeUIView(context: Context) -> UIView { UIView() }
         func updateUIView(_ view: UIView, context: Context) {
@@ -685,6 +688,7 @@
         }
     }
 
+    #if !KATER_IOS15
     /// Only a completed drag commits a seek. VoiceOver has a separate path.
     private struct PlaybackSlider: UIViewRepresentable {
         let value: Double
@@ -763,4 +767,5 @@
             slider.commit = nil
         }
     }
+    #endif
 #endif

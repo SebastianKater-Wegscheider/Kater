@@ -19,7 +19,7 @@ struct TouchRoot: View {
         let language = MediaLanguage(language: metadata.isEmpty ? app : metadata, originalTitles: originals)
         Group {
             if !library.restored && !library.selectingProfile {
-                ProgressView()
+                Color.black.ignoresSafeArea()
             } else if library.selectingProfile {
                 NavigationView { TouchProfiles(locked: true) }.navigationViewStyle(.stack)
             } else {
@@ -28,6 +28,7 @@ struct TouchRoot: View {
                     .environmentObject(library.listening)
             }
         }
+        .overlay { KaterLaunch(ready: library.restored || library.selectingProfile) }
         .onAppear { library.configure(language) }
         .onChange(of: language) { library.configure($0) }
         .onReceive(playback.$choice.map { $0 != nil }.removeDuplicates()) { movie = $0 }
@@ -76,7 +77,7 @@ private struct TouchTabs: View {
                 .toolbar {
                     NavigationLink(destination: TouchSettings()) {
                         Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly)
-                    }
+                    }.accessibilityIdentifier("touch.settings")
                 }
         }
         .navigationViewStyle(.stack)
@@ -122,6 +123,8 @@ func touchMessage(_ error: Error) -> String {
 private struct TouchHome: View {
     @EnvironmentObject private var library: Library
 
+    @AppStorage("browse.rows") private var order = ""
+
     var body: some View {
         List {
             if !library.failures.isEmpty || library.listening.catalogueIssue != nil {
@@ -142,18 +145,32 @@ private struct TouchHome: View {
                     }
                 }
             }
-            let watching = library.continueWatching
-            if !watching.isEmpty {
-                Section("Continue Watching") {
-                    ForEach(watching.prefix(8)) { TouchFilmLink(film: $0) }
+            if let first = library.featuredFilm {
+                let pool = library.discovery.recommendations + library.catalogue.recentlyAdded
+                let alternatives = library.unique(pool).lazy.filter {
+                    $0.itemID != first.titleItemID && !library.isDismissed($0.suggested)
                 }
+                TouchHighlights(films: [first] + alternatives.prefix(4).map(\.suggested))
             }
-            TouchContinueBooks()
-            let favourites = library.favourites
-            let channels = favourites.isEmpty ? library.channels : favourites
-            if !channels.isEmpty {
-                Section("Live TV") {
-                    ForEach(channels.prefix(3)) { TouchChannel(channel: $0, order: channels) }
+            ForEach(ShelfRow.ordered(order, listening: library.hasListening)) { row in
+                switch row {
+                case .resume: shelf(row, library.continueWatching)
+                case .listening: TouchContinueBooks()
+                case .next: shelf(row, library.nextUp)
+                case .live:
+                    let favourites = library.favourites
+                    let channels = favourites.isEmpty ? library.channels : favourites
+                    if !channels.isEmpty {
+                        Section(favourites.isEmpty ? "Live TV" : "Favourite Channels") {
+                            ForEach(channels.prefix(3)) { TouchChannel(channel: $0, order: channels) }
+                        }
+                    }
+                case .saved: shelf(row, library.watchlist.map(\.suggested))
+                case .picks: shelf(row, library.unique(library.discovery.recommendations).map(\.suggested))
+                case .movies: shelf(row, library.unique(library.discovery.movies).map(\.suggested))
+                case .shows: shelf(row, library.unique(library.discovery.shows).map(\.suggested))
+                case .episodes: shelf(row, library.discovery.episodes)
+                case .history: shelf(row, library.recentlyWatched)
                 }
             }
             Section {
@@ -161,11 +178,69 @@ private struct TouchHome: View {
                 NavigationLink("Files and folders", destination: TouchFiles())
                 NavigationLink("Sources", destination: TouchSources())
             }
-            let recent = library.catalogue.recentlyAdded
-            if !recent.isEmpty {
-                Section("Recently Added") { ForEach(recent.prefix(12)) { TouchFilmLink(film: $0.suggested) } }
-            }
         }.refreshable { await library.refreshServers() }
+    }
+
+    @ViewBuilder private func shelf(_ row: ShelfRow, _ films: [Film]) -> some View {
+        if !films.isEmpty {
+            Section(LocalizedStringKey(row.title)) {
+                ForEach(films.prefix(3)) { TouchFilmLink(film: $0) }
+                if films.count > 3 {
+                    NavigationLink("Show All") {
+                        List(films) { TouchFilmLink(film: $0) }.navigationTitle(LocalizedStringKey(row.title))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct TouchHighlights: View {
+    @EnvironmentObject private var library: Library
+    @EnvironmentObject private var playback: Playback
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var type
+    @AppStorage("browse.rotate") private var rotate = true
+    @State private var offset = 0
+    @State private var manual = false
+    let films: [Film]
+
+    var body: some View {
+        let index = offset % films.count
+        let current = films[index]
+        let automatic = rotate && !manual && !voiceOver && !reduceMotion && phase == .active
+            && type <= .large && playback.choice == nil && films.count > 1
+        VStack(alignment: .leading, spacing: 8) {
+            TouchFilmLink(film: current)
+            HStack {
+                if let account = library.account(for: current) {
+                    Button { playback.play(.film(current, account)) } label: {
+                        Label(current.hasProgress ? "Resume" : "Play", systemImage: "play.fill")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }.buttonStyle(.borderedProminent)
+                }
+                if films.count > 1 {
+                    TouchIcon(name: "chevron.left", label: "Previous highlight") {
+                        manual = true
+                        offset = (index + films.count - 1) % films.count
+                    }
+                    TouchIcon(name: "chevron.right", label: "Next highlight") {
+                        manual = true
+                        offset = (index + 1) % films.count
+                    }
+                }
+            }.buttonStyle(.borderless)
+        }
+        .onChange(of: films.first?.id) { _ in manual = false; offset = 0 }
+        .task(id: automatic ? films.count : 0) {
+            guard automatic else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 8_000_000_000) } catch { return }
+                offset = (offset + 1) % films.count
+            }
+        }
     }
 }
 
@@ -176,14 +251,24 @@ private struct TouchLibrary: View {
         List {
             Section {
                 NavigationLink("Watchlist") { TouchCollection(titles: library.watchlist).navigationTitle("Watchlist") }
-                NavigationLink("Movies") { TouchCollection(titles: library.catalogue.movies).navigationTitle("Movies") }
-                NavigationLink("Series") { TouchCollection(titles: library.catalogue.shows).navigationTitle("Series") }
+                QueueButton()
+                NavigationLink("Movies") { TouchCatalogue(series: false) }
+                    .accessibilityIdentifier("touch.movies")
+                NavigationLink("Series") { TouchCatalogue(series: true) }
                 NavigationLink("Audiobooks") { TouchBooks() }
                 NavigationLink("Files and folders") { TouchFiles() }
                 NavigationLink("Downloads") { TouchDownloads() }
             }
+            let collections = library.folders + library.boxSets
+            if !collections.isEmpty {
+                Section("Collections") {
+                    ForEach(collections) { folder in
+                        NavigationLink(folder.name) { TouchServerFolder(folder: folder) }
+                    }
+                }
+            }
             Section("Sources") {
-                ForEach(library.ordered.filter { $0.source.isMediaServer }) { account in
+                ForEach(library.visibleServers) { account in
                     NavigationLink {
                         TouchCollection(titles: (library.catalogue.movies + library.catalogue.shows)
                             .filter { account.owns($0.artwork.id) }).navigationTitle(account.label)
@@ -195,7 +280,7 @@ private struct TouchLibrary: View {
     }
 }
 
-private struct TouchCollection: View {
+struct TouchCollection: View {
     let titles: [Catalogue.Title]
     @State private var filter = ""
     var body: some View {
@@ -204,36 +289,6 @@ private struct TouchCollection: View {
             if matches.isEmpty { Text("No results") }
             ForEach(matches) { TouchFilmLink(film: $0.suggested) }
         }.searchable(text: $filter)
-    }
-}
-
-private struct TouchSearch: View {
-    @EnvironmentObject private var library: Library
-    @State private var query = ""
-
-    var body: some View {
-        List {
-            if query.isEmpty { Text("Search your library") }
-            else {
-                let catalogue = library.catalogue
-                let titles = (catalogue.movies + catalogue.shows).filter { $0.name.localizedStandardContains(query) }
-                let books = library.matchingBooks(query).books
-                let channels = library.channels.filter { $0.name.localizedStandardContains(query) }
-                let folders = library.fileLibraries.filter { folder in
-                    folder.index.videos.contains { $0.title.localizedStandardContains(query) }
-                }
-                if titles.isEmpty && books.isEmpty && channels.isEmpty && folders.isEmpty {
-                    Text("No results")
-                    Button("Clear search") { query = "" }
-                }
-                ForEach(titles) { TouchFilmLink(film: $0.suggested) }
-                ForEach(books) { TouchBookLink(book: $0) }
-                ForEach(channels) { TouchChannel(channel: $0, order: channels) }
-                ForEach(folders) { folder in
-                    NavigationLink(folder.name) { TouchFolder(folder: folder, query: query) }
-                }
-            }
-        }.searchable(text: $query)
     }
 }
 

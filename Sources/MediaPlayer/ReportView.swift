@@ -72,8 +72,16 @@ extension Playback {
 
 #if os(iOS) || os(tvOS)
     struct ReportButton: View {
+        #if KATER_IOS15
+        @EnvironmentObject private var playback: Playback
+        #else
         @Environment(Playback.self) private var playback
+        #endif
+        #if KATER_IOS15
+        @EnvironmentObject private var library: Library
+        #else
         @Environment(Library.self) private var library
+        #endif
         @State private var displayed: Snapshot?
 
         private struct Snapshot: Identifiable {
@@ -126,7 +134,11 @@ extension Playback {
                                 Label(
                                     copied ? "Copied" : "Copy Report", systemImage: copied ? "checkmark" : "doc.on.doc")
                             }
+                            #if KATER_IOS15
+                            .buttonStyle(.borderedProminent)
+                            #else
                             .buttonStyle(.glassProminent)
+                            #endif
                         #else
                             Button("Done") { dismiss() }
                         #endif

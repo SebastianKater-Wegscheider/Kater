@@ -1,5 +1,7 @@
 import Foundation
-#if !KATER_IOS15
+#if KATER_IOS15
+import Combine
+#else
 import Observation
 #endif
 
@@ -20,17 +22,47 @@ public final class SubtitleSession {
     public let direct: Bool
     private var closed = false
     private var runID = UUID()
+    #if KATER_IOS15
+    @Published
+    #endif
     private var work: Task<Void, Never>?
     private var writes: Task<Void, Never>?
+    #if KATER_IOS15
+    @Published
+    #endif
     private var access: SubtitleAccess?
     private var hash: String?
+    #if KATER_IOS15
+    @Published
+    #endif
     public private(set) var results: [SubtitleOption] = []
+    #if KATER_IOS15
+    @Published
+    #endif
     public private(set) var preview: SubtitleDownload?
+    #if KATER_IOS15
+    @Published
+    #endif
     public private(set) var saved: SubtitleDownload?
+    #if KATER_IOS15
+    @Published
+    #endif
     public private(set) var active: Captions?
+    #if KATER_IOS15
+    @Published
+    #endif
     public private(set) var removed = false
+    #if KATER_IOS15
+    @Published
+    #endif
     public private(set) var remaining: Int?
+    #if KATER_IOS15
+    @Published
+    #endif
     public private(set) var message: String?
+    #if KATER_IOS15
+    @Published
+    #endif
     public private(set) var settingsRevision = 0
     public var working: Bool { work != nil }
     public var language: String { access?.language ?? "en" }
@@ -298,3 +330,7 @@ public final class SubtitleSession {
         await writes?.value
     }
 }
+
+#if KATER_IOS15
+extension SubtitleSession: ObservableObject {}
+#endif

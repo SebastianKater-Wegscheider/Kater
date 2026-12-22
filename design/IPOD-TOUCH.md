@@ -70,3 +70,34 @@ The live controls use channel changes in place of movie seeks. This landscape pa
 ## Scope and evidence still needed
 
 The proposed target uses the iPhone device family, which also includes iPod touch. Existing modern iPhone, iPad, Mac and Apple TV screens keep their native controls. CarPlay has no iPod setup path. No change to distribution is planned here. Native comparison remains open beyond setup, the TV-only Home, guide and live playback samples. Advanced library personalization, Trakt and TMDB workflows, provider-specific playback options, subtitle tools, queue management, Picture in Picture, handoff and system integrations need a full parity review. App Intents are unavailable on iOS 15. Exercise portrait and landscape, long provider labels, large text, light and dark appearance, contrast, VoiceOver, Reduce Motion, German with English system language and the reverse. Repeat on a physical seventh-generation iPod including headphones, lock-screen controls, battery and memory pressure. Verify modern devices separately. No independent viewer observation or first wrong turn is available yet.
+
+## Second compact walkthrough
+
+The new editable file is `design/iPod parity.figcraft`. The starting app at 45f1451 has the [guide](native/ipod-guide.png), [player](native/ipod-player.png) and [Home](native/ipod-home.png) above. Several actions from the current iPhone title menu, playback settings, channel manager and file browser have no compact destination. Preserve the existing welcome screen and the real Kater mark. Reuse shared actions and preferences. Keep lists vertically scrollable with the primary action before metadata. Avoid nested sheets when an action changes the playing item.
+
+The second walkthrough ran before the UI changes. All 84 frames, 376 links and return paths passed the strict FigCraft check. Present opened both ends of 277 distinct transitions from eight flows. The original P00, P16, P21 and P30 starts remain. The added starts are below. Both Apple libraries resolve. Use native lists, menus, confirmation dialogs and navigation on the four-inch display. The player retains its own controls so that live and file playback share one transport across decoders.
+
+| Start | Viewer task and expected return |
+| --- | --- |
+| P47 from P17 | Queue a film next, reorder, shuffle and play. Cancel P50 and check the same order. Confirm and return via P74. Correct a match at P51, filter P52 and manage P53 without deleting media. |
+| P56 from P20 | Adjust captions and timing, open playback information, change chapters or use Picture in Picture when supported. Return to the same selection and position. Pause or cancel P61 before automatic advance. Handle missing tracks at P77 and failed alignment at P76. |
+| P63 from P04 | Reorder Home, change search scope and hide spoilers. Connect Trakt, cancel sign-in or unlink with confirmation. Search TMDB for a local file, recover from no matches and remove only the mapping. |
+| P70 from P30 | Filter groups and favourites, edit or cancel a group, move to the previous channel, inspect timing and return to the guide. P73 adds a second stream only when the playback engine supports it. |
+
+| Queue | Library | Playback | Settings | Channels |
+| --- | --- | --- | --- | --- |
+| ![Queue](previews/ipod-P48.png) | ![Filters](previews/ipod-P52.png) | ![Options](previews/ipod-P56.png) | ![Preferences](previews/ipod-P63.png) | ![Groups](previews/ipod-P70.png) |
+
+These are navigation sketches for the iOS 15 development app. The iPhone, iPad, Mac and Apple TV interfaces already offer their own platform controls. No new CarPlay route is involved. Keep the native review open for each path until exercised.
+
+### Transport and recovery review
+
+A further Present pass in the same file covered the interaction details. There are now 96 reachable frames, 437 links, 12 starts and 316 distinct transitions. P84 lists gestures on P18 and P34. Keep buttons as alternatives, preserve the current item on rotate, release temporary speed when a gesture ends and leave an explicit unlock control at P86. Avoid routing system volume through the media engine. In P87–89, use the same station order for buttons, gestures, replay and alternate streams. In P90–92, cancellation must preserve the file, the selected sidecar and the last position. P93 should preserve server series order and the actual chapter across minimisation.
+
+| [Player](native/ipod-player.png) actions | Guide options | File actions | Series |
+| --- | --- | --- | --- |
+| ![Gestures](previews/ipod-P84.png) | ![Broadcast](previews/ipod-P87.png) | ![Files](previews/ipod-P90.png) | ![Episodes](previews/ipod-P93.png) |
+
+### Launch review
+
+On 45f1451 the compact restore branch displayed only a progress indicator. Restore the exact existing [Kater launch sequence](STARTUP.md) before the viewer reaches P00, P10 or P16. The original editable `Kater Launch.figcraft` iPhone flow passed a separate Present run through all 16 frames and their linked destinations (81 endpoints including starts). Check 00, 01, 02, 03, 12 and 13, the 11/14/15 loop and the still mark with Reduce Motion. Use the same SwiftUI paths, 160-point artboard and timings. Keep restore work concurrent with the entrance. A tab change must preserve the open selection without another entrance.

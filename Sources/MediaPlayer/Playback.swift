@@ -409,9 +409,21 @@ final class Playback {
             controller.player = nil
         }
     #endif
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var secondPlayer: AVPlayer?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var secondChannel: Channel?
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var secondAudio = false
+    #if KATER_IOS15
+    @Published
+    #endif
     private(set) var multiviewIssue: String?
     private var secondTask: Task<Void, Never>?
     private var priorMute = false
@@ -566,6 +578,9 @@ final class Playback {
     #else
     @ObservationIgnored private var skipped = SegmentSkips()
     #endif
+    #if KATER_IOS15
+    @Published
+    #endif
     var queue = PlaybackQueue()
     private var playingFromQueue = false
     private var completedCredits = false
@@ -580,6 +595,9 @@ final class Playback {
             let finish: (Bool) -> Void
         }
         private var handoff: EpisodeHandoff?
+    #endif
+    #if KATER_IOS15
+    @Published
     #endif
     private(set) var run = ViewingRun()
     #if KATER_IOS15

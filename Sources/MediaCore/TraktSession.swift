@@ -1,5 +1,7 @@
 import Foundation
-#if !KATER_IOS15
+#if KATER_IOS15
+import Combine
+#else
 import Observation
 #endif
 
@@ -35,9 +37,15 @@ struct TraktRecord: Codable, Sendable {
 public final class TraktSession {
     private let vault: Vault
     private let client: TraktClient
+    #if KATER_IOS15
+    @Published
+    #endif
     private var record: TraktRecord?
     private var generation = UUID()
     private var stopped = false
+    #if KATER_IOS15
+    @Published
+    #endif
     private var worker: Task<Void, Never>?
     private var writes: Task<Void, Error>?
     private var resolved = [TraktTitle: Int]()
@@ -45,18 +53,42 @@ public final class TraktSession {
     private var clearedThrough: Date?
     private var lastWrite: ContinuousClock.Instant?
     private var lastPlayback: (id: UUID, paused: Bool, percent: Double)?
+    #if KATER_IOS15
+    @Published
+    #endif
     public private(set) var code: TraktCode?
     // Keep retry intervals structured so a view can format them in the chosen app language.
+    #if KATER_IOS15
+    @Published
+    #endif
     public private(set) var issue: TraktIssue?
+    #if KATER_IOS15
+    @Published
+    #endif
     private var detail: String?
     public private(set) var message: String? {
         get { issue?.localizedDescription ?? detail }
         set { issue = nil; detail = newValue }
     }
+    #if KATER_IOS15
+    @Published
+    #endif
     public private(set) var activity: [TraktActivity] = []
+    #if KATER_IOS15
+    @Published
+    #endif
     public private(set) var selectedList: TraktList?
+    #if KATER_IOS15
+    @Published
+    #endif
     public private(set) var page = 1
+    #if KATER_IOS15
+    @Published
+    #endif
     public private(set) var reading = false
+    #if KATER_IOS15
+    @Published
+    #endif
     public private(set) var disconnecting = false
     public var linked: Bool { record != nil }
     public var working: Bool { worker != nil || disconnecting }
@@ -394,3 +426,7 @@ public final class TraktSession {
         await flush()
     }
 }
+
+#if KATER_IOS15
+extension TraktSession: ObservableObject {}
+#endif

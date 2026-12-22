@@ -22,7 +22,11 @@ struct StationMark: View {
                 Image(decorative: artwork, scale: 2).resizable().scaledToFit().padding(3)
             } else {
                 Text(monogram)
+                    #if KATER_IOS15
+                    .font(.system(.headline, design: .rounded).bold()).foregroundStyle(.primary.opacity(0.78))
+                    #else
                     .font(.system(.headline, design: .rounded, weight: .bold)).foregroundStyle(.primary.opacity(0.78))
+                    #endif
                     .lineLimit(1).minimumScaleFactor(0.6)
             }
         }

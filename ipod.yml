@@ -30,6 +30,20 @@ targets:
       - Sources/MediaPlayer/Playback.swift
       - Sources/MediaPlayer/SystemPlayback.swift
       - Sources/MediaPlayer/Languages.swift
+      - Sources/MediaPlayer/Personalization.swift
+      - Sources/MediaPlayer/ViewingControls.swift
+      - Sources/MediaPlayer/Watching.swift
+      - Sources/MediaPlayer/LiveGroups.swift
+      - Sources/MediaPlayer/PlaybackDetails.swift
+      - Sources/MediaPlayer/ReportView.swift
+      - Sources/MediaPlayer/TraktView.swift
+      - Sources/MediaPlayer/FilesBrowser.swift
+      - Sources/MediaPlayer/CatalogueView.swift
+      - Sources/MediaPlayer/MobileVideo.swift
+      - Sources/MediaPlayer/MobilePlayer.swift
+      - Sources/MediaPlayer/StationMark.swift
+      - Sources/MediaPlayer/PlayerBrowser.swift
+      - Sources/MediaPlayer/KaterLaunch.swift
       - Sources/MediaPlayer/Localizable.xcstrings
       - Config/InfoPlist.xcstrings
       - Config/PrivacyInfo.xcprivacy

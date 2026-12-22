@@ -31,41 +31,74 @@ struct TouchMovie: View {
     @EnvironmentObject private var playback: Playback
     @EnvironmentObject private var library: Library
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.verticalSizeClass) private var sizeClass
+    private var wideScreen: Bool { sizeClass == .compact }
+    @StateObject private var picture = MobilePicture()
+    @AppStorage("caption.position") private var captionPosition = "bottom"
+    @State private var fill = false
     @State private var visible = true
-    @State private var settings = false
+    @State private var panel: TouchPanel?
+    @GestureState private var holding = false
+    @State private var locked = false
+    @State private var screen: UIScreen?
+    @State private var brightness: CGFloat?
     @State private var interaction = 0
 
     var body: some View {
         GeometryReader { area in
             let wide = area.size.width > area.size.height
-            let show = !wide || visible || voiceOver || playback.paused || !playback.ready
+            let show = !locked && (!wide || visible || voiceOver || playback.paused || !playback.ready)
+            let top = captionPosition == "top"
             ZStack {
                 Color.black.ignoresSafeArea()
-                VStack(spacing: 0) {
-                    if !wide { header }
-                    video
-                        .frame(maxWidth: .infinity, maxHeight: wide ? .infinity : area.size.width * 9 / 16)
-                        .overlay(alignment: .bottom) {
-                            if let text = playback.displayedCaption, !text.isEmpty {
-                                Text(verbatim: text).font(.body.bold()).multilineTextAlignment(.center)
-                                    .padding(4).background(Color.black.opacity(0.85)).cornerRadius(4)
-                                    .padding(.horizontal, 8).padding(.bottom, wide && show ? 110 : 6)
+                if let next = playback.nextEpisode {
+                    ScrollView {
+                        TouchNext(film: next, credits: false)
+                            .frame(minHeight: area.size.height)
+                    }
+                } else {
+                    VStack(spacing: 0) {
+                        if !wide && !locked { header }
+                        videoArea
+                            .frame(maxWidth: .infinity, maxHeight: wide ? .infinity : area.size.width * 9 / 16)
+                            .clipped()
+                            .overlay(alignment: top ? .top : .bottom) {
+                                if let text = playback.displayedCaption, !text.isEmpty {
+                                    StyledCaption(text: text)
+                                        .padding(.horizontal, 8)
+                                        .padding(.top, top && wide && show ? 50 : 6)
+                                        .padding(.bottom, wide && show ? 116 : captionPosition == "raised" ? 32 : 6)
+                                }
+                            }
+                            .overlay { gestures(wide: wide) }
+                        if !wide && !locked {
+                            ScrollView { controls }
+                        }
+                    }
+                    if locked {
+                        VStack {
+                            HStack {
+                                Spacer()
+                                TouchIcon(name: "lock.open", label: "Unlock Controls") { unlock() }
+                                    .background(Color.black.opacity(0.82), in: Circle())
+                            }
+                            Spacer()
+                        }.padding(8)
+                    } else if wide && show {
+                        VStack(spacing: 0) {
+                            header.background(Color.black.opacity(0.78))
+                            Spacer(minLength: 0)
+                            if playback.ready && playback.creditsNext == nil && playback.multiviewIssue == nil
+                                && playback.fallback == nil {
+                                controls.background(Color.black.opacity(0.8))
+                            } else {
+                                ScrollView { controls }.background(Color.black.opacity(0.8))
                             }
                         }
-                        .contentShape(Rectangle())
-                        .onTapGesture { visible.toggle(); interaction += 1 }
-                    if !wide {
-                        ScrollView { controls }
-                    }
-                }
-                if wide && show {
-                    VStack(spacing: 0) {
-                        header.background(Color.black.opacity(0.78))
-                        Spacer(minLength: 0)
-                        if playback.ready {
-                            controls.background(Color.black.opacity(0.8))
-                        } else {
-                            ScrollView { controls }.background(Color.black.opacity(0.8))
+                    } else if wide && (playback.creditsNext != nil || playback.skipMarker != nil) {
+                        VStack {
+                            Spacer()
+                            advancement.padding(6).background(Color.black.opacity(0.8))
                         }
                     }
                 }
@@ -73,38 +106,143 @@ struct TouchMovie: View {
         }
         .foregroundColor(.white)
         .preferredColorScheme(.dark)
-        .statusBar(hidden: !visible)
+        .statusBar(hidden: wideScreen && !visible)
         .interactiveDismissDisabled()
-        .onChange(of: playback.ready) { _ in interaction += 1 }
+        .accessibilityAction(.escape) {
+            if locked { unlock() } else { playback.leavePlayer() }
+        }
+        .onChange(of: wideScreen) { _ in visible = true; interaction += 1 }
+        .onChange(of: holding) { playback.holdForDoubleSpeed($0 && !locked) }
+        .onChange(of: playback.ready) { ready in
+            if !ready { locked = false }
+            interaction += 1
+        }
         .onChange(of: playback.paused) { _ in visible = true; interaction += 1 }
         .task(id: interaction) {
             guard playback.ready, !playback.paused, !voiceOver else { return }
             do { try await Task.sleep(nanoseconds: 4_000_000_000) } catch { return }
             visible = false
         }
-        .sheet(isPresented: $settings) { TouchMovieOptions().touchReviewSize() }
+        .onChange(of: playback.nextEpisode?.id) { _ in panel = nil }
+        .onChange(of: playback.startedAt) { _ in
+            panel = nil
+            visible = true
+            locked = false
+            interaction += 1
+        }
+        .sheet(item: $panel) { item in
+            switch item {
+            case .settings: TouchMovieOptions(fill: $fill).touchReviewSize()
+            case .info: PlaybackDetails()
+            case .browse: PlayerBrowser()
+            case .queue: ViewingSheet(panel: .queue)
+            }
+        }
     }
 
-    @ViewBuilder private var video: some View {
-        if let mpv = playback.mpv { mpv.video(fill: false) }
-        else { TouchVideo(player: playback.player) }
+    private func unlock() {
+        locked = false
+        visible = true
+        interaction += 1
+    }
+
+    private func gestures(wide: Bool) -> some View {
+        GeometryReader { area in
+            HStack(spacing: 0) {
+                ForEach(-1...1, id: \.self) { side in
+                    Color.clear.contentShape(Rectangle())
+                        .onTapGesture(count: 2) {
+                            if playback.ticket != nil && side != 0 { playback.seek(Double(side * 10)) }
+                            else { fill.toggle() }
+                            interaction += 1
+                        }
+                        .onTapGesture {
+                            if wide { visible.toggle(); interaction += 1 }
+                        }
+                }
+            }
+            .background(ScreenReader { if screen !== $0 { screen = $0 } })
+            .simultaneousGesture(MagnificationGesture().onEnded { fill = $0 > 1 })
+            .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).sequenced(before: DragGesture(minimumDistance: 0))
+                .updating($holding) { value, state, _ in
+                    if case .second(true, _) = value { state = true }
+                })
+            .simultaneousGesture(DragGesture(minimumDistance: 18).onChanged { drag in
+                guard let screen, drag.startLocation.x < area.size.width * 0.2,
+                      abs(drag.translation.height) > abs(drag.translation.width) else { return }
+                if brightness == nil { brightness = screen.brightness }
+                let delta = drag.translation.height / max(1, area.size.height)
+                screen.brightness = min(1, max(0.03, (brightness ?? screen.brightness) - delta))
+            }.onEnded { drag in
+                brightness = nil
+                guard playback.canStep, !voiceOver,
+                      let direction = ChannelSwipe(startX: drag.startLocation.x, width: area.size.width,
+                          horizontal: drag.translation.width, vertical: drag.translation.height) else { return }
+                playback.step(forward: direction == .next, in: library)
+                visible = true
+                interaction += 1
+            })
+            .accessibilityHidden(true)
+            if holding && playback.ticket != nil {
+                Text(verbatim: "2×").padding(8).background(Color.black.opacity(0.8))
+            }
+        }.allowsHitTesting(!locked)
+    }
+
+    @ViewBuilder private var videoArea: some View {
+        if let second = playback.secondPlayer {
+            HStack(spacing: 2) {
+                MobileVideo(picture: picture, fill: false)
+                    .overlay(Rectangle().stroke(playback.secondAudio ? Color.clear : .accentColor, lineWidth: 3))
+                TouchVideo(player: second)
+                    .overlay(Rectangle().stroke(playback.secondAudio ? Color.accentColor : .clear, lineWidth: 3))
+            }
+        } else if let mpv = playback.mpv { mpv.video(fill: fill) }
+        else { MobileVideo(picture: picture, fill: fill) }
+    }
+
+    @ViewBuilder private var advancement: some View {
+        if let marker = playback.skipMarker {
+            Button(marker.skipLabel) { playback.skip(marker) }.frame(minHeight: 44)
+        } else if let next = playback.creditsNext, !playback.run.cancelled {
+            TouchNext(film: next, credits: true)
+        } else if playback.canPlayNext {
+            Button("Next Episode") { playback.playNextNow() }.frame(minHeight: 44)
+        }
     }
 
     private var header: some View {
         HStack {
-            TouchIcon(name: "chevron.down", label: "Close") { playback.stop() }
+            TouchIcon(name: "chevron.down", label: "Close") { playback.leavePlayer() }
             Text(verbatim: playback.displayedChannel?.name ?? playback.choice?.title ?? "")
                 .font(.headline).lineLimit(1).frame(maxWidth: .infinity)
-            TouchIcon(name: "ellipsis.circle", label: "Playback") { settings = true }.disabled(!playback.ready)
+            Menu {
+                Button("Playback") { panel = .settings }
+                Button("Lock Controls") { locked = true }
+                Button("Playback Info") { panel = .info }
+                if playback.choice?.isLive == true {
+                    Button("Channels") { panel = .browse }
+                    if playback.previousChannelID != nil {
+                        Button("Last Channel") { playback.returnToPrevious(in: library) }
+                    }
+                } else if let ticket = playback.ticket {
+                    if ticket.item.isEpisode { Button("Episodes") { panel = .browse } }
+                    Button("Play Queue") { panel = .queue }
+                }
+                if playback.mpv?.canStartPiP ?? picture.possible {
+                    Button("Picture in Picture") {
+                        if let mpv = playback.mpv { mpv.startPiP() } else { picture.begin() }
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle").font(.title2).frame(width: 44, height: 44)
+            }.accessibilityLabel("More").accessibilityIdentifier("touch.options").disabled(!playback.ready)
         }.padding(.horizontal, 6)
     }
 
     @ViewBuilder private var controls: some View {
         if let choice = playback.versionChoice {
-            ForEach(choice.versions) { version in
-                Button(version.name ?? version.container) { playback.chooseVersion(version, at: choice.position) }
-                    .disabled(version.route == nil).frame(minHeight: 44)
-            }
+            VersionButtons(versions: choice.versions, close: {})
         } else if let choice = playback.audioChoice {
             ForEach(choice.tracks) { track in
                 Button(track.label) { playback.chooseAudio(track) }.frame(minHeight: 44)
@@ -112,7 +250,9 @@ struct TouchMovie: View {
         } else if let issue = playback.issue {
             VStack {
                 Text(verbatim: touchMessage(issue))
-                Button("Retry") { playback.retry() }.buttonStyle(.borderedProminent)
+                Button { playback.retry() } label: {
+                    Text("Retry").frame(minWidth: 44, minHeight: 44)
+                }.buttonStyle(.borderedProminent)
             }.padding()
         } else if playback.ready {
             let live = playback.choice?.isLive == true
@@ -142,10 +282,17 @@ struct TouchMovie: View {
                         interaction += 1
                     }.disabled(live && !playback.canStep)
                 }
-                if let marker = playback.skipMarker {
-                    Button("Skip") { playback.skip(marker) }.frame(minHeight: 44)
-                } else if playback.canPlayNext {
-                    Button("Next Episode") { playback.playNextNow() }.frame(minHeight: 44)
+                advancement
+                if let message = playback.multiviewIssue ?? playback.fallback {
+                    Text(LocalizedStringKey(message)).font(.footnote)
+                }
+                if !live { FinishTime() }
+                if !wideScreen {
+                    HStack {
+                        Image(systemName: "speaker.fill").accessibilityHidden(true)
+                        VolumeSlider(centerTrack: true).frame(height: 44)
+                        Image(systemName: "speaker.wave.3.fill").accessibilityHidden(true)
+                    }
                 }
             }.padding(.horizontal, 18).padding(.vertical, 6)
         } else { ProgressView().padding() }
@@ -191,19 +338,79 @@ struct TouchTimeline: View {
     }
 }
 
+private enum TouchPanel: String, Identifiable {
+    case settings, info, browse, queue
+    var id: String { rawValue }
+}
+
+private struct TouchNext: View {
+    @EnvironmentObject private var playback: Playback
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    let film: Film
+    let credits: Bool
+
+    var body: some View {
+        let automatic = ViewingPreferences.autoplayEnabled && !playback.run.cancelled
+            && !playback.confirmNext && !playback.stopAfterItem && !voiceOver
+        let running = automatic && phase == .active && (!credits || !playback.paused)
+        let remaining = playback.run.remaining ?? playback.countdownSeconds
+        VStack(spacing: 8) {
+            if !credits {
+                Text("Up Next").font(.headline)
+                Text(verbatim: film.name).font(.title2.bold()).lineLimit(2)
+                Text(verbatim: film.subtitle).lineLimit(2)
+            }
+            Button {
+                playback.advance()
+            } label: {
+                let manual: LocalizedStringKey = film.isEpisode ? "Play Next Episode" : "Play Next"
+                Text(automatic && remaining > 0 ? "Play Next in \(remaining)" : manual)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }.buttonStyle(.borderedProminent).accessibilityIdentifier("next.play")
+            if automatic {
+                Button("Cancel Autoplay") { playback.cancelAutoplay() }.frame(minHeight: 44)
+            }
+            if !credits { Button("Close") { playback.stop() }.frame(minHeight: 44) }
+        }
+        .padding(.horizontal, 12)
+        .task(id: running ? film.id : nil) {
+            guard running else { return }
+            if remaining == 0 && !credits { playback.tickAutoplay(for: film.id); return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
+                playback.tickAutoplay(for: film.id)
+                if playback.run.remaining == 0 { return }
+            }
+        }
+    }
+}
+
 private struct TouchMovieOptions: View {
+    @Binding var fill: Bool
     @EnvironmentObject private var playback: Playback
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationView {
             List {
+                Section {
+                    Toggle("Fill Screen", isOn: $fill)
+                    VolumeSlider(centerTrack: true).frame(minHeight: 44)
+                    HStack {
+                        Text("AirPlay")
+                        Spacer()
+                        VideoRoutes().frame(width: 44, height: 44)
+                    }
+                    NavigationLink("Playback Settings") { PlaybackSettings() }
+                    ReportButton()
+                }
                 if let ticket = playback.ticket {
                     Section("Audio") {
                         ForEach(ticket.audio) { track in
                             option(track.label, selected: ticket.audioIndex == track.id) {
                                 playback.changeTracks(audio: track.id, captions: ticket.captionIndex)
-                            }
+                            }.disabled(!ticket.playsOriginalAudio(track) && !ViewingPreferences.policy.allowsConversion)
                         }
                     }
                     Section("Subtitles") {
@@ -224,14 +431,19 @@ private struct TouchMovieOptions: View {
                     }
                     if ticket.versions.count > 1 {
                         Section("Version") {
-                            ForEach(ticket.versions) { version in
-                                option(version.name ?? version.container, selected: ticket.mediaSource == version.id) {
-                                    playback.chooseVersion(version, at: playback.position)
-                                }.disabled(version.route == nil)
-                            }
+                            VersionButtons(versions: ticket.versions) { dismiss() }
                         }
                     }
                     TouchRate(speed: Float(playback.speed), change: { playback.setSpeed($0) })
+                }
+                if playback.canAdjustLiveAudio {
+                    Section("Audio timing") {
+                        Stepper(value: Binding(get: { playback.audioDelayMS }, set: playback.setAudioDelay),
+                                in: -LiveTiming.limit...LiveTiming.limit, step: LiveTiming.step) {
+                            Text(verbatim: "\(playback.audioDelayMS) ms")
+                        }
+                        Button("Reset timing") { playback.setAudioDelay(0) }
+                    }
                 }
                 if playback.liveWindow != nil {
                     Button("Go Live") { playback.seekLive(back: nil); dismiss() }
@@ -243,6 +455,12 @@ private struct TouchMovieOptions: View {
                 Section("Sleep Timer") {
                     ForEach([15, 30, 60], id: \.self) { time in
                         Button("\(time) min") { playback.setSleepTimer(minutes: time); dismiss() }
+                    }
+                    if let item = playback.ticket?.item {
+                        Button(item.isEpisode ? "End of Episode" : "End of Movie") {
+                            playback.setSleepTimer(atEnd: true)
+                            dismiss()
+                        }
                     }
                     Button("Off") { playback.setSleepTimer(); dismiss() }
                 }
@@ -271,7 +489,7 @@ struct TouchRate: View {
     let change: @MainActor @Sendable (Float) -> Void
     var body: some View {
         Picker("Playback Speed", selection: Binding(get: { speed }, set: change)) {
-            ForEach([0.75, 1, 1.25, 1.5, 1.75, 2] as [Float], id: \.self) { rate in
+            ForEach([0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as [Float], id: \.self) { rate in
                 Text(verbatim: rate.formatted(.number.locale(Languages.current)) + "×").tag(rate)
             }
         }

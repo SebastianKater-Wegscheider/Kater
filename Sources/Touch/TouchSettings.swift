@@ -3,12 +3,7 @@ import MediaCore
 import SwiftUI
 
 struct TouchSettings: View {
-    @AppStorage(ViewingPreferences.audio) private var audio = "original"
-    @AppStorage(ViewingPreferences.subtitles) private var subtitles = "server"
-    @AppStorage(ViewingPreferences.transcoding) private var policy = TranscodingPolicy.never.rawValue
-    @AppStorage(ViewingPreferences.autoplay) private var autoplay = ViewingPreferences.autoplayByDefault
-    @AppStorage(ViewingPreferences.smartResume) private var resume = false
-    @AppStorage(ViewingPreferences.bitrate) private var bitrate = 0
+    @EnvironmentObject private var library: Library
 
     var body: some View {
         Form {
@@ -16,40 +11,26 @@ struct TouchSettings: View {
                 NavigationLink("Profiles") { TouchProfiles(locked: false) }
                 NavigationLink("Sources") { TouchSources() }
                 NavigationLink("Language") { LanguageSettings() }
+                NavigationLink("Home & Search") { BrowseSettings() }
+                    .accessibilityIdentifier("touch.browse")
+                NavigationLink("Playback") { PlaybackSettings() }
+                    .accessibilityIdentifier("touch.playback")
+                NavigationLink("Trakt") { TraktSettings(session: library.trakt) }
+                    .accessibilityIdentifier("touch.trakt")
             }
-            Section("Playback") {
-                Picker("Audio", selection: $audio) {
-                    Text("Original").tag("original")
-                    languages
-                }
-                Picker("Subtitles", selection: $subtitles) {
-                    Text("Server default").tag("server")
-                    Text("Off").tag("off")
-                    Text("Forced only").tag("forced")
-                    languages
-                }
-                Picker("Conversion", selection: $policy) {
-                    Text("Direct only").tag(TranscodingPolicy.directOnly.rawValue)
-                    Text("Never").tag(TranscodingPolicy.never.rawValue)
-                    Text("Audio Only").tag(TranscodingPolicy.audioOnly.rawValue)
-                    Text("When Needed").tag(TranscodingPolicy.whenNeeded.rawValue)
-                }
-                Picker("Maximum bitrate", selection: $bitrate) {
-                    Text("Unlimited").tag(0)
-                    ForEach([2, 4, 8, 12, 20], id: \.self) { value in
-                        Text(verbatim: "\(value) Mbit/s").tag(value * 1_000_000)
+            if !library.hiddenFilms.isEmpty {
+                Section("Hidden") {
+                    ForEach(library.hiddenFilms) { film in
+                        Button {
+                            library.hide(film, hidden: false)
+                        } label: { Label(film.name, systemImage: "eye") }
                     }
                 }
-                Toggle("Autoplay", isOn: $autoplay)
-                Toggle("Smart Resume", isOn: $resume)
             }
-        }.navigationTitle("Settings")
-    }
-
-    private var languages: some View {
-        ForEach(ViewingPreferences.languages, id: \.self) { code in
-            Text(verbatim: Languages.name(code)).tag(code)
-        }
+            Section {
+                ReportButton()
+            }
+        }.navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
     }
 }
 

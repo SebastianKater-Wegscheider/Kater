@@ -51,7 +51,11 @@ extension PlaybackVersion {
 }
 
 struct VersionButtons: View {
+    #if KATER_IOS15
+    @EnvironmentObject private var playback: Playback
+    #else
     @Environment(Playback.self) private var playback
+    #endif
     let versions: [PlaybackVersion]
     let close: () -> Void
     var body: some View {
@@ -104,6 +108,13 @@ private struct TimingControl: View {
     #endif
 
     var body: some View {
+        #if KATER_IOS15
+        VStack(spacing: 10) {
+            offset
+            earlier
+            later
+        }.frame(maxWidth: .infinity).buttonStyle(.bordered)
+        #else
         ViewThatFits(in: .horizontal) {
             HStack {
                 earlier.fixedSize()
@@ -118,6 +129,7 @@ private struct TimingControl: View {
                 later
             }.frame(maxWidth: .infinity)
         }.buttonStyle(.bordered)
+        #endif
     }
 
     private var offset: some View {
@@ -144,8 +156,13 @@ private struct TimingControl: View {
     }
 }
 
+#if !KATER_IOS15
 struct LiveTimingAction: View {
+    #if KATER_IOS15
+    @EnvironmentObject private var playback: Playback
+    #else
     @Environment(Playback.self) private var playback
+    #endif
     @Binding var presented: Bool
 
     var body: some View {
@@ -159,7 +176,11 @@ struct LiveTimingAction: View {
 /// Keep the action on the player so the viewer can compare the picture with
 /// the sound after each step without closing a full-screen tvOS sheet.
 struct LiveTimingPanel: View {
+    #if KATER_IOS15
+    @EnvironmentObject private var playback: Playback
+    #else
     @Environment(Playback.self) private var playback
+    #endif
     @Binding var presented: Bool
 
     var body: some View {
@@ -241,8 +262,13 @@ struct LiveTimingPanel: View {
     }
 }
 
+#endif
 private struct LiveTimingInfo: View {
+    #if KATER_IOS15
+    @EnvironmentObject private var playback: Playback
+    #else
     @Environment(Playback.self) private var playback
+    #endif
 
     var body: some View {
         Section("Audio timing") {
@@ -277,7 +303,11 @@ private struct LiveTimingInfo: View {
 }
 
 struct PlaybackDetails: View {
+    #if KATER_IOS15
+    @EnvironmentObject private var playback: Playback
+    #else
     @Environment(Playback.self) private var playback
+    #endif
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
@@ -457,13 +487,23 @@ struct PlaybackDetails: View {
         #if os(macOS)
             .frame(width: 520, height: 510)
         #endif
+        #if KATER_IOS15
+        .onChange(of: playback.startedAt) { _ in dismiss() }
+        .onChange(of: playback.ready) { ready in if !ready { dismiss() } }
+        #else
         .onChange(of: playback.startedAt) { _, _ in dismiss() }
         .onChange(of: playback.ready) { _, ready in if !ready { dismiss() } }
+        #endif
     }
 }
 
+#if !KATER_IOS15
 struct ScrubPreview: View {
+    #if KATER_IOS15
+    @EnvironmentObject private var playback: Playback
+    #else
     @Environment(Playback.self) private var playback
+    #endif
     let seconds: Double
     @State private var bitmap: CGImage?
     @State private var loaded: Scenes.Preview?
@@ -495,7 +535,11 @@ struct ScrubPreview: View {
 }
 
 struct LiveSeekButtons: View {
+    #if KATER_IOS15
+    @EnvironmentObject private var playback: Playback
+    #else
     @Environment(Playback.self) private var playback
+    #endif
     var body: some View {
         if let range = playback.liveWindow, playback.choice?.isLive == true {
             if playback.programmeStart != nil {
@@ -526,7 +570,11 @@ struct LiveSeekButtons: View {
 #if !os(iOS)
     /// MPV supplies a video surface, while AVKit supplies its own transport.
     private struct FileTimeBar: View {
+        #if KATER_IOS15
+        @EnvironmentObject private var playback: Playback
+        #else
         @Environment(Playback.self) private var playback
+        #endif
         @State private var draft: Double?
         let duration: Double
         let interact: () -> Void
@@ -556,7 +604,11 @@ struct LiveSeekButtons: View {
     }
 
     struct FileTransport: View {
+        #if KATER_IOS15
+        @EnvironmentObject private var playback: Playback
+        #else
         @Environment(Playback.self) private var playback
+        #endif
         let interact: () -> Void
 
         var body: some View {
@@ -586,10 +638,15 @@ struct LiveSeekButtons: View {
     }
 #endif
 
+#endif
 struct SavedSubtitleView: View {
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
+    #if KATER_IOS15
+    @ObservedObject var session: SubtitleSession
+    #else
     let session: SubtitleSession
+    #endif
     @State private var confirmRemoval = false
 
     var body: some View {
@@ -615,7 +672,9 @@ struct SavedSubtitleView: View {
             }
         }
         #if !os(tvOS)
+        #if !KATER_IOS15
         .formStyle(.grouped)
+        #endif
         #endif
         .navigationTitle("Saved subtitle")
         .confirmationDialog("Remove this subtitle and its timing?", isPresented: $confirmRemoval, titleVisibility: .visible) {

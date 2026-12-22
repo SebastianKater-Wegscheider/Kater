@@ -29,13 +29,38 @@ struct TouchBooks: View {
                 Button("Retry") { Task { await audio.refresh(force: true) } }
             }
             if audio.refreshing { ProgressView() }
-            let books = audio.books.filter { query.isEmpty || $0.matches(query) }
-            if books.isEmpty && !audio.refreshing { Text("No results") }
+            let series = audio.shelf.series.filter { query.isEmpty || $0.name.localizedStandardContains(query) }
+            let books = query.isEmpty ? audio.shelf.singles : audio.books.filter { book in
+                book.matches(query) && !series.contains(where: { $0.id == book.series?.id })
+            }
+            if books.isEmpty && series.isEmpty && !audio.refreshing { Text("No results") }
+            ForEach(series) { TouchSeriesLink(series: $0) }
             ForEach(books) { TouchBookLink(book: $0) }
         }
         .navigationTitle("Audiobooks")
         .searchable(text: $query)
         .refreshable { await audio.refresh(force: true) }
+    }
+}
+
+struct TouchSeriesLink: View {
+    @EnvironmentObject private var audio: Listening
+    let series: AudiobookSeries
+
+    var body: some View {
+        NavigationLink {
+            let current = audio.shelf.series.first { $0.id == series.id } ?? series
+            List {
+                if let book = current.inProgress {
+                    Section("Continue Listening") { TouchBookLink(book: book) }
+                }
+                Section("Episodes") {
+                    ForEach(current.episodes) { TouchBookLink(book: $0) }
+                }
+            }.navigationTitle(current.name)
+        } label: {
+            TouchRow(title: series.name, detail: series.inProgress?.title ?? series.lastPlayed?.title ?? "")
+        }
     }
 }
 

@@ -274,11 +274,11 @@ private struct TouchLogin: View {
                 TextField("Host", text: $address)
                 TextField(kind == .nfs ? "Export path" : "Share", text: $path)
             } else {
-                TextField("Server address", text: $address).keyboardType(.URL)
+                TextField("Server address", text: $address).keyboardType(.URL).accessibilityIdentifier("touch.address")
             }
             if kind != .server(.playlist) && kind != .nfs {
-                TextField("Username", text: $username).textContentType(.username)
-                SecureField("Password", text: $secret).textContentType(.password)
+                TextField("Username", text: $username).textContentType(.username).accessibilityIdentifier("touch.user")
+                SecureField("Password", text: $secret).textContentType(.password).accessibilityIdentifier("touch.password")
             }
             if case .server(let source) = kind {
                 if !source.isMediaServer { TextField("Guide URL", text: $path).keyboardType(.URL) }
@@ -403,6 +403,10 @@ struct TouchFiles: View {
     @State private var task: Task<Void, Never>?
     @State private var issue: String?
 
+    @State private var hasToken = false
+    @State private var clearingMatches = false
+    @State private var forgetToken = false
+
     var body: some View {
         List {
             ForEach(library.fileLibraries) { folder in
@@ -420,8 +424,39 @@ struct TouchFiles: View {
                     if SMBShare.available { NavigationLink("SMB") { TouchLogin(kind: .smb) } }
                 }
             }
+            if hasToken || library.hasTMDBMatches {
+                Section("TMDB") {
+                    if library.hasTMDBMatches {
+                        Button("Clear All TMDB Matches", role: .destructive) { clearingMatches = true }
+                            .disabled(task != nil)
+                            .confirmationDialog("Clear all saved TMDB matches for this profile?",
+                                isPresented: $clearingMatches, titleVisibility: .visible) {
+                                Button("Clear All TMDB Matches", role: .destructive) {
+                                    library.removeTMDBMatches(all: true)
+                                }
+                                Button("Cancel", role: .cancel) {}
+                            } message: {
+                                Text("Pending Trakt transfers using these matches will also be removed. Your files, edits, favourites and progress will stay. This cannot remove activity already sent to Trakt.")
+                            }
+                    }
+                    if hasToken {
+                        Button("Forget TMDB Token", role: .destructive) { forgetToken = true }
+                            .confirmationDialog("Forget the TMDB token for this profile?", isPresented: $forgetToken,
+                                                titleVisibility: .visible) {
+                                Button("Forget TMDB Token", role: .destructive) {
+                                    Task {
+                                        do { try await library.rememberTMDB(nil); hasToken = false }
+                                        catch { issue = touchMessage(PlaybackIssue.keychain) }
+                                    }
+                                }
+                                Button("Cancel", role: .cancel) {}
+                            }
+                    }
+                }
+            }
         }
         .navigationTitle("Files and folders")
+        .task { hasToken = (try? await library.tmdbToken()) != nil }
         .fileImporter(isPresented: $choose, allowedContentTypes: [.folder]) { result in
             issue = nil
             task = Task {
@@ -443,8 +478,19 @@ struct TouchFolder: View {
     @Environment(\.dismiss) private var dismiss
     let folder: FileLibrary
     @State var query = ""
-    @State private var destination: MediaLink?
-    @State private var selected: FileIndex.Video?
+    @Environment(\.openURL) private var openURL
+    @State private var identification: FileIndex.Video?
+    @State private var editing: FileIndex.Video?
+    @State private var favouritesOnly = false
+    @State private var pending: Handoff?
+
+    private struct Handoff {
+        let link: MediaLink
+        let video: FileIndex.Video
+        let subtitles: String?
+        let reset: Bool
+    }
+
     @State private var remove = false
     @State private var opening: Task<Void, Never>?
 
@@ -455,10 +501,16 @@ struct TouchFolder: View {
                 ProgressView()
                 Button("Cancel") { opening?.cancel() }
             }
-            ForEach(current.index.videos.filter { query.isEmpty || $0.title.localizedStandardContains(query) }) { video in
-                Button { open(current, video) } label: {
-                    TouchRow(title: video.title, detail: video.series ?? "")
-                }.disabled(opening != nil)
+            Toggle("Favourites only", isOn: $favouritesOnly)
+            let matches = current.index.videos.filter { video in
+                let choice = current.index.choices[video.id] ?? .init()
+                return (!favouritesOnly || choice.favourite) && (query.isEmpty
+                    || video.displayTitle(choice).localizedStandardContains(query)
+                    || video.displaySeries(choice)?.localizedStandardContains(query) == true)
+            }
+            if matches.isEmpty { Text("No results") }
+            ForEach(matches) { video in
+                row(current, video: video).disabled(opening != nil)
             }
             Button("Remove Folder", role: .destructive) { remove = true }
                 .confirmationDialog("Remove this folder from Kater?", isPresented: $remove, titleVisibility: .visible) {
@@ -476,28 +528,107 @@ struct TouchFolder: View {
                 if library.fileLibraries.contains(where: { $0.id == folder.id }) { library.store(refreshed) }
             } catch { if !Task.isCancelled { library.actionError = touchMessage(error) } }
         }
-        .confirmationDialog("Open external stream?", isPresented: Binding(get: { destination != nil },
-            set: { if !$0 { destination = nil } }), titleVisibility: .visible, presenting: destination) { link in
-            Button("Open") { if let selected { open(current, selected, confirmed: link) } }
+        .sheet(item: $identification) { video in
+            IdentifyFile(locationID: folder.id, video: video)
+        }
+        .sheet(item: $editing) { video in
+            TouchFileName(folder: folder.id, video: video,
+                          name: current.index.choices[video.id]?.correctedTitle ?? video.title)
+        }
+        .confirmationDialog("Open this destination?", isPresented: Binding(get: { pending != nil },
+            set: { if !$0 { pending = nil } }), titleVisibility: .visible, presenting: pending) { item in
+            if item.link.kind == .strmlnk {
+                Button("Open in Another App") {
+                    openURL(item.link.url) { accepted in
+                        if !accepted { library.actionError = "No app could open this link." }
+                    }
+                }
+            } else {
+                Button("Play Stream") {
+                    open(current, item.video, subtitles: item.subtitles, reset: item.reset, confirmed: item.link)
+                }
+            }
             Button("Cancel", role: .cancel) {}
-        } message: { Text(verbatim: $0.destination) }
+        } message: { item in
+            Text(verbatim: item.link.destination)
+            if item.link.kind == .strmlnk { Text("External progress is not reported.") }
+        }
     }
 
-    private func open(_ current: FileLibrary, _ video: FileIndex.Video, confirmed: MediaLink? = nil) {
+    private func row(_ current: FileLibrary, video: FileIndex.Video) -> some View {
+        let choice = current.index.choices[video.id] ?? .init()
+        return HStack {
+            Button { open(current, video) } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    TouchRow(title: video.displayTitle(choice), detail: video.displaySeries(choice) ?? "")
+                    if choice.seconds > 0 { Text("Resume at \(choice.seconds.timestamp)").font(.caption) }
+                    if let info = video.overview ?? choice.match?.overview { Text(verbatim: info).font(.caption).lineLimit(3) }
+                    let scores = video.scores(choice)
+                    if !scores.isEmpty { Text(verbatim: scores.map(\.label).joined(separator: " · ")).font(.caption) }
+                }
+            }.buttonStyle(.plain)
+            if choice.favourite { Image(systemName: "star.fill").foregroundColor(.orange) }
+            Menu {
+                Button(choice.favourite ? "Remove Favourite" : "Add Favourite") {
+                    var updated = current
+                    updated.index.choices[video.id, default: .init()].favourite.toggle()
+                    library.store(updated)
+                }
+                Button("Edit Title") { editing = video }
+                if video.link == nil && video.identifiers.isEmpty {
+                    Button(choice.match == nil ? "Identify with TMDB…" : "Review TMDB Match…") { identification = video }
+                }
+                if choice.seconds > 0 { Button("Start Over") { open(current, video, reset: true) } }
+                ForEach(video.subtitles.filter { ["srt", "vtt"].contains(($0 as NSString).pathExtension.lowercased()) },
+                        id: \.self) { path in
+                    Button("Play with \((path as NSString).lastPathComponent)") { open(current, video, subtitles: path) }
+                }
+            } label: {
+                Label("File Options", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+                    .frame(minWidth: 44, minHeight: 44)
+            }.buttonStyle(.borderless)
+        }
+    }
+
+    private func open(_ current: FileLibrary, _ video: FileIndex.Video, subtitles: String? = nil,
+                      reset: Bool = false, confirmed: MediaLink? = nil) {
         opening = Task {
             defer { opening = nil }
             do {
                 if video.link != nil && confirmed == nil {
                     let link = try await current.destination(for: video)
                     try Task.checkCancellation()
-                    selected = video
-                    destination = link
+                    pending = Handoff(link: link, video: video, subtitles: subtitles, reset: reset)
                 } else {
-                    let file = try await current.open(video, confirmed: confirmed)
+                    let file = try await current.open(video, subtitles: subtitles, confirmed: confirmed)
                     try Task.checkCancellation()
-                    playback.play(.file(file))
+                    playback.play(.file(file), at: reset ? 0 : nil)
                 }
             } catch { if !Task.isCancelled { library.actionError = touchMessage(error) } }
+        }
+    }
+}
+
+private struct TouchFileName: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var library: Library
+    let folder: UUID
+    let video: FileIndex.Video
+    @State var name: String
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Title", text: $name)
+                Button("Save") {
+                    guard var updated = library.fileLibraries.first(where: { $0.id == folder }) else { return }
+                    let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    updated.index.choices[video.id, default: .init()].correctedTitle = trimmed.isEmpty ? nil : trimmed
+                    library.store(updated)
+                    dismiss()
+                }
+            }.navigationTitle("Edit Title")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
     }
 }

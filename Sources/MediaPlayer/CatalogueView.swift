@@ -1,6 +1,7 @@
 import MediaCore
 import SwiftUI
 
+#if !KATER_IOS15
 struct TitleRoute: Hashable {
     let id: String
 }
@@ -280,8 +281,13 @@ struct LibraryGrid: View {
     }
 }
 
-private struct CollectionList: View {
+#endif
+struct CollectionList: View {
+    #if KATER_IOS15
+    @EnvironmentObject private var library: Library
+    #else
     @Environment(Library.self) private var library
+    #endif
     let series: Bool
     let rule: LibraryFilter
     let source: UUID?
@@ -323,7 +329,11 @@ private struct CollectionList: View {
 }
 
 private struct FranchiseList: View {
+    #if KATER_IOS15
+    @EnvironmentObject private var library: Library
+    #else
     @Environment(Library.self) private var library
+    #endif
     let account: Account
     @State private var suggestions: [LibraryGroup] = []
     var body: some View {
@@ -341,7 +351,11 @@ private struct FranchiseList: View {
 }
 
 private struct GroupContents: View {
+    #if KATER_IOS15
+    @EnvironmentObject private var library: Library
+    #else
     @Environment(Library.self) private var library
+    #endif
     @Environment(\.dismiss) private var dismiss
     let account: Account
     let group: LibraryGroup
@@ -360,17 +374,35 @@ private struct GroupContents: View {
                 NavigationLink(saved == nil ? "Save a Copy…" : "Edit Collection…") {
                     GroupEditor(account: account, group: current)
                 }
+                #if KATER_IOS15
+                if items.isEmpty { Text("No matching titles") }
+                ForEach(items) { title in
+                    NavigationLink { TouchDetail(original: title.suggested) } label: {
+                        TouchRow(title: title.name, detail: title.suggested.subtitle)
+                    }
+                    Divider()
+                }
+                #else
                 if items.isEmpty { Text("No matching titles").centeredResult() }
                 else { PosterGrid(titles: items) }
+                #endif
             }.padding()
         }.navigationTitle(current.name)
+            #if KATER_IOS15
+            .onChange(of: saved?.id) { id in if id == nil { dismiss() } }
+            #else
             .onChange(of: saved?.id) { _, id in if id == nil { dismiss() } }
+            #endif
     }
 }
 
 private struct GroupEditor: View {
     @Environment(\.locale) private var locale
+    #if KATER_IOS15
+    @EnvironmentObject private var library: Library
+    #else
     @Environment(Library.self) private var library
+    #endif
     @Environment(\.dismiss) private var dismiss
     let account: Account
     @State var group: LibraryGroup
@@ -443,6 +475,7 @@ private struct GroupEditor: View {
     }
 }
 
+#if !KATER_IOS15
 private struct SurpriseView: View {
     @Environment(\.locale) private var locale
     @Environment(Library.self) private var library
@@ -1188,6 +1221,7 @@ private struct SaveVideo: View {
 }
 #endif
 
+#endif
 struct TitleMenu: View {
     let title: Catalogue.Title
 
@@ -1203,7 +1237,11 @@ struct TitleMenu: View {
 /// Keep presentation state on the detail page or episode row. A menu's contents
 /// are discarded as soon as the viewer picks an action.
 struct TitleOptions: ViewModifier {
+    #if KATER_IOS15
+    @EnvironmentObject private var library: Library
+    #else
     @Environment(Library.self) private var library
+    #endif
     @State private var showing = false
     @State private var changing: Catalogue.Title?
     @State private var query = ""
@@ -1224,7 +1262,7 @@ struct TitleOptions: ViewModifier {
     }
 
     @ViewBuilder private var mediaActions: some View {
-        #if !os(tvOS)
+        #if !os(tvOS) && !KATER_IOS15
             if let source = library.account(for: film), source.source == .jellyfin,
                 !library.isTemporary(source.id) {
                 let copy = library.shelf(for: film)?.downloads?[film.itemID]
@@ -1254,6 +1292,9 @@ struct TitleOptions: ViewModifier {
         Group {
             if let title {
                 Menu {
+                    #if KATER_IOS15
+                    FilmActions(film: film)
+                    #else
                     let saved = library.isSaved(title)
                     Button {
                         Task {
@@ -1265,16 +1306,22 @@ struct TitleOptions: ViewModifier {
                     .disabled(library.saving.contains(title.id))
                     .accessibilityHint("Updates Jellyfin favourites")
                     .accessibilityIdentifier("title.watchlist")
+                    #endif
                     if film.isEpisode {
                         Section { mediaActions } header: { Text(verbatim: film.subtitle) }
                     } else {
                         mediaActions
                     }
                 } label: { content }
+                #if KATER_IOS15
+                .buttonStyle(.borderless)
+                .frame(minWidth: 44, minHeight: 44)
+                #else
                 #if !os(tvOS)
                     .menuStyle(.button).menuIndicator(.hidden)
                 #endif
                 .buttonBorderShape(.circle).buttonStyle(.glass).controlSize(.large)
+                #endif
                 .accessibilityLabel("More")
                 .accessibilityValue(Text(verbatim: film.isEpisode ? film.subtitle : film.name))
                 .accessibilityIdentifier("title.more")
@@ -1288,7 +1335,7 @@ struct TitleOptions: ViewModifier {
         .alert("Couldn’t update your Jellyfin favourites", isPresented: $saveFailed) {
             Button("OK", role: .cancel) {}
         }
-        #if !os(tvOS)
+        #if !os(tvOS) && !KATER_IOS15
             .modifier(DownloadPrompt(film: film, confirming: $confirming, download: $download))
         #endif
         .sheet(isPresented: $showing) {
@@ -1325,7 +1372,7 @@ struct TitleOptions: ViewModifier {
             }
             #if os(macOS)
                 .frame(minWidth: 480, idealWidth: 560, minHeight: 380, idealHeight: 540)
-            #elseif os(iOS)
+            #elseif os(iOS) && !KATER_IOS15
                 .presentationDetents([.medium, .large])
             #endif
             .sheet(item: $changing) { copy in matchPicker(copy) }
@@ -1354,6 +1401,13 @@ struct TitleOptions: ViewModifier {
             }
             .overlay {
                 if matches.isEmpty {
+                    #if KATER_IOS15
+                    VStack(spacing: 12) {
+                        Label("No matching titles", systemImage: "magnifyingglass")
+                        Text("Try a different title or check the connected libraries.")
+                        if !query.isEmpty { Button("Clear Search") { query = "" } }
+                    }.padding()
+                    #else
                     ContentUnavailableView {
                         Label("No matching titles", systemImage: "magnifyingglass")
                     } description: {
@@ -1361,6 +1415,7 @@ struct TitleOptions: ViewModifier {
                     } actions: {
                         if !query.isEmpty { Button("Clear Search") { query = "" } }
                     }
+                    #endif
                 }
             }
             .searchable(text: $query, prompt: "Find the correct title")
@@ -1376,9 +1431,17 @@ struct TitleOptions: ViewModifier {
 }
 
 private struct FileChoices: View {
+    #if KATER_IOS15
+    @EnvironmentObject private var library: Library
+    #else
     @Environment(Library.self) private var library
+    #endif
     @Environment(\.locale) private var locale
+    #if KATER_IOS15
+    @EnvironmentObject private var playback: Playback
+    #else
     @Environment(Playback.self) private var playback
+    #endif
     let film: Film
     let original: Film
     let account: Account
@@ -1504,6 +1567,7 @@ private struct FileChoices: View {
     }
 }
 
+#if !KATER_IOS15
 private struct EpisodeRow: View {
     @Environment(\.locale) private var locale
     let film: Film
@@ -1543,3 +1607,4 @@ private struct EpisodeRow: View {
             .accessibilityIdentifier("episode." + (film.episode ?? film.itemID))
     }
 }
+#endif

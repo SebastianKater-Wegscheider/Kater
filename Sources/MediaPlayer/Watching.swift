@@ -204,7 +204,9 @@ struct PlaybackSettings: View {
             }
         }
         #if !os(tvOS)
+            #if !KATER_IOS15
             .formStyle(.grouped)
+            #endif
         #endif
         .navigationTitle("Playback")
     }
@@ -214,7 +216,9 @@ struct PlaybackSettings: View {
         NavigationLink {
             Form(content: content)
                 #if !os(tvOS)
+                    #if !KATER_IOS15
                     .formStyle(.grouped)
+                    #endif
                 #endif
                 .navigationTitle(title)
                 #if os(iOS)
@@ -305,6 +309,7 @@ struct PlaybackSettings: View {
     }
 }
 
+#if !KATER_IOS15
 struct NextEpisodeView: View {
     let film: Film
     @Environment(Playback.self) private var playback
@@ -460,3 +465,4 @@ struct NextActions: View {
         }
     }
 }
+#endif

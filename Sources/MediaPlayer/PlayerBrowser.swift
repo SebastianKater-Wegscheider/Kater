@@ -2,8 +2,16 @@ import MediaCore
 import SwiftUI
 
 struct PlayerBrowser: View {
+    #if KATER_IOS15
+    @EnvironmentObject private var playback: Playback
+    #else
     @Environment(Playback.self) private var playback
+    #endif
+    #if KATER_IOS15
+    @EnvironmentObject private var library: Library
+    #else
     @Environment(Library.self) private var library
+    #endif
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.locale) private var locale
@@ -74,10 +82,14 @@ struct PlayerBrowser: View {
                         } label: {
                             HStack(spacing: 12) {
                                 if !type.isAccessibilitySize {
+                                    #if KATER_IOS15
+                                    TouchPoster(film: episode)
+                                    #else
                                     Artwork(film: episode, still: true)
                                         .aspectRatio(16.0 / 9, contentMode: .fit).frame(width: stillWidth)
                                         .overlay(alignment: .bottom) { WatchProgress(film: episode) }
                                         .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    #endif
                                 }
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(episode.title)
@@ -104,6 +116,17 @@ struct PlayerBrowser: View {
                             .contextMenu { if !current { QueueActions(film: episode) } }
                             .accessibilityIdentifier("switch." + (episode.episode ?? episode.itemID))
                     }.listStyle(.plain)
+                        #if KATER_IOS15
+                        .task(id: selected.id) {
+                            let id = selected.id
+                            await Task.yield()
+                            if playing.seasonIndex == id {
+                                reader.scrollTo(playing.id, anchor: .center)
+                            } else if let first = selected.episodes.first {
+                                reader.scrollTo(first.id, anchor: .top)
+                            }
+                        }
+                        #else
                         .onChange(of: selected.id, initial: true) { _, id in
                             if playing.seasonIndex == id {
                                 reader.scrollTo(playing.id, anchor: .center)
@@ -111,6 +134,7 @@ struct PlayerBrowser: View {
                                 reader.scrollTo(first.id, anchor: .top)
                             }
                         }
+                        #endif
                 }
             }
         }

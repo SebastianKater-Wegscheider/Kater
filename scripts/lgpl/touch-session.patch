@@ -1,0 +1,206 @@
+diff --git a/Sources/MPVPlayback/LiveInput.swift b/Sources/MPVPlayback/LiveInput.swift
+index ec772fe..98cc91e 100644
+--- a/Sources/MPVPlayback/LiveInput.swift
++++ b/Sources/MPVPlayback/LiveInput.swift
+@@ -1,7 +1,21 @@
+ import Darwin
+ import Foundation
+ import MediaCore
+-import Synchronization
++
++// Protect the sink state shared by the URLSession delegate and the player.
++private final class StreamLock<Value: Sendable>: @unchecked Sendable {
++    private let lock = NSLock()
++    private var value: Value
++
++    init(_ initial: Value) { value = initial }
++
++    func withLock<Result>(_ body: (inout Value) throws -> Result) rethrows -> Result {
++        lock.lock()
++        defer { lock.unlock() }
++        return try body(&value)
++    }
++}
++
+
+ /// Feed one HTTP response directly to mpv's fd demuxer. URLSession owns
+ /// authentication, redirects and cancellation. The player never sees the URL.
+@@ -57,7 +71,7 @@ final class LiveInput: Sendable {
+         // Bound the local drain. Xtream still requires a fresh slot check.
+         let deadline = ContinuousClock.now + .milliseconds(500)
+         while task.state != .completed && ContinuousClock.now < deadline {
+-            do { try await Task.sleep(for: .milliseconds(10)) } catch { return }
++            do { try await Task.sleep(for: MediaCore.Duration.milliseconds(10)) } catch { return }
+         }
+     }
+
+@@ -65,7 +79,7 @@ final class LiveInput: Sendable {
+
+     /// The session's serial delegate queue preserves packet order off the UI thread.
+     private final class Sink: NSObject, URLSessionDataDelegate {
+-        let issue = Mutex<PlaybackIssue?>(nil)
++        let issue = StreamLock<PlaybackIssue?>(nil)
+         let output: FileHandle
+
+         let redirects: LiveRedirects
+diff --git a/Sources/MPVPlayback/LiveRenderer.swift b/Sources/MPVPlayback/LiveRenderer.swift
+index 503dfc3..86110ed 100644
+--- a/Sources/MPVPlayback/LiveRenderer.swift
++++ b/Sources/MPVPlayback/LiveRenderer.swift
+@@ -22,7 +22,10 @@ import SwiftUI
+         // if that layout changes. Never count the subtitle/overlay surface.
+         guard let layers = video?.metalLayer.sublayers, layers.count >= 2,
+             let base = layers.first as? AVSampleBufferDisplayLayer,
+-            layers[1] is AVSampleBufferDisplayLayer, base.isReadyForDisplay else { return nil }
++            layers[1] is AVSampleBufferDisplayLayer else { return nil }
++        if #available(iOS 17.4, *) {
++            guard base.isReadyForDisplay else { return nil }
++        } else if base.status != .rendering { return nil }
+         return base
+     }
+
+diff --git a/Sources/MPVPlayback/MPVSession.swift b/Sources/MPVPlayback/MPVSession.swift
+index 094cb37..c3b5640 100644
+--- a/Sources/MPVPlayback/MPVSession.swift
++++ b/Sources/MPVPlayback/MPVSession.swift
+@@ -3,7 +3,7 @@ import MediaCore
+ import MPVUI
+ import SwiftUI
+
+-private extension Duration {
++private extension MPVUI.Duration {
+     var time: Double {
+         Double(components.seconds) + Double(components.attoseconds) / 1e18
+     }
+@@ -11,7 +11,7 @@ private extension Duration {
+
+ /// A single file or live session. The controller owns its lifetime, independently
+ /// of the SwiftUI surface (which can move between windows).
+-@Observable @MainActor
++@MainActor
+ public final class MPVSession {
+     private let player: MPVPlayer
+     private var subtitles: Task<Void, Never>?
+@@ -31,11 +31,11 @@ public final class MPVSession {
+     private let certificate: URL?
+     private let input: LiveInput?
+     private let renderer = LiveRenderer()
+-    @ObservationIgnored private var timingTask: Task<Void, Never>?
+-    @ObservationIgnored private var manualDelayMS = 0
+-    @ObservationIgnored private var timingGeneration = 0
+-    @ObservationIgnored private var settlingUntil = ContinuousClock.now
+-    @ObservationIgnored private weak var lastLayer: AVSampleBufferDisplayLayer?
++    private var timingTask: Task<Void, Never>?
++    private var manualDelayMS = 0
++    private var timingGeneration = 0
++    private var settlingUntil = MediaCore.ContinuousClock.now
++    private weak var lastLayer: AVSampleBufferDisplayLayer?
+     public private(set) var liveTiming = LiveTiming()
+     public var liveIssue: PlaybackIssue? {
+         guard let input else { return nil }
+@@ -155,7 +155,7 @@ public final class MPVSession {
+         try Task.checkCancellation()
+         input.start()
+         player.load(input.source, playAutomatically: false)
+-        let deadline = ContinuousClock.now + .seconds(12)
++        let deadline = MediaCore.ContinuousClock.now + .seconds(12)
+         while true {
+             try Task.checkCancellation()
+             if let issue = input.issue { throw issue }
+@@ -164,8 +164,8 @@ public final class MPVSession {
+                 monitorTiming()
+                 return
+             }
+-            if ContinuousClock.now >= deadline { throw PlaybackIssue.startupTimeout }
+-            try await Task.sleep(for: .milliseconds(15))
++            if MediaCore.ContinuousClock.now >= deadline { throw PlaybackIssue.startupTimeout }
++            try await Task.sleep(for: MediaCore.Duration.milliseconds(15))
+         }
+     }
+
+@@ -174,12 +174,12 @@ public final class MPVSession {
+     public func open(_ ticket: Ticket, at seconds: Double) async throws {
+         guard ticket.direct, ticket.engine == .mpv else { throw PlaybackIssue.unsupported }
+         player.load(ticket.url, playAutomatically: false, startTime: .seconds(max(0, seconds)))
+-        let deadline = ContinuousClock.now + .seconds(20)
++        let deadline = MediaCore.ContinuousClock.now + .seconds(20)
+         while !player.isPlaybackReady || !player.hasVideoFrame {
+             try Task.checkCancellation()
+             if player.state.isTerminal { throw PlaybackIssue.unsupported }
+-            if ContinuousClock.now > deadline { throw PlaybackIssue.startupTimeout }
+-            try await Task.sleep(for: .milliseconds(40))
++            if MediaCore.ContinuousClock.now > deadline { throw PlaybackIssue.startupTimeout }
++            try await Task.sleep(for: MediaCore.Duration.milliseconds(40))
+         }
+         try await selectAudio(ticket)
+         try Task.checkCancellation()
+@@ -206,7 +206,7 @@ public final class MPVSession {
+     // MPVUI's 500 ms settling period to complete on the same paused surface.
+     static func prepareDisplay(
+         isSwitching: () -> Bool,
+-        prepare: (Duration) async -> MPVDisplayMatchingPreparationResult
++        prepare: (MPVUI.Duration) async -> MPVDisplayMatchingPreparationResult
+     ) async throws {
+         for attempt in 0...9 {
+             try Task.checkCancellation()
+@@ -242,10 +242,10 @@ public final class MPVSession {
+             throw PlaybackIssue.unavailableAudio
+         }
+         if !track.isSelected { player.selectTrack(track.id) }
+-        let deadline = ContinuousClock.now + .seconds(5)
++        let deadline = MediaCore.ContinuousClock.now + .seconds(5)
+         while !player.audioTracks.contains(where: { $0.id == track.id && $0.isSelected }) || audioCodec == nil {
+-            if player.state.isTerminal || ContinuousClock.now > deadline { throw PlaybackIssue.unavailableAudio }
+-            try await Task.sleep(for: .milliseconds(35))
++            if player.state.isTerminal || MediaCore.ContinuousClock.now > deadline { throw PlaybackIssue.unavailableAudio }
++            try await Task.sleep(for: MediaCore.Duration.milliseconds(35))
+         }
+         try Task.checkCancellation()
+     }
+@@ -269,11 +269,11 @@ public final class MPVSession {
+         player.setDiagnosticsEnabled(true)
+         timingTask?.cancel()
+         timingTask = Task { [weak self] in
+-            var last = ContinuousClock.now
++            var last = MediaCore.ContinuousClock.now
+             while !Task.isCancelled {
+-                do { try await Task.sleep(for: .seconds(1)) } catch { return }
++                do { try await Task.sleep(for: MediaCore.Duration.seconds(1)) } catch { return }
+                 guard let self else { return }
+-                let now = ContinuousClock.now
++                let now = MediaCore.ContinuousClock.now
+                 if now - last > .milliseconds(1500) { resetTiming() }
+                 last = now
+                 await sampleTiming()
+@@ -282,7 +282,7 @@ public final class MPVSession {
+     }
+
+     private func sampleTiming() async {
+-        guard ContinuousClock.now >= settlingUntil else { return }
++        guard MediaCore.ContinuousClock.now >= settlingUntil else { return }
+         guard player.state == .playing, !paused, rate == 1, player.hasVideoFrame else {
+             resetTiming()
+             return
+@@ -293,12 +293,17 @@ public final class MPVSession {
+             lastLayer = layer
+         }
+         let generation = timingGeneration
+-        let metrics = await layer?.sampleBufferRenderer.videoPerformanceMetrics
+-        guard !Task.isCancelled, generation == timingGeneration, player.state == .playing, !paused else { return }
+-        let frames = metrics.flatMap {
+-            LiveVideoFrames(total: $0.totalNumberOfFrames, dropped: $0.numberOfDroppedFrames,
+-                accumulatedDelay: $0.totalAccumulatedFrameDelay)
++        let frames: LiveVideoFrames?
++        if #available(iOS 17.4, *) {
++            let metrics = await layer?.sampleBufferRenderer.videoPerformanceMetrics
++            frames = metrics.flatMap {
++                LiveVideoFrames(total: $0.totalNumberOfFrames, dropped: $0.numberOfDroppedFrames,
++                    accumulatedDelay: $0.totalAccumulatedFrameDelay)
++            }
++        } else {
++            frames = nil
+         }
++        guard !Task.isCancelled, generation == timingGeneration, player.state == .playing, !paused else { return }
+         let previous = liveTiming.automaticMS
+         liveTiming.sample(frames, drift: player.playbackDiagnostics.audioVideoDriftSeconds)
+         if previous != liveTiming.automaticMS { applyDelay() }

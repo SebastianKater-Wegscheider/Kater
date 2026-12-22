@@ -1,0 +1,678 @@
+diff --git a/Sources/MPVCore/Session/MPVSessionController.swift b/Sources/MPVCore/Session/MPVSessionController.swift
+index 2c68e76..2150663 100644
+--- a/Sources/MPVCore/Session/MPVSessionController.swift
++++ b/Sources/MPVCore/Session/MPVSessionController.swift
+@@ -1,12 +1,10 @@
+ import Foundation
+-import Observation
+
+ /// Observable playback state and controls for an existing ``MPVSession``.
+ ///
+ /// Unchanged fields do not invalidate their observers. Releasing the controller
+ /// stops observation without closing its session.
+ @MainActor
+-@Observable
+ public final class MPVSessionController {
+
+     /// The single session shared with platform surfaces and services.
+@@ -50,9 +48,7 @@ public final class MPVSessionController {
+     /// Current chapter index, when one is active.
+     public private(set) var currentChapterIndex: Int?
+
+-    @ObservationIgnored
+     private var delivery: Task<Void, Never>?
+-    @ObservationIgnored
+     private var generation: UInt64 = 0
+
+     /// Current resolved rendering backend.
+diff --git a/Sources/MPVCore/Utilities/Duration.swift b/Sources/MPVCore/Utilities/Duration.swift
+index 84e7ff8..898951f 100644
+--- a/Sources/MPVCore/Utilities/Duration.swift
++++ b/Sources/MPVCore/Utilities/Duration.swift
+@@ -15,16 +15,7 @@ package extension Duration {
+     init?(mpvSeconds: Double) {
+         guard mpvSeconds.isFinite else { return nil }
+
+-        let wholeSeconds = mpvSeconds.rounded(.towardZero)
+-        guard let seconds = Int64(exactly: wholeSeconds) else { return nil }
+-
+-        let fractionalSeconds = mpvSeconds - wholeSeconds
+-        let attosecondsValue = (fractionalSeconds * 1e18).rounded()
+-        guard let attoseconds = Int64(exactly: attosecondsValue) else { return nil }
+-
+-        self.init(
+-            secondsComponent: seconds,
+-            attosecondsComponent: attoseconds
+-        )
++        guard Int64(exactly: mpvSeconds.rounded(.towardZero)) != nil else { return nil }
++        self = .seconds(mpvSeconds)
+     }
+ }
+diff --git a/Sources/MPVCore/Utilities/Touch.swift b/Sources/MPVCore/Utilities/Touch.swift
+new file mode 100644
+index 0000000..5af03f0
+--- /dev/null
++++ b/Sources/MPVCore/Utilities/Touch.swift
+@@ -0,0 +1,70 @@
++// SPDX-License-Identifier: MPL-2.0
++import Darwin
++import Foundation
++
++// Only the iOS 15 build uses these implementations. Keep the same units at
++// call sites, including deadlines supplied by the playback coordinator.
++private extension Int64 {
++    func addingClamped(_ value: Int64) -> Int64 {
++        let (result, overflow) = addingReportingOverflow(value)
++        return overflow ? (value < 0 ? .min : .max) : result
++    }
++}
++
++public struct Duration: Comparable, Sendable, Hashable, Codable {
++    public static let zero = Duration(ns: 0)
++    public static func - (lhs: Self, rhs: Self) -> Self {
++        let (value, overflow) = lhs.ns.subtractingReportingOverflow(rhs.ns)
++        return Self(ns: overflow ? (rhs.ns < 0 ? .max : .min) : value)
++    }
++
++    fileprivate let ns: Int64
++
++    private static func scaled(_ value: Int, by factor: Int64) -> Self {
++        let (result, overflow) = Int64(value).multipliedReportingOverflow(by: factor)
++        return Self(ns: overflow ? (value < 0 ? .min : .max) : result)
++    }
++
++    public static func milliseconds(_ value: Int) -> Self {
++        scaled(value, by: 1_000_000)
++    }
++
++    public static func seconds(_ value: Int) -> Self {
++        scaled(value, by: 1_000_000_000)
++    }
++
++    public static func seconds(_ value: Double) -> Self {
++        guard value.isFinite else { return Self(ns: 0) }
++        return Self(ns: Int64(exactly: (value * 1e9).rounded()) ?? (value < 0 ? .min : .max))
++    }
++
++    public var components: (seconds: Int64, attoseconds: Int64) {
++        (ns / 1_000_000_000, ns % 1_000_000_000 * 1_000_000_000)
++    }
++
++    public static func < (lhs: Self, rhs: Self) -> Bool { lhs.ns < rhs.ns }
++    public static func + (lhs: Self, rhs: Self) -> Self { Self(ns: lhs.ns.addingClamped(rhs.ns)) }
++}
++
++public struct ContinuousClock {
++    public init() {}
++    public var now: Instant { .now }
++    public struct Instant: Comparable, Hashable, Sendable {
++        private let ns: Int64
++
++        // Darwin CLOCK_MONOTONIC advances during sleep and ignores changes to wall time.
++        public static var now: Self { Self(ns: Int64(clock_gettime_nsec_np(CLOCK_MONOTONIC))) }
++        public func duration(to end: Self) -> Duration { end - self }
++        public static func < (lhs: Self, rhs: Self) -> Bool { lhs.ns < rhs.ns }
++        public static func + (lhs: Self, rhs: Duration) -> Self { Self(ns: lhs.ns.addingClamped(rhs.ns)) }
++        public static func - (lhs: Self, rhs: Self) -> Duration { Duration(ns: lhs.ns - rhs.ns) }
++    }
++    public static var now: Instant { .now }
++}
++
++extension Task where Success == Never, Failure == Never {
++    package static func sleep(for duration: Duration) async throws {
++        try checkCancellation()
++        if duration.ns > 0 { try await sleep(nanoseconds: UInt64(duration.ns)) }
++    }
++}
+diff --git a/Sources/MPVCoreExports.swift b/Sources/MPVCoreExports.swift
+index c954da4..8de7a2b 100644
+--- a/Sources/MPVCoreExports.swift
++++ b/Sources/MPVCoreExports.swift
+@@ -1 +1,3 @@
+ @_exported import MPVCore
++public typealias Duration = MPVCore.Duration
++public typealias ContinuousClock = MPVCore.ContinuousClock
+diff --git a/Sources/Player/ExternalPlayback/MPVExternalPlaybackController.swift b/Sources/Player/ExternalPlayback/MPVExternalPlaybackController.swift
+index 729bd46..d834266 100644
+--- a/Sources/Player/ExternalPlayback/MPVExternalPlaybackController.swift
++++ b/Sources/Player/ExternalPlayback/MPVExternalPlaybackController.swift
+@@ -1,7 +1,6 @@
+ import AVFoundation
+ import Foundation
+ import MPVCore
+-import Observation
+
+ /// Manages AirPlay playback through ``MPVPlayer/externalPlayback``.
+ ///
+@@ -29,7 +28,6 @@ import Observation
+ ///
+ /// - Important: Experimental.
+ @MainActor
+-@Observable
+ public final class MPVExternalPlaybackController {
+
+     private struct SeekRequest: Sendable {
+@@ -52,45 +50,26 @@ public final class MPVExternalPlaybackController {
+     /// The most recent external playback error, cleared when a new session starts.
+     public private(set) var lastError: MPVPlayerError?
+
+-    @ObservationIgnored
+     @MPVMainActorResource
+     private(set) var systemPlayer = AVPlayer()
+-    @ObservationIgnored
+     private weak var player: MPVPlayer?
+-    @ObservationIgnored
+     private var stream: MPVHLSStream?
+-    @ObservationIgnored
+     private var preparation: Task<Void, Error>?
+-    @ObservationIgnored
+     private var monitoring: Task<Void, Never>?
+-    @ObservationIgnored
+     private var requestID = UUID()
+-    @ObservationIgnored
+     private var desiredPaused = true
+-    @ObservationIgnored
+     private var timelineOrigin = 0.0
+-    @ObservationIgnored
+     private var sourceDuration: Duration = .zero
+-    @ObservationIgnored
+     private var sourceIsSeekable = false
+-    @ObservationIgnored
+     private var overrideURL: URL?
+-    @ObservationIgnored
+     private var securityScopedURL: URL?
+-    @ObservationIgnored
+     private var isSeeking = false
+-    @ObservationIgnored
+     private var seekID = UUID()
+-    @ObservationIgnored
+     private var pendingSeek: SeekRequest?
+
+-    @ObservationIgnored
+     private var routePreparation: Task<Void, Never>?
+-    @ObservationIgnored
+     private var routeRequestID = UUID()
+-    @ObservationIgnored
+     private var airPlayRouteSelected = false
+-    @ObservationIgnored
+     @MPVMainActorResource
+     private var routeObserver: NSObjectProtocol?
+
+@@ -696,7 +675,7 @@ public final class MPVExternalPlaybackController {
+             let seekDeadline = ContinuousClock.now + .seconds(15)
+             let timeout = Task {
+                 do {
+-                    try await Task.sleep(until: seekDeadline, clock: .continuous)
++                    try await Task.sleep(for: seekDeadline - ContinuousClock.now)
+                 } catch {
+                     return
+                 }
+diff --git a/Sources/Player/ExternalPlayback/MPVHLSStream.swift b/Sources/Player/ExternalPlayback/MPVHLSStream.swift
+index f5d6b57..0564705 100644
+--- a/Sources/Player/ExternalPlayback/MPVHLSStream.swift
++++ b/Sources/Player/ExternalPlayback/MPVHLSStream.swift
+@@ -160,7 +160,7 @@ final class MPVHLSStream {
+             let now = ContinuousClock.now
+
+             if requiresForeground && isInactive {
+-                deadline += now - previousCheck
++                deadline = deadline + (now - previousCheck)
+             }
+
+             previousCheck = now
+diff --git a/Sources/Player/MPVPlayer.swift b/Sources/Player/MPVPlayer.swift
+index fadb1ab..b87da22 100644
+--- a/Sources/Player/MPVPlayer.swift
++++ b/Sources/Player/MPVPlayer.swift
+@@ -1,7 +1,7 @@
++import Combine
+ import AVFoundation
+ import Foundation
+ import MPVCore
+-import Observation
+
+ /// Playback control and observable state for one mpv session.
+ ///
+@@ -13,15 +13,17 @@ import Observation
+ /// player.load(URL(filePath: "/path/to/movie.mp4"), startTime: .seconds(30))
+ /// ```
+ @MainActor
+-@Observable
+ public final class MPVPlayer {
++    let renderingChanges = PassthroughSubject<Void, Never>()
+
+     /// Immutable settings used to create the underlying mpv client.
+     /// Runtime controls update the player's state, leaving these defaults unchanged.
+     public let configuration: MPVPlayerConfiguration
+
+     /// The playback lifecycle state.
+-    public private(set) var state: MPVPlaybackState = .idle
++    public private(set) var state: MPVPlaybackState = .idle {
++        didSet { if state != oldValue { renderingChanges.send() } }
++    }
+
+     /// Current playback position.
+     public private(set) var position: Duration = .zero
+@@ -33,7 +35,9 @@ public final class MPVPlayer {
+     public private(set) var isSeekable = false
+
+     /// Whether playback is intended to remain paused, including while seeking or buffering.
+-    public private(set) var isPaused = true
++    public private(set) var isPaused = true {
++        didSet { if isPaused != oldValue { renderingChanges.send() } }
++    }
+
+     /// Whether the source completed its initial playback restart, including audio-only and paused playback.
+     /// Remains true during seeks and buffering. Loading, stop, EOF, and fatal failure clear it.
+@@ -53,7 +57,9 @@ public final class MPVPlayer {
+     public private(set) var bufferStatus: MPVBufferStatus = .empty
+
+     /// Metadata, tracks, codecs, dimensions, and HDR information.
+-    public private(set) var mediaInformation: MPVMediaInformation = .empty
++    public private(set) var mediaInformation: MPVMediaInformation = .empty {
++        didSet { if mediaInformation != oldValue { renderingChanges.send() } }
++    }
+
+     /// Decoder and rendering counters reported by the active engine.
+     public private(set) var playbackDiagnostics = MPVPlaybackDiagnostics()
+@@ -62,7 +68,9 @@ public final class MPVPlayer {
+     public private(set) var renderColorStatus: MPVRenderColorStatus = .unknown
+
+     /// The current item's source profile, validated native output, and lossy conversion status.
+-    public private(set) var dolbyVisionStatus: MPVDolbyVisionStatus = .unknown
++    public private(set) var dolbyVisionStatus: MPVDolbyVisionStatus = .unknown {
++        didSet { if dolbyVisionStatus != oldValue { renderingChanges.send() } }
++    }
+
+     /// The most recent feature request evaluated against the configured renderer.
+     public private(set) var videoFeatureRequestResult: MPVVideoFeatureRequestResult?
+@@ -73,51 +81,39 @@ public final class MPVPlayer {
+     public private(set) var isMuted = false
+
+     /// Current playback-rate multiplier.
+-    public private(set) var playbackRate: Double
++    public private(set) var playbackRate: Double {
++        didSet { if playbackRate != oldValue { renderingChanges.send() } }
++    }
+
+     /// The most recent playback error.
+     public private(set) var lastError: MPVPlayerError?
+
+     /// Receives mpv log messages on the main actor at the configured log level.
+-    @ObservationIgnored
+     public var logHandler: (@MainActor @Sendable (MPVLogMessage) -> Void)?
+
+     /// Whether plain text subtitles are intercepted for app presentation.
+     public private(set) var isTextSubtitleInterceptionEnabled = false
+     private var hasPlaybackFrame = false
+
+-    @ObservationIgnored
+     private var storedExternalPlayback: MPVExternalPlaybackController?
+
+-    @ObservationIgnored
+     private var storedPictureInPicture: MPVPictureInPictureController?
+-    @ObservationIgnored
+     private var storedSampleBufferDisplayLayer: AVSampleBufferDisplayLayer?
+     private var storedSampleBufferOSDLayer: AVSampleBufferDisplayLayer?
+-    @ObservationIgnored
+     private var pictureInPictureSurfaceToken: UUID?
+-    @ObservationIgnored
+     private var hasAttachedSampleBufferOutput = false
+-    @ObservationIgnored
+     private var sampleBufferRenderTarget: MPVRenderTarget?
+-    @ObservationIgnored
+     private weak var activePlatformSurface: MPVPlatformVideoPlayer?
+-    @ObservationIgnored
+     private weak var renderingPlatformSurface: MPVPlatformVideoPlayer?
+-    @ObservationIgnored
+     private var autoplayDisplayTask: Task<Void, Never>?
+
+-    @ObservationIgnored
+     private var requestedVideoFeatures: Set<MPVVideoFeature> = []
+
+-    @ObservationIgnored
+     private var engine: MPVSession?
+-    @ObservationIgnored
+     private var activeRenderSurfaceToken: UUID?
+     private var playbackGeneration: UInt64 = 0
+
+     private let textSubtitleSnapshots = TextSubtitleSnapshotBroadcaster()
+-    @ObservationIgnored
+     private let playbackEvents = MPVPlaybackEventBroadcaster()
+
+     /// Identity of the active playback generation. Loading and stopping invalidate older work,
+diff --git a/Sources/Player/PictureInPicture/MPVPictureInPictureController.swift b/Sources/Player/PictureInPicture/MPVPictureInPictureController.swift
+index 7dcad6b..d99aa07 100644
+--- a/Sources/Player/PictureInPicture/MPVPictureInPictureController.swift
++++ b/Sources/Player/PictureInPicture/MPVPictureInPictureController.swift
+@@ -1,6 +1,5 @@
+ import CoreGraphics
+ import MPVCore
+-import Observation
+
+ /// Picture-in-picture controls accessed through ``MPVPlayer/pictureInPicture``.
+ ///
+@@ -17,7 +16,6 @@ import Observation
+ /// .disabled(!player.pictureInPicture.isPossible || player.pictureInPicture.isTransitioning)
+ /// ```
+ @MainActor
+-@Observable
+ public final class MPVPictureInPictureController {
+
+     /// Whether the platform and video output support picture in picture.
+@@ -41,7 +39,6 @@ public final class MPVPictureInPictureController {
+     /// An asynchronous handler that restores the player's inline interface.
+     /// Return `true` after restoration succeeds, or `false` if it cannot complete.
+     /// By default, restoration succeeds only if the inline view is in a window.
+-    @ObservationIgnored
+     public var userInterfaceRestorationHandler: (@MainActor () async -> Bool)?
+
+     /// Whether iOS can start PiP when leaving the app, if system settings permit it.
+@@ -54,27 +51,22 @@ public final class MPVPictureInPictureController {
+         }
+     }
+
+-    @ObservationIgnored
+     private weak var player: MPVPlayer?
+-    @ObservationIgnored
+     private weak var surface: MPVPlatformVideoPlayer?
+     #if os(iOS) && !targetEnvironment(macCatalyst)
+-    @ObservationIgnored
+     private var sampleBufferController: MPVSampleBufferPictureInPictureController?
+-    @ObservationIgnored
+-    private var overlayRenderer: MPVVideoOverlayRenderer?
+-    @ObservationIgnored
++    private var overlayStorage: (any Sendable)?
++    @available(iOS 16, *)
++    private var overlayRenderer: MPVVideoOverlayRenderer? {
++        get { overlayStorage as? MPVVideoOverlayRenderer }
++        set { overlayStorage = newValue }
++    }
+     private var overlaySurface: MPVPlatformVideoPlayer?
+-    @ObservationIgnored
+     private var overlayLayoutWidth: CGFloat?
+-    @ObservationIgnored
+     private var overlayDisplayScale: CGFloat = 2
+-    @ObservationIgnored
+     private var isNativeRendering = false
+-    @ObservationIgnored
+     private var overlayMediaInformation: MPVMediaInformation?
+     #elseif os(macOS)
+-    @ObservationIgnored
+     private var macController: MPVMacPictureInPictureController?
+     #endif
+
+@@ -94,10 +86,10 @@ public final class MPVPictureInPictureController {
+
+     nonisolated deinit {
+         #if os(iOS) && !targetEnvironment(macCatalyst)
+-        performMainActorCleanup { [sampleBufferController, overlayRenderer, overlaySurface, player] in
++        performMainActorCleanup { [sampleBufferController, overlayStorage, overlaySurface, player] in
+             sampleBufferController?.invalidate()
+-            overlayRenderer?.invalidate()
+-            if overlayRenderer != nil {
++            if #available(iOS 16, *), let overlayRenderer = overlayStorage as? MPVVideoOverlayRenderer {
++                overlayRenderer.invalidate()
+                 player?.clearPictureInPictureOverlay()
+             }
+             overlaySurface?.videoOverlayHost?.isHidden = false
+@@ -280,7 +272,7 @@ public final class MPVPictureInPictureController {
+     }
+
+     private func updateNativeOverlay() {
+-        guard isNativeRendering, let overlay = overlaySurface?.videoOverlay else {
++        guard #available(iOS 16, *), isNativeRendering, let overlay = overlaySurface?.videoOverlay else {
+             removeNativeOverlay()
+             return
+         }
+@@ -306,7 +298,7 @@ public final class MPVPictureInPictureController {
+     }
+
+     private func refreshNativeOverlayGeometry() {
+-        guard let overlayRenderer, let player else { return }
++        guard #available(iOS 16, *), let overlayRenderer, let player else { return }
+
+         let dimensions = player.mediaInformation.dimensions
+         var width = CGFloat(dimensions?.effectiveWidth ?? 16)
+@@ -338,7 +330,7 @@ public final class MPVPictureInPictureController {
+     }
+
+     private func removeNativeOverlay() {
+-        if overlayRenderer != nil {
++        if #available(iOS 16, *), overlayRenderer != nil {
+             overlayRenderer?.invalidate()
+             overlayRenderer = nil
+             player?.clearPictureInPictureOverlay()
+diff --git a/Sources/Player/PictureInPicture/MPVSampleBufferPictureInPictureController.swift b/Sources/Player/PictureInPicture/MPVSampleBufferPictureInPictureController.swift
+index c4f05bf..a90fcab 100644
+--- a/Sources/Player/PictureInPicture/MPVSampleBufferPictureInPictureController.swift
++++ b/Sources/Player/PictureInPicture/MPVSampleBufferPictureInPictureController.swift
+@@ -110,11 +110,13 @@ final class MPVSampleBufferPictureInPictureController: NSObject {
+                 [weak self] _, _ in
+                 Task { @MainActor [weak self] in self?.refreshPlatformState() }
+             },
+-            displayLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) {
++        ]
++        if #available(iOS 17.4, *) {
++            observations.append(displayLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) {
+                 [weak self] _, _ in
+                 Task { @MainActor [weak self] in self?.refreshPlatformState() }
+-            },
+-        ]
++            })
++        }
+
+         refreshPlaybackState()
+     }
+@@ -376,11 +378,16 @@ final class MPVSampleBufferPictureInPictureController: NSObject {
+         )
+     }
+
++    private var readyForDisplay: Bool {
++        if #available(iOS 17.4, *) { return displayLayer.isReadyForDisplay }
++        return displayLayer.status == .rendering
++    }
++
+     private func refreshPlatformState() {
+         guard !isInvalidated, let controller = platformController else { return }
+
+         snapshot.isPossible = controller.isPictureInPicturePossible
+-            && displayLayer.isReadyForDisplay
++            && readyForDisplay
+             && playbackTimeRange().isValid
+
+         snapshot.isSuspended = controller.isPictureInPictureSuspended
+@@ -490,7 +497,7 @@ final class MPVSampleBufferPictureInPictureController: NSObject {
+                     && time.seconds >= target.seconds - tolerance
+                     && time.seconds <= target.seconds + elapsed * expectedRate + tolerance
+
+-                if positionMatches, abs(rate - expectedRate) < 0.01, displayLayer.isReadyForDisplay {
++                if positionMatches, abs(rate - expectedRate) < 0.01, readyForDisplay {
+                     return true
+                 }
+             }
+diff --git a/Sources/Views/MPVMetalLayer.swift b/Sources/Views/MPVMetalLayer.swift
+index e74efb0..8ecbb8f 100644
+--- a/Sources/Views/MPVMetalLayer.swift
++++ b/Sources/Views/MPVMetalLayer.swift
+@@ -365,6 +365,7 @@ final class MPVMetalLayer: CAMetalLayer {
+
+     /// MoltenVK can write this property from its render queue. Redundant native
+     /// writes are ignored and valid writes are marshalled without blocking it.
++    @available(iOS 16, *)
+     override var wantsExtendedDynamicRangeContent: Bool {
+         get { super.wantsExtendedDynamicRangeContent }
+
+@@ -393,7 +394,7 @@ final class MPVMetalLayer: CAMetalLayer {
+     }
+
+     private func setExtendedDynamicRangeContent(_ newValue: Bool) {
+-        guard super.wantsExtendedDynamicRangeContent != newValue else { return }
++        guard #available(iOS 16, *), super.wantsExtendedDynamicRangeContent != newValue else { return }
+
+         super.wantsExtendedDynamicRangeContent = newValue
+     }
+diff --git a/Sources/Views/MPVPlatformVideoPlayer.swift b/Sources/Views/MPVPlatformVideoPlayer.swift
+index 1554516..72502ae 100644
+--- a/Sources/Views/MPVPlatformVideoPlayer.swift
++++ b/Sources/Views/MPVPlatformVideoPlayer.swift
+@@ -1,9 +1,9 @@
++import Combine
+ import AVFoundation
+ import CoreGraphics
+ import Foundation
+ import Metal
+ import MPVCore
+-import Observation
+ import QuartzCore
+
+ #if os(macOS) && !targetEnvironment(macCatalyst)
+@@ -18,6 +18,7 @@ public final class MPVPlatformVideoPlayer: MPVPlatformView {
+
+     /// The player rendered by this surface.
+     public let player: MPVPlayer
++    private var renderingObservation: AnyCancellable?
+
+     /// Optional current/potential readings for deterministic display tests.
+     var wideGamutOverrideForTesting: Bool?
+@@ -284,6 +285,11 @@ public final class MPVPlatformVideoPlayer: MPVPlatformView {
+     }
+
+     /// Updates render geometry alongside UIKit layout and transitions.
++    override public func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
++        super.traitCollectionDidChange(previousTraitCollection)
++        if #unavailable(iOS 17) { updateRenderingConfiguration() }
++    }
++
+     override public func layoutSubviews() {
+         super.layoutSubviews()
+
+@@ -597,7 +603,7 @@ extension MPVPlatformVideoPlayer {
+             metalLayer.edrMetadata = nil
+             metalLayer.wantsExtendedDynamicRangeContent = effectiveHDR
+             #elseif os(iOS)
+-            metalLayer.edrMetadata = nil
++            if #available(iOS 16, *) { metalLayer.edrMetadata = nil }
+             (metalLayer as? MPVMetalLayer)?.configureExtendedDynamicRangeContent(effectiveHDR)
+             #endif
+             if #available(macOS 26.0, iOS 26.0, tvOS 26.0, *) {
+@@ -748,11 +754,13 @@ private extension MPVPlatformVideoPlayer {
+         configureDisplayObservations()
+         #endif
+         #if canImport(UIKit)
+-        registerForTraitChanges([
+-            UITraitDisplayScale.self,
+-            UITraitDisplayGamut.self,
+-        ]) { (surface: MPVPlatformVideoPlayer, _: UITraitCollection) in
+-            surface.updateRenderingConfiguration()
++        if #available(iOS 17, *) {
++            registerForTraitChanges([
++                UITraitDisplayScale.self,
++                UITraitDisplayGamut.self,
++            ]) { (surface: MPVPlatformVideoPlayer, _: UITraitCollection) in
++                surface.updateRenderingConfiguration()
++            }
+         }
+         #endif
+     }
+@@ -774,27 +782,15 @@ private extension MPVPlatformVideoPlayer {
+         metalLayer.magnificationFilter = .nearest
+         #endif
+         metalLayer.presentsWithTransaction = false
+-        metalLayer.toneMapMode = .never
++        if #available(iOS 18, *) { metalLayer.toneMapMode = .never }
+         #if os(macOS) && !targetEnvironment(macCatalyst)
+         metalLayer.displaySyncEnabled = true
+         #endif
+     }
+
+     func observePlayerRenderingState() {
+-        withObservationTracking {
+-            _ = player.mediaInformation
+-            _ = player.playbackRate
+-            _ = player.state
+-            _ = player.isPaused
+-            _ = player.videoOutput
+-            _ = player.dolbyVisionStatus
+-        } onChange: { [weak self] in
+-            Task { @MainActor [weak self] in
+-                guard let self else { return }
+-
+-                self.observePlayerRenderingState()
+-                self.refreshRenderingConfiguration(updateGeometry: false)
+-            }
++        renderingObservation = player.renderingChanges.sink { [weak self] in
++            self?.refreshRenderingConfiguration(updateGeometry: false)
+         }
+     }
+
+@@ -823,13 +819,13 @@ private extension MPVPlatformVideoPlayer {
+     #elseif canImport(UIKit)
+     func configureDisplayObservations() {
+         var names: [Notification.Name] = [
+-            UIScreen.referenceDisplayModeStatusDidChangeNotification,
+             UIScreen.modeDidChangeNotification,
+             UIScene.willConnectNotification,
+             UIScene.didDisconnectNotification,
+             AVPlayer.eligibleForHDRPlaybackDidChangeNotification,
+         ]
+         #if os(iOS)
++        if #available(iOS 16, *) { names.append(UIScreen.referenceDisplayModeStatusDidChangeNotification) }
+         names.append(UIScreen.brightnessDidChangeNotification)
+         #endif
+         for name in names {
+@@ -1008,11 +1004,16 @@ private extension MPVPlatformVideoPlayer {
+         #else
+         let legacyPotential: Double? = nil
+         #endif
+-        currentHeadroom = edrHeadroomOverrideForTesting?.current
+-            ?? legacyPotential ?? Double(screen?.currentEDRHeadroom ?? 1)
++        if #available(iOS 16, *) {
++            currentHeadroom = edrHeadroomOverrideForTesting?.current
++                ?? legacyPotential ?? Double(screen?.currentEDRHeadroom ?? 1)
+
+-        potentialHeadroom = edrHeadroomOverrideForTesting?.potential
+-            ?? legacyPotential ?? Double(screen?.potentialEDRHeadroom ?? 1)
++            potentialHeadroom = edrHeadroomOverrideForTesting?.potential
++                ?? legacyPotential ?? Double(screen?.potentialEDRHeadroom ?? 1)
++        } else {
++            currentHeadroom = 1
++            potentialHeadroom = 1
++        }
+         #if os(tvOS)
+         // Eligibility includes a connected route that can switch to HDR. It is
+         // capability evidence, not evidence of the current HDMI presentation.
+diff --git a/Sources/Views/MPVVideoOverlayHostingView.swift b/Sources/Views/MPVVideoOverlayHostingView.swift
+index 0824211..4552ad8 100644
+--- a/Sources/Views/MPVVideoOverlayHostingView.swift
++++ b/Sources/Views/MPVVideoOverlayHostingView.swift
+@@ -73,12 +73,13 @@ final class MPVVideoOverlayHostingView: UIView {
+         }
+     }
+
++    override func layoutSubviews() {
++        super.layoutSubviews()
++        layoutSize = bounds.size
++    }
++
+     func setContent(_ content: AnyView) {
+-        controller.rootView = AnyView(content.onGeometryChange(for: CGSize.self) { geometry in
+-            geometry.size
+-        } action: { [weak self] size in
+-            self?.layoutSize = size
+-        })
++        controller.rootView = content
+     }
+ }
+ #endif
+diff --git a/Sources/Views/MPVVideoOverlayRenderer.swift b/Sources/Views/MPVVideoOverlayRenderer.swift
+index 29b75c8..5437eee 100644
+--- a/Sources/Views/MPVVideoOverlayRenderer.swift
++++ b/Sources/Views/MPVVideoOverlayRenderer.swift
+@@ -4,5 +4,6 @@ import SwiftUI
+
+ /// Rasterizes only the overlay. mpv continues to decode and schedule video.
+ /// Keeps at most one submission in flight and combines intermediate invalidations.
++@available(iOS 16, *)
+ @MainActor
+ final class MPVVideoOverlayRenderer {

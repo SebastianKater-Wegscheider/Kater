@@ -43,6 +43,24 @@ public struct Catalogue: Sendable {
 
     public func title(for film: Film) -> Title? { byID[film.isEpisode ? film.seriesKey : film.id] }
 
+    /// Fill the TV preview after recommendations and recent additions.
+    /// Older libraries may have neither viewing history nor addition dates.
+    public func shelfSuggestions(recommendations: [Title], include: (Film) -> Bool) -> [Film] {
+        var result = [Film]()
+        var seen = Set<String>()
+        func append(_ title: Title) {
+            guard result.count < 6, seen.insert(title.id).inserted, include(title.suggested) else { return }
+            result.append(title.suggested)
+        }
+        for title in recommendations + recentlyAdded { append(title) }
+        for index in 0..<max(movies.count, shows.count) {
+            if result.count == 6 { break }
+            if movies.indices.contains(index) { append(movies[index]) }
+            if shows.indices.contains(index) { append(shows[index]) }
+        }
+        return result
+    }
+
     /// The playback queue follows the episode being viewed, even during a rewatch.
     /// Do not jump from a finale into extras or another show.
     public func following(_ film: Film) -> Film? {

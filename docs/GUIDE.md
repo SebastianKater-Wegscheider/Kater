@@ -322,7 +322,7 @@ The [iOS playback checks](SIMULATORS.md#background-playback-and-carplay) cover t
 
 ## Watching on Apple TV
 
-To see **Continue Watching** and **For You** before opening the app, put Kater in the top row of the Apple TV Home Screen. In Kater, open **Settings → Home & Search** and enable **Show titles on the Home Screen**. Highlight Kater and move up to a title. Select resumes an in-progress item or opens the details of a suggestion. The Play button starts playback.
+To see **Continue Watching** and **For You** before opening the app, put Kater in the top row of the Apple TV Home Screen. In Kater, open **Settings → Home & Search** and enable **Show Movies & Series on the Home Screen**. Check the message below the switch. Kater can use movies and series from your saved library even without viewing history or recent additions. Highlight Kater and move up to a title. Select resumes an in-progress item or opens the details of a suggestion. The Play button starts playback.
 
 This option starts off. Everyone using the TV can see these titles when it is on. Only saved media servers in a single profile without a PIN are eligible. Multiple profiles, a locked profile or no eligible titles leave the static artwork. The extension reads local copies of the artwork, labels, progress and opaque links, with a 24-hour expiry. It cannot sign in to a server. Turning the option off removes the shared preview and requests a system refresh. tvOS controls when the Home Screen updates.
 

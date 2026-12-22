@@ -46,6 +46,8 @@ See [library matches before Live TV](SEARCH-ORDER.md) for the order of mixed sea
 
 See [switching tabs on iPhone and iPad](IOS-ENTRY.md) for the shared layout of Home, Library and Live TV.
 
+See [Movie and series previews on Apple TV](TV-PREVIEWS.md) for the walkthrough and simulator comparison.
+
 See [the Apple TV review](TV-43.md) for the Home Screen, focus and viewing distance.
 
 See [large live offsets](LIVE-STEPS.md) for the build 42 controls and [live TV audio timing](LIVE-TIMING.md) for the original design and diagnostics.

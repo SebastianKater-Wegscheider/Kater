@@ -1417,6 +1417,21 @@ final class PlayerUITests: XCTestCase {
             XCTAssertTrue(toggle.wait(for: \.isHittable, toEqual: true, timeout: 40))
             record("Channel without listings")
 
+            let fullScreen = app.buttons["playback.fullScreen"].firstMatch
+            XCTAssertEqual(fullScreen.label, "Full Screen")
+            toggle.tap()
+            XCTAssertTrue(toggle.wait(for: \.label, toEqual: "Play", timeout: 8))
+            fullScreen.tap()
+            XCTAssertTrue(news.waitForNonExistence(timeout: 8))
+            XCTAssertTrue(fullScreen.wait(for: \.label, toEqual: "Exit Full Screen", timeout: 8))
+            XCTAssertGreaterThan(app.frame.width, app.frame.height)
+            XCTAssertEqual(toggle.label, "Play")
+            record("Landscape without turning the phone")
+            fullScreen.tap()
+            XCTAssertTrue(news.wait(for: \.isSelected, toEqual: true, timeout: 8))
+            XCTAssertLessThan(app.frame.width, app.frame.height)
+            XCTAssertEqual(toggle.label, "Play")
+            toggle.tap()
             defer { XCUIDevice.shared.orientation = .portrait }
             XCUIDevice.shared.orientation = .landscapeLeft
             XCTAssertTrue(news.waitForNonExistence(timeout: 8))

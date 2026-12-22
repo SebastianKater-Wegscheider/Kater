@@ -27,3 +27,9 @@ The headless FigCraft Present pass visited the linked paths in 42 steps. All 18 
 ## Full screen task
 
 For [#34](https://github.com/SebastianKater-Wegscheider/Kater/issues/34), keep the phone upright, switch from the list to landscape video and return with the same channel and pause state. Change channels in landscape and check the new selection on return. Exit fullscreen separately from closing the player. Keep Fill Screen for cropping and keep the system's normal rotation behaviour. If the scene cannot rotate, let the viewer dismiss an explanation and continue watching.
+
+### Revised FigCraft walkthrough before implementing full screen
+
+The original 03 → 08 path required rotating the phone. The revised 01 → 18 → 08 → 19 → 04 path starts at the outward arrows, steps twice and returns via the inward arrows. Close remains at the opposite edge. The native button uses SF Symbols and system accessibility labels. The controls fade as before in landscape. A tap on the picture brings them back.
+
+The second headless Present pass covered 72 steps including 02 → 24 → 08 for a pending tune, 06 → 25 → 21 for retry and 11 → 22 → 23 → 12 for favourites. D on 01 simulates a [denied rotation request](previews/iphone-rotation-denied.png). OK returns to 01. All 26 frames have paths to and from a start and all 173 interactions resolve. Check the actual interface orientation and playback state in the app.

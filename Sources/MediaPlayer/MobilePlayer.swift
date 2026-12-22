@@ -27,7 +27,9 @@
         @State private var timing = false
         @State private var locked = false
         @State private var initialBrightness: CGFloat?
-        @State private var screen: UIScreen?
+        @State private var windowScene: UIWindowScene?
+        @State private var enteredFullScreen = false
+        @State private var rotationDenied = false
         @GestureState private var holding = false
 
         private var shown: Bool { !locked && (portrait || visible || voiceOver || browsing || preview != nil || !playback.ready) }
@@ -72,7 +74,13 @@
                 preview = nil
                 if phase == .active { reveal() } else { playback.holdForDoubleSpeed(false) }
             }
+            .alert("Couldn’t rotate the video", isPresented: $rotationDenied) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Try again or turn your iPhone.")
+            }
             .onChange(of: height) { _, _ in
+                if portrait { enteredFullScreen = false }
                 preview = nil
                 reveal()
             }
@@ -101,7 +109,13 @@
                 guard !Task.isCancelled, !playback.paused, !browsing, !voiceOver, preview == nil else { return }
                 visible = false
             }
-            .onDisappear { playback.player.defaultRate = 1 }
+            .onDisappear {
+                playback.player.defaultRate = 1
+                // Restore the guide only when the viewer entered landscape with our button.
+                if enteredFullScreen && compact {
+                    windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait))
+                }
+            }
         }
 
         private func layout(in available: CGSize) -> some View {
@@ -162,7 +176,7 @@
                 }
                 GeometryReader { area in
                     Color.clear.contentShape(Rectangle())
-                        .background(ScreenReader { if screen !== $0 { screen = $0 } })
+                        .background(PlayerSceneReader { if windowScene !== $0 { windowScene = $0 } })
                         .onTapGesture(count: 2, coordinateSpace: .local) { point in
                             if playback.ticket != nil, point.x < area.size.width * 0.3 { playback.seek(-10) }
                             else if playback.ticket != nil, point.x > area.size.width * 0.7 { playback.seek(10) }
@@ -179,7 +193,7 @@
                                 if case .second(true, _) = value { state = true }
                             })
                         .simultaneousGesture(DragGesture(minimumDistance: 18).onChanged { drag in
-                            guard let screen, drag.startLocation.x < area.size.width * 0.2,
+                            guard let screen = windowScene?.screen, drag.startLocation.x < area.size.width * 0.2,
                                 abs(drag.translation.height) > abs(drag.translation.width) else { return }
                             if initialBrightness == nil { initialBrightness = screen.brightness }
                             let change = drag.translation.height / max(120, area.size.height * 0.7)
@@ -309,9 +323,36 @@
                     .glassEffect(.regular, in: Capsule())
                     .fixedSize()
                 }
+                if UIDevice.current.userInterfaceIdiom == .phone,
+                    let channel = playback.displayedChannel, channel.replayTitle == nil {
+                    fullScreenButton
+                }
             }
             .frame(maxWidth: .infinity, minHeight: 48)
             .font(.system(size: 19, weight: .semibold)).labelStyle(.iconOnly)
+        }
+
+        private var fullScreenButton: some View {
+            Button {
+                reveal()
+                guard let windowScene else {
+                    rotationDenied = true
+                    return
+                }
+                let entering = portrait
+                if entering { enteredFullScreen = true }
+                windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: entering ? .landscape : .portrait)) { _ in
+                    if entering { enteredFullScreen = false }
+                    rotationDenied = true
+                }
+            } label: {
+                Image(systemName: portrait ? "arrow.up.right.and.arrow.down.left" : "arrow.down.left.and.arrow.up.right")
+                    .frame(width: 48, height: 48).contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: Circle())
+            .accessibilityLabel(portrait ? "Full Screen" : "Exit Full Screen")
+            .accessibilityIdentifier("playback.fullScreen")
         }
 
         private func browse(_ title: LocalizedStringKey) -> some View {
@@ -690,12 +731,12 @@
         }
     }
 
-    private struct ScreenReader: UIViewRepresentable {
-        let update: @MainActor (UIScreen?) -> Void
+    private struct PlayerSceneReader: UIViewRepresentable {
+        let update: @MainActor (UIWindowScene) -> Void
         func makeUIView(context: Context) -> UIView { UIView() }
         func updateUIView(_ view: UIView, context: Context) {
             Task { @MainActor in
-                if let screen = view.window?.windowScene?.screen { update(screen) }
+                if let scene = view.window?.windowScene { update(scene) }
             }
         }
     }

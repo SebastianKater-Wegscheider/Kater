@@ -182,7 +182,7 @@ def main():
     listening_cases = ("testListening", "testEnglishListening")
     mobile_only = ("testGermanPreferences", "testGermanLiveControls", *library_cases, *listening_cases)
     synthetic = ("testLiveLineup", "testGermanPreferences", *listening_cases)
-    parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing",
+    parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
                                            "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes",
                                            "testWelcome", "testQuickConnect", "testEpisode", *mobile_only])
     parser.add_argument("--playback", choices=["origin", "resume"], help="Drive the real player from inside the simulator.")
@@ -194,6 +194,8 @@ def main():
     parser.add_argument("--boot-timeout", type=int, default=300, help="Maximum seconds to wait for Simulator to boot.")
     parser.add_argument("--settle", type=int, default=0, help="Seconds to wait for first-boot migrations after boot.")
     args = parser.parse_args()
+    if args.only == "testPortraitChannels" and args.device != "phone":
+        parser.error("The portrait channel list requires an iPhone.")
     if args.only in listening_cases and (args.device == "tv" or args.playback):
         parser.error("Use a fresh iPhone or iPad with scripts/audiobookshelf-fixture.py for the listening tests.")
     if args.clone_preview and (args.only not in synthetic or args.playback or args.accessibility):

@@ -2421,6 +2421,17 @@
         }
       }
     },
+    "Couldn’t rotate the video": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video konnte nicht gedreht werden"
+          }
+        }
+      }
+    },
     "Couldn’t schedule a notification.": {
       "extractionState": "manual",
       "localizations": {
@@ -3242,6 +3253,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Folgen"
+          }
+        }
+      }
+    },
+    "Exit Full Screen": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vollbild beenden"
           }
         }
       }
@@ -10359,6 +10381,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Versuche einen anderen Titel oder prüfe die verbundenen Mediatheken."
+          }
+        }
+      }
+    },
+    "Try again or turn your iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versuche es erneut oder drehe dein iPhone."
           }
         }
       }

@@ -605,11 +605,16 @@ struct NowPlaying: View {
 
     @ViewBuilder private func status<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         #if os(iOS)
-            ScrollView {
-                content().frame(maxWidth: .infinity)
+            VStack(spacing: 0) {
+                ScrollView {
+                    content().frame(maxWidth: .infinity)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .defaultScrollAnchor(.center, for: .alignment)
+                if portraitControls && playback.canBrowsePortraitChannels {
+                    PortraitChannelList().frame(maxHeight: 260)
+                }
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .defaultScrollAnchor(.center, for: .alignment)
         #else
             content()
         #endif

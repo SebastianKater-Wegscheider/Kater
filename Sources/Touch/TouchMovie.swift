@@ -161,7 +161,7 @@ struct TouchMovie: View {
                         }
                 }
             }
-            .background(ScreenReader { if screen !== $0 { screen = $0 } })
+            .background(PlayerSceneReader { if screen !== $0.screen { screen = $0.screen } })
             .simultaneousGesture(MagnificationGesture().onEnded { fill = $0 > 1 })
             .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).sequenced(before: DragGesture(minimumDistance: 0))
                 .updating($holding) { value, state, _ in

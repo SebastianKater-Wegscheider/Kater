@@ -1,3 +1,4 @@
+import CloudKit
 import MediaCore
 import SwiftUI
 
@@ -160,6 +161,7 @@ enum Destination: String, CaseIterable, Identifiable {
 #endif
 
 struct Root: View {
+    @Environment(\.scenePhase) private var cloudPhase
     #if os(iOS)
         @Environment(\.horizontalSizeClass) private var windowWidth
     #endif
@@ -231,6 +233,12 @@ struct Root: View {
                 content.id(library.profile.id)
             }
             KaterLaunch(ready: library.restored || library.selectingProfile)
+        }
+        .task(id: library.restored && !library.switching && !library.profile.protected && cloudPhase == .active) {
+            if cloudPhase == .active, !library.switching { await library.cloud.run(library, playback: playback) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .CKAccountChanged)) { _ in
+            library.cloud.pause(library, accountChanged: true)
         }
     }
 

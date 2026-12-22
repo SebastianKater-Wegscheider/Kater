@@ -1,0 +1,250 @@
+import CloudKit
+import MediaCore
+import SwiftUI
+
+@MainActor struct CloudReview {
+    let directory: CloudDirectory
+    let profile: CloudProfile
+    let snapshot: CloudSnapshot
+    var link: CloudLink
+    var choices: [CloudKey: CloudPlan.Choice] = [:]
+
+    var plan: CloudPlan? {
+        try? CloudPlan(local: snapshot, remote: profile, link: link,
+            device: CloudSession.device, choices: choices)
+    }
+}
+
+@Observable @MainActor
+final class CloudSession {
+    static var device: CloudDevice {
+        #if os(tvOS)
+            .tv
+        #elseif os(macOS)
+            .mac
+        #else
+            UIDevice.current.userInterfaceIdiom == .pad ? .pad : .phone
+        #endif
+    }
+
+    private let store: (any CloudStore)?
+    private var generation = UUID()
+    private var operation: Task<Void, Never>?
+    private var links: [UUID: CloudLink] = [:]
+    private(set) var link: CloudLink?
+    private(set) var directory: CloudDirectory?
+    private(set) var current: CloudProfile?
+    private(set) var working = false
+    private(set) var failure: CloudFailure?
+    private(set) var pending = 0
+    private(set) var conflicts = 0
+    private(set) var unavailable = 0
+    private(set) var loaded = false
+    private(set) var removed = false
+
+    var enabled: Bool { store != nil }
+    var active: Bool { link?.suspended == false }
+    var candidates: [CloudProfile] {
+        guard let directory else { return [] }
+        return directory.profiles.values.filter { profile in
+            !links.values.contains { $0.owner == directory.owner && $0.remote == profile.id && $0.local != link?.local }
+        }.sorted { $0.id.uuidString < $1.id.uuidString }
+    }
+
+    init(store: (any CloudStore)? = nil) {
+        #if KATER_ICLOUD
+            self.store = store ?? PrivateCloud(container: CKContainer(identifier: "iCloud.cloud.kater.player"))
+        #else
+            self.store = store
+        #endif
+    }
+
+    func invalidate() {
+        generation = UUID()
+        operation?.cancel()
+        working = false
+        directory = nil
+        current = nil
+    }
+
+    func pause(_ library: Library, accountChanged: Bool) {
+        invalidate()
+        guard var paused = link else { return }
+        paused.suspended = true
+        link = paused
+        failure = accountChanged ? .account : nil
+        let vault = library.rootVault
+        Task {
+            do { try await vault.saveCloudLink(paused, local: paused.local) }
+            catch { failure = .unavailable }
+        }
+    }
+
+    func run(_ library: Library, playback: Playback) async {
+        guard enabled, library.restored, !library.profile.protected else { return }
+        let id = library.profile.id
+        do {
+            let saved = try await library.rootVault.cloudLinks()
+            guard !Task.isCancelled, library.profile.id == id, library.cloud === self else { return }
+            if !loaded {
+                links = saved
+                link = saved[id]
+                loaded = true
+                if link?.removing == true { failure = .unavailable }
+            }
+        } catch { failure = .unavailable; return }
+        while !Task.isCancelled {
+            if active, link?.removing == false, playback.choice == nil, !working {
+                start(library, .refresh)
+            }
+            do { try await Task.sleep(for: .seconds(30)) } catch { break }
+        }
+    }
+
+    func review(_ library: Library, profile: CloudProfile) -> CloudReview? {
+        guard let directory, library.readyForCloud else { return nil }
+        var target = CloudLink(owner: directory.owner, local: library.profile.id,
+            remote: profile.id, categories: CloudCategory.initial)
+        if let link, link.owner == directory.owner, link.remote == profile.id {
+            target = link
+            target.suspended = false
+            target.removing = false
+        }
+        let snapshot = library.cloudSnapshot(profile, link: target)
+        return CloudReview(directory: directory, profile: profile, snapshot: snapshot, link: target)
+    }
+
+    enum Action { case preview, confirm(CloudReview), refresh, remove }
+
+    func start(_ library: Library, _ action: Action) {
+        guard let store, loaded, library.readyForCloud, !working else { return }
+        working = true
+        removed = false
+        failure = nil
+        let token = generation
+        let local = library.profile.id
+        operation = Task {
+            defer { if token == generation { working = false } }
+            @MainActor func validate() throws {
+                guard token == generation, !Task.isCancelled, library.cloud === self,
+                    library.readyForCloud, library.profile.id == local else { throw CloudFailure.changed }
+            }
+            do {
+                try validate()
+                if case .preview = action {
+                    directory = nil
+                    let data = try await store.fetch(owner: nil)
+                    try validate()
+                    directory = data
+                    return
+                }
+
+                var target: CloudLink
+                var draft: CloudReview?
+                if case .confirm(let review) = action {
+                    guard review.link.local == local, !review.link.categories.isEmpty else { throw CloudFailure.locked }
+                    target = review.link
+                    draft = review
+                } else {
+                    guard let link, !link.suspended else { throw CloudFailure.account }
+                    target = link
+                }
+                if case .remove = action {
+                    target.removing = true
+                    link = target
+                    try await library.rootVault.saveCloudLink(target, local: local)
+                    try validate()
+                } else if target.removing { throw CloudFailure.locked }
+
+                if !target.removing, let current, current.id == target.remote {
+                    let snapshot = library.cloudSnapshot(current, link: target)
+                    let delta = try CloudPlan(local: snapshot, remote: current, link: target, device: Self.device)
+                    pending = delta.uploads.count + delta.conflicts.count
+                }
+                let data = try await store.fetch(owner: target.owner)
+                try validate()
+                guard data.owner == target.owner, data.revision >= target.revision else { throw CloudFailure.changed }
+                var updated = data
+                if target.removing {
+                    updated.remove(target.remote)
+                    if updated != data { try await store.save(updated, replacing: data) }
+                    try validate()
+                    try await unlink(library, local: local)
+                    return
+                }
+                let profile: CloudProfile
+                if let draft {
+                    guard data == draft.directory else { throw CloudFailure.changed }
+                    profile = draft.profile
+                } else {
+                    try target.check(data, localID: local)
+                    guard let saved = data.profiles[target.remote] else { throw CloudFailure.removed }
+                    profile = saved
+                }
+                let snapshot = library.cloudSnapshot(profile, link: target)
+                if let draft, draft.snapshot != snapshot { throw CloudFailure.changed }
+                let plan = try CloudPlan(local: snapshot, remote: profile, link: target,
+                    device: Self.device, choices: draft?.choices ?? [:])
+                pending = plan.uploads.count + plan.conflicts.count
+                let creating = data.profiles[profile.id] == nil
+                if draft != nil {
+                    // Reserve the association before the first write. A lost response
+                    // can only retry this ID and can never recreate a missing profile.
+                    try await library.rootVault.saveCloudLink(target, local: local)
+                    try validate()
+                    link = target
+                }
+                if creating || plan.result != profile {
+                    try updated.replace(plan.result, creating: creating)
+                    try await store.save(updated, replacing: data)
+                }
+                try validate()
+                guard snapshot == library.cloudSnapshot(profile, link: target) else { throw CloudFailure.changed }
+                try await library.applyCloud(plan, snapshot: snapshot)
+                try validate()
+                target.acknowledged.merge(plan.applied) { _, latest in latest }
+                target.lastSuccess = Date()
+                target.revision = updated.revision
+                try await library.rootVault.saveCloudLink(target, local: local)
+                try validate()
+                link = target
+                directory = updated
+                current = plan.result
+                pending = plan.conflicts.count
+                conflicts = plan.conflicts.count
+                unavailable = plan.unavailable.count
+            } catch {
+                guard token == generation else { return }
+                let problem = error as? CloudFailure ?? .unavailable
+                if problem == .account { pause(library, accountChanged: true) }
+                if problem == .removed {
+                    do { try await unlink(library, local: local) }
+                    catch { failure = .unavailable; return }
+                }
+                failure = problem
+            }
+        }
+    }
+
+    private func unlink(_ library: Library, local: UUID) async throws {
+        try await library.rootVault.saveCloudLink(nil, local: local)
+        link = nil
+        current = nil
+        directory = nil
+        pending = 0
+        removed = true
+    }
+}
+
+extension Library {
+    var readyForCloud: Bool {
+        restored && !profile.protected && !selectingProfile && !switching && busy.isEmpty
+    }
+
+    func cloudSnapshot(_ profile: CloudProfile, link: CloudLink) -> CloudSnapshot {
+        let snapshot = CloudSnapshot()
+        return snapshot
+    }
+
+    func applyCloud(_ plan: CloudPlan, snapshot: CloudSnapshot) async throws {}
+}

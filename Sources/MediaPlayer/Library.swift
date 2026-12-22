@@ -21,7 +21,8 @@ final class Library {
         return (series, books)
     }
 
-    private let rootVault: Vault
+    private(set) var cloud = CloudSession()
+    let rootVault: Vault
     private var vault: Vault
     var subtitleVault: Vault { vault }
     private(set) var trakt: TraktSession
@@ -43,7 +44,10 @@ final class Library {
     func editProfile(existing: Bool, name: String, currentPIN: String, pin: String) async throws {
         let saved = try await rootVault.editProfile(id: existing ? profile.id : nil, name: name,
             currentPIN: currentPIN, pin: pin)
-        if existing { profile = saved }
+        if existing {
+            if saved.protected { cloud.pause(self, accountChanged: false) }
+            profile = saved
+        }
         profiles = try await rootVault.profiles()
     }
 
@@ -74,6 +78,8 @@ final class Library {
         let next = try await rootVault.openProfile(target.id, pin: pin)
         guard let actual = profiles.first(where: { $0.id == target.id }),
             editing.isEmpty, playback.choice == nil else { throw PlaybackIssue.busy }
+        cloud.invalidate()
+        cloud = CloudSession()
         selectingProfile = true
         await listening.suspend()
         listening = Listening()

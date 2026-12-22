@@ -131,6 +131,7 @@ struct SourcesView: View {
                         NavigationLink { HouseholdView() } label: {
                             Label("Profiles", systemImage: "person.2")
                         }.disabled(playback.choice != nil)
+                        if library.cloud.enabled { CloudSettingsLink() }
                         NavigationLink { PlaybackSettings() } label: {
                             Label("Playback", systemImage: "play.rectangle")
                         }

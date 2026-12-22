@@ -851,3 +851,31 @@ extension Vault {
         try delete(listeningSlot)
     }
 }
+
+extension Vault {
+    /// Keep ownership reservations together so a second local profile cannot
+    /// silently reuse a previously claimed cloud profile.
+    public func cloudLinks() throws -> [UUID: CloudLink] {
+        let url = directory.appending(component: "cloud.v1")
+        guard FileManager.default.fileExists(atPath: url.path) else { return [:] }
+        guard let key = try documentKey(create: false, name: "cloud/v1") else { throw PlaybackIssue.keychain }
+        let box = try AES.GCM.SealedBox(combined: Data(contentsOf: url))
+        let clear = try AES.GCM.open(box, using: key, authenticating: Data("cloud/v1".utf8))
+        return try JSONDecoder().decode([UUID: CloudLink].self, from: clear)
+    }
+
+    public func saveCloudLink(_ link: CloudLink?, local: UUID) throws {
+        var links = try cloudLinks()
+        if let link {
+            guard link.local == local, !links.values.contains(where: {
+                $0.local != local && $0.owner == link.owner && $0.remote == link.remote
+            }) else { throw CloudFailure.locked }
+        }
+        links[local] = link
+        guard let key = try documentKey(create: true, name: "cloud/v1") else { throw PlaybackIssue.keychain }
+        let sealed = try AES.GCM.seal(JSONEncoder().encode(links), using: key,
+            authenticating: Data("cloud/v1".utf8))
+        guard let data = sealed.combined else { throw PlaybackIssue.keychain }
+        try store(data, at: directory.appending(component: "cloud.v1"))
+    }
+}

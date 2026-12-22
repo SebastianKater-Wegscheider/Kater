@@ -1390,6 +1390,63 @@ final class PlayerUITests: XCTestCase {
             .matching(NSPredicate(format: "identifier == 'live.title' AND label CONTAINS %@", station)).firstMatch
     }
 
+    #if os(iOS)
+        func testPortraitChannels() throws {
+            guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone portrait only") }
+            let app = try launch(live: true)
+            let field = app.buttons["channel.Field One"].firstMatch
+            XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 45))
+            field.tap()
+            let toggle = app.buttons["playback.toggle"].firstMatch
+            XCTAssertTrue(toggle.wait(for: \.isHittable, toEqual: true, timeout: 40))
+            let first = app.buttons["portrait.channel.Field One"].firstMatch
+            let alpine = app.buttons["portrait.channel.Alpine"].firstMatch
+            let news = app.buttons["portrait.channel.City News"].firstMatch
+            XCTAssertTrue(first.wait(for: \.isSelected, toEqual: true, timeout: 8))
+            XCTAssertGreaterThan(first.frame.minY, toggle.frame.maxY)
+            record("Watch and browse")
+            XCTAssertTrue(alpine.isHittable)
+            alpine.tap()
+            XCTAssertTrue(liveTitle("Alpine", in: app).waitForExistence(timeout: 8))
+            XCTAssertTrue(alpine.isSelected)
+            XCTAssertFalse(first.isSelected)
+            record("Switch in place")
+            news.tap()
+            XCTAssertTrue(liveTitle("City News", in: app).waitForExistence(timeout: 8))
+            XCTAssertTrue(news.isSelected)
+            XCTAssertTrue(toggle.wait(for: \.isHittable, toEqual: true, timeout: 40))
+            record("Channel without listings")
+
+            let fullScreen = app.buttons["playback.fullScreen"].firstMatch
+            XCTAssertEqual(fullScreen.label, "Full Screen")
+            toggle.tap()
+            XCTAssertTrue(toggle.wait(for: \.label, toEqual: "Play", timeout: 8))
+            fullScreen.tap()
+            XCTAssertTrue(news.waitForNonExistence(timeout: 8))
+            XCTAssertTrue(fullScreen.wait(for: \.label, toEqual: "Exit Full Screen", timeout: 8))
+            XCTAssertGreaterThan(app.frame.width, app.frame.height)
+            XCTAssertEqual(toggle.label, "Play")
+            record("Landscape without turning the phone")
+            fullScreen.tap()
+            XCTAssertTrue(news.wait(for: \.isSelected, toEqual: true, timeout: 8))
+            XCTAssertLessThan(app.frame.width, app.frame.height)
+            XCTAssertEqual(toggle.label, "Play")
+            toggle.tap()
+            defer { XCUIDevice.shared.orientation = .portrait }
+            XCUIDevice.shared.orientation = .landscapeLeft
+            XCTAssertTrue(news.waitForNonExistence(timeout: 8))
+            XCUIDevice.shared.orientation = .portrait
+            XCTAssertTrue(news.wait(for: \.isSelected, toEqual: true, timeout: 8))
+            app.buttons["Previous channel"].firstMatch.tap()
+            XCTAssertTrue(alpine.wait(for: \.isSelected, toEqual: true, timeout: 8))
+            XCTAssertTrue(toggle.wait(for: \.isHittable, toEqual: true, timeout: 40))
+            app.buttons["playback.close"].firstMatch.tap()
+            let returned = app.buttons["channel.Alpine"].firstMatch
+            XCTAssertTrue(returned.wait(for: \.isSelected, toEqual: true, timeout: 8))
+            record("Back to Alpine")
+        }
+    #endif
+
     func testChannelSurfing() async throws {
         let app = try launch(live: true)
         let field = app.buttons["channel.Field One"].firstMatch
@@ -1469,12 +1526,17 @@ final class PlayerUITests: XCTestCase {
             field.tap()
             let close = app.buttons["playback.close"]
             XCTAssertTrue(app.buttons["Next channel"].wait(for: \.isHittable, toEqual: true, timeout: 35))
-            XCTAssertTrue(close.isHittable)
+            // The transport and the header can become interactive on different frames.
+            XCTAssertTrue(close.wait(for: \.isHittable, toEqual: true, timeout: 10))
             if UIDevice.current.userInterfaceIdiom == .phone {
-                let window = app.windows.firstMatch.frame
                 let toggle = app.buttons["playback.toggle"].firstMatch
-                XCTAssertGreaterThan(toggle.frame.minY, window.midY)
-                XCTAssertGreaterThan(app.buttons["Next channel"].firstMatch.frame.minY, window.midY)
+                let first = app.buttons["portrait.channel.Field One"].firstMatch
+                XCTAssertTrue(first.waitForExistence(timeout: 5))
+                let title = liveTitle("Field One", in: app)
+                XCTAssertTrue(title.waitForExistence(timeout: 5))
+                XCTAssertLessThanOrEqual(close.frame.maxY, title.frame.minY)
+                XCTAssertLessThan(toggle.frame.maxY, first.frame.minY)
+                XCTAssertLessThan(app.buttons["Next channel"].firstMatch.frame.maxY, first.frame.minY)
                 // In portrait, controls below the picture must outlive the landscape fade.
                 try await Task.sleep(for: .seconds(6))
                 XCTAssertTrue(toggle.isHittable && close.isHittable)

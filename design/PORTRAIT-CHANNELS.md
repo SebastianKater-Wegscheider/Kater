@@ -46,8 +46,13 @@ The iPhone implementation keeps the same video layer and a stable 16:9 viewing a
 
 ### Verification status
 
-- The AVPlayer KaterMobile simulator test build passed with a disposable fictional HLS fixture. The Xcode localisation check found 1,049 entries, 130 dynamic keys and 809 compiler keys. The documentation and catalogue checks passed.
-- [GitHub checks on the implementation](https://github.com/SebastianKater-Wegscheider/Kater/actions/runs/50962395693) passed, including unsigned archives for iOS, macOS and tvOS. Swift reported 217 passed and 45 skipped across MediaCore and MPV tests. The skips cover optional storage, service, subtitle, media and decoder fixtures. The separate HTTP checks passed. The redundant local Swift test build was stopped under host resource pressure.
-- The fresh iPhone simulator stalled during first boot. A separate clone reported a completed boot but stayed on the Apple logo during installation. The UI runs were stopped before the first media request. There is no new simulator capture or verified native interaction result yet.
+- After integrating main at `b3d4932`, the AVPlayer KaterMobile test build passed on Xcode 27.2. The localisation check found 1,049 entries, 130 dynamic keys and 809 compiler keys. The documentation and catalogue checks passed.
+- The [issue link](https://github.com/SebastianKater-Wegscheider/Kater/actions/runs/50979857048) and [repository, Swift and unsigned archive checks](https://github.com/SebastianKater-Wegscheider/Kater/actions/runs/50979857050) passed on `432e3eb`. The archive job covers iOS, macOS and tvOS. The Swift job also exercised iOS 15 MediaCore compatibility and HTTP transfers.
+
+### iPhone 17 Pro simulator · iOS 27.2
+
+The [native starting screen](native/iphone-portrait-start.png) corresponds to frame **00 Guide**. A disposable AVPlayer build used a separate loopback port for a fictional twelve-channel playlist and programme guide. The app opened Live TV in English with German as the launch language. Field One and Alpine showed their current programmes. City News had no schedule and remained in the list.
+
+The first XCTest run timed out during app termination. After a fresh launch, XCTest could not determine a hit point for the Field One button. A separate run attached to the open guide, located the row and sent a tap at its visible position. The guide stayed on screen and the provider received no media request. The run was stopped while XCTest waited for the app to become idle. These observations cover the guide only. The cause of the stall remains unknown.
 
 Repeat [the iPhone test](../docs/SIMULATORS.md#measure-startup-and-try-the-controls) and compare the frames above with the running app. Check list scrolling, selection across rapid taps, a failed stream, retry and cancellation, favourites, swipe and lock. Check the same paused stream through both orientation buttons, switching in landscape, closing directly from landscape and normal device rotation. Verify English and German against the opposite device language, long labels, compact and wide layouts, light and dark appearance, larger Dynamic Type, increased contrast, VoiceOver order and Reduce Motion. Test system orientation lock on hardware. No uncoached viewer has tried this path yet. Record the first wrong turn during the alpha walkthrough.

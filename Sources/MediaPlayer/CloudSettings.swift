@@ -182,7 +182,10 @@ struct CloudSettings: View {
         }
         Section {
             if session.conflicts > 0 { Text("Choices to review: \(session.conflicts)") }
-            if session.unavailable > 0 { Text("Unavailable items: \(session.unavailable)") }
+            if session.unavailable > 0 {
+                Text("Unavailable items: \(session.unavailable)")
+                Text("Reconnect missing sources to see unavailable items.")
+            }
             if let profile = session.current {
                 Button("Manage Selection") { draft = session.review(library, profile: profile) }
             }
@@ -238,6 +241,18 @@ struct CloudSettings: View {
                         .font(.callout).foregroundStyle(.secondary)
                 }
             }
+            if review.link.categories.contains(.library) {
+                Section("Library") {
+                    let saved = plan.result.records.filter { $0.key.kind == .saved && $0.value.value != nil }
+                    let groups = plan.result.records.filter { $0.key.kind == .collection && $0.value.value != nil }
+                    Text("Saved titles: \(saved.count)")
+                    Text("Collections: \(groups.count)")
+                    if !plan.unavailable.isEmpty {
+                        Text("Reconnect missing sources to see unavailable items.")
+                    }
+                }
+            }
+            CloudOtherChoices(review: review) { key, choice in draft?.choices[key] = choice }
             if review.link.categories.contains(.preferences) {
                 CloudPreferenceReview(review: review) { key, choice in draft?.choices[key] = choice }
             }

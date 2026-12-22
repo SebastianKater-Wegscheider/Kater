@@ -17,10 +17,12 @@ public enum CloudDevice: String, Codable, Sendable {
 public struct CloudKey: Codable, Hashable, Sendable {
     public enum Kind: String, Codable, Sendable {
         case connection, preference, star, pin, hidden, alias, groupOrder
+        case saved, collection, correction
         public var category: CloudCategory {
             switch self {
             case .connection, .star, .pin, .hidden, .alias, .groupOrder: .sources
             case .preference: .preferences
+            case .saved, .collection, .correction: .library
             }
         }
     }
@@ -38,6 +40,7 @@ public struct CloudKey: Codable, Hashable, Sendable {
 
 public enum CloudValue: Codable, Equatable, Sendable {
     case source(Source)
+    case collection(CloudCollection), correction(MatchCorrection)
     case marked, label(String), order([String])
     case preference(ConfigurationSnapshot.Value)
 }

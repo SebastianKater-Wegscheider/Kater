@@ -61,3 +61,41 @@ struct CloudPreferenceReview: View {
         }
     }
 }
+
+struct CloudOtherChoices: View {
+    let review: CloudReview
+    let choose: (CloudKey, CloudPlan.Choice) -> Void
+
+    private func describe(_ value: CloudValue?) -> Text {
+        switch value {
+        case .collection(let group): Text(verbatim: group.name)
+        case .correction(.separate): Text("Keep Separate")
+        case .correction(.group): Text("Linked titles")
+        case .label(let name): Text(verbatim: name)
+        case .order(let ids): Text("Groups: \(ids.count)")
+        case .marked: Text("On")
+        default: Text("Removed")
+        }
+    }
+
+    var body: some View {
+        let initial = try? CloudPlan(local: review.snapshot, remote: review.profile,
+            link: review.link, device: CloudSession.device)
+        let keys = (initial?.conflicts ?? []).filter {
+            $0.kind.category == .library || $0.kind.category == .sources
+        }.sorted { ($0.scope, $0.item, $0.kind.rawValue) < ($1.scope, $1.item, $1.kind.rawValue) }
+        ForEach(keys, id: \.self) { key in
+            Section(key.kind.category.title) {
+                Button { choose(key, .local) } label: {
+                    LabeledContent("This Device") { describe(review.snapshot.values[key]) }
+                }
+                Button { choose(key, .remote) } label: {
+                    LabeledContent("iCloud") { describe(review.profile.records[key]?.value) }
+                }
+                if let choice = review.choices[key] {
+                    Label(choice == .local ? "This Device" : "iCloud", systemImage: "checkmark")
+                }
+            }
+        }
+    }
+}

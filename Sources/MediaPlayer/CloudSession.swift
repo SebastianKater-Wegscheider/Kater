@@ -251,7 +251,9 @@ extension Library {
         snapshot.readPreferences(defaults)
         for (scope, id) in snapshot.matches {
             guard let account = connections[id], let shelf = libraries[id] else { continue }
-            if !account.source.isMediaServer {
+            if account.source.isMediaServer {
+                snapshot.readTitles(scope: scope, shelf: shelf, profile: profile)
+            } else {
                 snapshot.readLive(scope: scope, account: account, shelf: shelf, live: live, profile: profile)
             }
         }

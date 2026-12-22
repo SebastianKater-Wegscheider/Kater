@@ -12078,6 +12078,72 @@
           }
         }
       }
+    },
+    "Saved titles: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Titel: %lld"
+          }
+        }
+      }
+    },
+    "Collections: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sammlungen: %lld"
+          }
+        }
+      }
+    },
+    "Reconnect missing sources to see unavailable items.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbinde fehlende Quellen erneut, um nicht verfügbare Einträge zu sehen."
+          }
+        }
+      }
+    },
+    "Linked titles": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verknüpfte Titel"
+          }
+        }
+      }
+    },
+    "Groups: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppen: %lld"
+          }
+        }
+      }
+    },
+    "Removed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernt"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

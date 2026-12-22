@@ -165,3 +165,48 @@ extension CloudSyncTests {
         #expect(stars.isEmpty)
     }
 }
+
+extension CloudSyncTests {
+    @Test func libraryIsolationAndRescan() throws {
+        let profile = CloudProfile(name: "Robin")
+        let account = try Account(source: .jellyfin, address: "https://nord.example", secret: "secret", userID: "one")
+        let other = try Account(source: .jellyfin, address: "https://nord.example", secret: "second", userID: "one")
+        let scope = try profile.sourceReference(account)
+        let link = CloudLink(owner: "A", local: UUID(), remote: profile.id, categories: [.library])
+        func films(_ account: Account) -> [Film] {
+            ["original", "remake", "extended"].map { id in
+                Film(id: account.mediaID(id), itemID: id, title: "Northwind", series: nil, seriesID: nil,
+                    episode: nil, overview: "", position: 0, duration: 7200, imageID: nil,
+                    year: id == "original" ? 1978 : 2018, played: false)
+            }
+        }
+        var a = Shelf()
+        a.films = films(account)
+        a.savedTitles = ["original"]
+        a.matchCorrections = ["extended": .separate]
+        a.groups = [LibraryGroup(name: "Winter", series: false, order: ["extended", "original"])]
+        var here = CloudSnapshot()
+        here.sources([account], profile: profile, link: link)
+        here.readTitles(scope: scope, shelf: a, profile: profile)
+        let first = try CloudPlan(local: here, remote: profile, link: link, device: .mac)
+        var b = Shelf()
+        b.films = films(other)
+        b.savedTitles = ["remake"]
+        var there = CloudSnapshot()
+        there.sources([other], profile: profile, link: link)
+        there.readTitles(scope: scope, shelf: b, profile: first.result)
+        let receive = try CloudPlan(local: there, remote: first.result, link: link, device: .tv)
+        #expect(receive.applyTitles(snapshot: there, scope: scope, shelf: &b))
+        #expect(b.effectiveSavedTitles == ["original", "remake"] && b.savedTitles == ["remake"])
+        #expect(b.matchCorrections?["extended"] == .separate)
+        #expect(b.groups?.first?.order == ["extended", "original"])
+        b.films.removeLast()
+        var missing = CloudSnapshot()
+        missing.sources([other], profile: profile, link: link)
+        missing.readTitles(scope: scope, shelf: b, profile: receive.result)
+        let rescan = try CloudPlan(local: missing, remote: receive.result, link: link, device: .tv)
+        #expect(rescan.unavailable.count == 2 && rescan.uploads.isEmpty)
+        let payload = String(decoding: try JSONEncoder().encode(receive.result), as: UTF8.self)
+        #expect(!payload.contains("Northwind") && !payload.contains("extended"))
+    }
+}

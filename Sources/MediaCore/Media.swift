@@ -267,6 +267,15 @@ public struct Shelf: Codable, Sendable {
     public var boxSets: [MediaCollection]?
     public var membership: [String: Set<String>]?
     public var savedTitles: Set<String>?
+    /// iCloud imports are local overrides. Provider refreshes still own savedTitles.
+    public var cloudSaved: [String: Bool]?
+    public var effectiveSavedTitles: Set<String> {
+        var result = savedTitles ?? []
+        for (item, saved) in cloudSaved ?? [:] {
+            if saved { result.insert(item) } else { result.remove(item) }
+        }
+        return result
+    }
     public var nextIDs: [String]?
     public var favourites = Set<String>()
     public var downloads: [String: OfflineCopy]?

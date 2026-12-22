@@ -7041,6 +7041,61 @@
         }
       }
     },
+    "Playback & Display": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiedergabe und Anzeige"
+          }
+        }
+      }
+    },
+    "Profiles & Sources": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile und Quellen"
+          }
+        }
+      }
+    },
+    "Privacy & Support": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenschutz und Hilfe"
+          }
+        }
+      }
+    },
+    "Movies & Series": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filme und Serien"
+          }
+        }
+      }
+    },
+    "Audiobooks & Files": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hörbücher und Dateien"
+          }
+        }
+      }
+    },
     "Profiles": {
       "extractionState": "manual",
       "localizations": {

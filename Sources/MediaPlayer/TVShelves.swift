@@ -211,57 +211,85 @@
         let manage: (Source?) -> Void
 
         var body: some View {
-            HStack(alignment: .top, spacing: 100) {
-                TVShelf(title: "Sources") {
-                    Button { library.showFiles = true } label: {
-                        Label("Network Folders", systemImage: "server.rack").frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    ListeningSourceButton()
-                    ForEach(Source.allCases) { source in
-                        Button {
-                            manage(source)
-                        } label: {
-                            if library.accounts[source] != nil {
-                                StatusRow(source: source)
-                            } else {
-                                Label("Connect \(source.rawValue)", systemImage: "plus.circle")
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
-                    }
-                }
-                TVShelf(title: "Preferences") {
-                    NavigationLink {
-                        HouseholdView()
-                    } label: {
-                        Label("Profiles", systemImage: "person.2").frame(maxWidth: .infinity, alignment: .leading)
-                    }.disabled(playback.choice != nil)
-                        if library.cloud.enabled { CloudSettingsLink() }
+            VStack(alignment: .leading, spacing: 40) {
+                TVShelf(title: "Playback & Display") {
                     NavigationLink {
                         PlaybackSettings()
                     } label: {
-                        Label("Playback", systemImage: "play.rectangle").frame(maxWidth: .infinity, alignment: .leading)
+                        row("Playback", "play.rectangle")
                     }
                     NavigationLink {
                         BrowseSettings()
                     } label: {
-                        Label("Home & Search", systemImage: "slider.horizontal.3").frame(
-                            maxWidth: .infinity, alignment: .leading)
-                    }
-                    .accessibilityIdentifier("tv.homeSettings")
+                        row("Home & Search", "slider.horizontal.3")
+                    }.accessibilityIdentifier("tv.homeSettings")
                     NavigationLink {
                         LanguageSettings()
                     } label: {
-                        Label("Language", systemImage: "globe").frame(maxWidth: .infinity, alignment: .leading)
+                        row("Language", "globe")
                     }
+                }
+                TVShelf(title: "Profiles & Sources") {
+                    NavigationLink {
+                        TVSources(manage: manage)
+                    } label: {
+                        row("Sources", "server.rack")
+                    }.accessibilityIdentifier("tv.sources")
+                    NavigationLink {
+                        HouseholdView()
+                    } label: {
+                        row("Profiles", "person.2")
+                    }.disabled(playback.choice != nil)
+                    if library.cloud.enabled { CloudSettingsLink() }
+                }
+                TVShelf(title: "Privacy & Support") {
                     NavigationLink {
                         ServicesSettings()
                     } label: {
-                        Label("Services & Privacy", systemImage: "hand.raised").frame(maxWidth: .infinity, alignment: .leading)
+                        row("Services & Privacy", "hand.raised")
                     }
-                    ReportButton()
+                    ReportButton(fullWidth: true)
                 }
-            }.buttonStyle(TVRowStyle(inset: 24)).font(.body)
+            }
+            .frame(maxWidth: 1250)
+            .frame(maxWidth: .infinity)
+            .buttonStyle(TVRowStyle(inset: 22))
+            .font(.body)
+        }
+
+        private func row(_ title: LocalizedStringKey, _ symbol: String) -> some View {
+            Label(title, systemImage: symbol).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private struct TVSources: View {
+        @Environment(Library.self) private var library
+        let manage: (Source?) -> Void
+
+        var body: some View {
+            List {
+                Section("Movies & Series") { connections(media: true) }
+                Section("Live TV") { connections(media: false) }
+                Section("Audiobooks & Files") {
+                    ListeningSourceButton()
+                    Button { library.showFiles = true } label: {
+                        Label("Network Folders", systemImage: "server.rack")
+                    }
+                }
+            }
+            .navigationTitle("Sources")
+        }
+
+        private func connections(media: Bool) -> some View {
+            ForEach(Source.allCases.filter { $0.isMediaServer == media }) { source in
+                Button { manage(source) } label: {
+                    if library.accounts[source] != nil {
+                        StatusRow(source: source)
+                    } else {
+                        Label("Connect \(source.rawValue)", systemImage: "plus.circle")
+                    }
+                }
+            }
         }
     }
 #endif

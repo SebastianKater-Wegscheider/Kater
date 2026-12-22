@@ -810,7 +810,7 @@ final class PlayerUITests: XCTestCase {
             record("TV settings tab")
             XCTAssertTrue(home.waitForExistence(timeout: 8))
             remote.press(.right)
-            for _ in 0..<2 where !home.hasFocus { remote.press(.down) }
+            for _ in 0..<3 where !home.hasFocus { remote.press(.down) }
             record("TV preferences")
             XCTAssertTrue(home.hasFocus)
             remote.press(.select)
@@ -818,6 +818,15 @@ final class PlayerUITests: XCTestCase {
             record("TV shelf settings")
             remote.press(.menu)
             XCTAssertTrue(home.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+            let sources = app.buttons["tv.sources"].firstMatch
+            remote.press(.down)
+            remote.press(.down)
+            XCTAssertTrue(sources.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+            remote.press(.select)
+            XCTAssertTrue(app.descendants(matching: .any)["listening.source"].firstMatch.waitForExistence(timeout: 8))
+            record("TV sources")
+            remote.press(.menu)
+            XCTAssertTrue(sources.wait(for: \.hasFocus, toEqual: true, timeout: 5))
         }
 
         func testRemoteGermanLineup() throws {

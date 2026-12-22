@@ -33,7 +33,7 @@ After you remove the last connection, choose **Profiles & Settings** below the l
 
 In **Search**, choose a category and, with multiple connections, a source. Choosing a source that cannot contain the current category clears the category. Choosing an incompatible category clears the source. **Reset Filters** keeps your search text and leaves your saved default unchanged.
 
-On Apple TV, use **Settings** for profiles, playback, language, Home and Search, services and privacy.
+On Apple TV, open **Settings**. **Playback & Display** includes language, playback, Home and search. **Profiles & Sources** includes profiles, optional iCloud and the **Sources** list for media servers, live TV, books and network folders. **Privacy & Support** includes services, privacy and the playback report.
 
 Under **Sources → Language**, choose the language for Kater and, separately, the language to request for library titles and descriptions. Provider names and programme listings keep their supplied text. Audio and subtitle preferences are independent.
 

@@ -236,6 +236,9 @@ struct CloudSettings: View {
                         .font(.callout).foregroundStyle(.secondary)
                 }
             }
+            if review.link.categories.contains(.preferences) {
+                CloudPreferenceReview(review: review) { key, choice in draft?.choices[key] = choice }
+            }
             Section {
                 Text("Changes to upload: \(plan.uploads.count)")
                 if !review.link.categories.isEmpty {

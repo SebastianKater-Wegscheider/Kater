@@ -12034,6 +12034,39 @@
           }
         }
       }
+    },
+    "On": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein"
+          }
+        }
+      }
+    },
+    "This device · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Gerät · %@"
+          }
+        }
+      }
+    },
+    "App language and device controls stay here. Unresolved choices keep their local values.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App-Sprache und Gerätesteuerung bleiben hier. Offene Entscheidungen behalten ihre lokalen Werte."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

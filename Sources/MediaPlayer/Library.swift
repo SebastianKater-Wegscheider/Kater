@@ -27,7 +27,7 @@ final class Library {
     private var vault: Vault
     var subtitleVault: Vault { vault }
     private(set) var trakt: TraktSession
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
     init(vault: Vault = Vault(), defaults: UserDefaults = .standard) {
         self.vault = vault
         self.rootVault = vault

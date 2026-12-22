@@ -77,3 +77,39 @@ extension CloudSyncTests {
         }
     }
 }
+
+extension CloudSyncTests {
+    @Test func preferencePreviewConflictAndReset() throws {
+        let domain = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        defaults.set("de", forKey: "language.interface")
+        defaults.set("de", forKey: "playback.audio")
+        defaults.set("local", forKey: "playback.player")
+        var state = CloudSnapshot()
+        state.readPreferences(defaults)
+        #expect(state.values.count == 1)
+        let profile = CloudProfile(name: "Robin")
+        var link = CloudLink(owner: "A", local: UUID(), remote: profile.id, categories: [.preferences])
+        let first = try CloudPlan(local: state, remote: profile, link: link, device: .mac)
+        defaults.set("en", forKey: "playback.audio")
+        state.readPreferences(defaults)
+        let key = CloudKey.preference(.audio)
+        let preview = try CloudPlan(local: state, remote: first.result, link: link, device: .phone)
+        #expect(preview.conflicts == [key] && preview.applied.isEmpty)
+        #expect(defaults.string(forKey: "playback.audio") == "en")
+        let chosen = try CloudPlan(local: state, remote: first.result, link: link, device: .phone, choices: [key: .remote])
+        chosen.applyPreferences(to: defaults)
+        #expect(defaults.string(forKey: "playback.audio") == "de")
+        link.acknowledged = chosen.applied
+        state.readPreferences(defaults)
+        var reset = state
+        reset.set(key, nil)
+        let edit = try CloudPlan(local: reset, remote: chosen.result, link: link, device: .mac)
+        let receive = try CloudPlan(local: state, remote: edit.result, link: link, device: .phone)
+        receive.applyPreferences(to: defaults)
+        #expect(defaults.object(forKey: "playback.audio") == nil)
+        #expect(defaults.string(forKey: "language.interface") == "de")
+        #expect(defaults.string(forKey: "playback.player") == "local")
+    }
+}

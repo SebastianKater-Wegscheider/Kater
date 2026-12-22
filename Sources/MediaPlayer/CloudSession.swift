@@ -248,8 +248,11 @@ extension Library {
                 && libraries[account.id].map { $0.accessRevoked != true } == true
         }
         snapshot.sources(allowed, profile: profile, link: link)
+        snapshot.readPreferences(defaults)
         return snapshot
     }
 
-    func applyCloud(_ plan: CloudPlan, snapshot: CloudSnapshot) async throws {}
+    func applyCloud(_ plan: CloudPlan, snapshot: CloudSnapshot) async throws {
+        plan.applyPreferences(to: defaults)
+    }
 }

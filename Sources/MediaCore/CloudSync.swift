@@ -16,10 +16,11 @@ public enum CloudDevice: String, Codable, Sendable {
 /// Identifiers are scoped, opaque references. Never use a local URL or a Keychain slot.
 public struct CloudKey: Codable, Hashable, Sendable {
     public enum Kind: String, Codable, Sendable {
-        case connection
+        case connection, preference
         public var category: CloudCategory {
             switch self {
             case .connection: .sources
+            case .preference: .preferences
             }
         }
     }
@@ -37,6 +38,7 @@ public struct CloudKey: Codable, Hashable, Sendable {
 
 public enum CloudValue: Codable, Equatable, Sendable {
     case source(Source)
+    case preference(ConfigurationSnapshot.Value)
 }
 
 public struct CloudRecord: Codable, Equatable, Sendable {
@@ -151,7 +153,7 @@ public struct CloudPlan: Sendable {
             if value != incoming?.value && changedHere {
                 if changedThere && choices[key] == nil {
                     // A first encounter with an old deletion must not re-upload a stale copy.
-                    if previous != nil || incoming?.value != nil {
+                    if previous != nil || incoming?.value != nil || key.kind == .preference {
                         conflicts.insert(key)
                         continue
                     }

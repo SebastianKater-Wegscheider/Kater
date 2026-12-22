@@ -31,7 +31,8 @@ struct TouchSetup: View {
                     choices.padding(.top, height == .compact ? 12 : 22)
                     Spacer(minLength: 14)
                     Button { privacy = true } label: {
-                        Label("Privacy", systemImage: "hand.raised").frame(minHeight: 44)
+                        Label("Privacy", systemImage: "hand.raised")
+                            .frame(minHeight: 44).contentShape(Rectangle())
                     }
                     .font(.footnote).buttonStyle(.plain).foregroundStyle(.secondary)
                     .accessibilityIdentifier("privacy.open")
@@ -55,9 +56,9 @@ struct TouchSetup: View {
                 TouchLogin(kind: kind).toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { provider = nil } }
                 }
-            }.navigationViewStyle(.stack)
+            }.navigationViewStyle(.stack).touchReviewSize()
         }
-        .sheet(isPresented: $privacy) { TouchPrivacy() }
+        .sheet(isPresented: $privacy) { TouchPrivacy().touchReviewSize() }
     }
 
     private var choices: some View {

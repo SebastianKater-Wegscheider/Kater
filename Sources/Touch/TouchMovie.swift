@@ -82,7 +82,7 @@ struct TouchMovie: View {
             do { try await Task.sleep(nanoseconds: 4_000_000_000) } catch { return }
             visible = false
         }
-        .sheet(isPresented: $settings) { TouchMovieOptions() }
+        .sheet(isPresented: $settings) { TouchMovieOptions().touchReviewSize() }
     }
 
     @ViewBuilder private var video: some View {

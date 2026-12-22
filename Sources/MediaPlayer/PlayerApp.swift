@@ -149,10 +149,14 @@ struct PlayerApp: App {
     @ViewBuilder private var content: some View {
         #if KATER_IOS15
         TouchRoot(library: library, playback: playback)
-            #if DEBUG && targetEnvironment(simulator)
-                .modifier(TouchReviewSize())
-            #endif
-            .task { await MobileSession.shared.restore() }
+            .touchReviewSize()
+            .task {
+                #if DEBUG && targetEnvironment(simulator)
+                let args = ProcessInfo.processInfo.arguments
+                if args.contains("--local-fixtures"), args.contains("--muted") { playback.player.isMuted = true }
+                #endif
+                await MobileSession.shared.restore()
+            }
         #else
         Root()
             #if os(tvOS)

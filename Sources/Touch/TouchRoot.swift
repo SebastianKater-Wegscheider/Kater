@@ -31,7 +31,7 @@ struct TouchRoot: View {
         .onAppear { library.configure(language) }
         .onChange(of: language) { library.configure($0) }
         .onReceive(playback.$choice.map { $0 != nil }.removeDuplicates()) { movie = $0 }
-        .fullScreenCover(isPresented: $movie) { TouchMovie() }
+        .fullScreenCover(isPresented: $movie) { TouchMovie().touchReviewSize() }
         .environmentObject(library)
         .environmentObject(playback)
         .environment(\.locale, Languages.locale(app))
@@ -59,7 +59,7 @@ private struct TouchTabs: View {
         .onReceive(library.listening.$enabled.removeDuplicates()) { connected = $0 }
         .onReceive(library.listening.$expanded.removeDuplicates()) { listening = $0 }
         .sheet(isPresented: $listening, onDismiss: { library.listening.expanded = false }) {
-            TouchBookPlayer()
+            TouchBookPlayer().touchReviewSize()
         }
         .alert("Kater", isPresented: Binding(get: { library.actionError != nil },
             set: { if !$0 { library.actionError = nil } })) {
@@ -237,13 +237,26 @@ private struct TouchSearch: View {
     }
 }
 
+extension View {
+    @ViewBuilder func touchReviewSize() -> some View {
+        #if DEBUG && targetEnvironment(simulator)
+        modifier(TouchReviewSize())
+        #else
+        self
+        #endif
+    }
+}
+
 #if DEBUG && targetEnvironment(simulator)
 /// Reserve the twenty-point status bar above the portrait content. This
 /// measures compact layout on a newer simulator, never OS compatibility.
 struct TouchReviewSize: ViewModifier {
+    @Environment(\.verticalSizeClass) private var height
+
     func body(content: Content) -> some View {
-        if ProcessInfo.processInfo.arguments.contains("--ipod-portrait") {
-            content.frame(width: 320, height: 548).clipped()
+        if ProcessInfo.processInfo.arguments.contains("--ipod-layout") {
+            let landscape = height == .compact
+            content.frame(width: landscape ? 568 : 320, height: landscape ? 320 : 548).clipped()
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         } else { content }
     }

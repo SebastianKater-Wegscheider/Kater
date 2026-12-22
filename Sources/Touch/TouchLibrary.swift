@@ -208,8 +208,11 @@ struct TouchChannel: View {
                             Text(verbatim: show.title).font(.headline)
                             Text(show.start, style: .time) + Text(verbatim: " – ") + Text(show.end, style: .time)
                             if show.start > .now {
-                                Button(library.reminder(channel, show) == nil ? "Remind Me" : "Remove Reminder") {
+                                Button {
                                     Task { await library.toggleReminder(channel, show) }
+                                } label: {
+                                    Text(library.reminder(channel, show) == nil ? "Remind Me" : "Remove Reminder")
+                                        .frame(minHeight: 44).contentShape(Rectangle())
                                 }.buttonStyle(.borderless)
                             }
                         }

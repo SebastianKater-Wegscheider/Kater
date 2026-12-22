@@ -11,6 +11,7 @@ python3 scripts/check-localizations.py "$dest/Build/Intermediates.noindex/KaterT
 app="$dest/Build/Products/Debug-iphoneos/KaterTouch.app"
 python3 - "$app" <<'PY'
 from pathlib import Path
+import json
 import plistlib
 import re
 import subprocess
@@ -24,6 +25,15 @@ if info['CFBundleIdentifier'] != 'cloud.kater.player.touch.dev' or 'CFBundleURLT
     sys.exit('Keep the development app separate from the shipping app and its URL schemes')
 if 'audio' not in info['UIBackgroundModes']:
     sys.exit('Missing background audio')
+icon = info['CFBundleIcons']['CFBundlePrimaryIcon']
+if icon.get('CFBundleIconName') != 'Kater' or not any(
+    (app / f'{name}@2x.png').is_file() for name in icon['CFBundleIconFiles']
+):
+    sys.exit('Missing Kater app icon for a 2x phone display')
+assets = json.loads(subprocess.check_output(['xcrun', 'assetutil', '--info', app / 'Assets.car']))
+if not any(asset.get('Name') == 'KaterMark' and asset.get('Scale') == 2
+           and asset.get('Template Mode') == 'template' for asset in assets):
+    sys.exit('Missing KaterMark template for a 2x phone display')
 for binary in [app / info['CFBundleExecutable'], *app.glob('*.dylib')]:
     text = subprocess.check_output(['xcrun', 'otool', '-arch', 'arm64', '-l', binary], text=True)
     records = re.findall(r'cmd LC_BUILD_VERSION\s+cmdsize \d+\s+platform (\w+)\s+minos ([\d.]+)', text)

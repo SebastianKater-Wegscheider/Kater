@@ -1,4 +1,4 @@
-name: Background download review
+name: Locked screen review
 on:
   pull_request:
     types: [synchronize]
@@ -30,21 +30,58 @@ jobs:
           data=json.loads(subprocess.check_output(['xcrun','simctl','list','-j']))
           version=lambda s: tuple(map(int,s.split('.')))
           runtime=max((r for r in data['runtimes'] if r['isAvailable'] and r['name'].startswith('iOS ') and version(r['version'])>=(26,)), key=lambda r:version(r['version']))
-          model=next(m for m in runtime['supportedDeviceTypes'] if m['name'].startswith(os.environ['MODEL']))
+          model=next(m for m in runtime['supportedDeviceTypes'] if m['name'].startswith(os.environ['MODEL']) and 'Duo' not in m['name'])
           print(subprocess.check_output(['xcrun','simctl','create','Offline review',model['identifier'],runtime['identifier']],text=True).strip())
           PY
           )
           echo "DEVICE=$device" >> "$GITHUB_ENV"
           xcrun simctl boot "$device"
+      - name: Prepare simulator lock and verify the locked interval
+        run: |
+          mkdir -p ReviewTools previews
+          curl -fsSL --retry 3 -o axe.tar.gz https://github.com/cameroncooke/AXe/releases/download/v2.3.0/AXe-macOS-v2.3.0-universal.tar.gz
+          echo '30ce35792b98bf65374383ff68c764a55241402b4948f8bf660b156ddcb0357a  axe.tar.gz' | shasum -a 256 -c -
+          tar -xzf axe.tar.gz -C ReviewTools
+          ReviewTools/axe --version
+          cat > lock.sh <<'SH'
+          set -eu
+          until grep -q 'Pressing Home' test.log 2>/dev/null; do sleep 1; done
+          sleep 3
+          root=$(xcrun simctl get_app_container "$DEVICE" cloud.kater.player data)
+          before=$(find "$root" -name '*.wav' -size 1920044c | wc -l | tr -d ' ')
+          echo "Files sent before lock: $before"
+          tool=ReviewTools/axe
+          "$tool" button lock --udid "$DEVICE"
+          date -u '+Locked at %T'
+          sleep 46
+          count=$(grep -c '^Finished ' fixture.log || true)
+          echo "Files sent before wake: $count"
+          after=$(find "$root" -name '*.wav' -size 1920044c | wc -l | tr -d ' ')
+          echo "Files saved before wake: $after"
+          "$tool" button lock --udid "$DEVICE"
+          sleep 1
+          xcrun simctl io "$DEVICE" screenshot lock.png
+          sips -Z 640 lock.png --out previews/Lock.png >/dev/null
+          "$tool" gesture swipe-from-bottom-edge --udid "$DEVICE" || "$tool" button home --udid "$DEVICE"
+          date -u '+Returned at %T'
+          test "$before" -eq 0
+          test "$count" -eq 2
+          touch lock-finished
+          SH
       - name: Verify switching apps, return and removal
         run: |
           python3 -u scripts/audiobookshelf-fixture.py --slow-downloads > fixture.log 2>&1 &
           server=$!
           trap 'kill "$server" || true' EXIT
           xcrun simctl bootstatus "$DEVICE" -b > boot.log
+          bash lock.sh > lock.log 2>&1 &
+          watcher=$!
+          trap 'kill "$server" "$watcher" 2>/dev/null || true' EXIT
           xcodebuild -project KaterTestFlight.xcodeproj -scheme KaterMobile -configuration Debug -destination "id=$DEVICE" -derivedDataPath Build -parallel-testing-enabled NO COMPILER_INDEX_STORE_ENABLE=NO SWIFT_EMIT_LOC_STRINGS=YES -only-testing:MobileUITests/AudiobookUITests/testBackgroundBookDownload -resultBundlePath Review.xcresult test > test.log 2>&1 || result=$?
           grep -E 'error:|Test Case|Pressing Home|Activate cloud|Added attachment|TEST (SUCCEEDED|FAILED)' test.log | cut -c1-196 | tail -25 || true
           grep -c '^Finished ' fixture.log || true
+          grep -E 'Locked at|Returned at|Files sent|Files saved|[Ee]rror' lock.log |cut -c1-100 || true
+          test -f lock-finished
           exit "${result:-0}"
       - name: Collect only fictional book screens
         if: always()

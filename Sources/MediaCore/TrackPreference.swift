@@ -37,8 +37,37 @@ extension Track {
             "bur": "mya", "geo": "kat", "ice": "isl", "mac": "mkd", "mao": "mri", "may": "msa",
             "per": "fas", "tib": "bod",
         ]
-        return aliases[prefix] ?? Locale.Language(identifier: tag).languageCode?.identifier(.alpha3)
+        if let code = aliases[prefix] { return code }
+        #if !KATER_IOS15
+        return Locale.Language(identifier: tag).languageCode?.identifier(.alpha3)
+        #else
+        return prefix.count == 3 ? prefix : legacyLanguageCodes[prefix]
+        #endif
     }
+
+    #if KATER_IOS15
+    // ISO 639-1 to 639-2/T, using the same identifiers as Locale.Language.
+    private static let legacyLanguageCodes: [String: String] = {
+        let pairs = """
+        aaaar ababk aeave afafr akaka amamh anarg arara asasm avava ayaym azaze babak bebel bgbul
+        bibis bmbam bnben bobod brbre bsbos cacat ceche chcha cocos crcre csces cuchu cvchv cycym
+        dadan dedeu dvdiv dzdzo eeewe elell eneng eoepo esspa etest eueus fafas ffful fifin fjfij
+        fofao frfra fyfry gagle gdgla glglg gngrn guguj gvglv hahau heheb hihin hohmo hrhrv hthat
+        huhun hyhye hzher iaina idind ieile igibo iiiii ikipk ioido isisl itita iuiku jajpn jvjav
+        kakat kgkon kikik kjkua kkkaz klkal kmkhm knkan kokor krkau kskas kukur kvkom kwcor kykir
+        lalat lbltz lglug lilim lnlin lolao ltlit lulub lvlav mgmlg mhmah mimri mkmkd mlmal mnmon
+        mrmar msmsa mtmlt mymya nanau nbnob ndnde nenep ngndo nlnld nnnno nonor nrnbl nvnav nynya
+        ococi ojoji omorm orori ososs papan pipli plpol pspus ptpor quque rmroh rnrun roron rurus
+        rwkin sasan scsrd sdsnd sesme sgsag sisin skslk slslv smsmo snsna sosom sqsqi srsrp ssssw
+        stsot susun svswe swswa tatam tetel tgtgk ththa titir tktuk tntsn toton trtur tstso tttat
+        twtwi tytah uguig ukukr ururd uzuzb veven vivie vovol wawln wowol xhxho yiyid yoyor zazha
+        zhzho zuzul
+        """
+        return Dictionary(uniqueKeysWithValues: pairs.split(whereSeparator: { $0.isWhitespace }).map {
+            (String($0.prefix(2)), String($0.suffix(3)))
+        })
+    }()
+    #endif
 }
 
 /// A new episode can reorder streams. Never carry a numerical stream index between titles.

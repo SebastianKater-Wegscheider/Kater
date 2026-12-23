@@ -180,7 +180,7 @@ def main():
                      "testNextEpisode", "testWatchlist", "testBrowsePlayer", "testSchedule", "testSampleGuide",
                      "testDiscovery", "testGlassPlayer", "testHeroNavigation")
     listening_cases = ("testListening", "testEnglishListening")
-    mobile_only = ("testGermanPreferences", "testGermanLiveControls", *library_cases, *listening_cases)
+    mobile_only = ("testGermanPreferences", "testGermanLiveControls", "testLivePlaybackInfo", *library_cases, *listening_cases)
     synthetic = ("testLiveLineup", "testGermanPreferences", *listening_cases)
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
                                            "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes",

@@ -366,51 +366,72 @@
         }
 
         private var options: some View {
-            Menu {
-                LiveTimingAction(presented: $timing)
-                Button { info = true } label: { Label("Playback Info", systemImage: "info.circle") }
-                    .accessibilityIdentifier("playback.info")
-                LiveSeekButtons()
-                ViewingMenu(panel: $panel)
-                if playback.ticket?.item.isEpisode == true { EpisodeOptions() }
-                Button { locked = true } label: { Label("Lock Controls", systemImage: "lock") }
-                if playback.choice?.isLive == true, let previous = playback.previousChannelID,
-                    library.stations[previous] != nil {
-                    Button("Last Channel") { playback.returnToPrevious(in: library) }
-                }
-                Button {
-                    fill.toggle()
-                    reveal()
-                } label: {
-                    Label(
-                        fill ? "Fit to Screen" : "Fill Screen",
-                        systemImage: fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                }
-                if playback.mpv?.canStartPiP ?? picture.possible {
-                    Button {
-                        if let mpv = playback.mpv { mpv.startPiP() } else { picture.begin() }
-                    } label: {
-                        Label("Picture in Picture", systemImage: "pip.enter")
+            PlaybackOptions(
+                timing: $timing, info: $info, panel: $panel, locked: $locked, fill: $fill,
+                picture: picture, reveal: reveal)
+        }
+
+        // Keep the menu independent of frequent updates to the video and transport.
+        private struct PlaybackOptions: View {
+            @Environment(Playback.self) private var playback
+            @Environment(Library.self) private var library
+            @Binding var timing: Bool
+            @Binding var info: Bool
+            @Binding var panel: ViewingPanel?
+            @Binding var locked: Bool
+            @Binding var fill: Bool
+            let picture: MobilePicture
+            let reveal: () -> Void
+
+            var body: some View {
+                Menu {
+                    LiveTimingAction(presented: $timing)
+                    Button { info = true } label: { Label("Playback Info", systemImage: "info.circle") }
+                        .accessibilityIdentifier("playback.info")
+                    LiveSeekButtons()
+                    ViewingMenu(panel: $panel)
+                    if playback.ticket?.item.isEpisode == true { EpisodeOptions() }
+                    Button { locked = true } label: { Label("Lock Controls", systemImage: "lock") }
+                    if playback.choice?.isLive == true, let previous = playback.previousChannelID,
+                        library.stations[previous] != nil {
+                        Button("Last Channel") { playback.returnToPrevious(in: library) }
                     }
-                }
-                if playback.ticket != nil {
-                    Picker(
-                        "Playback Speed",
-                        selection: Binding(
-                            get: { Float(playback.speed) },
-                            set: { value in
-                                playback.setSpeed(value)
-                                reveal()
-                            })
-                    ) {
-                        ForEach([Float(0.5), 0.75, 1, 1.25, 1.5, 2], id: \.self) { value in
-                            Text("\(value.formatted())×").tag(value)
+                    Button {
+                        fill.toggle()
+                        reveal()
+                    } label: {
+                        Label(
+                            fill ? "Fit to Screen" : "Fill Screen",
+                            systemImage: fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    }
+                    if playback.mpv?.canStartPiP ?? picture.possible {
+                        Button {
+                            if let mpv = playback.mpv { mpv.startPiP() } else { picture.begin() }
+                        } label: {
+                            Label("Picture in Picture", systemImage: "pip.enter")
                         }
-                    }.pickerStyle(.menu)
+                    }
+                    if playback.ticket != nil {
+                        Picker(
+                            "Playback Speed",
+                            selection: Binding(
+                                get: { Float(playback.speed) },
+                                set: { value in
+                                    playback.setSpeed(value)
+                                    reveal()
+                                })
+                        ) {
+                            ForEach([Float(0.5), 0.75, 1, 1.25, 1.5, 2], id: \.self) { value in
+                                Text("\(value.formatted())×").tag(value)
+                            }
+                        }.pickerStyle(.menu)
+                    }
+                } label: {
+                    Label("More", systemImage: "ellipsis").frame(width: 46, height: 48).contentShape(Rectangle())
                 }
-            } label: {
-                Label("More", systemImage: "ellipsis").frame(width: 46, height: 48).contentShape(Rectangle())
-            }.accessibilityIdentifier("playback.options")
+                .tint(.primary)
+                .accessibilityIdentifier("playback.options")
+            }
         }
 
         private func tracks(_ ticket: Ticket) -> some View {

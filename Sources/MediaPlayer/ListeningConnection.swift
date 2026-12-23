@@ -2,8 +2,33 @@
 import MediaCore
 import SwiftUI
 
+struct ListeningSourceLabel: View {
+    let audio: Listening
+
+    var body: some View {
+        if audio.connection != nil && !audio.enabled {
+            SourceStatusLine(status: "Hidden", color: .secondary) { Text("Audiobookshelf") }
+        } else if audio.refreshing {
+            SourceStatusLine(status: "Checking", color: .secondary, checking: true) { Text("Audiobookshelf") }
+        } else if let issue = audio.catalogueIssue {
+            let status: LocalizedStringKey = switch issue {
+            case .rejected: "Sign in"
+            case .offline: "Offline"
+            default: "Check"
+            }
+            SourceStatusLine(status: status, color: .orange) { Text("Audiobookshelf") }
+        } else if audio.enabled {
+            // A saved catalogue can be available before the first network refresh.
+            SourceStatusLine(status: "Active", color: .green) { Text("Audiobookshelf") }
+        } else {
+            Label("Audiobookshelf", systemImage: "headphones")
+        }
+    }
+}
+
 /// Also available before a video source or a navigation stack exists.
 struct ListeningSourceButton: View {
+    var identifier = "listening.source"
     @Environment(Library.self) private var library
     @Environment(\.locale) private var locale
     @State private var presenting = false
@@ -12,21 +37,20 @@ struct ListeningSourceButton: View {
         Button { presenting = true } label: {
             #if os(tvOS)
                 HStack(spacing: 20) {
-                    if library.listening.connection == nil {
+                    if library.listening.connection == nil && library.listening.catalogueIssue == nil {
                         Text("Audiobookshelf").font(.headline.weight(.semibold))
                         Spacer(minLength: 0)
                         Text("Server address").foregroundStyle(.primary.opacity(0.74))
                     } else {
-                        Label("Audiobookshelf", systemImage: "headphones")
-                        Spacer(minLength: 0)
+                        ListeningSourceLabel(audio: library.listening)
                     }
                     Image(systemName: "chevron.right").font(.caption.bold()).accessibilityHidden(true)
                 }.frame(minHeight: 58)
             #else
-                Label("Audiobookshelf", systemImage: "headphones")
+                ListeningSourceLabel(audio: library.listening)
             #endif
         }
-        .accessibilityIdentifier("listening.source")
+        .accessibilityIdentifier(identifier)
         #if os(tvOS)
             .fullScreenCover(isPresented: $presenting) {
                 connection

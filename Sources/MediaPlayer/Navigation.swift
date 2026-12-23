@@ -462,6 +462,9 @@ struct Root: View {
                                 }.buttonStyle(.plain)
                             }
                         }
+                        if library.hasListening {
+                            ListeningSourceButton(identifier: "sidebar.listeningSource").buttonStyle(.plain)
+                        }
                         Button {
                             manage()
                         } label: {

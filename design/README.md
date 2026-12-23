@@ -36,6 +36,8 @@ See [changing channels in portrait on iPhone](PORTRAIT-CHANNELS.md) for browsing
 
 See [switching live channels](CHANNEL-SURFING.md) for rapid steps, remote focus and recovery during playback.
 
+See [finding a connected audiobook library](AUDIOBOOK-SOURCE.md) for source status, visibility and management.
+
 See [a shorter Home](COMPACT-HOME.md) for the three-channel preview, the full favourites list and continuing an audiobook on iPhone.
 
 See [favourite channels on Home](HOME-FAVOURITES.md) for the live highlight, row and last-star behaviour.

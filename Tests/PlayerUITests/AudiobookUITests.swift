@@ -230,7 +230,16 @@ final class AudiobookUITests: XCTestCase {
         let resume = app.buttons["home.continueListening"].firstMatch
         let collection = app.buttons["home.audiobooks"].firstMatch
         XCTAssertTrue(resume.waitForExistence(timeout: 10))
+        let homeSource = app.buttons["home.listeningSource"].firstMatch
+        let active = german ? "Aktiv" : "Active"
+        XCTAssertTrue(homeSource.waitForExistence(timeout: 10))
+        XCTAssertTrue(homeSource.label.contains("Audiobookshelf") && homeSource.label.contains(active), homeSource.label)
         capture("Continue listening on Home")
+        tap(homeSource)
+        let visibility = app.switches["listening.visibility"].firstMatch
+        XCTAssertTrue(visibility.waitForExistence(timeout: 15))
+        tap(button("close"))
+        XCTAssertTrue(visibility.waitForNonExistence(timeout: 10))
         tap(collection)
         let books = app.navigationBars[german ? "Hörbücher" : "Audiobooks"].firstMatch
         XCTAssertTrue(books.waitForExistence(timeout: 10))
@@ -245,13 +254,21 @@ final class AudiobookUITests: XCTestCase {
         XCTAssertTrue(resume.waitForExistence(timeout: 10))
         tap(app.buttons[library].firstMatch)
         tap(app.navigationBars[library].buttons[sources].firstMatch)
-        tap(button("source"))
-        let visibility = app.switches["listening.visibility"].firstMatch
+        let source = app.buttons["source.provider.Audiobookshelf"].firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 15))
+        XCTAssertTrue(source.label.contains(active), source.label)
+        capture("Saved connection")
+        tap(source)
         XCTAssertTrue(visibility.waitForExistence(timeout: 15))
         visibility.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '0'"), object: visibility)
         XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 10), .completed)
         capture("Hidden")
+        tap(app.navigationBars["Audiobookshelf"].buttons.firstMatch)
+        XCTAssertTrue(source.waitForExistence(timeout: 10))
+        XCTAssertTrue(source.label.contains(german ? "Ausgeblendet" : "Hidden"), source.label)
+        capture("Hidden connection")
+        tap(source)
         tap(button("remove"))
         let confirm = button("confirmRemoval")
         XCTAssertTrue(confirm.waitForExistence(timeout: 15))
@@ -268,6 +285,9 @@ final class AudiobookUITests: XCTestCase {
         capture("ConfirmRemoval")
         tap(confirm)
         XCTAssertTrue((phone ? media : button("source")).waitForExistence(timeout: 20))
+        if phone { tap(media) }
+        XCTAssertTrue(provider.waitForExistence(timeout: 10))
+        XCTAssertFalse(provider.label.contains(active) || provider.label.contains(german ? "Ausgeblendet" : "Hidden"))
     }
 }
 #endif

@@ -35,10 +35,15 @@ The AVPlayer debug harnesses built for macOS, iOS Simulator and tvOS Simulator. 
 
 ## Platform comparisons
 
-[Phone](previews/xtream-iPhone.png) · [Tablet](previews/xtream-iPad.png) · [Mac](previews/xtream-Mac.png) · [TV](previews/xtream-TV.png)
+| Simulator | Original form | FigCraft frame 04 | Native progress |
+| --- | --- | --- | --- |
+| Apple TV | ![Connection details and spinner in the old Apple TV form](native/xtream-tv-before.png) | ![TV proposal with a channel count](previews/xtream-TV.png) | ![German guide step showing 12,480 channels with Cancel focused](native/xtream-tv-guide.png) |
+| iPad | ![Previous iPad connection message below the fields](native/xtream-pad-before.png) | ![iPad proposal for the guide step](previews/xtream-iPad.png) | ![German channel step before a count is available](native/xtream-pad-channels.png) |
 
-These are flattened frame 04 previews. Apple template elements must stay inside eligible Apple UI mock-ups. See the [design source rules](README.md#design-sources-and-limits).
+The simulator harness opened the native form directly with fictional details and a loopback provider. The German TV capture shows Cancel with initial focus and the guide step at ten seconds. An [English provider error](native/xtream-tv-retry.png) restored the form, including Connect and the entered values. On iPad the German form was still fetching channels at ten seconds. The earlier step has no count. The [English iPad capture](native/xtream-pad-contrast.png) shows the hint, clock and Cancel in dark appearance with increased contrast and an accessibility text size. The app and simulator used opposite language settings. Captures that only showed app launch or the system home screen were excluded.
+
+See the [iPhone proposal](previews/xtream-iPhone.png). One iPhone simulator stalled on launch. Installation of the baseline app on a second simulator timed out before the form appeared. No iPhone comparison is available yet. The flattened previews use Apple template elements that must stay inside eligible Apple UI mock-ups. See the [design source rules](README.md#design-sources-and-limits).
 
 ## Open checks
 
-The review remains open for simulator comparisons, interaction with the saved-account state and replacement during a load, the full return path after cancellation and retry, keyboard and remote focus, large type, increased contrast, reduced motion, VoiceOver order, and checks on physical devices. The prototype and synthetic Mac harness cannot establish those results.
+The review remains open for the iPhone comparison, saved-account refresh and replacement during a load, the full return path after cancellation and retry, keyboard and remote focus movement, reduced motion, VoiceOver order, and checks on physical devices. Larger text and increased contrast still need compact-width coverage. The prototype and synthetic harnesses cannot establish those results.

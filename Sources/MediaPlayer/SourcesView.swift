@@ -28,10 +28,17 @@ struct SourceStatusLine<Content: View>: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+        #if os(macOS)
+            .accessibilityValue(Text(status))
+        #endif
     }
 
     private var detail: some View {
         Text(status).font(.subheadline).foregroundStyle(.primary.opacity(0.80))
+            #if os(macOS)
+                // The row supplies the state as its value, separate from the provider name.
+                .accessibilityHidden(true)
+            #endif
     }
 }
 

@@ -57,20 +57,30 @@ public final class MPVSession {
         try self.init(muted: muted, root: nil, input: LiveInput(url: liveURL), extendedWindow: extendedWindow)
     }
 
-    private init(muted: Bool, root: Data?, input: LiveInput?, extendedWindow: Bool = false) throws {
-        self.input = input
-        let live = input != nil
+    static var startupOptions: [String: String] {
         var options = [
             "config": "no", "sub-auto": "no", "audio-file-auto": "no",
             "tls-verify": "yes", "save-position-on-quit": "no",
             "access-references": "no", "cache-on-disk": "no",
         ]
         #if os(macOS)
-            // The iOS and tvOS binaries omit scripting entirely. Unknown
-            // startup options are fatal to libmpv, even when set to "no".
-            options["load-scripts"] = "no"
-            options["ytdl"] = "no"
+            // load-scripts only covers user scripts. Disable each built-in too
+            // before mpv initializes LuaJIT under the Mac hardened runtime.
+            // iOS and tvOS builds reject scripting options altogether.
+            for option in [
+                "load-scripts", "osc", "ytdl", "load-stats-overlay", "load-console",
+                "load-auto-profiles", "load-select", "load-positioning", "load-commands", "load-context-menu",
+            ] {
+                options[option] = "no"
+            }
         #endif
+        return options
+    }
+
+    private init(muted: Bool, root: Data?, input: LiveInput?, extendedWindow: Bool = false) throws {
+        self.input = input
+        let live = input != nil
+        var options = Self.startupOptions
         if live {
             // The input is a continuous transport stream, never a playlist or a file.
             options["demuxer"] = "lavf"

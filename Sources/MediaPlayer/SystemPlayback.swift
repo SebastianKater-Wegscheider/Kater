@@ -42,6 +42,7 @@ final class SystemPlayback {
     private var artwork: MPMediaItemArtwork?
     private var artworkRequest: Task<Void, Never>?
     private(set) var listeningRate: Float?
+    private(set) var videoRate: Float?
 
     #if os(iOS)
         func prepare(_ item: AVPlayerItem, for choice: Playback.Choice) {
@@ -115,12 +116,14 @@ final class SystemPlayback {
             guard playback.ready, let choice = playback.choice else { return }
             let display = DisplayLabels(choice)
             if display != labels, let item = playback.player.currentItem { prepare(item, for: choice) }
+            let rate = playback.playingRate
+            videoRate = rate
             var info: [String: Any] = [
                 MPMediaItemPropertyTitle: display.title,
                 MPMediaItemPropertyArtist: display.detail,
                 MPNowPlayingInfoPropertyIsLiveStream: choice.isLive,
                 MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.video.rawValue,
-                MPNowPlayingInfoPropertyPlaybackRate: playback.playingRate,
+                MPNowPlayingInfoPropertyPlaybackRate: rate,
             ]
             if let film = playback.ticket?.item {
                 info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = playback.position
@@ -195,6 +198,7 @@ final class SystemPlayback {
         artworkRequest?.cancel()
         artworkRequest = nil
         artwork = nil
+        videoRate = nil
         listeningRate = nil
         guard !targets.isEmpty else { return }
         for (command, token) in targets {

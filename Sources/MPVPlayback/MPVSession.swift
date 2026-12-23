@@ -87,6 +87,11 @@ public final class MPVSession {
                 options["ao"] = "coreaudio,avfoundation"
             #else
                 options["ao"] = "audiounit,avfoundation"
+                #if os(iOS)
+                    // AudioUnit otherwise re-enables mixing after activation,
+                    // which prevents iOS from making Kater the Now Playing app.
+                    options["audio-exclusive"] = "yes"
+                #endif
             #endif
             options["audio-buffer"] = "0.2"
             // Keep the audio clock as master. mpv corrects timestamp drift

@@ -49,6 +49,8 @@ def playback(device, cache, folder, role, measure, continuity):
         stages.update("switch" + str(i) for i in range(2, 11))
     if continuity:
         stages.add("picture")
+        if not measure:
+            stages.add("previous")
         stages.update(mode + state for mode in ("playing", "paused") for state in ("Leave", "Entered", "Returned"))
     timings = {}
     deadline = time.monotonic() + 180
@@ -63,7 +65,7 @@ def playback(device, cache, folder, role, measure, continuity):
         name = row[0]
         if name == "passed" and stages == seen:
             after = provider()
-            expected = 11 if measure else 2
+            expected = 11 if measure else (3 if continuity else 2)
             if (after["active"] or after["peak"] != 1 or after["busy"] != before["busy"]
                     or after["opens"] - before["opens"] != expected):
                 raise SystemExit("Unexpected provider activity. Check the synthetic stream counters.")

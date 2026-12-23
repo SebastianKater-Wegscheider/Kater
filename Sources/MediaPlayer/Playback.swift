@@ -1184,11 +1184,16 @@ final class Playback {
                     } else if lastMovement.duration(to: .now) > .seconds(20) {
                         throw PlaybackIssue.offline
                     }
-                    if paused != stopped || lastSync.duration(to: .now) >= .seconds(10) {
-                        paused = stopped
-                        #if os(iOS)
+                    let sync = paused != stopped || lastSync.duration(to: .now) >= .seconds(10)
+                    #if os(iOS)
+                        // A live player can acknowledge play after the first Now Playing
+                        // update, even when the requested pause state never changes.
+                        if sync || (selection.isLive && controls.videoRate != Float(rate)) {
                             controls.update(self)
-                        #endif
+                        }
+                    #endif
+                    if sync {
+                        paused = stopped
                         report(.progress)
                         lastSync = .now
                     }

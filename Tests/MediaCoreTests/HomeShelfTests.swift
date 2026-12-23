@@ -17,6 +17,14 @@ import Testing
     for play in [true, false] {
         let link = HomeShelf.Link(token: token, play: play)
         #expect(HomeShelf.Link(link.url) == link)
+        #if KATER_TEST
+            #expect(link.url.scheme == "kater-test")
+            let other = "kater"
+        #else
+            #expect(link.url.scheme == "kater")
+            let other = "kater-test"
+        #endif
+        #expect(HomeShelf.Link(URL(string: other + "://shelf" + link.url.path)!) == nil)
         #expect(HomeShelf.Link(link.url.appending(queryItems: [URLQueryItem(name: "url", value: "bad")])) == nil)
         #expect(HomeShelf.Link(link.url.appendingPathComponent("extra")) == nil)
     }

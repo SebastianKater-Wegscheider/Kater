@@ -1,5 +1,12 @@
 import Foundation
 
+// The TV extension also compiles this file outside MediaCore.
+#if KATER_TEST
+    let katerURLScheme = "kater-test"
+#else
+    let katerURLScheme = "kater"
+#endif
+
 /// Shared with the tvOS extension. Keep account identifiers, credentials,
 /// server URLs and the rest of the library inside the containing app.
 public struct HomeShelf: Codable, Equatable, Sendable {
@@ -39,12 +46,12 @@ public struct HomeShelf: Codable, Equatable, Sendable {
         }
 
         public var url: URL {
-            URL(string: "kater://shelf/" + (play ? "play/" : "open/") + token.uuidString)!
+            URL(string: katerURLScheme + "://shelf/" + (play ? "play/" : "open/") + token.uuidString)!
         }
 
         public init?(_ url: URL) {
             guard let token = UUID(uuidString: url.lastPathComponent) else { return nil }
-            self.init(token: token, play: url.absoluteString.hasPrefix("kater://shelf/play/"))
+            self.init(token: token, play: url.absoluteString.hasPrefix(katerURLScheme + "://shelf/play/"))
             guard self.url.absoluteString == url.absoluteString else { return nil }
         }
     }

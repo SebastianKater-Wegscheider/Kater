@@ -40,6 +40,7 @@ jobs:
           python3 scripts/check-hybrid.py
           python3 scripts/check-native.py
           python3 scripts/test_touch.py
+          python3 scripts/test_kater_test.py
           python3 scripts/check-release.py
           python3 scripts/check-privacy.py
           python3 scripts/check-localizations.py

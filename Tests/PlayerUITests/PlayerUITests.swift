@@ -914,6 +914,18 @@ final class PlayerUITests: XCTestCase {
             // The four-second fade must never dismiss an active menu.
             XCTAssertFalse(browse.waitForNonExistence(timeout: 5))
             XCTAssertTrue(browse.hasFocus)
+            remote.press(.down)
+            XCTAssertTrue(browse.wait(for: \.hasFocus, toEqual: false, timeout: 5))
+            remote.press(.up)
+            XCTAssertTrue(browse.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+            remote.press(.select)
+            let playing = app.buttons["switch.S1 E1"].firstMatch
+            XCTAssertTrue(playing.waitForExistence(timeout: 10))
+            remote.press(.menu)
+            XCTAssertTrue(options.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+            XCTAssertTrue(playing.waitForNonExistence(timeout: 5))
+            remote.press(.select)
+            XCTAssertTrue(browse.wait(for: \.hasFocus, toEqual: true, timeout: 5))
             remote.press(.select)
             let next = app.buttons["switch.S1 E2"]
             XCTAssertTrue(next.waitForExistence(timeout: 10))

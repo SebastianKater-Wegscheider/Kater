@@ -13,6 +13,10 @@ public actor Vault {
     private var artworkFiles = [UUID: (Account, ArtworkFiles)]()
 
     public init(service: String = "cloud.kater.player.sources") {
+        #if KATER_TEST && os(macOS)
+            // The login keychain can outlive the app sandbox.
+            let service = service + ".test"
+        #endif
         self.service = service
         #if os(tvOS)
             self.directory = URL.cachesDirectory.appending(component: service)

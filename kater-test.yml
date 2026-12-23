@@ -1,0 +1,31 @@
+# Only generated in the disposable tree created by scripts/kater_test.py.
+include: [testflight-lgpl.yml]
+name: KaterTest
+settings:
+  base:
+    KATER_TV_BUNDLE_ID: cloud.kater.player.test
+    KATER_MOBILE_TEST_ID: cloud.kater.player.test
+    SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KATER_TEST"
+targetTemplates:
+  App:
+    settings:
+      base:
+        PRODUCT_NAME: Kater Test
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KATER_LGPL KATER_ICLOUD"
+targets:
+  KaterMobile:
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(KATER_MOBILE_TEST_ID)"
+        CODE_SIGN_ENTITLEMENTS: Config/CloudDevelopment.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: KaterTest
+  KaterMac:
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cloud.kater.player.test
+        CODE_SIGN_ENTITLEMENTS: Config/TestMac.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: KaterTest
+  KaterTV:
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: Config/CloudDevelopmentTV.entitlements

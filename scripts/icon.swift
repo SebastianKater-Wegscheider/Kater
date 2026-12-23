@@ -4,15 +4,18 @@ import ImageIO
 
 let root = URL(fileURLWithPath: "Config", isDirectory: true)
 let mark = NSImage(contentsOf: root.appending(path: "Kater.icon/Assets/Kater.svg"))!
-let brand = root.appending(path: "TV.xcassets/TVIcon.brandassets")
+let testing = CommandLine.arguments.contains("--test")
+let indicator = NSImage(contentsOf: root.appending(path: "KaterTest.icon/Assets/Indicator.svg"))!
+let catalog = testing ? "TVTest.xcassets" : "TV.xcassets"
+let brand = root.appending(path: catalog + "/TVIcon.brandassets")
 let rgb = CGColorSpace(name: CGColorSpace.sRGB)!
 
 // Apple TV uses the dark appearance. Keep the head separate for parallax.
 let backdrop = CGGradient(
-    colorSpace: rgb, colorComponents: [0.28, 0.28, 0.31, 1, 0.08, 0.08, 0.10, 1],
+    colorSpace: rgb, colorComponents: testing ? [1, 0.82, 0.30, 1, 1, 0.43, 0.08, 1] : [0.28, 0.28, 0.31, 1, 0.08, 0.08, 0.10, 1],
     locations: nil, count: 2)!
-let silver = CGGradient(
-    colorSpace: rgb, colorComponents: [0.96, 0.96, 0.98, 1, 0.65, 0.65, 0.68, 1],
+let foreground = CGGradient(
+    colorSpace: rgb, colorComponents: testing ? [0.21, 0.15, 0.17, 1, 0.09, 0.06, 0.10, 1] : [0.96, 0.96, 0.98, 1, 0.65, 0.65, 0.68, 1],
     locations: nil, count: 2)!
 
 enum Layer { case background, kater, shelf }
@@ -35,10 +38,16 @@ func draw(_ layer: Layer, width: Int, height: Int, to url: URL) throws {
             offset: CGSize(width: 0, height: -side * 0.022), blur: side * 0.055,
             color: CGColor(gray: 0, alpha: 0.48))
         ctx.beginTransparencyLayer(auxiliaryInfo: nil)
-        mark.draw(in: bounds)
+        if testing {
+            let inset = side * 0.07
+            mark.draw(in: bounds.insetBy(dx: inset, dy: inset).offsetBy(dx: 0, dy: side * 0.057))
+            indicator.draw(in: bounds)
+        } else {
+            mark.draw(in: bounds)
+        }
         ctx.setBlendMode(.sourceIn)
         ctx.drawLinearGradient(
-            silver, start: CGPoint(x: frame.midX, y: bounds.maxY - side * 0.18),
+            foreground, start: CGPoint(x: frame.midX, y: bounds.maxY - side * 0.18),
             end: CGPoint(x: frame.midX, y: bounds.minY + side * 0.18),
             options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
         ctx.endTransparencyLayer()

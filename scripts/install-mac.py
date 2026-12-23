@@ -82,6 +82,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--built", action="store_true", help="Install the existing .local/Kater.app without rebuilding.")
     args = parser.parse_args()
+    if (ROOT / ".local/kater-test.json").exists():
+        parser.error("Personal devices use python3 scripts/kater_test.py mac --install")
     if not args.built:
         subprocess.run([ROOT / "scripts/build-mac.sh", "release"], check=True)
     app = Path.home() / "Applications/Kater.app"

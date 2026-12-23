@@ -196,6 +196,7 @@
 
             private func checkMetadata(title: String, live: Bool) throws {
                 let info = MPNowPlayingInfoCenter.default().nowPlayingInfo
+                guard MPRemoteCommandCenter.shared().stopCommand.isEnabled == !live else { throw Problem.commands }
                 guard info?[MPMediaItemPropertyTitle] as? String == title,
                     info?[MPNowPlayingInfoPropertyIsLiveStream] as? Bool == live,
                     (info?[MPMediaItemPropertyPlaybackDuration] == nil) == live,
@@ -226,8 +227,8 @@
                 let start = playback.startedAt
                 let channel = playback.selectedChannelID
                 let center = MPNowPlayingInfoCenter.default()
-                for paused in [true, false] {
-                    playback.controls.perform(paused ? .pause : .play, on: playback)
+                for (action, paused) in [(SystemPlayback.Action.pause, true), (.play, false), (.toggle, true), (.toggle, false)] {
+                    playback.controls.perform(action, on: playback)
                     try await wait {
                         guard let rate = center.nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackRate] as? NSNumber
                         else { return false }

@@ -80,7 +80,13 @@ final class SystemPlayback {
             register(center.playCommand, .play)
             register(center.pauseCommand, .pause)
             register(center.togglePlayPauseCommand, .toggle)
-            register(center.stopCommand, .stop)
+            if playback.choice?.isLive == true {
+                // Stop releases Now Playing, so a later Play can start another
+                // app. Live TV can pause in place. Close still ends the stream.
+                center.stopCommand.isEnabled = false
+            } else {
+                register(center.stopCommand, .stop)
+            }
             if playback.canStep {
                 register(center.nextTrackCommand, .next)
                 register(center.previousTrackCommand, .previous)

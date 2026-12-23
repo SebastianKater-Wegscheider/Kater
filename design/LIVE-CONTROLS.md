@@ -28,3 +28,9 @@ On the first iPad run, Next after returning from Settings caused a crash while A
 The simulator continuity flag already kept AVPlayer inline. Apply it to mpv too so the same central colour-bar comparison checks both engines. Device builds keep PiP. The separate English audiobook UI test passed on the phone simulator.
 
 The final inline iPadOS 27.3 simulator run passed, including both image comparisons, the two station changes, HLS and teardown. Check the PiP handoff on hardware as well.
+
+### Hardware follow-up on build 48
+
+A viewer confirmed an MPV station card on an iPhone. The middle action was Stop. Play afterwards went to another app. This follows the teardown path in **06** and breaks the intended **01 ↔ 02** pause and resume path. Keep Close in Kater as the way to end the session. For live TV offer the system Play, Pause and Toggle commands and disable Stop. Keep Stop available for on-demand video and audiobooks. Repeat on the phone because iOS chooses the controls it presents.
+
+The phone simulator retest passed. Stop was enabled for the episode and disabled during live playback. Pause, Play and two Toggles kept the same connection. Next, Previous, HLS and cleanup also passed.

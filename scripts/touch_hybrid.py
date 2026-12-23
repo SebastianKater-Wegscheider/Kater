@@ -16,6 +16,7 @@ import touch_native
 
 HERE = Path(__file__).parent
 DOVI = "435fb02081fa37183197f9fdc5541e45e3d547823886dda49a3fad39eb58937f"
+REMAPPED_DOVI = "851b3420a487504ecb02d6a51103138d4b0bcb2f6771b18503b3e6ee4836c389"
 
 
 def prepare(baseline, root):
@@ -61,6 +62,23 @@ def check_record(name, record):
     lgpl.require(set(record["archives"]) == targets.get(name, {standard}), "Unexpected outputs for " + name)
 
 
+def checked_dovi(base):
+    archive = base / "replace/ios/arm64/Libdovi.a"
+    if lgpl.sha(archive) == DOVI:
+        return archive
+
+    # The reproducible build uses a stable source prefix for Rust diagnostics.
+    # Require the fixed output as well as the recipe and locked crate evidence.
+    native_rust.checked(archive, REMAPPED_DOVI)
+    record = lgpl.read(base / "records/ios/arm64/libdovi.json")
+    lgpl.require(record["recipe"] == native_build.RECIPE_HASH and
+                 record["nativeRustSHA256"] == lgpl.sha(Path(native_rust.__file__)) and
+                 record["sources"] == {"libdovi": native_build.SOURCES["libdovi"]["sha256"]} and
+                 record["archives"] == {"Libdovi": REMAPPED_DOVI}, "Unexpected libdovi build record")
+    native_rust.check_record(record, base)
+    return archive
+
+
 def collect(root, groups, dovi):
     libraries = root / "TouchInputs"
     for group, base in groups.items():
@@ -73,7 +91,7 @@ def collect(root, groups, dovi):
                 shutil.copyfile(archive, libraries / archive.name)
     # The source-built Rust archive already supports iOS 10. Its C header
     # and compiled bytes are verified separately before using either.
-    lib = native_rust.checked(dovi / "replace/ios/arm64/Libdovi.a", DOVI)
+    lib = checked_dovi(dovi)
     header = native_rust.checked(dovi / "tools/rpu_parser.h", native_rust.HEADER)
     shutil.copyfile(lib, libraries / lib.name)
     return header

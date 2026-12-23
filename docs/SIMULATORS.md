@@ -117,6 +117,8 @@ Use `--only testChannelSurfing` on phone, pad or tv with the local IPTV provider
 
 On iPhone, run `python3 scripts/check-simulator.py phone --only testPortraitChannels` with the same provider. Tap Alpine and City News without opening the sheet, rotate to landscape and back, step to Alpine and close to its guide row. See the [portrait walkthrough](../design/PORTRAIT-CHANNELS.md).
 
+Use `python3 scripts/check-simulator.py phone --only testPortraitGroups` to [filter the list below the picture](../design/PORTRAIT-GROUPS.md). Pause Field One, choose Travel, enter and exit full screen, clear empty favourites, search and cancel, then switch to Alpine and add it to favourites. Repeat with `--accessibility` on a compact phone.
+
 ## Check the tvOS transition from AVPlayer to mpv
 
 Run `swift test --filter 'DisplaySwitchTests|DisplayMatchingTests'` on macOS to check AVKit teardown, the paused mpv handoff, retry limits and cancellation. These tests run without a TV, account or media server.

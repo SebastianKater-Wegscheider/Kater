@@ -404,6 +404,7 @@ struct Root: View {
                     .preferredColorScheme(selected.firstSetup ? .dark : nil)
                 #endif
                 #if os(macOS)
+                    .environment(\.locale, locale)
                     .frame(width: 520, height: 570)
                 #endif
         }

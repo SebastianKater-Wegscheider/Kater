@@ -28,4 +28,15 @@ The Mac sidebar uses the same active shortcut. The combined Apple TV list keeps 
 - On the 11-inch iPad simulator, hiding the last library revealed setup behind the open source sheet. Both controls shared the same test identifier. A distinct provider identifier targets the visible row. The repeated English walkthrough passed from setup through removal in dark appearance with increased contrast and extra-extra-large text. Both labels fit in the sheet.
 - The iOS and tvOS test builds and German catalogue checks passed, including 916 compiler keys across both builds. Swift built the Mac app and 226 tests passed. Another 46 tests require dedicated media, provider, storage or account fixtures and were skipped.
 
-Keep the review open for a physical device, spoken VoiceOver, reduced motion, the transient Checking state, re-enabling a hidden library, profile switching, mixed providers and long account names. Mac keyboard and resizing checks and Apple TV remote focus in both directions still need native review.
+## Mac and Apple TV follow-up
+
+The Mac walkthrough used a separate development app with a temporary vault and fictional services. Compare **00**, **01**, **02**, **03**, **06** and **08**.
+
+- At 1,120 and 680 points wide, Home and the sidebar showed the same green Active status. Both opened the saved library. At the narrow width the adjacent M3U account name used two lines with an ellipsis in the sidebar. Its Online label and the audiobook status remained readable. A delayed catalogue response replaced the green marker with a spinner and Checking in both locations, then restored Active.
+- Hiding removed both active shortcuts and left a Hidden row in Sources. Showing it again required no login. Switching to an empty profile cleared the status. Returning to the original profile restored it.
+- The Mac Sources sheet initially followed the system language even when the sidebar used the chosen app language. Passing the current locale to the sheet fixed both English on a German system and German on an English system.
+- Command-1 and Command-2 switched between Home and Library. Escape cancelled the removal prompt and closed management. With keyboard navigation off, moving down the sidebar reached Search and the search field took focus. Both entry points opened by pointer. In a separate test process simulating the AppKit keyboard access flag, Tab and Shift-Tab still left Home selected. Space did not open the library. Keyboard-only activation remains unverified with the system setting enabled.
+
+On the tvOS 27.3 Apple TV 4K simulator, a temporary XCUITest used the simulated remote with English and German app languages, each opposite to the system language. After sign-in, navigate from Library to Settings in the sidebar. Move down from Network Folders, continue to Jellyfin and move back up. Both directions focused the single Audiobookshelf row. Select opened the saved library. Back restored focus to that row and Select reopened it. In German, hiding the last library returned to setup. The remote reached the saved **Ausgeblendet** row there. Re-enabling it restored exactly one **Aktiv** row in Settings without another login.
+
+Keep the review open for keyboard-only activation, spoken VoiceOver, reduced motion and physical mobile and TV hardware.

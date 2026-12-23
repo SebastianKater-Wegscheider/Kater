@@ -106,7 +106,11 @@
             }
             .task(id: interaction) {
                 guard !portrait, playback.ready, !playback.paused, !browsing, !voiceOver else { return }
-                try? await Task.sleep(for: .seconds(5))
+                // A native menu still needs its presenting control while the viewer chooses.
+                repeat {
+                    try? await Task.sleep(for: .seconds(5))
+                    if Task.isCancelled { return }
+                } while windowScene?.keyWindow?.rootViewController?.presentedViewController != nil
                 guard !Task.isCancelled, !playback.paused, !browsing, !voiceOver, preview == nil else { return }
                 visible = false
             }
@@ -368,7 +372,7 @@
         private var options: some View {
             PlaybackOptions(
                 timing: $timing, info: $info, panel: $panel, locked: $locked, fill: $fill,
-                picture: picture, reveal: reveal)
+                picture: picture, visible: $visible, interaction: $interaction)
         }
 
         // Keep the menu independent of frequent updates to the video and transport.
@@ -381,7 +385,13 @@
             @Binding var locked: Bool
             @Binding var fill: Bool
             let picture: MobilePicture
-            let reveal: () -> Void
+            @Binding var visible: Bool
+            @Binding var interaction: Int
+
+            private func reveal() {
+                interaction += 1
+                visible = true
+            }
 
             var body: some View {
                 Menu {

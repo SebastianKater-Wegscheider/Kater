@@ -4,15 +4,23 @@ import MediaCore
 /// Two local installations against a private in-memory store. No Apple Account required.
 private actor Mock: CloudStore {
     var data = CloudDirectory(owner: "A")
+    private var other = CloudDirectory(owner: "B")
+    func switchAccount() { swap(&data, &other) }
     var writes = 0
+    var reads = 0
+    var full = false
     var error: CloudFailure?
     func fail(_ value: CloudFailure?) { error = value }
+    func setFull(_ value: Bool) { full = value }
     func fetch(owner: String?) throws -> CloudDirectory {
+        reads += 1
+        if let owner, owner != data.owner { throw CloudFailure.account }
         if let error { throw error }
         return data
     }
     func save(_ directory: CloudDirectory, replacing previous: CloudDirectory) throws {
         if let error { throw error }
+        if full { throw CloudFailure.storage }
         guard previous == data else { throw CloudFailure.changed }
         data = directory
         writes += 1
@@ -53,8 +61,19 @@ private struct CheckCloud {
             guard cloud.failure == expecting else { throw cloud.failure ?? CloudFailure.changed }
         }
         func join(_ profile: CloudProfile) async throws {
-            guard let draft = cloud.review(library, profile: profile) else { throw CloudFailure.locked }
+            guard let latest = cloud.candidates.first(where: { $0.id == profile.id }),
+                let draft = cloud.review(library, profile: latest) else { throw CloudFailure.locked }
             try await act(.confirm(draft))
+        }
+
+        func checkPaused() async throws {
+            guard !cloud.active, cloud.current == nil, cloud.directory == nil else { throw CloudFailure.changed }
+            // Pausing updates the UI synchronously and saves the link in a task.
+            for _ in 0..<100 {
+                if try await vault.cloudLinks()[library.profile.id]?.suspended == true { return }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            throw CloudFailure.unavailable
         }
     }
 
@@ -73,6 +92,9 @@ private struct CheckCloud {
         }
         one.defaults.set("de", forKey: key)
         two.defaults.set("de", forKey: "language.interface")
+        guard await db.reads == 0, await db.writes == 0, !one.cloud.active, !two.cloud.active else {
+            throw CloudFailure.changed
+        }
         try await one.act(.preview)
         guard let draft = one.cloud.review(one.library, profile: CloudProfile(name: "Robin")) else {
             throw CloudFailure.locked
@@ -83,6 +105,10 @@ private struct CheckCloud {
         await db.fail(nil)
         try await one.act(.confirm(draft))
         guard await db.writes == 1, let profile = one.cloud.current else { throw CloudFailure.changed }
+        try await two.act(.preview)
+        // Backing out before joining must not associate the second device.
+        guard two.cloud.review(two.library, profile: profile) != nil, two.cloud.link == nil,
+            try await two.vault.cloudLinks().isEmpty, await db.writes == 1 else { throw CloudFailure.changed }
         try await two.act(.preview)
         try await two.join(profile)
         guard two.defaults.string(forKey: key) == "de", await db.writes == 1 else { throw CloudFailure.changed }
@@ -104,10 +130,46 @@ private struct CheckCloud {
         try await two.act(.refresh)
         guard one.defaults.string(forKey: key) == "en", await db.writes == 3 else { throw CloudFailure.changed }
         print("Offline conflict, explicit selection and idempotent retry passed")
+        let lastSuccess = two.cloud.link?.lastSuccess
+        two.defaults.set("es", forKey: key)
+        await db.setFull(true)
+        try await two.act(.refresh, expecting: .storage)
+        guard two.cloud.pending == 1, two.cloud.link?.lastSuccess == lastSuccess,
+            await db.writes == 3 else { throw CloudFailure.changed }
+        await db.setFull(false)
+        await db.switchAccount()
+        try await two.act(.refresh, expecting: .account)
+        try await two.checkPaused()
+        let reads = await db.reads
+        try await two.act(.refresh, expecting: .account)
+        guard await db.reads == reads, await db.writes == 3 else { throw CloudFailure.changed }
+        try await two.act(.preview)
+        guard !two.cloud.active, two.cloud.candidates.isEmpty, await db.writes == 3,
+            await db.data.profiles.isEmpty else { throw CloudFailure.changed }
+        await db.switchAccount()
+        try await two.act(.preview)
+        guard !two.cloud.active, await db.writes == 3 else { throw CloudFailure.changed }
+        try await two.join(profile)
+        try await two.act(.refresh)
+        guard two.cloud.active, two.cloud.pending == 0, await db.writes == 4 else { throw CloudFailure.changed }
+        try await one.act(.refresh)
+        guard one.defaults.string(forKey: key) == "es" else { throw CloudFailure.changed }
+        print("Storage failure and account suspension retained the edit until explicit reconnection")
+
+        two.cloud.pause(two.library, accountChanged: false)
+        try await two.checkPaused()
+        try await two.act(.preview)
+        try await two.join(profile)
+        guard two.cloud.active, await db.writes == 4 else { throw CloudFailure.changed }
         two.defaults.set("it", forKey: key)
+        await db.setFull(true)
+        try await one.act(.remove, expecting: .storage)
+        guard one.cloud.link?.removing == true, await db.data.profiles.count == 1,
+            await db.writes == 4 else { throw CloudFailure.changed }
+        await db.setFull(false)
         try await one.act(.remove)
         try await two.act(.refresh, expecting: .removed)
-        guard await db.data.profiles.isEmpty, await db.writes == 4, two.defaults.string(forKey: key) == "it",
+        guard await db.data.profiles.isEmpty, await db.writes == 5, two.defaults.string(forKey: key) == "it",
             two.defaults.string(forKey: "language.interface") == "de"
         else { throw CloudFailure.changed }
         print("Offline peer retained its local edit without recreating the deleted cloud profile")

@@ -36,36 +36,54 @@ import Testing
     #expect(try reload(#"{"Items":[]}"#))
 }
 
-@Test @MainActor func jellyfinTriggersMergeAndStop() async throws {
+@Test(.timeLimit(.minutes(1))) @MainActor func jellyfinTriggersMergeAndStop() async throws {
     let account = try Account(source: .jellyfin, address: "https://example.invalid")
+    let (events, signal) = AsyncStream<JellyfinUpdates.Trigger>.makeStream()
+    let (hold, release) = AsyncStream<Void>.makeStream()
     var seen = [JellyfinUpdates.Trigger]()
     let updates = JellyfinUpdates(account: account, coalescing: .milliseconds(20)) { reason in
         seen.append(reason)
-        try? await Task.sleep(for: .milliseconds(20))
+        signal.yield(reason)
+        if seen.count == 1 {
+            // Hold the first refresh open until the test has queued the second burst.
+            var gate = hold.makeAsyncIterator()
+            _ = await gate.next()
+        }
     }
-    defer { updates.stop() }
+    defer {
+        release.finish()
+        updates.stop()
+    }
     updates.request(.poll)
     updates.request(.change)
     updates.request(.activation)
     updates.request(.change)
-    let deadline = ContinuousClock.now + .seconds(2)
-    while seen.isEmpty && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+    var iterator = events.makeAsyncIterator()
+    let first = await iterator.next()
+    try #require(first == .change)
     updates.request(.activation)
     updates.request(.poll)
-    while seen.count < 2 && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+    release.finish()
+    let second = await iterator.next()
+    try #require(second == .activation)
     updates.stop()
     updates.request(.change)
     try await Task.sleep(for: .milliseconds(60))
     #expect(seen == [.change, .activation])
 }
 
-@Test @MainActor func jellyfinTimerOnlyRunsWhileObserving() async throws {
+@Test(.timeLimit(.minutes(1))) @MainActor func jellyfinTimerOnlyRunsWhileObserving() async throws {
     let account = try Account(source: .jellyfin, address: "https://example.invalid")
+    let (events, signal) = AsyncStream<JellyfinUpdates.Trigger>.makeStream()
     var seen = [JellyfinUpdates.Trigger]()
-    let updates = JellyfinUpdates(account: account, interval: .milliseconds(40)) { seen.append($0) }
+    let updates = JellyfinUpdates(account: account, interval: .milliseconds(40)) { reason in
+        seen.append(reason)
+        signal.yield(reason)
+    }
     defer { updates.stop() }
-    let deadline = ContinuousClock.now + .seconds(2)
-    while seen.isEmpty && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+    var iterator = events.makeAsyncIterator()
+    let first = await iterator.next()
+    try #require(first == .poll)
     updates.stop()
     let count = seen.count
     try await Task.sleep(for: .milliseconds(90))

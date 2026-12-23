@@ -226,6 +226,19 @@ final class TouchUITests: TouchTestCase {
 /// Run explicitly on a fresh simulator with scripts/jellyfin.sh,
 /// scripts/seed-jellyfin.py and scripts/audiobookshelf-fixture.py.
 final class TouchProviderTests: TouchTestCase {
+    private func cancelConfirmation(_ prompt: XCUIElement) {
+        XCTAssertTrue(prompt.waitForExistence(timeout: 10))
+        let cancel = app.buttons["Cancel"].firstMatch
+        if cancel.exists && cancel.isHittable {
+            cancel.tap()
+        } else {
+            // A compact popover has no Cancel row. Tap the opposite end of the screen.
+            let y = prompt.frame.midY < app.frame.midY ? 0.78 : 0.12
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: y)).tap()
+        }
+        XCTAssertTrue(prompt.waitForNonExistence(timeout: 10))
+    }
+
     func testMovieAndQueue() {
         continueAfterFailure = false
         app.launchArguments = ["--ipod-layout", "--local-fixtures", "--jellyfin-only", "--muted",
@@ -247,7 +260,7 @@ final class TouchProviderTests: TouchTestCase {
         back()
         press("queue.open")
         press("Clear Queue")
-        press("Cancel")
+        cancelConfirmation(app.staticTexts["Clear the play queue?"].firstMatch)
         XCTAssertTrue(app.buttons["Clear Queue"].firstMatch.waitForExistence(timeout: 10))
         let queued = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Alpine Light")).firstMatch
         XCTAssertTrue(queued.waitForExistence(timeout: 10))
@@ -277,6 +290,19 @@ final class TouchProviderTests: TouchTestCase {
         press("Connect")
         let book = firstButton("Die letzte Fähre")
         XCTAssertTrue(book.waitForExistence(timeout: 45))
+        // The system can offer to save the generated fixture password after login.
+        let later = NSPredicate(format: "label IN %@", ["Später", "Not Now", "Later"])
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let prompt = app.buttons.matching(later).firstMatch
+        let systemPrompt = springboard.buttons.matching(later).firstMatch
+        if prompt.waitForExistence(timeout: 4) {
+            prompt.tap()
+            XCTAssertTrue(prompt.waitForNonExistence(timeout: 10))
+        } else if systemPrompt.exists {
+            systemPrompt.tap()
+            XCTAssertTrue(systemPrompt.waitForNonExistence(timeout: 10))
+        }
+        XCTAssertTrue(book.wait(for: \.isHittable, toEqual: true, timeout: 10))
         book.tap()
         let download = app.buttons["book.download"].firstMatch
         XCTAssertTrue(download.waitForExistence(timeout: 30))
@@ -297,9 +323,10 @@ final class TouchProviderTests: TouchTestCase {
         waitForExpectations(timeout: 20)
         press("Stop")
         press("book.download")
-        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 10))
+        let confirmDownload = app.buttons["Download Audiobook"].firstMatch
+        XCTAssertTrue(confirmDownload.waitForExistence(timeout: 10))
         capture("Transfer size")
-        press("Cancel")
+        cancelConfirmation(confirmDownload)
         XCTAssertTrue(download.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Remove Download"].firstMatch.exists)
         press("book.download")
@@ -309,7 +336,7 @@ final class TouchProviderTests: TouchTestCase {
         XCTAssertTrue(saved.label.hasPrefix("Available Offline"))
         capture("Downloaded")
         press("Remove Download")
-        press("Cancel")
+        cancelConfirmation(app.staticTexts["Remove this download from the device?"].firstMatch)
         XCTAssertTrue(saved.waitForExistence(timeout: 10))
     }
 
@@ -344,16 +371,29 @@ final class TouchProviderTests: TouchTestCase {
         expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: remove)
         waitForExpectations(timeout: 15)
         press("Remove Download")
+        XCTAssertTrue(app.staticTexts["Remove this download from the device?"].firstMatch.waitForExistence(timeout: 10))
         let sheet = app.sheets.buttons["Remove Download"].firstMatch
         XCTAssertTrue(sheet.waitForExistence(timeout: 10))
         sheet.tap()
         XCTAssertTrue(remove.waitForNonExistence(timeout: 15))
+        XCTAssertFalse(app.staticTexts["book.available"].firstMatch.exists)
+        // Removing the final NavigationLink can pop the detail automatically.
+        let empty = app.staticTexts["No downloads"].firstMatch
+        if !empty.waitForExistence(timeout: 5) {
+            XCTAssertTrue(app.buttons["Try Again"].firstMatch.waitForExistence(timeout: 15))
+            back()
+        }
+        XCTAssertTrue(empty.waitForExistence(timeout: 15))
+        capture("Empty downloads")
+        back()
+        press("Audiobooks")
+        XCTAssertTrue(book.wait(for: \.isHittable, toEqual: true, timeout: 15))
+        book.tap()
         XCTAssertTrue(app.buttons["Try Again"].firstMatch.waitForExistence(timeout: 15))
         capture("Disconnected")
         press("Try Again")
         XCTAssertTrue(app.buttons["Try Again"].firstMatch.waitForExistence(timeout: 15))
-        back()
-        XCTAssertTrue(app.staticTexts["No downloads"].firstMatch.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.staticTexts["book.available"].firstMatch.exists)
     }
 
     /// Run separately on a fresh simulator without saved accounts.

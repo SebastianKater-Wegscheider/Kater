@@ -20,3 +20,11 @@ The first check on the original code failed while the transport picture was movi
 On an iPhone simulator with iOS 27.3, the continuity run covered the first station, pause and resume without a new connection, five seconds in the background (5.13 seconds of media), Next to Alpine, Previous to Field One, HLS and cleanup on stop. All three transport requests closed with a peak of one. The app supplied each title, live flag and a positive rate while playing on mpv and AVPlayer. The paused episode, seeking, return pictures and recovery checks also passed.
 
 The simulator rendered an empty Control Center surface in both captures. The checks above observe the audio session, system metadata and app command handlers. Verify the actual card, hardware commands, interruptions, Lock Screen, spoken order, appearance, large text and both app languages on devices before closing the review. No personal stream or system screenshot is included.
+
+### Returning from Picture in Picture on iPad
+
+On the first iPad run, Next after returning from Settings caused a crash while AVKit released the final PiP surface and MPVUI tried to clean it up twice. Kater now retains the live player through the stop callback, with a three-second limit. In the PiP retest, both station changes, HLS and cleanup completed. The automatic image comparison failed because the picture was in the corner. Visual inspection confirmed the synthetic bars in the PiP window and back in the player after switching stations.
+
+The simulator continuity flag already kept AVPlayer inline. Apply it to mpv too so the same central colour-bar comparison checks both engines. Device builds keep PiP. The separate English audiobook UI test passed on the phone simulator.
+
+The final inline iPadOS 27.3 simulator run passed, including both image comparisons, the two station changes, HLS and teardown. Check the PiP handoff on hardware as well.

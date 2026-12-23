@@ -38,6 +38,53 @@ struct StatusRow: View {
     }
 }
 
+struct XtreamLoadView: View {
+    @ObservedObject var load: XtreamLoad
+
+    private var title: LocalizedStringKey {
+        switch load.step {
+        case .signingIn: "Signing in…"
+        case .groups: "Loading channel groups…"
+        case .channels: "Loading channels…"
+        case .guide: "Loading TV guide…"
+        case .preparing: "Preparing Live TV…"
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ProgressView().accessibilityHidden(true)
+            VStack(spacing: 6) {
+                Text(title).font(.headline)
+                switch load.step {
+                case .guide(let count), .preparing(let count):
+                    if count == 1 {
+                        Text("1 channel found")
+                    } else {
+                        Text("\(count, format: .number) channels found")
+                    }
+                default: EmptyView()
+                }
+            }
+            .accessibilityElement(children: .combine)
+            HStack(spacing: 6) {
+                Text("Elapsed time")
+                Text(load.started, style: .timer).monospacedDigit().fixedSize()
+            }
+            .accessibilityElement(children: .combine)
+            .foregroundStyle(.secondary)
+            .font(.subheadline)
+            Text("Large channel lists and TV guides can take several minutes.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical)
+    }
+}
+
 struct SourcesView: View {
     let firstSetup: Bool
     @State private var enteredServer = false
@@ -55,6 +102,7 @@ struct SourcesView: View {
     @State private var remember = true
     @State private var message: String?
     @State private var working: Task<Void, Never>?
+    @State private var xtreamLoad: XtreamLoad?
     private enum QuickStep {
         case requesting, waiting(String), signingIn
     }
@@ -88,7 +136,12 @@ struct SourcesView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if pairing {
+                if let xtreamLoad {
+                    Section {
+                        XtreamLoadView(load: xtreamLoad)
+                        Button("Cancel") { working?.cancel() }.tvFormAction()
+                    }
+                } else if pairing {
                     embySignIn
                 } else if let quickStep {
                     quickSignIn(quickStep)
@@ -636,7 +689,10 @@ struct SourcesView: View {
         guard working == nil else { return }
         message = nil
         working = Task {
-            defer { working = nil }
+            defer {
+                xtreamLoad = nil
+                working = nil
+            }
             do {
                 if retry {
                     guard let current else { throw PlaybackIssue.missing }
@@ -645,7 +701,8 @@ struct SourcesView: View {
                     let input = try Account(
                         source: source, address: address, guide: guide, username: username, secret: password,
                         profileID: library.profile.scopeID, name: name)
-                    try await library.connect(input, remember: remember, replacing: current)
+                    if source == .xtream { xtreamLoad = XtreamLoad() }
+                    try await library.connect(input, remember: remember, replacing: current, xtreamLoad: xtreamLoad)
                 }
                 password = ""
                 dismiss()

@@ -5,6 +5,16 @@ import SwiftUI
     import UserNotifications
 #endif
 
+@MainActor
+final class XtreamLoad: ObservableObject {
+    let started = Date()
+    @Published var step = IPTV.XtreamStep.signingIn
+
+    func update(_ step: IPTV.XtreamStep) {
+        self.step = step
+    }
+}
+
 #if !KATER_IOS15
 @Observable
 #endif
@@ -129,6 +139,7 @@ final class Library {
         actionError = nil
         failures = [:]
         busy = []
+        xtreamLoads = [:]
         saving = []
         resolvingIDs = []
         updatingHome = []
@@ -409,6 +420,13 @@ final class Library {
     @Published
     #endif
     private(set) var busy = Set<UUID>()
+    private var xtreamLoads: [UUID: XtreamLoad] = [:]
+    var initialXtreamLoad: XtreamLoad? {
+        for account in list(.xtream) {
+            if let request = revision[account.id], let progress = xtreamLoads[request] { return progress }
+        }
+        return nil
+    }
     private(set) var journals: [UUID: ProgressJournal] = [:]
     private var images: [UUID: ArtworkStore] = [:]
     private var temporary = Set<UUID>()
@@ -1091,8 +1109,9 @@ final class Library {
         try await connect(input, remember: !temporary.contains(old.id), renewing: old)
     }
 
-    func connect(_ input: Account, remember: Bool, renewing old: Account? = nil, replacing previous: Account? = nil) async throws {
-        try await connect(remember: remember, replacing: old ?? previous, requireSame: old != nil) {
+    func connect(_ input: Account, remember: Bool, renewing old: Account? = nil, replacing previous: Account? = nil,
+        xtreamLoad: XtreamLoad? = nil) async throws {
+        try await connect(remember: remember, replacing: old ?? previous, requireSame: old != nil, xtreamLoad: xtreamLoad) {
             input.source.isMediaServer ? try await Jellyfin(input).login() : input
         }
     }
@@ -1126,7 +1145,8 @@ final class Library {
     }
 
     private func connect(
-        remember: Bool, replacing old: Account?, requireSame: Bool, authenticate: () async throws -> Account
+        remember: Bool, replacing old: Account?, requireSame: Bool,
+        xtreamLoad: XtreamLoad? = nil, authenticate: () async throws -> Account
     ) async throws {
         guard !switching, !selectingProfile else { throw PlaybackIssue.busy }
         let request = UUID()
@@ -1145,7 +1165,7 @@ final class Library {
             guard account.profileID == profile.scopeID, connections[id] == nil || old?.id == id else { throw PlaybackIssue.rejected }
             let same = old?.canRenew(with: account) == true
             guard !requireSame || same, old == nil || source == old?.source else { throw PlaybackIssue.rejected }
-            var shelf = try await load(account)
+            var shelf = try await load(account, xtreamLoad: xtreamLoad)
             try Task.checkCancellation()
             guard revision[slot] == request, connections[slot] == old else { throw CancellationError() }
             if same, let previous = libraries[slot] { shelf.inheritChoices(from: previous, account: account) }
@@ -1188,7 +1208,10 @@ final class Library {
         }
     }
 
-    private func load(_ account: Account) async throws -> Shelf {
+    private func load(_ account: Account, xtreamLoad: XtreamLoad?) async throws -> Shelf {
+        if let xtreamLoad, account.source == .xtream {
+            return try await IPTV(account).load { step in await xtreamLoad.update(step) }
+        }
         if account.source == .plex { return try await PlexServer(account).library() }
         let provider: any CatalogueProvider = account.source.isMediaServer
             ? Jellyfin(account, metadataLanguage: presentation.language) : IPTV(account)
@@ -1264,7 +1287,10 @@ final class Library {
         let request = UUID()
         revision[id] = request
         busy.insert(id)
-        defer { if revision[id] == request { busy.remove(id) } }
+        defer {
+            if source == .xtream { xtreamLoads[request] = nil }
+            if revision[id] == request { busy.remove(id) }
+        }
         do {
             if source.isMediaServer {
                 try await journals[id]?.retryPending()
@@ -1324,7 +1350,12 @@ final class Library {
                 }
                 shelf = current
             } else {
-                shelf = try await CatalogueReads.refresh(account, whileCurrent: canRetry) { try await load(account) }
+                // Keep cached stations usable during normal background refreshes.
+                let progress = source == .xtream && libraries[id]?.channels.isEmpty != false ? XtreamLoad() : nil
+                if let progress { xtreamLoads[request] = progress }
+                shelf = try await CatalogueReads.refresh(account, whileCurrent: canRetry) {
+                    try await load(account, xtreamLoad: progress)
+                }
                 if source == .plex, revision[id] == request, let old = libraries[id] {
                     shelf.keepPlexProgress(from: old, protecting: journals[id]?.protectedItems ?? [])
                 }

@@ -12,6 +12,17 @@
         }
       }
     },
+    "%@ channels found": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Sender gefunden"
+          }
+        }
+      }
+    },
     "%@ denied access. Check the profile, PIN, server sharing and secure connections, then pair again.": {
       "extractionState": "manual",
       "localizations": {
@@ -272,6 +283,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld/%lld"
+          }
+        }
+      }
+    },
+    "1 channel found": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Sender gefunden"
           }
         }
       }
@@ -3070,6 +3092,17 @@
         }
       }
     },
+    "Elapsed time": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verstrichene Zeit"
+          }
+        }
+      }
+    },
     "Emby": {
       "extractionState": "manual",
       "localizations": {
@@ -4331,6 +4364,61 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kater · MPL 2.0"
+          }
+        }
+      }
+    },
+    "Loading channel groups…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sendergruppen werden geladen …"
+          }
+        }
+      }
+    },
+    "Loading channels…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sender werden geladen …"
+          }
+        }
+      }
+    },
+    "Loading TV guide…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TV-Programm wird geladen …"
+          }
+        }
+      }
+    },
+    "Preparing Live TV…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live-TV wird vorbereitet …"
+          }
+        }
+      }
+    },
+    "Large channel lists and TV guides can take several minutes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Laden großer Senderlisten und TV-Programme kann einige Minuten dauern."
           }
         }
       }

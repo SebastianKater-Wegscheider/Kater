@@ -150,14 +150,40 @@ class HostTests(unittest.TestCase):
             self.assertEqual(args[args.index("--disk") + 1], "/example.iso:ro")
             self.assertEqual(invoke.call_args.args[0], checks.tart("delete", name))
 
-    def test_guest_script_matches_hosted_commands(self):
-        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/checks.yml").read_text()
-        for name, (minutes, script) in checks.JOBS.items():
-            section = workflow.split("\n  " + name + ":\n", 1)[1].split("\n\n  ", 1)[0]
-            self.assertIn(f"timeout-minutes: {minutes}", section)
-            for line in script.splitlines():
-                if not line.startswith("export "):
-                    self.assertIn(line, section)
+    def test_actions_keeps_the_two_linux_checks(self):
+        workflows = Path(__file__).resolve().parents[1] / ".github/workflows"
+        repository = (workflows / "checks.yml").read_text()
+        issue = (workflows / "issue-link.yml").read_text()
+        self.assertIn("\n  repository:\n    runs-on: ubuntu-latest", repository)
+        self.assertIn("\n  issue:\n    runs-on: ubuntu-latest", issue)
+        self.assertIn("python3 scripts/test_local_apple_checks.py", repository)
+        for workflow in [repository, issue]:
+            self.assertNotIn("\n  swift:", workflow)
+            self.assertNotIn("\n  archives:", workflow)
+            self.assertNotIn("xcode-27", workflow)
+            self.assertNotIn("self-hosted", workflow)
+
+    def test_offline_jobs_keep_all_required_steps_in_order(self):
+        self.assertEqual(list(checks.JOBS), ["swift", "archives"])
+        self.assertIn("Xcode 27.2", checks.PRELUDE)
+        self.assertTrue(checks.PRELUDE.startswith("set -euo pipefail\n"))
+        swift, archives = checks.JOBS.values()
+        self.assertEqual((swift[0], archives[0]), (35, 45))
+        self.assertEqual([line for line in swift[1].splitlines() if not line.startswith("export ")], [
+            "swift package resolve --force-resolved-versions",
+            "scripts/check-ios15-core.sh",
+            "scripts/test.sh --jobs 3",
+            "python3 scripts/check-files.py",
+            "scripts/build-mac.sh release",
+            "codesign --verify --deep --strict .local/Kater.app",
+            "git diff --exit-code -- Package.resolved",
+        ])
+        self.assertEqual(archives[1].splitlines(), [
+            "xcodegen --version",
+            "python3 scripts/testflight.py --av-only",
+            "python3 scripts/internal_beta.py --av-only .local/testflight/20*T*Z",
+            "scripts/check-touch.sh",
+        ])
 
 
 class AppTests(unittest.TestCase):

@@ -1,6 +1,6 @@
 # Local Apple checks
 
-The maintainer can run `swift` and `archives` on demand on Apple silicon. GitHub still runs `issue` and `repository`. During validation the hosted Apple jobs remain required too. A private run does not satisfy a GitHub requirement.
+GitHub Actions runs `issue` and `repository` on Linux. A maintainer runs `swift` and `archives` on Apple silicon and reports both checks with the dedicated GitHub App. All four checks are required on the reviewed PR head. A private run leaves the GitHub checks pending.
 
 ## Install from a trusted checkout
 
@@ -32,16 +32,19 @@ Run from the private installation. Substitute the current full reviewed commit I
 ```sh
 cd "$HOME/Library/Application Support/KaterCI"
 python3 -I local_apple_checks.py --main --head "$MAIN_SHA"
-python3 local_apple_checks.py --pr "$PR" --head "$HEAD_SHA"
+python3 -Es local_apple_checks.py --pr "$PR" --head "$HEAD_SHA"
+# To run both jobs and publish their actual results after review
+python3 -Es local_apple_checks.py --pr "$PR" --head "$HEAD_SHA" --publish
 ```
 
-Each job gets a new clone of the pinned VM. A disconnected socket carries the virtual network adapter. Only guest loopback is needed for fixture tests. No host directory, clipboard, USB device, signing material or reporting token is shared. The launcher attaches a read-only ISO containing the public inputs. It checks for unexpected default routes, checks out the expected commit inside the VM, checks Xcode 27.2 and runs the same commands as [Checks](../.github/workflows/checks.yml). Archives use the unsigned AVPlayer path. Mac signature verification concerns the locally built app. No App Store or TestFlight credentials are needed.
+Each job gets a new clone of the pinned VM. A disconnected socket carries the virtual network adapter. Only guest loopback is needed for fixture tests. No host directory, clipboard, USB device, signing material or reporting token is shared. The launcher attaches a read-only ISO containing the public inputs. It checks for unexpected default routes, checks out the expected commit inside the VM, checks Xcode 27.2 and runs the commands defined in [the launcher](../scripts/local_apple_checks.py). `swift` resolves the pinned packages, checks iOS 15 compatibility, runs Swift and loopback tests, builds the Mac app and checks its signature and the lockfile. `archives` builds unsigned AVPlayer archives for iOS, tvOS and macOS, compares the source and symbols and builds the compact iOS 15 target. No App Store or TestFlight credentials are needed.
 
 Read private logs for skipped fixtures and failures. Treat guest output as untrusted. Keep logs local and never paste them into GitHub. Interrupted, timed out or stale work cannot report success. If a crash leaves an in-progress check, rerun on the reviewed head after recovery. If a VM remains, set `TART_HOME="$HOME/Library/Application Support/KaterCI/tart-data"` in the environment, inspect `tart list` and stop and delete only the identified abandoned `kater-check-` clone. Avoid broad pruning. Logs remain private until the maintainer removes them.
 
-## Report and switch the required source
+## Reporting and recovery
 
 1. Register a private GitHub App with webhooks disabled. Give it Checks write access and Commit statuses write access for [required check source selection](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-status-checks-to-pass-before-merging). Select only Kater when installing. Keep its numeric App ID in `app-id` and its private key in `app.pem`, owned by this user with mode 600 in the private installation. Keep the key outside the repository. No contents write, signing or administration grant is needed by the app.
-2. Run the private trial first. For a reviewed current PR, repeat with `python3 local_apple_checks.py --pr "$PR" --head "$HEAD_SHA" --publish`. A fresh installation token is limited to Checks write on this repository. Only the check name, commit and a fixed result summary are sent. Verify the source App ID and both conclusions on the exact head. Exercise interruption and verify that an interrupted check cannot pass. Preserve the hosted requirements until the comparison is complete.
-3. An administrator can then switch only the expected source of `swift` and `archives` to that App. Keep strict up-to-date checking, PR review rules and the GitHub Actions source for `issue` and `repository`. Never allow an arbitrary source. Verify the effective rules and another real PR before retiring the hosted Apple jobs in a reviewed change. Update the command parity test at the same time.
-4. If the Mac is unavailable, wait for a verified run. For rollback, restore the hosted jobs first, verify results and restore their source restriction before uninstalling the app. Rotate a lost or exposed key in GitHub immediately. Local builds do not grant release approval.
+2. The launcher requests a fresh installation token limited to Checks write for this repository. Only the name, commit and fixed progress or result fields go to GitHub. Verify the app identity and both conclusions on the exact head. A green check from another app with the same name does not count.
+3. Keep the expected sources pinned to the dedicated app for `swift` and `archives` and to GitHub Actions for `issue` and `repository`. Keep strict up-to-date checking and the PR review rules. When replacing the app, compare successful runs on a reviewed PR and test interruption before switching the source. Never allow an arbitrary source.
+4. A maintainer must review the full diff and prepare a same-repository `codex/` branch from current main for contributions that the launcher cannot check directly. Preserve attribution and link the original review. Only run against the reviewed commit. If the head or main changes, review the new combination and run again.
+5. If the Mac is unavailable, wait for a verified run. For rollback, restore the hosted Apple jobs from the parent of the migration in a reviewed change, restore the matching workflow tests and confirm both hosted results before switching those two required sources back. Keep the app available until rollback is complete. Rotate a lost or exposed key in GitHub immediately. Local builds do not grant release approval.

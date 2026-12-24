@@ -869,6 +869,8 @@ struct Browse: View {
                 Text("Explore a sample schedule without connecting a provider.")
                     .font(.subheadline).foregroundStyle(detailColor)
             #endif
+        } else if let progress = library.initialXtreamLoad {
+            XtreamLoadView(load: progress).centeredResult()
         } else {
             ContentUnavailableView {
                 Label("No channels", systemImage: "tv")

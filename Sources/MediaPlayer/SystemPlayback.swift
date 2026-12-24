@@ -42,6 +42,7 @@ final class SystemPlayback {
     private var artwork: MPMediaItemArtwork?
     private var artworkRequest: Task<Void, Never>?
     private(set) var listeningRate: Float?
+    private(set) var videoRate: Float?
 
     #if os(iOS)
         func prepare(_ item: AVPlayerItem, for choice: Playback.Choice) {
@@ -79,7 +80,13 @@ final class SystemPlayback {
             register(center.playCommand, .play)
             register(center.pauseCommand, .pause)
             register(center.togglePlayPauseCommand, .toggle)
-            register(center.stopCommand, .stop)
+            if playback.choice?.isLive == true {
+                // Stop releases Now Playing, so a later Play can start another
+                // app. Live TV can pause in place. Close still ends the stream.
+                center.stopCommand.isEnabled = false
+            } else {
+                register(center.stopCommand, .stop)
+            }
             if playback.canStep {
                 register(center.nextTrackCommand, .next)
                 register(center.previousTrackCommand, .previous)
@@ -115,12 +122,14 @@ final class SystemPlayback {
             guard playback.ready, let choice = playback.choice else { return }
             let display = DisplayLabels(choice)
             if display != labels, let item = playback.player.currentItem { prepare(item, for: choice) }
+            let rate = playback.playingRate
+            videoRate = rate
             var info: [String: Any] = [
                 MPMediaItemPropertyTitle: display.title,
                 MPMediaItemPropertyArtist: display.detail,
                 MPNowPlayingInfoPropertyIsLiveStream: choice.isLive,
                 MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.video.rawValue,
-                MPNowPlayingInfoPropertyPlaybackRate: playback.playingRate,
+                MPNowPlayingInfoPropertyPlaybackRate: rate,
             ]
             if let film = playback.ticket?.item {
                 info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = playback.position
@@ -195,6 +204,7 @@ final class SystemPlayback {
         artworkRequest?.cancel()
         artworkRequest = nil
         artwork = nil
+        videoRate = nil
         listeningRate = nil
         guard !targets.isEmpty else { return }
         for (command, token) in targets {

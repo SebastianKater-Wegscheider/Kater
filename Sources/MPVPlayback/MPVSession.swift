@@ -97,6 +97,11 @@ public final class MPVSession {
                 options["ao"] = "coreaudio,avfoundation"
             #else
                 options["ao"] = "audiounit,avfoundation"
+                #if os(iOS)
+                    // AudioUnit otherwise re-enables mixing after activation,
+                    // which prevents iOS from making Kater the Now Playing app.
+                    options["audio-exclusive"] = "yes"
+                #endif
             #endif
             options["audio-buffer"] = "0.2"
             // Keep the audio clock as master. mpv corrects timestamp drift
@@ -347,7 +352,22 @@ public final class MPVSession {
         return result.position.time
     }
 
-    public func waitForClose() async { await input?.waitForClose() }
+    public func waitForClose() async {
+        guard let input else { return }
+        await input.waitForClose()
+        #if os(iOS)
+            // PiP can still own the last video surface after a remote station
+            // change. Keep the player alive through AVKit's didStop callback
+            // so its deinit cannot re-enter MPVUI's overlay teardown.
+            guard let pip = pictureInPicture else { return }
+            let deadline = ContinuousClock.now + .seconds(3)
+            while pip.isActive || pip.isTransitioning {
+                guard !Task.isCancelled, ContinuousClock.now < deadline else { break }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            withExtendedLifetime(player) {}
+        #endif
+    }
 
     public func stop() {
         timingTask?.cancel()
@@ -360,7 +380,15 @@ public final class MPVSession {
     }
 
     #if os(iOS)
-        public var canStartPiP: Bool { player.pictureInPicture.isPossible }
-        public func startPiP() { player.pictureInPicture.start() }
+        private var pictureInPicture: MPVPictureInPictureController? {
+            #if DEBUG && targetEnvironment(simulator)
+                // Match MobileVideo's inline picture check after backgrounding.
+                if ProcessInfo.processInfo.arguments.contains("--continuity") { return nil }
+            #endif
+            return player.pictureInPicture
+        }
+
+        public var canStartPiP: Bool { pictureInPicture?.isPossible == true }
+        public func startPiP() { pictureInPicture?.start() }
     #endif
 }

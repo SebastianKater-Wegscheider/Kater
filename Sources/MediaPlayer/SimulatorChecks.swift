@@ -15,9 +15,8 @@
         let playback: Playback
         private let cache = URL.cachesDirectory
         private enum Problem: String, Error {
-            case dashboard, metadata, background, detached, blackFrame, stalled, setup, timeout, clock, selection,
-                progress, caption, switching,
-                isolation, storage, report
+            case dashboard, metadata, mixedAudio, commands, background, detached, blackFrame, stalled, setup, timeout, clock,
+                selection, progress, caption, switching, isolation, storage, report
         }
 
         func run(origin: Bool) async {
@@ -81,8 +80,11 @@
                 guide.tune(list[0], within: Array(list.prefix(2)), library: library, playback: playback)
                 try await moving("first")
                 #if os(iOS)
-                    try checkMetadata(title: list[0].name, live: true)
-                    if checkContinuity { try await background(paused: false) }
+                    try checkLiveStation(list[0].name, mpv: true)
+                    if checkContinuity {
+                        try await checkLiveControls()
+                        try await background(paused: false)
+                    }
                     playback.controls.perform(.next, on: playback)
                 #else
                     playback.step(forward: true, in: library)
@@ -90,6 +92,16 @@
                 try await wait { playback.pendingChannel == nil }
                 guard playback.selectedChannelID == list[1].id else { throw Problem.switching }
                 try await moving("second")
+                #if os(iOS)
+                    try checkLiveStation(list[1].name, mpv: true)
+                    if checkContinuity && !measure {
+                        playback.controls.perform(.previous, on: playback)
+                        try await wait { playback.pendingChannel == nil }
+                        guard playback.selectedChannelID == list[0].id else { throw Problem.switching }
+                        try await moving("previous")
+                        try checkLiveStation(list[0].name, mpv: true)
+                    }
+                #endif
                 if measure {
                     for index in 2...10 {
                         playback.step(forward: true, in: library)
@@ -107,7 +119,13 @@
                 else { throw Problem.setup }
                 guide.tune(hls, within: channels, library: library, playback: playback)
                 try await moving("hls")
+                #if os(iOS)
+                    try checkLiveStation(hls.name, mpv: false)
+                #endif
                 playback.stop()
+                #if os(iOS)
+                    guard MPNowPlayingInfoCenter.default().nowPlayingInfo == nil else { throw Problem.metadata }
+                #endif
                 try await recovery(account, episode: film, guide: guide)
                 await playback.finish()
                 await library.endTemporarySessions()
@@ -178,6 +196,7 @@
 
             private func checkMetadata(title: String, live: Bool) throws {
                 let info = MPNowPlayingInfoCenter.default().nowPlayingInfo
+                guard MPRemoteCommandCenter.shared().stopCommand.isEnabled == !live else { throw Problem.commands }
                 guard info?[MPMediaItemPropertyTitle] as? String == title,
                     info?[MPNowPlayingInfoPropertyIsLiveStream] as? Bool == live,
                     (info?[MPMediaItemPropertyPlaybackDuration] == nil) == live,
@@ -185,6 +204,38 @@
                     playback.mpv != nil || playback.player.audiovisualBackgroundPlaybackPolicy == .continuesIfPossible,
                     DisplayLabels.label("live https%3A%2F%2Fexample.invalid", fallback: "Live") == "Live"
                 else { throw Problem.metadata }
+            }
+
+            private func checkLiveStation(_ title: String, mpv: Bool) throws {
+                try checkMetadata(title: title, live: true)
+                guard (playback.mpv != nil) == mpv else { throw Problem.selection }
+                let rate = MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackRate]
+                guard let rate = rate as? NSNumber, rate.floatValue > 0 else { throw Problem.metadata }
+                let audio = AVAudioSession.sharedInstance()
+                guard audio.category == .playback, !audio.categoryOptions.contains(.mixWithOthers) else {
+                    throw Problem.mixedAudio
+                }
+            }
+
+            private func checkLiveControls() async throws {
+                let commands = MPRemoteCommandCenter.shared()
+                guard commands.playCommand.isEnabled, commands.pauseCommand.isEnabled,
+                    commands.togglePlayPauseCommand.isEnabled,
+                    commands.nextTrackCommand.isEnabled, commands.previousTrackCommand.isEnabled
+                else { throw Problem.commands }
+
+                let start = playback.startedAt
+                let channel = playback.selectedChannelID
+                let center = MPNowPlayingInfoCenter.default()
+                for (action, paused) in [(SystemPlayback.Action.pause, true), (.play, false), (.toggle, true), (.toggle, false)] {
+                    playback.controls.perform(action, on: playback)
+                    try await wait {
+                        guard let rate = center.nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackRate] as? NSNumber
+                        else { return false }
+                        return playback.paused == paused && (paused ? rate.floatValue == 0 : rate.floatValue > 0)
+                    }
+                    guard playback.startedAt == start, playback.selectedChannelID == channel else { throw Problem.switching }
+                }
             }
 
             private func checkSeeking(from start: Double) async throws {

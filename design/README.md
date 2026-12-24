@@ -24,6 +24,8 @@ See [audiobook series and the Apple TV shelf](AUDIOBOOK-SERIES.md) for grouping,
 
 See [listening on iPad, Mac and Apple TV](LISTENING-PLATFORMS.md) for connecting Audiobookshelf, continuing from Home and returning from playback.
 
+See [Background listening on Apple TV](TV-AUDIO.md) for the walkthrough and simulator comparison.
+
 See [optional audiobooks](AUDIOBOOKS.md) for the selected iPhone design, the [comparison with the running app](AUDIOBOOKS.md#iphone-simulator-comparison), the [live Audiobookshelf test on iPhone 16](AUDIOBOOKS.md#iphone-16-and-a-live-audiobookshelf-server) and [listening with a locked iPhone](AUDIOBOOKS.md#listening-with-a-locked-iphone). The note also covers the proposed Jellyfin handoff. The review remains open.
 
 See [collections and empty results](COLLECTIONS-AND-EMPTY-STATES.md) for Mac sidebar selection and the placement of messages below filters.

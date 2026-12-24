@@ -6,6 +6,8 @@ See [finding Kater in the App Store](APP-STORE.md) for the website and README do
 
 See [four-inch iPod touch](IPOD-TOUCH.md) for compact playback, onboarding and the open native checks.
 
+See [opening Kater on older systems](OLDER-SYSTEMS.md) for automatic mobile interface selection.
+
 See [taking media on a trip](DOWNLOADS.md) for downloaded playback and source availability, including [switching apps during a download](BACKGROUND-DOWNLOADS.md).
 
 See the [optional iCloud sync proposal](ICLOUD-SYNC.md) for a new device, an existing profile and recovery after an interruption.

@@ -15,7 +15,7 @@ def version(value):
     return tuple(numbers + [0] * (3 - len(numbers)))
 
 
-def inspect(app, mode):
+def inspect(app, mode, *, mobile=False):
     failures = []
     expected = {"hybrid": {"Libmpv", "libsmb2"}, "smb": {"libsmb2"}, "av": set()}[mode]
     info = plistlib.loads((app / "Info.plist").read_bytes())
@@ -28,14 +28,24 @@ def inspect(app, mode):
         failures.append("App requires iOS " + info["MinimumOSVersion"])
 
     main = app / info["CFBundleExecutable"]
+    runtimes = {app / "Frameworks" / (name + ".framework") / name: minimum
+                for name, minimum in (("KaterCompact", "15.0"), ("KaterModern", "26.0"))} if mobile else {}
+    if mobile and (sorted(info["UIDeviceFamily"]) != [1, 2] or info["MinimumOSVersion"] != "15.0"):
+        failures.append("Expected iOS 15.0 and both mobile device families")
     binaries = [main, *app.rglob("*.dylib")]
     for framework in sorted(app.rglob("*.framework")):
         plist = plistlib.loads((framework / "Info.plist").read_bytes())
         binaries.append(framework / plist["CFBundleExecutable"])
-        if version(plist.get("MinimumOSVersion", "0")) > (15, 0, 0):
+        if binaries[-1] in runtimes:
+            if plist.get("MinimumOSVersion") != runtimes[binaries[-1]]:
+                failures.append(framework.name + " has the wrong interface minimum")
+        elif version(plist.get("MinimumOSVersion", "0")) > (15, 0, 0):
             failures.append(framework.name + " plist requires iOS " + plist["MinimumOSVersion"])
 
+    if not runtimes.keys() <= set(binaries):
+        failures.append("Missing a mobile interface")
     links = set()
+    native = {"Libmpv", "libsmb2"}
     for binary in binaries:
         if "arm64" not in output("lipo", "-archs", binary).split():
             failures.append(binary.name + " lacks arm64")
@@ -47,8 +57,12 @@ def inspect(app, mode):
             continue
         minimum = records[0][1]
         print(binary.name, "arm64 iOS", minimum)
-        if version(minimum) > (15, 0, 0):
+        if binary in runtimes:
+            if minimum != runtimes[binary]:
+                failures.append(binary.name + " has the wrong deployment target")
+        elif version(minimum) > (15, 0, 0):
             failures.append(binary.name + " requires iOS " + minimum)
+        imports = set()
         for link in re.findall(r"cmd LC_(?:LOAD|REEXPORT|LOAD_WEAK)_DYLIB\s+cmdsize \d+\s+name (\S+)", metadata):
             if link.startswith(("/System/Library/", "/usr/lib/", "@rpath/libswift")):
                 continue
@@ -57,10 +71,15 @@ def inspect(app, mode):
                           for root in (app / "Frameworks", app)]
             if not any(path in binaries for path in candidates):
                 failures.append(binary.name + " unresolved local import " + link)
-            if binary == main or binary.name == main.name + ".debug.dylib":
-                links.add(Path(link).name)
-    native = {"Libmpv", "libsmb2"}
-    if links & native != expected or {b.name for b in binaries} & native != expected:
+            imports.add(Path(link).name)
+            if any(path in runtimes for path in candidates):
+                failures.append(binary.name + " links a runtime before OS selection")
+        if binary in runtimes and imports & native != expected:
+            failures.append(binary.name + " has the wrong native playback dependencies")
+        if binary == main or binary.name == main.name + ".debug.dylib":
+            links.update(imports)
+    launcher = set() if mobile else expected
+    if links & native != launcher or {b.name for b in binaries} & native != expected:
         failures.append(f"Expected embedded and linked libraries for {mode} build")
     if failures:
         raise SystemExit("\n".join(failures))
@@ -94,10 +113,12 @@ def inspect_inputs(directory):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path", type=Path)
-    parser.add_argument("--static", action="store_true", help="Inspect a LinkKit/ios/arm64 directory")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--mobile", action="store_true", help="Check both isolated iOS interfaces and launcher")
+    group.add_argument("--static", action="store_true", help="Inspect a LinkKit/ios/arm64 directory")
     parser.add_argument("--mode", choices=["hybrid", "av", "smb"], default="hybrid")
     args = parser.parse_args()
     if args.static:
         inspect_inputs(args.path)
     else:
-        inspect(args.path.resolve(), args.mode)
+        inspect(args.path.resolve(), args.mode, mobile=args.mobile)

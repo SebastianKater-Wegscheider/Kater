@@ -81,7 +81,7 @@ struct TouchSetup: View {
             }.accessibilityIdentifier("welcome.live")
             Divider().padding(.leading, type.isAccessibilitySize ? 13 : 46)
             NavigationLink(destination: TouchFiles()) {
-                row("Files & Folders", detail: "On this iPod or on the network", symbol: "folder", menu: false)
+                row("Files & Folders", detail: "On this device or on the network", symbol: "folder", menu: false)
             }.accessibilityIdentifier("welcome.files")
         }
         .buttonStyle(.plain)

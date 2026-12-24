@@ -1390,6 +1390,77 @@ final class PlayerUITests: XCTestCase {
             .matching(NSPredicate(format: "identifier == 'live.title' AND label CONTAINS %@", station)).firstMatch
     }
 
+    #if os(iOS) && targetEnvironment(simulator)
+        /// Requires the hybrid player and the local synthetic TV provider.
+        func testLivePlaybackInfo() throws {
+            continueAfterFailure = false
+            let app = XCUIApplication()
+            app.launchArguments = [
+                "--local-fixtures", "--live-tab", "--muted", "-playback.avPlayerOnly", "NO",
+                "-AppleLanguages", "(de)", "-language.interface", "en",
+            ]
+            app.launch()
+            let field = app.buttons["channel.Field One"].firstMatch
+            XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 45))
+            field.tap()
+            let toggle = app.buttons["playback.toggle"].firstMatch
+            let options = app.buttons["playback.options"].firstMatch
+            let info = app.buttons["playback.info"].firstMatch
+
+            func inspect(_ channel: String, paused: Bool, pastFade: Bool = false) {
+                XCTAssertTrue(options.wait(for: \.isHittable, toEqual: true, timeout: 40))
+                options.tap()
+                XCTAssertTrue(info.wait(for: \.isHittable, toEqual: true, timeout: 8))
+                if pastFade {
+                    // Keep the menu open past the five-second transport fade.
+                    Thread.sleep(forTimeInterval: 6)
+                    XCTAssertTrue(info.isHittable)
+                }
+                record("Live menu " + channel)
+                info.tap()
+                let done = app.buttons["Done"].firstMatch
+                XCTAssertTrue(done.wait(for: \.isHittable, toEqual: true, timeout: 8))
+                let player = app.staticTexts["Player"].firstMatch
+                // At the largest Dynamic Type sizes Audio timing spans several screens,
+                // especially on an iPhone SE in landscape. Stop as soon as both rows appear.
+                let route = app.staticTexts["MPEG-TS · MPV"].firstMatch
+                for _ in 0..<14 {
+                    if player.exists && route.exists { break }
+                    let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.82))
+                    let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.29))
+                    start.press(forDuration: 0.15, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+                }
+                XCTAssertTrue(player.exists)
+                XCTAssertTrue(route.exists)
+                record("Playback Info " + channel)
+                done.tap()
+                XCTAssertTrue(player.waitForNonExistence(timeout: 8))
+                XCTAssertTrue(toggle.wait(for: \.isHittable, toEqual: true, timeout: 8))
+                XCTAssertEqual(toggle.label, paused ? "Play" : "Pause")
+                XCTAssertTrue(liveTitle(channel, in: app).exists)
+            }
+
+            let phone = UIDevice.current.userInterfaceIdiom == .phone
+            inspect("Field One", paused: false, pastFade: !phone)
+            if phone {
+                let fullScreen = app.buttons["playback.fullScreen"].firstMatch
+                fullScreen.tap()
+                XCTAssertTrue(fullScreen.wait(for: \.label, toEqual: "Exit Full Screen", timeout: 8))
+                inspect("Field One", paused: false, pastFade: true)
+                fullScreen.tap()
+                XCTAssertTrue(fullScreen.wait(for: \.label, toEqual: "Full Screen", timeout: 8))
+            }
+            toggle.tap()
+            XCTAssertTrue(toggle.wait(for: \.label, toEqual: "Play", timeout: 8))
+            inspect("Field One", paused: true)
+            toggle.tap()
+            app.buttons["Next channel"].firstMatch.tap()
+            XCTAssertTrue(liveTitle("Alpine", in: app).waitForExistence(timeout: 8))
+            inspect("Alpine", paused: false, pastFade: !phone)
+            app.buttons["playback.close"].firstMatch.tap()
+        }
+    #endif
+
     #if os(iOS)
         func testPortraitChannels() throws {
             guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone portrait only") }

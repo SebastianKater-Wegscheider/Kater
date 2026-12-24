@@ -113,6 +113,8 @@ Use a new origin for each combined run because the UI tests let the episode play
 
 **Interaction.** With `--ui`, XCTest launches the app again and exercises the welcome screen, Continue Watching and live TV. It uses simulated touch or a Siri Remote. For one case, add `--only testLiveTV`, `--only testWelcome` or `--only testEpisode`. Inspect the screenshots under `pictures/` and `shots/` in the printed result folder. Check the focus highlight, caption placement, timeline and actual video. Keep raw logs and result bundles local.
 
+Use `--only testLivePlaybackInfo` on phone or pad with the local IPTV provider running. The check opens More and Playback Info while the clock is moving, repeats while paused and inspects a second station. Leave the menu open past the five-second fade in landscape on the phone and on both playing stations on the tablet. In compact height, scroll past Audio timing to check Player. Closing details must preserve the station and transport state.
+
 Use `--only testChannelSurfing` on phone, pad or tv with the local IPTV provider running. The test starts on Field One, steps through Alpine to City News without listings, reverses direction and checks that the guide returns to Alpine. On Apple TV it waits for focus to move to the picture before sending Down. See the [channel switching walkthrough](../design/CHANNEL-SURFING.md) for the delayed stream and failure cases.
 
 On iPhone, run `python3 scripts/check-simulator.py phone --only testPortraitChannels` with the same provider. Tap Alpine and City News without opening the sheet, rotate to landscape and back, step to Alpine and close to its guide row. See the [portrait walkthrough](../design/PORTRAIT-CHANNELS.md).

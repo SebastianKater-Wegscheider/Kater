@@ -2,6 +2,7 @@
 from contextlib import redirect_stdout
 import io
 import json
+import plistlib
 from pathlib import Path
 import runpy
 import sys
@@ -18,6 +19,42 @@ import touch_native
 
 
 class TouchBuildTests(unittest.TestCase):
+    def test_mobile_loader_isolation(self):
+        inspect = runpy.run_path(str(Path(__file__).with_name("check-touch-binaries.py")))["inspect"]
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
+            app = Path(tmp) / "Kater.app"
+            app.mkdir()
+            (app / "Info.plist").write_bytes(plistlib.dumps(dict(
+                CFBundleExecutable="Kater", MinimumOSVersion="15.0", UIDeviceFamily=[1, 2])))
+            versions = {"Kater": "15.0", "KaterCompact": "15.0", "KaterModern": "26.0"}
+            for name in ("KaterCompact", "KaterModern"):
+                folder = app / "Frameworks" / (name + ".framework")
+                folder.mkdir(parents=True)
+                (folder / "Info.plist").write_bytes(plistlib.dumps(dict(
+                    CFBundleExecutable=name, MinimumOSVersion=versions[name])))
+
+            dependencies = {}
+
+            def read(tool, *args):
+                if tool == "lipo":
+                    return "arm64"
+                name = args[-1].name
+                return ("cmd LC_BUILD_VERSION\n cmdsize 32\n platform 2\n minos " + versions[name]
+                        + dependencies.get(name, ""))
+
+            with patch.dict(inspect.__globals__, output=read):
+                inspect(app, "av", mobile=True)
+                with self.assertRaises(SystemExit):
+                    inspect(app, "av")
+                for name in ("Kater", "KaterCompact"):
+                    dependencies[name] = "\ncmd LC_LOAD_DYLIB\n cmdsize 64\n name @rpath/KaterModern.framework/KaterModern"
+                    with self.assertRaisesRegex(SystemExit, "before OS selection"):
+                        inspect(app, "av", mobile=True)
+                    dependencies.clear()
+                versions["KaterCompact"] = "16.0"
+                with self.assertRaisesRegex(SystemExit, "deployment target"):
+                    inspect(app, "av", mobile=True)
+
     def test_remapped_dovi_still_requires_pinned_output_and_receipt(self):
         with tempfile.TemporaryDirectory() as work:
             base = Path(work)

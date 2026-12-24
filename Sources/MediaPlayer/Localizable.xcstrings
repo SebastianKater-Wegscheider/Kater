@@ -11870,13 +11870,13 @@
         }
       }
     },
-    "On this iPod or on the network": {
+    "On this device or on the network": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auf dem iPod oder im Netz"
+            "value": "Auf diesem Gerät oder im Netz"
           }
         }
       }

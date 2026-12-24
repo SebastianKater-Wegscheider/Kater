@@ -15,7 +15,8 @@ public struct LiveGroup: Identifiable, Sendable, Equatable {
     }
 
     public static func key(_ station: Channel) -> String {
-        String(station.id.prefix(while: { $0 != "/" })) + "/group/" + station.group
+        let boundary = station.id.firstIndex(of: "/") ?? station.id.endIndex
+        return String(station.id[..<boundary]) + "/group/" + station.group
     }
 }
 
@@ -101,6 +102,8 @@ extension StationIndex {
     /// punctuation are ordinary parts of station names. Keep the original
     /// entry and URL intact in the source shelf for the unfiltered view.
     static func divider(_ value: String) -> String? {
+        // Most channels start with a name or number, not a decorated heading.
+        if let first = value.first, first.isLetter || first.isNumber { return nil }
         let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let mark = name.first, "#*=─━★•".contains(mark),
             name.hasPrefix(String(repeating: mark, count: 3)), name.hasSuffix(String(repeating: mark, count: 3))

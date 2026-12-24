@@ -42,6 +42,33 @@ private func liveFixture(_ lines: [(String, String)]) throws -> [Channel] {
     #expect(restored[input[0].id]?.url == input[0].url)
 }
 
+@Test func restoredIndexKeepsQualityAndSearchAlignedAfterFiltering() async throws {
+    let a = try liveFixture([("Hidden", "Field HD"), ("Local", "### Evening ###"),
+                             ("Local", "Café ᴴᴰ"), ("Local", "Café 4K"), ("Local", "Ｆｉｅｌｄ")])
+    let b = try liveFixture([("Local", "Café SD")])
+    var shelf = Shelf()
+    shelf.channels = a + [a[2]] + b
+    let now = Date()
+    shelf.channels[3].programmes = [Programme(title: "Résumé", start: now, end: now.addingTimeInterval(900))]
+    let key = Data(repeating: 47, count: 32)
+    let restored = try Vault.open(Vault.seal(shelf, key: key), key: key)
+    var preferences = LivePreferences()
+    preferences.organisation.hidden = [LiveGroup.key(a[0])]
+    preferences.organisation.combine = true
+    preferences.organisation.preferred = .ultraHD
+    let index = StationIndex(restored.channels, preferences: preferences)
+    #expect(index.lineup.map(\.id) == [a[3].id, a[4].id, b[0].id])
+    #expect(index.headings[a[3].id] == "Evening")
+    #expect(index.versions(of: a[3]).map(\.id) == [a[2].id, a[3].id])
+    #expect(index.versions(of: b[0]).isEmpty)
+    #expect(index.label(for: a[4]).title == a[4].name)
+    #expect(try await index.findChannels("field") == [a[4]])
+    #expect(try await index.findChannels("cafe hd") == [a[2]])
+    #expect(index.stations(favourites: [a[0].id, a[2].id]) == [a[2]])
+    let results = try await index.search("resume", now: now)
+    #expect(results.map(\.id) == [a[3].id])
+}
+
 @Test func sameGroupNameStaysSeparateAcrossSourcesAndPreferencesAreScoped() throws {
     let a = try liveFixture([("Sport", "Match 1"), ("Local", "News")])
     let b = try liveFixture([("Sport", "Match 1")])

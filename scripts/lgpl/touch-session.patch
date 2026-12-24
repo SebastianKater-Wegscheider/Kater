@@ -204,3 +204,17 @@ index 094cb37..c3b5640 100644
          let previous = liveTiming.automaticMS
          liveTiming.sample(frames, drift: player.playbackDiagnostics.audioVideoDriftSeconds)
          if previous != liveTiming.automaticMS { applyDelay() }
+@@ -360,10 +365,10 @@ public final class MPVSession {
+             // change. Keep the player alive through AVKit's didStop callback
+             // so its deinit cannot re-enter MPVUI's overlay teardown.
+             guard let pip = pictureInPicture else { return }
+-            let deadline = ContinuousClock.now + .seconds(3)
++            let deadline = MediaCore.ContinuousClock.now + .seconds(3)
+             while pip.isActive || pip.isTransitioning {
+-                guard !Task.isCancelled, ContinuousClock.now < deadline else { break }
+-                try? await Task.sleep(for: .milliseconds(50))
++                guard !Task.isCancelled, MediaCore.ContinuousClock.now < deadline else { break }
++                try? await Task.sleep(for: MediaCore.Duration.milliseconds(50))
+             }
+             withExtendedLifetime(player) {}
+         #endif

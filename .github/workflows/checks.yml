@@ -30,8 +30,10 @@ jobs:
           tar -xzf gitleaks.tar.gz gitleaks
           ./gitleaks git --redact --log-opts="--all --full-history" "$GITHUB_WORKSPACE"
           ./gitleaks dir --redact "$GITHUB_WORKSPACE"
-      - name: Test issue links and release notifications
-        run: python3 scripts/test_issue_workflow.py
+      - name: Test issue links, release notifications and the Apple check launcher
+        run: |
+          python3 scripts/test_issue_workflow.py
+          python3 scripts/test_local_apple_checks.py
       - name: Check documentation, translations and licence records
         run: |
           python3 scripts/check-docs.py
@@ -44,50 +46,3 @@ jobs:
           python3 scripts/check-release.py
           python3 scripts/check-privacy.py
           python3 scripts/check-localizations.py
-
-  swift:
-    needs: repository
-    runs-on: xcode-27
-    timeout-minutes: 35
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-      - name: Resolve the pinned dependencies
-        run: |
-          xcodebuild -version
-          swift package resolve --force-resolved-versions
-      - name: Compile the iOS 15 media core and exercise compatibility paths
-        run: scripts/check-ios15-core.sh
-      - name: Run Swift tests
-        run: scripts/test.sh --jobs 3
-      - name: Check HTTP limits and resumable transfers on loopback
-        run: python3 scripts/check-files.py
-      - name: Build and verify the Mac application
-        run: |
-          scripts/build-mac.sh release
-          codesign --verify --deep --strict .local/Kater.app
-          git diff --exit-code -- Package.resolved
-
-  archives:
-    needs: repository
-    runs-on: xcode-27
-    timeout-minutes: 45
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-      - name: Prepare XcodeGen
-        run: |
-          command -v xcodegen || brew install xcodegen
-          xcodegen --version
-      - name: Build unsigned AVPlayer archives for iOS, tvOS and macOS
-        run: python3 scripts/testflight.py --av-only
-      - name: Compare archives with source snapshot and debug symbols
-        run: python3 scripts/internal_beta.py --av-only .local/testflight/20*T*Z
-      - name: Build the four-inch iOS 15 development app and verify its localizations
-        run: scripts/check-touch.sh

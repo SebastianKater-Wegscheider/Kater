@@ -1,8 +1,10 @@
 """Offline checks for the separate iOS 15 development build."""
 from contextlib import redirect_stdout
 import io
+import json
 from pathlib import Path
 import runpy
+import shutil
 import sys
 import tempfile
 import unittest
@@ -10,12 +12,55 @@ from unittest.mock import patch
 
 import lgpl
 import native_build
+import native_rust
 import rebuild_support
 import touch_hybrid
 import touch_native
+import touch_player
 
 
 class TouchBuildTests(unittest.TestCase):
+    def test_remapped_dovi_still_requires_pinned_output_and_receipt(self):
+        with tempfile.TemporaryDirectory() as work:
+            base = Path(work)
+            archive = base / "replace/ios/arm64/Libdovi.a"
+            archive.parent.mkdir(parents=True)
+            archive.write_bytes(b"fixture")
+            digest = lgpl.sha(archive)
+            metadata = base / "records/ios/arm64/libdovi.json"
+            metadata.parent.mkdir(parents=True)
+            record = dict(recipe=native_build.RECIPE_HASH, nativeRustSHA256=lgpl.sha(Path(native_rust.__file__)),
+                          sources={"libdovi": native_build.SOURCES["libdovi"]["sha256"]},
+                          archives={"Libdovi": digest}, cargoLock="wrong")
+            metadata.write_text(json.dumps(record))
+            with self.assertRaisesRegex(ValueError, "Unexpected digest"):
+                touch_hybrid.checked_dovi(base)
+            with patch.object(touch_hybrid, "DOVI", digest):
+                self.assertEqual(touch_hybrid.checked_dovi(base), archive)
+            with patch.object(touch_hybrid, "REMAPPED_DOVI", digest):
+                with self.assertRaisesRegex(ValueError, "Unexpected Rust build inputs"):
+                    touch_hybrid.checked_dovi(base)
+                for key in ("recipe", "nativeRustSHA256", "sources", "archives"):
+                    metadata.write_text(json.dumps({**record, key: "changed"}))
+                    with self.subTest(key=key), self.assertRaisesRegex(ValueError, "Unexpected libdovi build record"):
+                        touch_hybrid.checked_dovi(base)
+                metadata.write_text(json.dumps(record))
+                with patch.object(native_rust, "check_record") as check:
+                    self.assertEqual(touch_hybrid.checked_dovi(base), archive)
+                    check.assert_called_once_with(record, base)
+
+    def test_picture_in_picture_shutdown_uses_the_compact_clock(self):
+        source = Path(__file__).resolve().parents[1] / "Sources/MPVPlayback"
+        with tempfile.TemporaryDirectory() as work:
+            player = Path(work) / "Sources/MPVPlayback"
+            shutil.copytree(source, player)
+            touch_player.apply_patch(Path(work), "touch-session.patch")
+            session = (player / "MPVSession.swift").read_text()
+        shutdown = session.split("func waitForClose()", 1)[1].split("func stop()", 1)[0]
+        self.assertIn("MediaCore.ContinuousClock.now + .seconds(3)", shutdown)
+        self.assertIn("MediaCore.ContinuousClock.now < deadline", shutdown)
+        self.assertIn("Task.sleep(for: MediaCore.Duration.milliseconds(50))", shutdown)
+
     def test_group_failure_preserves_current_device_targets(self):
         before = native_build.TARGETS, rebuild_support.TARGETS
         with tempfile.TemporaryDirectory() as work:

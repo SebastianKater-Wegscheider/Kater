@@ -85,7 +85,7 @@ The first build downloads pinned dependencies. For iPhone, iPad and Apple TV, ru
 
 - **Try it without an account.** [Browse a sample library](CONTRIBUTING.md#explore-the-app-without-an-account) or [play two generated TV channels](CONTRIBUTING.md#play-two-demo-channels-locally) on your Mac or a simulator. This AVPlayer build omits mpv and SMB.
 - **Develop locally** with the standard project for mpv and SMB. It includes a GPL build of libmpv. Keep compiled development builds local.
-- **Prepare a release candidate** with the [hybrid archive guide](docs/HYBRID-TESTFLIGHT.md). The default archive includes AVPlayer, mpv and SMB. It requires the [reviewed source build of the native player libraries](docs/NATIVE-FROM-SOURCE.md). Public CI uses the separate [AVPlayer-only profile](docs/TESTFLIGHT.md).
+- **Prepare a release candidate** with the [hybrid archive guide](docs/HYBRID-TESTFLIGHT.md). The default archive includes AVPlayer, mpv and SMB. It requires the [reviewed source build of the native player libraries](docs/NATIVE-FROM-SOURCE.md). The [local archive check](docs/LOCAL-APPLE-CHECKS.md) uses the separate [AVPlayer-only profile](docs/TESTFLIGHT.md).
 - **Check a candidate** against the [test plan](ALPHA.md) and [hybrid release checklist](docs/HYBRID-TESTFLIGHT.md). See [release verification](https://github.com/SebastianKater-Wegscheider/Kater/issues/2) for the status of each platform.
 
 ## Feedback and contributions

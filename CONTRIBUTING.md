@@ -67,11 +67,11 @@ Start with the [public design guide](design/README.md), [task list](design/FEATU
 
 ## Before opening a pull request
 
-Maintainers can also run the [Apple checks in disposable Mac VMs](docs/LOCAL-APPLE-CHECKS.md). The existing required checks remain in force during validation.
+GitHub Actions runs `issue` and `repository`. After reviewing the current PR head against main, a maintainer starts [the two Apple checks in disposable Mac VMs](docs/LOCAL-APPLE-CHECKS.md). A dedicated GitHub App reports `swift` and `archives` to that exact commit. All four checks must pass. When the head or main changes, repeat the review and checks.
 
 - Keep changes focused. Explain what changed for the viewer and how to reproduce the original problem. Add a regression test when possible.
 - Run `python3 scripts/check-docs.py` and `python3 scripts/check-localizations.py`. Stage new documentation and assets first so the link check can see them. For UI work, follow the [full language and device checks](AGENTS.md#3-verify-the-running-app-before-marking-the-feature-complete).
 - Run `scripts/test.sh` for Swift changes. Tests needing dedicated fixtures may skip. List the skipped checks, affected platforms and any failures. Use the [simulator guide](docs/SIMULATORS.md) for a full playback task.
-- To run the same unsigned AVPlayer-only archive checks as public CI, use `python3 scripts/testflight.py --av-only` and follow the [verification steps](docs/TESTFLIGHT.md#local-preparation-without-an-apple-team). The default command builds a [full hybrid candidate](docs/HYBRID-TESTFLIGHT.md) and requires the reviewed native libraries.
+- To run the unsigned AVPlayer checks used by `archives`, use `python3 scripts/testflight.py --av-only` and follow the [verification steps](docs/TESTFLIGHT.md#local-preparation-without-an-apple-team). The default command builds a [full hybrid candidate](docs/HYBRID-TESTFLIGHT.md) and requires the reviewed native libraries.
 - Review `git diff --cached`, including new files, image metadata and your commit identity. Choose a [private commit email](https://docs.github.com/en/account-and-profile/how-tos/email-preferences/setting-your-commit-email-address) before committing if needed.
 - Submit work you have permission to share under the [project licence](LICENSE). Keep third-party notices intact and identify any new dependencies, their sources, licences and effect on distribution.

@@ -44,7 +44,7 @@ The [iPhone checks](docs/PLAYBACK.md#build-14-on-a-physical-iphone) cover changi
 | IPTV | The local M3U and Xtream provider supplies XMLTV, HLS and continuous TS. The iPhone guide includes a timeline, a programme search and a sample mode. Each simulator completed ten channel changes with no overlap. The iPad guide and playback ran in portrait and landscape. | Two live HLS stations played in a short hardware check. Verify continuous viewing and sound together for 30 minutes with an authorised provider. |
 | Audiobooks on iPhone | Two iOS Simulator runs with the [cover fix](Sources/MediaPlayer/SystemPlayback.swift) in `15b5251` verified background image requests, rapid changes, a book without a cover and Stop in Now Playing. | Repeat the [cover checks](ROADMAP.md#audiobook-covers-on-iphone) on a locked iPhone and change audio routes during playback. |
 | Background audio and CarPlay | iOS shares one player between the app and the CarPlay menu. iPhone and iPad simulators exercised background playback, Now Playing data and audio and video menu selections. | Verify actual controls, routes, vehicle permissions and display transitions. |
-| Delivery | All three targets offer an opt-in report. Public CI checks the separate AVPlayer archive. | The three signed hybrid archives match the same source revision, including the Libmpv symbols. Test installation by a second person. |
+| Delivery | All three targets offer an opt-in report. The local Mac check verifies the separate AVPlayer archive. | The three signed hybrid archives match the same source revision, including the Libmpv symbols. Test installation by a second person. |
 
 ## 1. Design that evening in FigCraft
 

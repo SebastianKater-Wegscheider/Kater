@@ -4005,6 +4005,72 @@
         }
       }
     },
+    "Show Movies & Series on the Home Screen": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filme und Serien auf dem Home-Bildschirm zeigen"
+          }
+        }
+      }
+    },
+    "Home Screen previews require one profile without a PIN.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschauen sind nur mit einem einzigen Profil ohne PIN möglich."
+          }
+        }
+      }
+    },
+    "Preparing Home Screen previews…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschauen werden vorbereitet …"
+          }
+        }
+      }
+    },
+    "Previews saved. Highlight Kater in the top row of the Apple TV Home Screen. Anyone can see these titles.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschauen gespeichert. Markiere Kater in der obersten Reihe des Apple-TV-Home-Bildschirms. Alle können diese Titel sehen."
+          }
+        }
+      }
+    },
+    "No movies or series available for preview. Check your saved media servers.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Filme oder Serien für die Vorschau verfügbar. Prüfe deine gespeicherten Medienserver."
+          }
+        }
+      }
+    },
+    "Could not save previews in shared storage. Try turning previews off and on again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschauen konnten nicht im gemeinsamen Speicher gesichert werden. Schalte sie aus und wieder ein."
+          }
+        }
+      }
+    },
     "Home": {
       "extractionState": "manual",
       "localizations": {

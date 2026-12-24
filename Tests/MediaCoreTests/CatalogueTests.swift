@@ -12,6 +12,22 @@ private func entry(
         duration: 5400, imageID: nil, year: 2026, played: played)
 }
 
+@Test func shelfSuggestionsIncludeUndatedMoviesAndOneEpisodePerSeries() {
+    let catalogue = Catalogue((1...12).map { entry("a/movie" + String($0)) } + [
+        entry("a/one", episode: "S1 E1"), entry("a/two", episode: "S1 E2")
+    ])
+    #expect(catalogue.recentlyAdded.isEmpty)
+    let suggestions = catalogue.shelfSuggestions(recommendations: []) { _ in true }
+    #expect(suggestions.count == 6)
+    #expect(suggestions.map(\.id).prefix(2) == ["a/movie1", "a/one"])
+    #expect(suggestions.filter(\.isEpisode).count == 1)
+    let recommended = catalogue.shelfSuggestions(recommendations: catalogue.shows) { $0.id != "a/movie1" }
+    #expect(recommended.first?.id == "a/one")
+    #expect(!recommended.contains { $0.id == "a/movie1" })
+    #expect(Set(recommended.map(\.id)).count == 6)
+    #expect(catalogue.shelfSuggestions(recommendations: []) { _ in false }.isEmpty)
+}
+
 @Test func catalogueGroupsEpisodesAndPreservesLegacyNumbering() throws {
     let second = entry("a/2", episode: "S1 E2")
     let index = Catalogue([

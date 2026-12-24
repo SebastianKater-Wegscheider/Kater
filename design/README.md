@@ -52,6 +52,8 @@ See [switching tabs on iPhone and iPad](IOS-ENTRY.md) for the shared layout of H
 
 See [the Apple TV review](TV-43.md) for the Home Screen, focus and viewing distance.
 
+See [Movie and series previews on Apple TV](TV-PREVIEWS.md) for the walkthrough and simulator comparison.
+
 See [large live offsets](LIVE-STEPS.md) for the build 42 controls and [live TV audio timing](LIVE-TIMING.md) for the original design and diagnostics.
 
 See [previously saved subtitles](SAVED-SUBTITLES.md) for the build 40 upgrade path.

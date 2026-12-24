@@ -5,6 +5,14 @@
     import TVServices
     import UIKit
 
+    enum TVShelfStatus {
+        case preparing, empty, unavailable, ready
+    }
+
+    extension EnvironmentValues {
+        @Entry var tvShelfStatus: TVShelfStatus = .preparing
+    }
+
     /// The extension sees only small local pictures, display labels and random
     /// actions. Resolve those actions again against the current profile in Kater.
     @MainActor
@@ -14,6 +22,7 @@
         @Environment(\.scenePhase) private var phase
         @AppStorage("browse.topShelf") private var enabled = false
         @AppStorage("browse.hideSpoilers") private var hideSpoilers = false
+        @State private var status: TVShelfStatus = .preparing
         private static let aliases = "browse.shelfActions"
 
         private struct Plan: Equatable {
@@ -57,17 +66,16 @@
             // Do not discard the action that launched a cold app while restoring its catalogue.
             guard library.restored, Self.allowed(library) else { return nil }
             var seen = Set<String>()
-            func take(_ films: [Film]) -> [Film] {
-                var result = [Film]()
-                for film in films where Self.available(film, in: library) {
-                    if seen.insert(library.matches.group(for: film)).inserted { result.append(film) }
-                    if result.count == 6 { break }
-                }
-                return result
+            func include(_ film: Film) -> Bool {
+                Self.available(film, in: library) && seen.insert(library.matches.group(for: film)).inserted
             }
-            let watching = take(library.continueWatching + library.nextUp)
-            let titles = library.discovery.recommendations + library.catalogue.recentlyAdded.prefix(24)
-            let suggestions = take(titles.map(\.suggested))
+            var watching = [Film]()
+            for film in library.continueWatching + library.nextUp where include(film) {
+                watching.append(film)
+                if watching.count == 6 { break }
+            }
+            let suggestions = library.catalogue.shelfSuggestions(
+                recommendations: library.discovery.recommendations, include: include)
             return Plan(watching: watching, suggestions: suggestions, profile: library.profile.id,
                 language: locale.identifier, hideSpoilers: hideSpoilers, background: phase == .background)
         }
@@ -80,9 +88,14 @@
             let current = plan
             let restoring = enabled && !library.restored && !library.selectingProfile && !library.switching
             let state: State = restoring ? .restoring : current.map(State.show) ?? .clear
-            return content.task(id: state) {
-                guard !restoring, let directory = HomeShelf.directory else { return }
+            return content.environment(\.tvShelfStatus, status).task(id: state) {
+                guard !restoring else { return }
+                guard let directory = HomeShelf.directory else {
+                    status = .unavailable
+                    return
+                }
                 guard let current, !(current.watching.isEmpty && current.suggestions.isEmpty) else {
+                    status = .empty
                     Self.clear(directory)
                     return
                 }
@@ -115,7 +128,8 @@
                     let store = library.artwork(for: film)
                     let image = keys.lazy.compactMap { store?.cached($0) }.first
                     let url = directory.appendingPathComponent(item.imageName)
-                    try Self.picture(image, name: film.name)?.write(to: url, options: .atomic)
+                    guard let picture = Self.picture(image, name: film.name) else { throw CocoaError(.fileWriteUnknown) }
+                    try picture.write(to: url, options: .atomic)
                     if image == nil, let store, !plan.background { missing.append((store, keys, url)) }
                     return item
                 }
@@ -135,6 +149,7 @@
                     try? manager.removeItem(at: file)
                 }
                 TVTopShelfContentProvider.topShelfContentDidChange()
+                status = .ready
                 var changed = false
                 for (store, keys, file) in missing {
                     try Task.checkCancellation()
@@ -148,6 +163,7 @@
             } catch is CancellationError {
                 return
             } catch {
+                status = .unavailable
                 Self.clear(directory)
             }
         }

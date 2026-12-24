@@ -1886,7 +1886,16 @@ final class Playback {
             title.id == catalogue.title(for: next)?.id, current.id != next.id,
             next.id.hasPrefix(account.id.uuidString + "/"), nextEpisode == nil
         else { return }
-        // play() captures and reports the previous position synchronously.
+        #if os(tvOS)
+            // Back during a failed or cancelled switch restores the playing
+            // episode. Choosing another row never completes the outgoing one.
+            if let choice, let ticket, ready {
+                beginHandoff(from: choice, ticket: ticket, complete: false)
+                run = ViewingRun()
+                play(.film(next, account), continuing: true)
+                return
+            }
+        #endif
         play(.film(next, account))
     }
 

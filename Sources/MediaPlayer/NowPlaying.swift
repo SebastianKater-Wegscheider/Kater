@@ -433,16 +433,13 @@ struct NowPlaying: View {
                 }
             }
             .onChange(of: playback.displayedChannel?.id) { _, _ in restartTimer() }
-            .sheet(isPresented: $browsing) {
-                PlayerBrowser()
-                    #if os(tvOS)
-                        .presentationBackground(Color(white: 0.08))
-                        .preferredColorScheme(.dark)
-                    #endif
-                    #if os(macOS)
-                        .frame(minWidth: 470, minHeight: 440)
-                    #endif
-            }
+            #if os(tvOS)
+                .modifier(TVBrowserPresentation(presented: $browsing))
+            #else
+                .sheet(isPresented: $browsing) {
+                    PlayerBrowser().frame(minWidth: 470, minHeight: 440)
+                }
+            #endif
             .onChange(of: browsing) { _, open in
                 if open { timer?.cancel() } else { showControls() }
             }

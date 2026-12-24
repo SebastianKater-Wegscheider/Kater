@@ -4,6 +4,8 @@
 
 See [finding Kater in the App Store](APP-STORE.md) for the website and README download links.
 
+See [filtering channels below the picture on iPhone](PORTRAIT-GROUPS.md) for the group menu and full-screen controls.
+
 See [four-inch iPod touch](IPOD-TOUCH.md) for compact playback, onboarding and the open native checks.
 
 See [taking media on a trip](DOWNLOADS.md) for downloaded playback and source availability, including [switching apps during a download](BACKGROUND-DOWNLOADS.md).

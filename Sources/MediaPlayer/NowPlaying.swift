@@ -92,6 +92,7 @@ struct NowPlaying: View {
 
     #if os(iOS)
         @Environment(\.verticalSizeClass) private var height
+        @State private var stationFilter = PortraitChannelFilter()
         private var portraitControls: Bool { MobilePlayer.usesPortraitControls(height) }
     #else
         private var portraitControls: Bool { false }
@@ -135,16 +136,17 @@ struct NowPlaying: View {
             Color.black.ignoresSafeArea()
             #if os(iOS)
                 if playback.issue == nil {
-                    MobilePlayer(presented: !opening, browsing: $browsing, panel: $panel).sheet(isPresented: $browsing) {
-                        PlayerBrowser()
-                            .preferredColorScheme(.dark)
-                            .presentationBackground(Color(uiColor: .secondarySystemBackground))
-                            .presentationDetents(largeText ? [.large] : [.medium, .large])
-                            .presentationDragIndicator(.visible)
-                    }
-                    .onChange(of: playback.nextEpisode?.id) { _, next in
-                        if next != nil { browsing = false }
-                    }
+                    MobilePlayer(presented: !opening, browsing: $browsing, panel: $panel, stationFilter: $stationFilter)
+                        .sheet(isPresented: $browsing) {
+                            PlayerBrowser()
+                                .preferredColorScheme(.dark)
+                                .presentationBackground(Color(uiColor: .secondarySystemBackground))
+                                .presentationDetents(largeText ? [.large] : [.medium, .large])
+                                .presentationDragIndicator(.visible)
+                        }
+                        .onChange(of: playback.nextEpisode?.id) { _, next in
+                            if next != nil { browsing = false }
+                        }
                 }
             #else
                 if playback.issue == nil, let mpv = playback.mpv {
@@ -612,7 +614,7 @@ struct NowPlaying: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .defaultScrollAnchor(.center, for: .alignment)
                 if portraitControls && playback.canBrowsePortraitChannels {
-                    PortraitChannelList().frame(maxHeight: 260)
+                    PortraitChannelList(filter: $stationFilter).frame(maxHeight: 260)
                 }
             }
         #else

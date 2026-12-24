@@ -5,7 +5,7 @@ import XCTest
 final class PlayerUITests: XCTestCase {
     private func launch(
         fixtures: Bool = true, slow: Bool = false, finishEpisode: Bool = false, jellyfinOnly: Bool = false,
-        live: Bool = false, quickConnect: Bool = false
+        live: Bool = false, quickConnect: Bool = false, english: Bool = false
     ) throws
         -> XCUIApplication
     {
@@ -19,6 +19,7 @@ final class PlayerUITests: XCTestCase {
             let app = XCUIApplication()
             if fixtures { app.launchArguments = ["--local-fixtures", "--muted"] }
             if !fixtures { app.launchArguments += ["-setup.hasConnectedSource", "NO"] }
+            if english { app.launchArguments += ["-AppleLanguages", "(de)", "-language.interface", "en"] }
             if live { app.launchArguments.append("--live-tab") }
             if quickConnect { app.launchArguments.append("--quick-connect-fixture") }
             if jellyfinOnly { app.launchArguments.append("--jellyfin-only") }
@@ -375,7 +376,7 @@ final class PlayerUITests: XCTestCase {
         }
 
         func testSchedule() throws {
-            let app = try launch()
+            let app = try launch(english: true)
             let live = app.buttons["Live TV"].firstMatch
             XCTAssertTrue(live.wait(for: \.isHittable, toEqual: true, timeout: 45))
             live.tap()
@@ -399,19 +400,20 @@ final class PlayerUITests: XCTestCase {
             XCTAssertTrue(app.buttons["guide.watch"].waitForExistence(timeout: 6))
             record("On now")
             app.buttons["guide.watch"].tap()
-            let picker = app.buttons["playback.browse"]
-            XCTAssertTrue(picker.waitForExistence(timeout: 40))
-            XCTAssertTrue(picker.wait(for: \.isEnabled, toEqual: true, timeout: 25))
-            picker.tap()
-            let alpine = app.buttons["switch.Alpine"]
+            let inline = UIDevice.current.userInterfaceIdiom == .phone
+            let picker = app.buttons[inline ? "playback.toggle" : "playback.browse"]
+            XCTAssertTrue(picker.wait(for: \.isHittable, toEqual: true, timeout: 40))
+            if !inline { picker.tap() }
+            let alpine = app.buttons[inline ? "portrait.channel.Alpine" : "switch.Alpine"]
             XCTAssertTrue(alpine.waitForExistence(timeout: 6))
+            if inline { revealStation(alpine, in: app) }
             record("Channel picker")
             alpine.tap()
             XCTAssertTrue(liveTitle("Alpine", in: app).waitForExistence(timeout: 25))
             XCTAssertTrue(picker.wait(for: \.isEnabled, toEqual: true, timeout: 25))
             let close = app.buttons["playback.close"]
             XCTAssertTrue(close.wait(for: \.isHittable, toEqual: true, timeout: 8))
-            XCTAssertLessThan(close.frame.midX, app.windows.firstMatch.frame.width * 0.3)
+            XCTAssertLessThan(close.frame.midX, app.frame.width * 0.3)
             close.tap()
             let station = app.buttons["station.Alpine"]
             XCTAssertTrue(station.wait(for: \.isSelected, toEqual: true, timeout: 8))
@@ -1058,7 +1060,13 @@ final class PlayerUITests: XCTestCase {
             XCTAssertTrue(toggle.wait(for: \.isHittable, toEqual: true, timeout: 35))
             toggle.tap()
             XCTAssertTrue(toggle.wait(for: \.label, toEqual: "Abspielen", timeout: 8))
-            XCTAssertEqual(app.buttons["playback.browse"].firstMatch.label, "Sender")
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                XCTAssertFalse(app.buttons["playback.browse"].exists)
+                XCTAssertEqual(app.buttons["portrait.groups"].firstMatch.label, "Alle Gruppen")
+                record("Deutsche Senderliste")
+            } else {
+                XCTAssertEqual(app.buttons["playback.browse"].firstMatch.label, "Sender")
+            }
             XCTAssertTrue(app.buttons["Vorheriger Sender"].firstMatch.isHittable)
             XCTAssertTrue(app.buttons["Nächster Sender"].firstMatch.isHittable)
             // Simulator may omit the system volume slider.
@@ -1391,9 +1399,92 @@ final class PlayerUITests: XCTestCase {
     }
 
     #if os(iOS)
+        private func revealStation(_ row: XCUIElement, in app: XCUIApplication) {
+            // At accessibility sizes even the second row can start below the fold.
+            for _ in 0..<6 where !row.isHittable {
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.53, dy: 0.96))
+                let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.53, dy: 0.83))
+                from.press(forDuration: 0.1, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
+            }
+            XCTAssertTrue(row.isHittable)
+        }
+
+        func testPortraitGroups() throws {
+            guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone portrait only") }
+            let app = try launch(live: true, english: true)
+            let field = app.buttons["channel.Field One"].firstMatch
+            XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 45))
+            field.tap()
+            let toggle = app.buttons["playback.toggle"].firstMatch
+            XCTAssertTrue(toggle.wait(for: \.isHittable, toEqual: true, timeout: 40))
+            toggle.tap()
+            XCTAssertTrue(toggle.wait(for: \.label, toEqual: "Play", timeout: 8))
+            let groups = app.buttons["portrait.groups"].firstMatch
+            let first = app.buttons["portrait.channel.Field One"].firstMatch
+            let alpine = app.buttons["portrait.channel.Alpine"].firstMatch
+            let browse = app.buttons["playback.browse"].firstMatch
+            XCTAssertFalse(browse.exists)
+            XCTAssertEqual(groups.label, "All groups")
+            record("One channel list")
+            groups.tap()
+            let travel = app.buttons["Travel"].firstMatch
+            XCTAssertTrue(travel.waitForExistence(timeout: 5))
+            record("Group choices")
+            travel.tap()
+            XCTAssertTrue(first.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(alpine.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            XCTAssertTrue(liveTitle("Field One", in: app).exists)
+            XCTAssertFalse(alpine.isSelected)
+            XCTAssertEqual(toggle.label, "Play")
+            record("Travel while paused")
+
+            let full = app.buttons["playback.fullScreen"].firstMatch
+            full.tap()
+            XCTAssertTrue(browse.waitForExistence(timeout: 8))
+            XCTAssertTrue(groups.waitForNonExistence(timeout: 8))
+            record("Landscape browser")
+            full.tap()
+            XCTAssertTrue(groups.wait(for: \.label, toEqual: "Travel", timeout: 8))
+            XCTAssertEqual(toggle.label, "Play")
+            app.buttons["portrait.favourites"].firstMatch.tap()
+            let clear = app.buttons["portrait.clear"].firstMatch
+            XCTAssertTrue(clear.wait(for: \.isHittable, toEqual: true, timeout: 6))
+            record("Empty favourites")
+            clear.tap()
+            XCTAssertTrue(first.wait(for: \.isSelected, toEqual: true, timeout: 6))
+            XCTAssertEqual(groups.label, "All groups")
+            app.buttons["portrait.search"].firstMatch.tap()
+            let query = app.textFields["portrait.searchField"].firstMatch
+            XCTAssertTrue(query.waitForExistence(timeout: 5))
+            query.tap()
+            query.typeText("Alp")
+            XCTAssertTrue(first.waitForNonExistence(timeout: 6))
+            XCTAssertTrue(alpine.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            record("Find Alpine")
+            app.buttons["Cancel"].firstMatch.tap()
+            XCTAssertTrue(first.wait(for: \.isSelected, toEqual: true, timeout: 6))
+            groups.tap()
+            travel.tap()
+            XCTAssertTrue(first.waitForNonExistence(timeout: 6))
+            alpine.tap()
+            XCTAssertTrue(alpine.wait(for: \.isSelected, toEqual: true, timeout: 8))
+            XCTAssertTrue(liveTitle("Alpine", in: app).waitForExistence(timeout: 8))
+            XCTAssertTrue(toggle.wait(for: \.isHittable, toEqual: true, timeout: 40))
+            XCTAssertEqual(groups.label, "Travel")
+            alpine.press(forDuration: 0.8)
+            let add = app.buttons["Add Favourite"].firstMatch
+            XCTAssertTrue(add.waitForExistence(timeout: 5))
+            add.tap()
+            app.buttons["portrait.favourites"].firstMatch.tap()
+            XCTAssertTrue(alpine.wait(for: \.isSelected, toEqual: true, timeout: 6))
+            record("Favourite in Travel")
+            app.buttons["playback.close"].firstMatch.tap()
+            XCTAssertTrue(app.buttons["channel.Alpine"].firstMatch.wait(for: \.isSelected, toEqual: true, timeout: 8))
+        }
+
         func testPortraitChannels() throws {
             guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone portrait only") }
-            let app = try launch(live: true)
+            let app = try launch(live: true, english: true)
             let field = app.buttons["channel.Field One"].firstMatch
             XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 45))
             field.tap()
@@ -1405,12 +1496,13 @@ final class PlayerUITests: XCTestCase {
             XCTAssertTrue(first.wait(for: \.isSelected, toEqual: true, timeout: 8))
             XCTAssertGreaterThan(first.frame.minY, toggle.frame.maxY)
             record("Watch and browse")
-            XCTAssertTrue(alpine.isHittable)
+            revealStation(alpine, in: app)
             alpine.tap()
             XCTAssertTrue(liveTitle("Alpine", in: app).waitForExistence(timeout: 8))
             XCTAssertTrue(alpine.isSelected)
-            XCTAssertFalse(first.isSelected)
+            if first.exists { XCTAssertFalse(first.isSelected) }
             record("Switch in place")
+            revealStation(news, in: app)
             news.tap()
             XCTAssertTrue(liveTitle("City News", in: app).waitForExistence(timeout: 8))
             XCTAssertTrue(news.isSelected)
@@ -1448,7 +1540,7 @@ final class PlayerUITests: XCTestCase {
     #endif
 
     func testChannelSurfing() async throws {
-        let app = try launch(live: true)
+        let app = try launch(live: true, english: true)
         let field = app.buttons["channel.Field One"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 45))
         #if os(tvOS)
@@ -1495,8 +1587,10 @@ final class PlayerUITests: XCTestCase {
         XCTAssertTrue(liveTitle("Alpine", in: app).waitForExistence(timeout: 5))
         #if os(tvOS)
             remote.press(.select)
+            XCTAssertTrue(app.buttons["playback.browse"].firstMatch.wait(for: \.isEnabled, toEqual: true, timeout: 40))
+        #else
+            XCTAssertTrue(transport.wait(for: \.isHittable, toEqual: true, timeout: 40))
         #endif
-        XCTAssertTrue(app.buttons["playback.browse"].firstMatch.wait(for: \.isEnabled, toEqual: true, timeout: 40))
         record("Reversed direction")
         #if os(tvOS)
             remote.press(.menu)
@@ -1513,7 +1607,7 @@ final class PlayerUITests: XCTestCase {
     }
 
     func testLiveTV() async throws {
-        let app = try launch(live: true)
+        let app = try launch(live: true, english: true)
         let field = app.buttons["channel.Field One"]
         XCTAssertTrue(field.waitForExistence(timeout: 20))
         record("All channels")
@@ -1544,10 +1638,11 @@ final class PlayerUITests: XCTestCase {
             record("Playing live")
             app.buttons["Next channel"].tap()
             XCTAssertTrue(liveTitle("Alpine", in: app).waitForExistence(timeout: 12))
-            XCTAssertTrue(app.buttons["playback.browse"].firstMatch.wait(for: \.isEnabled, toEqual: true, timeout: 35))
+            let control = UIDevice.current.userInterfaceIdiom == .phone ? "portrait.groups" : "playback.browse"
+            XCTAssertTrue(app.buttons[control].firstMatch.wait(for: \.isEnabled, toEqual: true, timeout: 35))
             XCTAssertTrue(app.buttons["Next channel"].wait(for: \.isHittable, toEqual: true, timeout: 35))
             record("Second live channel")
-            XCTAssertLessThan(close.frame.midX, app.windows.firstMatch.frame.width * 0.3)
+            XCTAssertLessThan(close.frame.midX, app.frame.width * 0.3)
             close.tap()
             let station = app.buttons["channel.Alpine"]
             XCTAssertTrue(station.wait(for: \.isHittable, toEqual: true, timeout: 8))

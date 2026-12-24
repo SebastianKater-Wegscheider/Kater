@@ -82,6 +82,9 @@ extension Playback {
         #else
         @Environment(Library.self) private var library
         #endif
+        #if os(tvOS)
+            var fullWidth = false
+        #endif
         @State private var displayed: Snapshot?
 
         private struct Snapshot: Identifiable {
@@ -94,6 +97,9 @@ extension Playback {
                 displayed = Snapshot(report: playback.reportSnapshot(library: library))
             } label: {
                 Label("Playback Report", systemImage: "doc.text.magnifyingglass")
+                    #if os(tvOS)
+                        .frame(maxWidth: fullWidth ? .infinity : nil, alignment: .leading)
+                    #endif
             }
             .sheet(item: $displayed) { item in ReportView(report: item.report) }
         }

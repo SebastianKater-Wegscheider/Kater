@@ -42,6 +42,8 @@ See [favourite channels on Home](HOME-FAVOURITES.md) for the live highlight, row
 
 See [choosing a first connection on Apple TV](TV-FIRST-RUN.md) for the tvOS setup screen, source choices and remote focus.
 
+See [Settings on Apple TV](TV-SETTINGS.md) for the walkthrough and simulator comparison.
+
 See [Live TV when the guide cannot refresh](GUIDE-NOTICE.md) for saved listings, retry and empty favourites.
 
 See [opening Kater](STARTUP.md) for the launch animation and handoff to the library.

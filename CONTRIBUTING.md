@@ -67,6 +67,8 @@ Start with the [public design guide](design/README.md), [task list](design/FEATU
 
 ## Before opening a pull request
 
+Maintainers can also run the [Apple checks in disposable Mac VMs](docs/LOCAL-APPLE-CHECKS.md). The existing required checks remain in force during validation.
+
 - Keep changes focused. Explain what changed for the viewer and how to reproduce the original problem. Add a regression test when possible.
 - Run `python3 scripts/check-docs.py` and `python3 scripts/check-localizations.py`. Stage new documentation and assets first so the link check can see them. For UI work, follow the [full language and device checks](AGENTS.md#3-verify-the-running-app-before-marking-the-feature-complete).
 - Run `scripts/test.sh` for Swift changes. Tests needing dedicated fixtures may skip. List the skipped checks, affected platforms and any failures. Use the [simulator guide](docs/SIMULATORS.md) for a full playback task.

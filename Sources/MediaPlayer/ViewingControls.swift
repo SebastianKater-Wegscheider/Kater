@@ -213,6 +213,11 @@ struct ViewingMenu: View {
 }
 
 struct FinishTime: View {
+    #if os(tvOS)
+        @AppStorage("tv.showFinishTime") private var showFinishTime = false
+    #else
+        private let showFinishTime = true
+    #endif
     @Environment(\.locale) private var locale
     #if KATER_IOS15
     @EnvironmentObject private var playback: Playback
@@ -222,7 +227,7 @@ struct FinishTime: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if let item = playback.ticket?.item,
+            if showFinishTime, let item = playback.ticket?.item,
                 let left = ViewingRun.secondsLeft(duration: item.duration, position: playback.position, rate: playback.speed)
             {
                 let time = Date.now.addingTimeInterval(left).formatted(.dateTime.hour().minute().locale(locale))

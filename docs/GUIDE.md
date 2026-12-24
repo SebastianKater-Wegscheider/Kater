@@ -330,9 +330,9 @@ To see **Continue Watching** and **For You** before opening the app, put Kater i
 
 This option starts off. Everyone using the TV can see these titles when it is on. Only saved media servers in a single profile without a PIN are eligible. Multiple profiles, a locked profile or no eligible titles leave the static artwork. The extension reads local copies of the artwork, labels, progress and opaque links, with a 24-hour expiry. It cannot sign in to a server. Turning the option off removes the shared preview and requests a system refresh. tvOS controls when the Home Screen updates.
 
-The player has a subtitle toggle, **Chapters** when available and a **Scrub** control for compatible content. Preview the position, then choose **Seek Here** to commit. Physical Siri Remote wheel behaviour and focus recovery remain unverified.
+While watching a video, press **Select** to reveal the controls with **Play/Pause** in focus. Select the left or right button to jump ten seconds. **Audio & Subtitles** is beside **More (…)**. Open **More** for the subtitle toggle, **Chapters** when available and **Scrub** for compatible content. In **Scrub**, preview the position, then choose **Seek Here** to commit. Enable **More → Show Finish Time** to see when the video will end. Physical Siri Remote wheel behaviour and focus recovery remain unverified.
 
-Open **Live TV → Guide**. The guide opens for the selected group. Select the magnifying glass to search. Move up and down to select a channel. Move left or right to shift the timeline by two hours. Select plays the live channel. Press Back to return to the guide. During an episode, use the list button to browse seasons and episodes.
+Open **Live TV → Guide**. The guide opens for the selected group. Select the magnifying glass to search. Move up and down to select a channel. Move left or right to shift the timeline by two hours. Select plays the live channel. Press Back to return to the guide. During an episode, choose **More (…) → Episodes** to browse the series.
 
 ## Mac keyboard controls
 

@@ -122,6 +122,8 @@ The private working file retains editable Apple library instances. Keep the kits
 
 ## First use and recovery
 
+See [the Mac source language walkthrough](MAC-SOURCE-LANGUAGE.md) for the application language across the welcome screen and its connection sheet.
+
 Open the separate local file `design/First Run.figcraft` in FigCraft 0.20.0. Select a starting frame and choose **Present**. These paths use fictional sign-ins and illustrated programmes. No password entry or network request is needed. The Mac and iPhone frames retain linked instances from the two Apple libraries. The TV screens illustrate intended focus states with original controls.
 
 | Start | Viewer task | Watch for |

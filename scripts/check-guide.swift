@@ -36,16 +36,31 @@ struct CheckGuide {
             }
             print("Favourites survived restore without rewriting the guide")
             await library.refreshDueGuides(at: due.addingTimeInterval(-1))
-            guard library.favourites.first?.url.query == "revision=1" else { throw Check.timing }
+            guard library.shelves[.playlist]?.guideRefreshAfter == due,
+                library.shelves[.playlist]?.guideFailed == false else { throw Check.timing }
             await library.refreshDueGuides(at: due)
-            guard library.favourites.first?.url.query == "revision=2",
+            guard library.favourites.first?.url == first.url,
                 library.favourites.first?.current(at: .now)?.title == "Before",
                 library.shelves[.playlist]?.guideLastUpdated == cached,
+                library.shelves[.playlist]?.guideFailed == true, library.issues[.playlist] == nil,
+                let retry = library.shelves[.playlist]?.guideRefreshAfter, retry > .now
+            else { throw Check.preserved }
+            await library.refreshDueGuides(at: retry.addingTimeInterval(-1))
+            guard library.shelves[.playlist]?.guideFailed == true else { throw Check.timing }
+            await library.refreshDueGuides(at: retry)
+            guard library.favourites.first?.url == first.url,
+                library.favourites.first?.current(at: .now)?.title == "Recovered",
+                library.shelves[.playlist]?.guideFailed == false,
+                let recovered = library.shelves[.playlist]?.guideLastUpdated, recovered > cached
+            else { throw Check.replaced }
+            print("A scheduled guide retry restored listings without reloading the playlist")
+            await library.refresh(.playlist)
+            guard library.favourites.first?.url.query == "revision=2",
+                library.favourites.first?.current(at: .now)?.title == "Recovered",
+                library.shelves[.playlist]?.guideLastUpdated == recovered,
                 library.shelves[.playlist]?.guideFailed == true, library.issues[.playlist] == nil
             else { throw Check.preserved }
-            print("A failed guide refresh kept the saved listing and favourite with a fresh channel URL")
-            await library.refreshDueGuides(at: .distantFuture)
-            guard library.favourites.first?.url.query == "revision=2" else { throw Check.timing }
+            print("A full refresh with invalid guide data kept listings and updated the stream URL")
             await library.refresh(.playlist)
             guard library.favourites.first?.url.query == "revision=3",
                 library.favourites.first?.current(at: .now)?.title == "Latest",
@@ -90,7 +105,8 @@ struct CheckGuide {
         window.isReleasedWhenClosed = false
         let host = NSHostingView(
             rootView: Browse(selection: selection, destination: .live, manage: { _ in })
-                .environment(library).environment(player).frame(width: 680, height: 470))
+                .environment(library).environment(player).environment(MacNavigation())
+                .frame(width: 680, height: 470))
         window.contentView = host
         window.orderBack(nil)
         defer {

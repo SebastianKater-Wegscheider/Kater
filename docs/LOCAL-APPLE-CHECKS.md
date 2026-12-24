@@ -16,7 +16,11 @@ ci="$HOME/Library/Application Support/KaterCI"
 mkdir -p "$ci/bin"
 chmod 700 "$ci"
 # Keep the signed Tart app intact and link its executable at "$ci/bin/tart".
-install -m 700 "$(command -v xcodegen)" "$ci/bin/xcodegen"
+xcodegen="$(command -v xcodegen)"
+install -m 700 "$xcodegen" "$ci/bin/xcodegen"
+mkdir -p "$ci/share/xcodegen"
+# Use the matching presets from the same XcodeGen installation.
+cp -R "$(dirname "$xcodegen")/../share/xcodegen/SettingPresets" "$ci/share/xcodegen/"
 install -m 600 scripts/local_apple_checks.py scripts/kater_check_app.py "$ci/"
 python3 scripts/test_local_apple_checks.py
 ```
@@ -31,7 +35,7 @@ python3 -I local_apple_checks.py --main --head "$MAIN_SHA"
 python3 local_apple_checks.py --pr "$PR" --head "$HEAD_SHA"
 ```
 
-Each job gets a new clone of the pinned VM. A disconnected socket carries the virtual network adapter. Only guest loopback is needed for fixture tests. No host directory, clipboard, USB device, signing material or reporting token is shared. The launcher passes public Git objects through the guest agent, checks out the expected commit inside the VM, checks Xcode 27.2 and runs the same commands as [Checks](../.github/workflows/checks.yml). Archives use the unsigned AVPlayer path. Mac signature verification concerns the locally built app. No App Store or TestFlight credentials are needed.
+Each job gets a new clone of the pinned VM. A disconnected socket carries the virtual network adapter. Only guest loopback is needed for fixture tests. No host directory, clipboard, USB device, signing material or reporting token is shared. The launcher attaches a read-only ISO containing the public inputs. It checks for unexpected default routes, checks out the expected commit inside the VM, checks Xcode 27.2 and runs the same commands as [Checks](../.github/workflows/checks.yml). Archives use the unsigned AVPlayer path. Mac signature verification concerns the locally built app. No App Store or TestFlight credentials are needed.
 
 Read private logs for skipped fixtures and failures. Treat guest output as untrusted. Keep logs local and never paste them into GitHub. Interrupted, timed out or stale work cannot report success. If a crash leaves an in-progress check, rerun on the reviewed head after recovery. If a VM remains, set `TART_HOME="$HOME/Library/Application Support/KaterCI/tart-data"` in the environment, inspect `tart list` and stop and delete only the identified abandoned `kater-check-` clone. Avoid broad pruning. Logs remain private until the maintainer removes them.
 

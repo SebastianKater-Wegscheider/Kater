@@ -32,6 +32,14 @@ PACKAGES = {
 }
 ARTIFACT = "https___github_com_LePips_MPVUI_releases_download_0_11_0_Libmpv_xcframework_zip"
 DIGEST = "e7a35bbc4bdf753b11724a6295130dad5757c867ce4a6732a80b19bdf8028eb5"
+# macOS also lists interface-scoped IPv6 placeholders on the guest's utun devices.
+# The NIC has no bridge. Reject any other default route before checkout.
+OFFLINE_CHECK = """routes="$(/usr/sbin/netstat -nr)"
+awk '$1 == "Destination" {seen=1}
+     $1 == "default" && $2 == "fe80::%" $4 && $3 ~ /I/ && $4 ~ /^utun[0-9]+$/ {next}
+     $1 == "default" || $1 == "0.0.0.0/0" || $1 == "::/0" {bad=1}
+     END {exit (!seen || bad)}' <<<"$routes" || { echo "Unexpected routing table"; exit 1; }
+"""
 PRELUDE = """set -euo pipefail
 export PATH="$HOME/kater-ci/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 cd "$HOME/kater-ci/source"
@@ -119,14 +127,25 @@ def bundle(folder, swift):
     if swift:
         dependencies(folder)
     else:
+        presets = ROOT / "share/xcodegen/SettingPresets"
+        for path in ["base", "Configs/debug", "Configs/release", "Platforms/iOS",
+                     "Platforms/tvOS", "Platforms/macOS"]:
+            require((presets / f"{path}.yml").is_file(), "Missing XcodeGen settings")
         (folder / "bin").mkdir()
         shutil.copyfile(ROOT / "bin/xcodegen", folder / "bin/xcodegen")
         (folder / "bin/xcodegen").chmod(0o755)
-    archive = folder.parent / ("swift.tar" if swift else "archives.tar")
-    paths = ["repositories", "libsmb2", ARTIFACT] if swift else ["bin"]
+        shutil.copytree(presets, folder / "share/xcodegen/SettingPresets", symlinks=True)
+    payload = folder.parent / ("swift" if swift else "archives")
+    payload.mkdir()
+    archive = payload / "input.tar"
+    paths = ["repositories", "libsmb2", ARTIFACT] if swift else ["bin", "share/xcodegen"]
     subprocess.run(["/usr/bin/tar", "-cf", archive, "source/.git", *paths],
                    cwd=folder, env={"COPYFILE_DISABLE": "1"}, check=True, timeout=120)
-    return archive
+    image = payload.with_suffix(".iso")
+    subprocess.run(["/usr/bin/hdiutil", "makehybrid", "-iso", "-joliet",
+                    "-default-volume-name", "KATER", "-o", image, payload],
+                   check=True, timeout=120)
+    return image
 
 
 def tart(*args):
@@ -134,7 +153,7 @@ def tart(*args):
 
 
 @contextlib.contextmanager
-def guest(log):
+def guest(log, image):
     name = "kater-check-" + uuid.uuid4().hex
     # The other end stays here with no network bridge or forwarding.
     nic, sink = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
@@ -143,7 +162,7 @@ def guest(log):
         try:
             subprocess.run(tart("set", name, "--cpu", "8", "--memory", "16384"), check=True, timeout=30)
             cmd = tart("run", name, "--no-graphics", "--no-audio", "--no-usb-accessories",
-                       "--no-clipboard", "--net-fd", str(nic.fileno()))
+                       "--no-clipboard", "--net-fd", str(nic.fileno()), "--disk", f"{image}:ro")
             process = subprocess.Popen(cmd, pass_fds=(nic.fileno(),), stdin=subprocess.DEVNULL,
                                        stdout=log, stderr=subprocess.STDOUT)
             try:
@@ -168,13 +187,12 @@ def guest(log):
             subprocess.run(tart("delete", name), check=True, timeout=60)
 
 
-def execute(name, log, command, timeout, stream=None):
-    options = ["-i"] if stream else []
+def execute(name, log, command, timeout):
     marker = "kater-finished-" + uuid.uuid4().hex
     before = log.tell()
     command += f"\necho {marker}\n"
-    subprocess.run(tart("exec", *options, name, "/bin/bash", "-c", command),
-                   check=True, stdin=stream or subprocess.DEVNULL, stdout=log,
+    subprocess.run(tart("exec", name, "/bin/bash", "-c", command),
+                   check=True, stdin=subprocess.DEVNULL, stdout=log,
                    stderr=subprocess.STDOUT, timeout=timeout)
     # A transport disconnect can end the stream before the guest returns its exit code.
     tail = os.pread(log.fileno(), 4096, max(before, log.tell() - 4096))
@@ -182,13 +200,16 @@ def execute(name, log, command, timeout, stream=None):
 
 
 def run_job(folder, name, sha):
-    archive = bundle(folder, name == "swift")
+    image = bundle(folder, name == "swift")
     minutes, script = JOBS[name]
-    setup = """set -euo pipefail
-! /sbin/route -n get default >/dev/null 2>&1 || exit 1
+    setup = "set -euo pipefail\n" + OFFLINE_CHECK + """
 mkdir "$HOME/kater-ci"
 cd "$HOME/kater-ci"
-tar -xf -
+for i in {1..30}; do
+    if test -f /Volumes/KATER/input.tar; then break; fi
+    sleep 1
+done
+tar -xf /Volumes/KATER/input.tar
 cd source
 git checkout -q --detach """ + sha + """
 test "$(git rev-parse HEAD)" = """ + sha + """
@@ -201,11 +222,18 @@ cache="$HOME/Library/Caches/org.swift.swiftpm/artifacts"
 mkdir -p "$cache"
 cp ../{ARTIFACT} "$cache/"
 """
+    else:
+        # testflight.py redirects Xcode errors to guest files that disappear on teardown.
+        script = """trap 'for f in .local/testflight/*/*.log; do
+    if test -f "$f"; then
+        grep -m 10 -E "error:|ARCHIVE FAILED" "$f" | cut -c1-512 || true
+    fi
+done' ERR
+""" + script
     logfile = ROOT / f"{sha[:12]}-{name}-{time.time_ns()}.log"
     print(f"{name} · {logfile.name}", flush=True)
-    with logfile.open("x+b", buffering=0) as log, guest(log) as vm:
-        with archive.open("rb") as stream:
-            execute(vm, log, setup, 360, stream)
+    with logfile.open("x+b", buffering=0) as log, guest(log, image) as vm:
+        execute(vm, log, setup, 360)
         execute(vm, log, PRELUDE + script, minutes * 60)
 
 

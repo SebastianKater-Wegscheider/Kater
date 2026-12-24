@@ -1,6 +1,7 @@
 """Offline tests for the host launcher. No GitHub writes, VM or keys needed."""
 from pathlib import Path
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import call, patch
@@ -92,18 +93,61 @@ class HostTests(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 checks.execute("example", log, "set -e\nfalse", 5)
 
+    def test_archive_payload_includes_presets_and_excludes_private_files(self):
+        run = subprocess.run
+        with tempfile.TemporaryDirectory() as temp, patch.object(checks, "ROOT", Path(temp)):
+            folder = checks.ROOT / "input"
+            (folder / "source/.git").mkdir(parents=True)
+            (checks.ROOT / "bin").mkdir()
+            (checks.ROOT / "bin/xcodegen").touch()
+            (checks.ROOT / "app.pem").touch()
+            (folder / "source/ignored").touch()
+            with self.assertRaisesRegex(RuntimeError, "Missing XcodeGen"):
+                checks.bundle(folder, False)
+            for name in ["base", "Configs/debug", "Configs/release", "Platforms/iOS",
+                         "Platforms/tvOS", "Platforms/macOS"]:
+                path = checks.ROOT / f"share/xcodegen/SettingPresets/{name}.yml"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            with patch.object(subprocess, "run", side_effect=lambda cmd, **kw:
+                              None if cmd[0] == "/usr/bin/hdiutil" else run(cmd, **kw)) as invoke:
+                iso = checks.bundle(folder, False)
+            self.assertIn(iso, invoke.call_args.args[0])
+            with tarfile.open(checks.ROOT / "archives/input.tar") as archive:
+                paths = archive.getnames()
+                self.assertIn("bin/xcodegen", paths)
+                self.assertIn("share/xcodegen/SettingPresets/Platforms/iOS.yml", paths)
+                self.assertIn("source/.git", paths)
+                self.assertNotIn("source/ignored", paths)
+                self.assertNotIn("app.pem", paths)
+
+    def test_offline_route_table(self):
+        test = checks.OFFLINE_CHECK.replace("/usr/sbin/netstat -nr", "cat")
+        for routes, ok in [("", False), ("Destination Gateway\n127.0.0.1 lo0", True),
+                           ("Destination Gateway\ndefault link#1", False),
+                           ("Destination Gateway\ndefault fe80::%utun0 UGcIg utun0", True),
+                           ("Destination Gateway\ndefault fe80::%utun0 UGc utun0", False),
+                           ("Destination Gateway\ndefault fe80::%en0 UGcIg en0", False),
+                           ("Destination Gateway\n::/0 link#1", False),
+                           ("Destination Gateway\n0.0.0.0/0 link#1", False)]:
+            with self.subTest(routes=routes):
+                result = subprocess.run(["/bin/bash", "-ec", test], input=routes, text=True,
+                                        stdout=subprocess.DEVNULL)
+                self.assertEqual(result.returncode == 0, ok)
+
     def test_cleanup_after_guest_exception(self):
         with patch.object(subprocess, "Popen") as run, patch.object(subprocess, "run") as invoke:
             run.return_value.poll.return_value = None
             invoke.return_value.returncode = 37
             with self.assertRaises(KeyboardInterrupt):
-                with checks.guest(None) as name:
+                with checks.guest(None, Path("/example.iso")) as name:
                     raise KeyboardInterrupt
             args = run.call_args.args[0]
             self.assertIn("--net-fd", args)
             self.assertIn("--no-clipboard", args)
             self.assertIn("--no-usb-accessories", args)
             self.assertNotIn("--dir", args)
+            self.assertEqual(args[args.index("--disk") + 1], "/example.iso:ro")
             self.assertEqual(invoke.call_args.args[0], checks.tart("delete", name))
 
     def test_guest_script_matches_hosted_commands(self):

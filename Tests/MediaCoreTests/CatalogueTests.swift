@@ -146,6 +146,81 @@ private func entry(
     #expect(marks[3].contains(2, duration: 20))
 }
 
+@Test func incompleteServerSegmentDoesNotHideTheIntroAndCredits() throws {
+    let payload = Data("""
+        {"Items":[{"Type":"Intro","StartTicks":10000000,"EndTicks":50000000},
+                  {"Type":"Recap","StartTicks":0},null,
+                  {"Type":"Outro","StartTicks":560000000,"EndTicks":600000000}]}
+        """.utf8)
+    let markers = try Jellyfin.decodeSegments(payload, item: "episode")
+    #expect(markers.map(\.kind) == ["Intro", "Outro"])
+    #expect(MediaSegment.playbackMarkers(markers, scenes: nil, duration: 60) == markers)
+    #expect(throws: DecodingError.self) { try Jellyfin.decodeSegments(Data("{}".utf8), item: "episode") }
+}
+
+@Test func namedChaptersRequireBoundariesAndFinalCredits() throws {
+    func markers(_ closing: String, extra: Bool) throws -> [MediaSegment] {
+        let data = Data("""
+            {"Chapters":[{"StartPositionTicks":10000000,"Name":" Vorspann "},
+                         {"StartPositionTicks":50000000,"Name":"Die Fähre"},
+                         {"StartPositionTicks":540000000,"Name":"\(closing)"}
+                         \(extra ? #",{"StartPositionTicks":580000000,"Name":"Nachspiel"}"# : "")]}
+            """.utf8)
+        let scenes = try Scenes(data: data, item: "episode", source: "file", duration: 60, useChapters: true)
+        return MediaSegment.playbackMarkers([], scenes: scenes, duration: 60)
+    }
+    for title in ["ABSPANN", "Outro"] {
+        let both = try markers(title, extra: false)
+        #expect(both.contains { $0.kind == "Intro" && $0.end == 5 })
+        #expect(both.contains { $0.isFinalCredits(duration: 60) })
+        #expect(try markers(title, extra: true).map(\.kind) == ["Intro"])
+    }
+    #expect(try markers("Vor dem Abspann", extra: false).map(\.kind) == ["Intro"])
+}
+
+@Test func jellyfinRejectsRecapsForOtherEpisodes() throws {
+    let payload = Data("""
+        {"Items":[{"ItemId":"previous","Type":"Recap","StartTicks":0,"EndTicks":50000000},
+                  {"ItemId":null,"Type":"Recap","StartTicks":0,"EndTicks":40000000},
+                  {"ItemId":"current","Type":"Intro","StartTicks":120000000,"EndTicks":250000000}]}
+        """.utf8)
+    #expect(try Jellyfin.decodeSegments(payload, item: "current").map(\.kind) == ["Intro"])
+    #expect(try Jellyfin.decodeSegments(payload, item: "previous").map(\.kind) == ["Recap"])
+}
+
+@Test func olderIntroSkipperUsesSecondsAndCannotInferARecap() throws {
+    let payload = Data("""
+        {"Introduction":{"EpisodeId":"episode","IntroStart":0.5,"IntroEnd":6.25},
+         "Recap":{"EpisodeId":"episode","IntroStart":0,"IntroEnd":0.5},
+         "Credits":{"EpisodeId":"episode","IntroStart":52,"IntroEnd":60}}
+        """.utf8)
+    let markers = try Jellyfin.mergeIntroSkipper(payload, item: "episode", duration: 60,
+        missing: ["Intro", "Outro"], existing: [])
+    #expect(markers.map(\.kind) == ["Intro", "Outro"])
+    #expect(markers.map(\.end) == [6.25, 60])
+}
+
+@Test func jellyfinPluginOnlyFillsMissingRangesOnTheSameEpisode() throws {
+    let payload = Data("""
+        {"Introduction":{"EpisodeId":"12345678-1234-1234-1234-1234567890ab","Start":1.25,"End":7.5},
+         "Credits":{"EpisodeId":"12345678-1234-1234-1234-1234567890ab","Start":47,"End":55}}
+        """.utf8)
+    func merge(_ existing: [MediaSegment] = [], missing: Set<String> = ["Intro", "Outro"],
+        item: String = "123456781234123412341234567890AB", duration: Double = 60) throws -> [MediaSegment] {
+        try Jellyfin.mergeIntroSkipper(payload, item: item, duration: duration, missing: missing, existing: existing)
+    }
+    let intro = MediaSegment(kind: "Intro", startTicks: 12_500_000, endTicks: 75_000_000)
+    let credits = MediaSegment(kind: "Outro", startTicks: 470_000_000, endTicks: 550_000_000)
+    #expect(try merge() == [intro, credits])
+    #expect(try merge(missing: ["Intro"]) == [intro])
+    #expect(try merge(item: "different").isEmpty)
+    #expect(try merge(duration: 5).isEmpty)
+    let recap = MediaSegment(kind: "Recap", startTicks: 0, endTicks: 30_000_000)
+    let native = MediaSegment(kind: "Outro", startTicks: 540_000_000, endTicks: 600_000_000)
+    #expect(try merge([recap, native]) == [recap, native])
+    #expect(TVEpisodeAction.resolve(marker: credits, position: 50, duration: 60, hasNext: true, controls: false) == .skip(credits))
+}
+
 @Test func introSkipWaitsForPlaybackAndOnlyRunsOnce() {
     let intro = MediaSegment(kind: "Intro", startTicks: 10_000_000, endTicks: 50_000_000)
     var skip = SegmentSkips()
@@ -213,7 +288,8 @@ private func entry(
     #expect(action(middle, 69, controls: true) == .skip(middle))
     #expect(action(middle, 73) == nil)
     #expect(action(credits, 56) == .next(credits))
-    #expect(action(credits, 88, next: false, controls: true) == nil)
+    #expect(action(credits, 88, next: false) == .skip(credits))
+    #expect(action(credits, 88, next: false, controls: true) == .skip(credits))
     #expect(action(credits, 90, controls: true) == nil)
     #expect(action(MediaSegment(kind: "Outro", startTicks: 0, endTicks: 900_000_000), 40) == nil)
 }

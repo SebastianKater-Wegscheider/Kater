@@ -1085,12 +1085,22 @@ final class Playback {
                             guard active.item.isEpisode else { return }
                             await chapterRequest?.value
                             guard !Task.isCancelled, let owner, owner.generation == id else { return }
-                            let local = MediaSegment.playbackMarkers(valid, scenes: owner.scenes, duration: duration)
+                            var local = MediaSegment.playbackMarkers(valid, scenes: owner.scenes, duration: duration)
                             owner.segments = local
                             let intro = UserDefaults.standard.bool(forKey: "playback.lookup.introDB")
                             let other = UserDefaults.standard.bool(forKey: "playback.lookup.theIntroDB")
-                            let kinds = Set(["Intro", "Outro"].filter { SkipMode.mode(for: $0) != .off })
-                                .subtracting(local.map(\.kind))
+                            let enabled = Set(["Intro", "Outro"].filter { SkipMode.mode(for: $0) != .off })
+                            #if os(tvOS)
+                                let missing = enabled.subtracting(local.map(\.kind))
+                                if !missing.isEmpty, client.account.source == .jellyfin,
+                                    let merged = try? await client.introSkipperMarkers(for: active, missing: missing, existing: local) {
+                                    guard !Task.isCancelled, owner.generation == id else { return }
+                                    local = merged
+                                    owner.segments = local
+                                }
+                            #endif
+                            guard !Task.isCancelled, owner.generation == id else { return }
+                            let kinds = enabled.subtracting(local.map(\.kind))
                             guard intro || other, !kinds.isEmpty, let ids = owner.markerIDs?(active.item),
                                 let lookup = CommunityMarkers(ticket: active, ids: ids, kinds: kinds) else { return }
                             let supplemented = await lookup.supplement(local, introDB: intro, theIntroDB: other)

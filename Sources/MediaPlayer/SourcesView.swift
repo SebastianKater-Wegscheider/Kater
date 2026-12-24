@@ -1,11 +1,52 @@
 import MediaCore
 import SwiftUI
 
+struct SourceStatusLine<Content: View>: View {
+    let status: LocalizedStringKey
+    let color: Color
+    var checking = false
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack {
+            if checking {
+                ProgressView().controlSize(.small).accessibilityHidden(true)
+            } else {
+                Circle().fill(color).frame(width: 9, height: 9).accessibilityHidden(true)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    content
+                    Spacer(minLength: 4)
+                    detail
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    content
+                    detail
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        #if os(macOS)
+            .accessibilityValue(Text(status))
+        #endif
+    }
+
+    private var detail: some View {
+        Text(status).font(.subheadline).foregroundStyle(.primary.opacity(0.80))
+            #if os(macOS)
+                // The row supplies the state as its value, separate from the provider name.
+                .accessibilityHidden(true)
+            #endif
+    }
+}
+
 struct StatusRow: View {
     @Environment(Library.self) private var library
     let source: Source
 
-    private var status: String {
+    private var status: LocalizedStringKey {
         if library.issues[source] == .rejected { return "Sign in" }
         if library.issues[source] != nil { return "Check" }
         if library.loading.contains(source) { return "Checking" }
@@ -13,13 +54,10 @@ struct StatusRow: View {
     }
 
     var body: some View {
-        HStack {
-            if library.loading.contains(source) {
-                ProgressView().controlSize(.small)
-            } else {
-                Circle().fill(library.issues[source] == nil ? .green : .orange)
-                    .frame(width: 9, height: 9).accessibilityHidden(true)
-            }
+        SourceStatusLine(
+            status: status, color: library.issues[source] == nil ? .green : .orange,
+            checking: library.loading.contains(source)
+        ) {
             let accounts = library.list(source)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: source.rawValue)
@@ -30,11 +68,7 @@ struct StatusRow: View {
                         .lineLimit(2).privacySensitive()
                 }
             }
-            Spacer(minLength: 4)
-            Text(LocalizedStringKey(status))
-                .font(.subheadline)
-                .foregroundStyle(.primary.opacity(0.80))
-        }.accessibilityElement(children: .combine)
+        }
     }
 }
 
@@ -121,8 +155,8 @@ struct SourcesView: View {
                         NavigationLink {
                             ListeningConnection(audio: library.listening) { dismiss() }
                         } label: {
-                            Label("Audiobookshelf", systemImage: "headphones")
-                        }.accessibilityIdentifier("listening.source")
+                            ListeningSourceLabel(audio: library.listening)
+                        }.accessibilityIdentifier("source.provider.Audiobookshelf")
                     }
                     Section("Live TV") {
                         providers(media: false)

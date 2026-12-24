@@ -827,6 +827,9 @@ struct Browse: View {
                     }.buttonStyle(.plain)
                 }
             }
+            if library.hasListening {
+                ListeningSourceButton(identifier: "home.listeningSource").buttonStyle(.plain)
+            }
             Button {
                 manage(nil)
             } label: {

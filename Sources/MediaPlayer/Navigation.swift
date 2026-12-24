@@ -404,6 +404,7 @@ struct Root: View {
                     .preferredColorScheme(selected.firstSetup ? .dark : nil)
                 #endif
                 #if os(macOS)
+                    .environment(\.locale, locale)
                     .frame(width: 520, height: 570)
                 #endif
         }
@@ -461,6 +462,9 @@ struct Root: View {
                                     StatusRow(source: item)
                                 }.buttonStyle(.plain)
                             }
+                        }
+                        if library.hasListening {
+                            ListeningSourceButton(identifier: "sidebar.listeningSource").buttonStyle(.plain)
                         }
                         Button {
                             manage()

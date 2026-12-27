@@ -73,6 +73,17 @@ python3 scripts/check-simulator.py pad --only testLiveLineup
 python3 scripts/check-simulator.py tv --only testLiveLineup
 ```
 
+Check the difference between editing and adding a connection with the built-in playlist. Edit Connection should immediately offer Save Changes. Go back, choose Add Connection and confirm the new form is empty. Neither form submits a request.
+
+```sh
+python3 scripts/check-simulator.py phone --only testSavedConnection
+python3 scripts/check-simulator.py pad --only testSavedConnection --skip-build
+python3 scripts/check-simulator.py phone --only testSavedConnection --skip-build --accessibility
+python3 scripts/check-simulator.py tv --only testRemoteSavedConnection
+```
+
+The iPhone check uses English and the iPad check uses German. On Apple TV, use the remote to reach the saved playlist in Settings, open Edit Connection and focus Save Changes. Done returns focus to the playlist. Open Add Connection and check that Connect is disabled and Done returns to the same source.
+
 ## Discovery, playback and scale
 
 Start the local Jellyfin and IPTV fixtures described above. Seed the episode via the origin playback check before the track and episode UI tests. Each simulator run creates and removes its own device.

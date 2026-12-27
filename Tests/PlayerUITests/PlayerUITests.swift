@@ -796,6 +796,57 @@ final class PlayerUITests: XCTestCase {
         XCTAssertTrue(resume.waitForExistence(timeout: 6))
     }
 
+    #if os(tvOS) && targetEnvironment(simulator)
+        func testRemoteSavedConnection() throws {
+            continueAfterFailure = false
+            let app = XCUIApplication()
+            app.launchArguments = ["--lineup-fixture", "-AppleLanguages", "(de)", "-language.interface", "en"]
+            app.launch()
+            let remote = XCUIRemote.shared
+            let home = app.buttons["tv.homeSettings"].firstMatch
+            XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: 45))
+            for _ in 0..<5 { remote.press(.down) }
+            remote.press(.select)
+            XCTAssertTrue(home.waitForExistence(timeout: 8))
+            func move(to element: XCUIElement, steps: Int = 6) {
+                XCTAssertTrue(element.waitForExistence(timeout: 10))
+                for _ in 0..<steps where !element.hasFocus { remote.press(.down) }
+                XCTAssertTrue(element.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+            }
+            let source = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "M3U")).firstMatch
+            // tvOS focuses the Form cell containing each SwiftUI button.
+            let saved = app.cells.matching(NSPredicate(format: "label CONTAINS %@", "example.invalid")).firstMatch
+            let add = app.cells["Add Connection"].firstMatch
+            let edit = app.cells["Edit Connection"].firstMatch
+            let save = app.cells["Save Changes"].firstMatch
+            let done = app.cells["Done"].firstMatch
+            move(to: source, steps: 9)
+            remote.press(.select)
+            XCTAssertTrue(saved.wait(for: \.hasFocus, toEqual: true, timeout: 8))
+            remote.press(.select)
+            move(to: edit)
+            remote.press(.select)
+            move(to: save)
+            XCTAssertTrue(save.isEnabled)
+            XCTAssertFalse(add.exists)
+            record("Editing M3U on TV")
+            move(to: done)
+            remote.press(.select)
+            XCTAssertTrue(source.wait(for: \.hasFocus, toEqual: true, timeout: 8))
+            remote.press(.select)
+            move(to: add)
+            remote.press(.select)
+            let connect = app.buttons["Connect"].firstMatch
+            XCTAssertTrue(connect.waitForExistence(timeout: 8))
+            XCTAssertFalse(connect.isEnabled)
+            XCTAssertFalse(save.exists)
+            move(to: done)
+            record("New M3U on TV")
+            remote.press(.select)
+            XCTAssertTrue(source.wait(for: \.hasFocus, toEqual: true, timeout: 8))
+        }
+    #endif
+
     #if os(tvOS)
         func testRemoteDirectPlay() throws {
             #if targetEnvironment(simulator)
@@ -1166,6 +1217,64 @@ final class PlayerUITests: XCTestCase {
     #endif
 
     #if os(iOS) && targetEnvironment(simulator)
+        func testSavedConnection() {
+            continueAfterFailure = false
+            let german = UIDevice.current.userInterfaceIdiom == .pad
+            let app = XCUIApplication()
+            app.launchArguments = [
+                "--lineup-fixture", "--live-tab",
+                "-AppleLanguages", german ? "(en)" : "(de)", "-language.interface", german ? "de" : "en",
+            ]
+            app.launch()
+            // At accessibility sizes several rows start below the compact sheet.
+            func reveal(_ element: XCUIElement) {
+                for _ in 0..<3 {
+                    if element.wait(for: \.isHittable, toEqual: true, timeout: 2) { return }
+                    app.collectionViews.firstMatch.swipeUp(velocity: .slow)
+                }
+                XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: 4))
+            }
+            let sources = app.navigationBars[german ? "Live-TV" : "Live TV"]
+                .buttons[german ? "Quellen" : "Sources"].firstMatch
+            XCTAssertTrue(sources.wait(for: \.isHittable, toEqual: true, timeout: 45))
+            sources.tap()
+            let playlist = app.buttons["source.provider.M3U"].firstMatch
+            reveal(playlist)
+            playlist.tap()
+            let saved = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "example.invalid")).firstMatch
+            reveal(saved)
+            saved.tap()
+            let edit = app.buttons[german ? "Verbindung bearbeiten" : "Edit Connection"].firstMatch
+            reveal(edit)
+            edit.tap()
+
+            let save = app.buttons[german ? "Änderungen sichern" : "Save Changes"].firstMatch
+            let add = app.buttons[german ? "Verbindung hinzufügen" : "Add Connection"].firstMatch
+            let remember = app.switches[german ? "Auf diesem Gerät merken" : "Remember on this device"].firstMatch
+            let back = app.navigationBars["M3U"].buttons[german ? "Zurück" : "Back"].firstMatch
+            reveal(remember)
+            XCTAssertEqual(remember.value as? String, "0")
+            reveal(save)
+            XCTAssertTrue(save.isEnabled, "The existing playlist address should still be set.")
+            XCTAssertFalse(add.exists)
+            record("Editing the selected connection")
+
+            back.tap()
+            reveal(add)
+            XCTAssertTrue(saved.exists)
+            add.tap()
+            let connect = app.buttons[german ? "Verbinden" : "Connect"].firstMatch
+            reveal(remember)
+            XCTAssertEqual(remember.value as? String, "1")
+            if !connect.exists { app.collectionViews.firstMatch.swipeUp(velocity: .slow) }
+            XCTAssertTrue(connect.waitForExistence(timeout: 8))
+            XCTAssertFalse(connect.isEnabled, "A new connection needs its own playlist address.")
+            XCTAssertFalse(save.exists)
+            record("Adding a separate connection")
+            back.tap()
+            reveal(saved)
+        }
+
         func testHomePreviewsThreeFavouritesAndOpensTheRest() throws {
             continueAfterFailure = false
             let app = XCUIApplication()

@@ -110,7 +110,7 @@ struct SourcesView: View {
                         renew(current)
                     } else if let current, !replacing {
                         manage(current)
-                    } else if !adding, !library.list(source).isEmpty {
+                    } else if !adding, !replacing, !library.list(source).isEmpty {
                         picker(source)
                     } else {
                         connection(source)

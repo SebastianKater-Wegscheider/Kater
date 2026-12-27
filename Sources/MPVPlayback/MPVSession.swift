@@ -122,6 +122,9 @@ public final class MPVSession {
             automaticallyPlays: false,
             cache: .init(mode: live ? .enabled : .automatic, maximumBytes: Int64(budget.ahead),
                 maximumBackBytes: Int64(budget.behind)),
+            // Preserve field cadence on flagged broadcasts and recordings.
+            // Avoid forcing progressive VideoToolbox frames through a software filter.
+            deinterlace: .init(mode: .automatic),
             displayMatching: live ? .disabled : .automatic, hardwareDecoding: .automatic,
             initialBufferDuration: live ? .milliseconds(120) : MPVPlayerConfiguration.defaultInitialBufferDuration,
             logLevel: .none,

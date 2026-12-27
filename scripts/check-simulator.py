@@ -179,12 +179,13 @@ def main():
     library_cases = ("testAccessibleBrowsing", "testSearchPrioritisesLibrary", "testLibrary", "testOpening",
                      "testNextEpisode", "testWatchlist", "testBrowsePlayer", "testSchedule", "testSampleGuide",
                      "testDiscovery", "testGlassPlayer", "testHeroNavigation")
-    listening_cases = ("testListening", "testEnglishListening")
-    mobile_only = ("testGermanPreferences", "testGermanLiveControls", *library_cases, *listening_cases)
+    mobile_listening = ("testListening", "testEnglishListening")
+    listening_cases = (*mobile_listening, "testRemoteListening")
+    mobile_only = ("testGermanPreferences", "testGermanLiveControls", *library_cases, *mobile_listening)
     synthetic = ("testLiveLineup", "testGermanPreferences", *listening_cases)
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
                                            "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes",
-                                           "testWelcome", "testQuickConnect", "testEpisode", *mobile_only])
+                                           "testWelcome", "testQuickConnect", "testEpisode", "testRemoteListening", *mobile_only])
     parser.add_argument("--playback", choices=["origin", "resume"], help="Drive the real player from inside the simulator.")
     parser.add_argument("--ui", action="store_true", help="Follow a playback check with the UI suite on the same simulator.")
     parser.add_argument("--measure", action="store_true", help="Include six MP4 starts and ten live channel changes.")
@@ -196,8 +197,10 @@ def main():
     args = parser.parse_args()
     if args.only == "testPortraitChannels" and args.device != "phone":
         parser.error("The portrait channel list requires an iPhone.")
-    if args.only in listening_cases and (args.device == "tv" or args.playback):
+    if args.only in mobile_listening and (args.device == "tv" or args.playback):
         parser.error("Use a fresh iPhone or iPad with scripts/audiobookshelf-fixture.py for the listening tests.")
+    if args.only == "testRemoteListening" and (args.device != "tv" or args.playback or args.clone_preview):
+        parser.error("Use a fresh Apple TV with scripts/audiobookshelf-fixture.py --series.")
     if args.clone_preview and (args.only not in synthetic or args.playback or args.accessibility):
         parser.error("--clone-preview is for the isolated lineup, listening and preferences checks only.")
     if args.accessibility and not (args.playback or args.only or args.ui):
@@ -319,7 +322,7 @@ def main():
         elif args.only:
             selection = [f"-only-testing:{tests}/PlayerUITests/{args.only}"]
         else:
-            selection = [f"-skip-testing:{tests}/AudiobookUITests"] if platform == "iOS" else []
+            selection = [f"-skip-testing:{tests}/AudiobookUITests"]
         logrun(folder / "test.log", "xcodebuild", "test-without-building", "-xctestrun", runfile,
                "-destination", f"id={device}", "-resultBundlePath", result,
                "-parallel-testing-enabled", "NO", *selection, timeout=900)

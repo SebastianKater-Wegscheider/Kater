@@ -12,6 +12,8 @@ See the [optional iCloud sync proposal](ICLOUD-SYNC.md) for a new device, an exi
 
 See [steady episode controls on iPhone and iPad](MOBILE-EPISODE-BUTTONS.md) for the skip button transitions and [iPhone volume alignment](MOBILE-EPISODE-BUTTONS.md#iphone-volume-alignment) for the speaker and slider comparison.
 
+See [resuming with Select after changing tracks](TV-TRACK-FOCUS.md) for the paused Apple TV player.
+
 See [episode controls on Apple TV](TV-EPISODE-ACTIONS.md) for the original controls, both FigCraft options and the implementation review of the single-button design.
 
 See [selected tracks on Apple TV](TV-TRACK-MARK.md) for checkmark contrast and labels when moving focus in Audio & Subtitles.

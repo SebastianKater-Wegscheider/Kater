@@ -20,4 +20,8 @@ Before implementation, FigCraft Present followed all 212 links in the 90 frames.
 
 ## Native comparison
 
-Open pending the corrected build. The design review provides no evidence of real keyboard or remote focus, spoken feedback, a physical device or an unaided viewer’s first wrong turn.
+On the iPhone 17 Pro simulator with iOS 27.3, `testProfileValidation` passed both language combinations in 72.4 seconds at `e0d2407`. With a whitespace-only name the [German form](native/profile-validation-de.jpg) now shows three complete German lines above Profil sichern. The [English form](native/profile-validation-en.jpg) keeps its two lines. Both use the same validation path as duplicate names in P02 and P11. Each app launch used the other system language. Neither capture uses a real name or PIN.
+
+Removing the space disabled Save. Entering a valid fictional name enabled it again. Back left the main profile selected and a new editor showed no stale message. Done returned to the starting screen. No profile was saved. Xcode 27.3 string extraction passed for 879 compiler keys and 139 dynamic keys.
+
+The native checks for wrong PIN, the actual timed lock, larger text, increased contrast, other platforms, keyboard and remote focus, spoken feedback, hardware and an uncoached walkthrough remain open.

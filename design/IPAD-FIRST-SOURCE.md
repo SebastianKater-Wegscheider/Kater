@@ -40,4 +40,8 @@ The first native pass exposed [#142](https://github.com/SebastianKater-Wegscheid
 
 The revised FigCraft study keeps the system action colour for Privacy. Its sheet shows primary body text and distinct policy and support links. Present opened I24 and returned from each of I00, I25, I26 and I27 before changing the iPad opener. Only the first sheet is covered. No external link was followed. The phone’s inherited styling is tracked independently.
 
+### Contrast of the source choices
+
+The original German iPad capture at the default text size used `#8A8A8E` for all three provider descriptions on white (3.44 to 1) and `#C5C5C7` for the first menu indicator (1.72 to 1). The small type carries meaningful examples such as Plex and Xtream Codes. In the reviewed I00, I25 and I26 these labels and indicators use `#636369` on white. I27 uses `#B0B0B9` on dark grey. Present reopened each of the three choices from all four frames and returned to the chooser before this correction. Retain the prototype’s darker secondary tier on iPad. Use the system primary colour at reduced opacity for light and dark appearances, with full contrast when requested. Preserve the existing phone hierarchy.
+
 Open checks include the revised native presentation, English, larger text, increased contrast, narrow iPad windows, successful loopback connection, the shared phone flow, spoken VoiceOver, hardware keyboard, physical devices and an uncoached walkthrough. No viewer wrong turn was observed.

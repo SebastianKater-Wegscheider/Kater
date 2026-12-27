@@ -533,6 +533,7 @@ struct Root: View {
 private struct MobileFirstSetup: View {
     @Environment(Library.self) private var library
     @Environment(\.verticalSizeClass) private var height
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var addingAudiobookshelf = false
     let manage: (Source?) -> Void
 
@@ -700,6 +701,10 @@ private struct MobileFirstSetup: View {
                     in: RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
+    private var padDetail: Color {
+        .primary.opacity(contrast == .increased ? 1 : 0.65)
+    }
+
     private func row(_ title: LocalizedStringKey, detail: LocalizedStringKey, symbol: String, menu: Bool = true) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
@@ -710,7 +715,8 @@ private struct MobileFirstSetup: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(pad ? .title3.weight(.semibold) : .headline)
-                Text(detail).font(pad ? .callout : .subheadline).foregroundStyle(.secondary)
+                Text(detail).font(pad ? .callout : .subheadline)
+                    .foregroundStyle(pad ? AnyShapeStyle(padDetail) : AnyShapeStyle(.secondary))
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -718,7 +724,7 @@ private struct MobileFirstSetup: View {
             Image(systemName: menu ? "chevron.up.chevron.down" : "chevron.forward")
                 .font(.footnote.weight(.semibold))
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(pad ? AnyShapeStyle(padDetail) : AnyShapeStyle(.tertiary))
                 .accessibilityHidden(true)
         }
         .foregroundStyle(.primary)

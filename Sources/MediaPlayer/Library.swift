@@ -340,7 +340,7 @@ final class Library {
     #endif
     private(set) var fileLibraries = [FileLibrary]()
     private var fileWrites: Task<Void, Never>?
-    private var fileRevision = UUID()
+    private(set) var fileRevision = UUID()
 
     func tmdbToken() async throws -> String? { try await vault.tmdbToken() }
     func rememberTMDB(_ token: String?) async throws { try await vault.saveTMDBToken(token) }
@@ -1663,10 +1663,10 @@ extension Library {
 }
 
 extension Library {
-    func applyCloudFiles(_ plan: CloudPlan, snapshot: CloudSnapshot) async throws {
+    func applyCloudFiles(_ plan: CloudPlan, snapshot: CloudSnapshot, revision: UUID) async throws {
         guard !snapshot.folders.isEmpty else { return }
+        guard fileRevision == revision else { throw CloudFailure.changed }
         let owner = profile.id
-        let revision = fileRevision
         var next = fileLibraries
         var changed = false
         for index in next.indices {

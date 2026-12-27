@@ -5,7 +5,7 @@ import XCTest
 final class PlayerUITests: XCTestCase {
     private func launch(
         fixtures: Bool = true, slow: Bool = false, finishEpisode: Bool = false, jellyfinOnly: Bool = false,
-        live: Bool = false, quickConnect: Bool = false
+        live: Bool = false, quickConnect: Bool = false, english: Bool = false
     ) throws
         -> XCUIApplication
     {
@@ -19,6 +19,7 @@ final class PlayerUITests: XCTestCase {
             let app = XCUIApplication()
             if fixtures { app.launchArguments = ["--local-fixtures", "--muted"] }
             if !fixtures { app.launchArguments += ["-setup.hasConnectedSource", "NO"] }
+            if english { app.launchArguments += ["-AppleLanguages", "(de)", "-language.interface", "en"] }
             if live { app.launchArguments.append("--live-tab") }
             if quickConnect { app.launchArguments.append("--quick-connect-fixture") }
             if jellyfinOnly { app.launchArguments.append("--jellyfin-only") }
@@ -704,7 +705,8 @@ final class PlayerUITests: XCTestCase {
     }
 
     func testWelcome() throws {
-        let app = try launch(fixtures: false)
+        // This journey asserts English validation messages and button titles.
+        let app = try launch(fixtures: false, english: true)
         XCTAssertTrue(app.staticTexts["welcome.introduction"].waitForExistence(timeout: 15))
         record("First launch")
         #if os(iOS)

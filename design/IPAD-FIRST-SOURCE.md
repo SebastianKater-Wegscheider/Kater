@@ -44,4 +44,18 @@ The revised FigCraft study keeps the system action colour for Privacy. Its sheet
 
 The original German iPad capture at the default text size used `#8A8A8E` for all three provider descriptions on white (3.44 to 1) and `#C5C5C7` for the first menu indicator (1.72 to 1). The small type carries meaningful examples such as Plex and Xtream Codes. In the reviewed I00, I25 and I26 these labels and indicators use `#636369` on white. I27 uses `#B0B0B9` on dark grey. Present reopened each of the three choices from all four frames and returned to the chooser before this correction. Retain the prototype’s darker secondary tier on iPad. Use the system primary colour at reduced opacity for light and dark appearances, with full contrast when requested. Preserve the existing phone hierarchy.
 
-Open checks include the revised native presentation, English, larger text, increased contrast, narrow iPad windows, successful loopback connection, the shared phone flow, spoken VoiceOver, hardware keyboard, physical devices and an uncoached walkthrough. No viewer wrong turn was observed.
+### Revised simulator comparison
+
+At `9d88a38`, the English iPad Pro 11-inch simulator check ran with a German language override, dark appearance, the largest accessibility text size and increased contrast. `testEnglishFirstSource` passed in 113.6 seconds with 14 captures. The [portrait](native/ipad-first-large.jpg) and [landscape](native/ipad-first-large-wide.jpg) views wrap the prompt and provider descriptions. The last row extends below the initial viewport, and scrolling exposed Files and Privacy. The native menu wrapped Audiobookshelf over two lines. All six editors remained reachable. The [revised Privacy sheet](native/ipad-first-privacy.jpg) used primary text and separate blue actions.
+
+| Region | Light, standard size | Dark, increased contrast and largest text |
+| --- | --- | --- |
+| Provider examples | 7.00 to 1 after the change, up from 3.44 | 15.49 to 1 |
+| First menu indicator | 7.00 to 1 after the change, up from 1.72 | 15.49 to 1 |
+| Privacy sheet | Earlier measurements above. The revised sheet still needs a light appearance comparison. | Paragraph 12.06 to 1, policy link 5.60, Done 16.47 |
+
+These estimates use solid letter and background pixels in the original PNGs. The [updated light view](native/ipad-first-light.jpg) uses `#595959` on white for all three row descriptions. The blue Privacy opener in this view measures about 3.15 to 1. Check that control independently of the sheet. No automatic contrast or spoken accessibility pass is implied.
+
+The separate `testWelcome` connection check captured the revised German first screen but stopped at the English-only validation assertion. It inherited the simulator language. The revised test requests the English interface explicitly while keeping the German launch language. The successful loopback connection still needs verification.
+
+Narrow iPad windows, the shared phone flow, spoken VoiceOver, hardware keyboard, physical devices and an uncoached walkthrough remain open. No viewer wrong turn was observed.

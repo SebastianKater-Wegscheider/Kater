@@ -27,3 +27,13 @@ Keep the active station when it belongs to the displayed group. Otherwise use a 
 ![German guide without programme data](previews/tv-guide-group-de.png)
 
 Present completed both language routes and 96 transitions across 30 frames. All 82 linked targets reached the expected frames. This was an automated prototype walkthrough. No first-time viewer has tried it.
+
+## Overlapping groups to check
+
+In a fresh simulator, mark Field One as the only favourite. Tune Alpine, dismiss playback, then open Favourites and visit the guide for Field One without playing it. Return to All channels and open Guide again. Both stations are now available. Compare the highlighted station with a second run in which the viewer changes channels during playback.
+
+The player remembers a tuned channel after dismissal so that changing stations during playback can restore the final station. When both IDs are present, that channel retains priority over a more recent guide visit. The expected preference in this overlap case still needs a viewer check. The disjoint-group regression alone cannot settle it.
+
+## First native revision
+
+The first build after the design walk fixed all eight station openings and Back returns in the two directions and both languages. In empty Favourites, Find was visible, focused and selectable. Search took focus and closing it returned to Find. Back displayed the correct empty group but did not refocus its Guide button in either language. This failed `testRemoteGuideGroups` after 143.257 seconds. The browser remains disabled while the guide is open, so the revision routes the empty return through the existing cancellable station focus delay. It only requests button focus after a Guide visit.

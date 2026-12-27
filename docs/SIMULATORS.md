@@ -24,6 +24,10 @@ Each command opens a dedicated Kater Preview simulator. It starts with no source
 
 The automated checks below use separate temporary devices.
 
+## Return to an empty profile
+
+Use `python3 scripts/check-simulator.py phone --only testEmptyLibrary` or replace `phone` with `pad`. The two launches set the previous connection flag on a fresh simulator. Check the source menu, provider cancellation, Files and Profiles & Settings in English and German. No server is needed. Add `--accessibility` to test scrolling with larger text.
+
 ## Check setup and Quick Connect
 
 Run `scripts/test.sh --filter ConfigurationTests` to exercise the first import with local snapshots. The tests supply a shared private matching key for the two snapshots. It lets Kater compare IPTV sources and guides without storing their URLs in the snapshot. Providing this key across devices and transporting credentials are part of the future iCloud work.

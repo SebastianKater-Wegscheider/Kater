@@ -163,6 +163,8 @@ struct Browse: View {
             if library.accounts.isEmpty && library.issues.isEmpty && !library.hasListening {
                 #if os(tvOS)
                     TVWelcome(manage: manage)
+                #elseif os(iOS)
+                    EmptyLibrary(manage: manage)
                 #else
                     welcome
                 #endif
@@ -334,6 +336,7 @@ struct Browse: View {
         private let stationGap: CGFloat = 16
     #endif
 
+    #if os(macOS)
     private var welcome: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: compact ? 10 : 18) {
@@ -387,25 +390,10 @@ struct Browse: View {
                 }
                 ListeningSourceButton()
                 if largeText { introduction }
-                #if os(iOS)
-                    // This screen replaces the tab view after the last source is removed.
-                    // With no navigation bar, keep both destinations in the scroll view.
-                    VStack(alignment: .leading, spacing: 4) {
-                        Button { library.showFiles = true } label: {
-                            Label("Files & Folders", systemImage: "folder")
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                .contentShape(Rectangle())
-                        }
-                        Button { manage(nil) } label: {
-                            Label("Profiles & Settings", systemImage: "person.crop.circle")
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                .contentShape(Rectangle())
-                        }
-                    }
-                #endif
             }.frame(maxWidth: setupWidth, alignment: .leading).padding(compact ? 16 : 24).frame(maxWidth: .infinity)
         }
     }
+    #endif
 
     private func updateTime() async {
         while !Task.isCancelled {

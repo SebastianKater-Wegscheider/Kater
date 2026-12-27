@@ -3,12 +3,12 @@ import Testing
 @testable import MediaCore
 
 private actor InterruptedSource: FileSource {
-    let first: PlaybackIssue
+    let first: any Error
     let size: Int64
     var offsets = [Int64]()
     var checks = 0
 
-    init(_ first: PlaybackIssue = .offline, size: Int64 = 10) {
+    init(_ first: any Error = PlaybackIssue.offline, size: Int64 = 10) {
         self.first = first
         self.size = size
     }
@@ -37,8 +37,25 @@ struct PlaybackReliabilityTests {
         #expect(await source.checks == 1)
     }
 
+    @Test func transportFailuresRevalidateBeforeRetrying() async throws {
+        for code in [URLError.networkConnectionLost, .timedOut] {
+            let source = InterruptedSource(URLError(code))
+            #expect(try await read(source) == Data([7, 7, 7]))
+            #expect(await source.offsets == [7, 7])
+            #expect(await source.checks == 1)
+        }
+        let replaced = InterruptedSource(URLError(.networkConnectionLost), size: 12)
+        await #expect(throws: PlaybackIssue.invalidData) { try await read(replaced) }
+        #expect(await replaced.offsets == [7])
+        for code in [URLError.cancelled, .serverCertificateUntrusted, .userAuthenticationRequired] {
+            let source = InterruptedSource(URLError(code))
+            await #expect(throws: URLError.self) { try await read(source) }
+            #expect(await source.checks == 0)
+        }
+    }
+
     @Test func noRetriesOnPermissionFailures() async throws {
-        let source = InterruptedSource(.rejected)
+        let source = InterruptedSource(PlaybackIssue.rejected)
         await #expect(throws: PlaybackIssue.rejected) { try await read(source) }
         #expect(await source.checks == 0)
     }

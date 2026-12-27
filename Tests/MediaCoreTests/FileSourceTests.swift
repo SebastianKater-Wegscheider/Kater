@@ -318,8 +318,32 @@ struct FileSourceTests {
             let invalid = try fixtureSubtitleTicket(server(endpoint).url)
             await #expect(throws: PlaybackIssue.unsupported) { try await SubtitleEdition.fingerprint(for: invalid) }
         }
-        let wrong = try server("wrong")
-        await #expect(throws: PlaybackIssue.invalidData) { try await wrong.read("", from: 4, count: 36) }
+        for path in ["wrong", "short-range", "long-range"] {
+            let invalid = try server(path)
+            await #expect(throws: PlaybackIssue.invalidData) { try await invalid.read("", from: 4, count: 36) }
+        }
+        #expect(try await server("end-range").read("", from: 8, count: 4).isEmpty)
+        let offset = 300_003
+        let expected = Data((offset..<(offset + 70_000)).map { UInt8($0 % 251) })
+        #expect(try await server("ignore").read("", from: Int64(offset), count: expected.count) == expected)
+        let recovered = try await FileRelay.readBlock(server("interrupted-range"), path: "", size: 251 * 2048,
+            modified: nil, offset: Int64(offset), count: expected.count)
+        #expect(recovered == expected)
+        let redirected = try server("redirect")
+        #expect(try await redirected.read("", from: 2, count: 3) == Data("cde".utf8))
+        var request = URLRequest(url: redirected.url)
+        request.setValue("synthetic", forHTTPHeaderField: "X-Plex-Token")
+        let plex = try HTTPFileSource(plex: request)
+        await #expect(throws: PlaybackIssue.offline) { try await plex.read("", from: 2, count: 3) }
+        let foreign = try HTTPFileSource(url: server("other-origin").url, authorization: "fixture")
+        await #expect(throws: PlaybackIssue.offline) { try await foreign.read("", from: 2, count: 3) }
+        let denied = try server("denied")
+        await #expect(throws: PlaybackIssue.rejected) { try await denied.read("", from: 0, count: 4) }
+        let slow = try server("slow")
+        let task = Task { try await slow.read("", from: 0, count: 8) }
+        try await Task.sleep(for: .milliseconds(50))
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
     }
 }
 

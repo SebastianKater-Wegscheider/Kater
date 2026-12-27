@@ -564,9 +564,6 @@ private struct PhoneFirstSetup: View {
                         CloudSetupButton().padding(.top, 16)
                         Spacer(minLength: 24)
                         PrivacyButton(title: "Privacy")
-                            .font(.footnote)
-                            .buttonStyle(.plain)
-                            .foregroundStyle(.secondary)
                             .padding(.bottom, 12)
                     }
                     .frame(maxWidth: 480, minHeight: space.size.height)

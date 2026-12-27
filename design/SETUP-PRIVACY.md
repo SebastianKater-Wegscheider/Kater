@@ -22,4 +22,16 @@ The iPad chooser is covered in [#118](https://github.com/SebastianKater-Wegschei
 
 ## Native comparison
 
-Open pending independent phone captures in both languages and larger text. Check the sheet from both routes, including Done, distinct links, body size and foreground contrast. Hardware, spoken VoiceOver and an uncoached walkthrough remain unverified.
+On a fresh iPhone 17 Pro simulator running iOS 27.3, the [German setup sheet before the change](native/privacy-setup-before.png) used the same subdued colour for both links and reading text. The smaller size also carried into the sheet. The initial check opened the bundled Kater licence, then failed its return assertion because the test addressed the setup gear behind the sheet. That run supplies starting images only.
+
+The phone change removes the footnote font, plain button style and secondary foreground from the Privacy presenter. It keeps the 44-point target, bottom spacing, sheet contents and navigation. Repeat from setup and Services in English with a German system language, then in German with an English system language.
+
+| Sample | German setup before |
+| --- | --- |
+| First paragraph | `#8A8A8E` on white, 3.44∶1 |
+| Policy link | `#8A8A8E` on white, 3.44∶1 |
+| Done | `#909094` on `#F8F7FC`, 2.98∶1 |
+
+These are screenshot samples. Compare the most common background and the darkest repeated ink colour within each text region using linear sRGB relative luminance. Ignore colours occurring fewer than nine times. Sample the full-resolution image before resizing. At a reference width of 360, the original rectangles (left, top, right, bottom) were (30, 313, 332, 402), (30, 177, 200, 202) and (22, 78, 68, 101).
+
+Both post-change routes, larger text, dark appearance, spoken VoiceOver, hardware and an uncoached walkthrough remain unverified.

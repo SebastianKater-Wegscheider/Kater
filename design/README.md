@@ -18,6 +18,8 @@ See [choosing Kater Test on each device](KATER-TEST.md) for the development inst
 
 See [recognising Kater Test and adding the first source on iPhone](IPHONE-FIRST-SOURCE.md) for the Home Screen icons, welcome screen and provider choices.
 
+See [reading Privacy before connecting on iPhone](SETUP-PRIVACY.md) for the setup and Services routes.
+
 See [chapters on the audiobook page](AUDIOBOOK-CHAPTERS.md) for browsing, playing and returning to a chapter.
 
 See [audiobook series and the Apple TV shelf](AUDIOBOOK-SERIES.md) for grouping, episode search and continuing playback.

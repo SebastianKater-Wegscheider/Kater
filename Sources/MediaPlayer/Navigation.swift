@@ -398,9 +398,7 @@ struct Root: View {
         }
         .sheet(item: $sheet) { selected in
             SourcesView(initial: selected.source, firstSetup: selected.firstSetup)
-                #if os(iOS)
-                    .preferredColorScheme(selected.firstSetup && UIDevice.current.userInterfaceIdiom != .phone ? .dark : nil)
-                #else
+                #if !os(iOS)
                     .preferredColorScheme(selected.firstSetup ? .dark : nil)
                 #endif
                 #if os(macOS)
@@ -532,49 +530,18 @@ struct Root: View {
 
 #if os(iOS)
 /// The first decision is where to look. Show individual providers on demand.
-private struct PhoneFirstSetup: View {
+private struct MobileFirstSetup: View {
     @Environment(Library.self) private var library
     @Environment(\.verticalSizeClass) private var height
     @State private var addingAudiobookshelf = false
     let manage: (Source?) -> Void
 
+    private var pad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
     var body: some View {
         NavigationStack {
-            GeometryReader { space in
-                ScrollView {
-                    VStack(spacing: 0) {
-                        Spacer(minLength: 16)
-                        if height != .compact {
-                            Image("KaterMark")
-                                .resizable().scaledToFit()
-                                .frame(width: 122, height: 122)
-                                .frame(height: 84)
-                                .padding(.bottom, 14)
-                                .accessibilityHidden(true)
-                        }
-                        Text("Kater")
-                            .font(.largeTitle.bold())
-                            .accessibilityAddTraits(.isHeader)
-                        Text("Choose your first source.")
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.top, 6)
-                            .accessibilityIdentifier("welcome.introduction")
-                        choices.padding(.top, height == .compact ? 20 : 36)
-                        CloudSetupButton().padding(.top, 16)
-                        Spacer(minLength: 24)
-                        PrivacyButton(title: "Privacy")
-                            .font(.footnote)
-                            .buttonStyle(.plain)
-                            .foregroundStyle(.secondary)
-                            .padding(.bottom, 12)
-                    }
-                    .frame(maxWidth: 480, minHeight: space.size.height)
-                    .padding(.horizontal, 24)
-                    .frame(maxWidth: .infinity)
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+            Group {
+                if pad { padLayout } else { phoneLayout }
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -593,6 +560,115 @@ private struct PhoneFirstSetup: View {
         }
     }
 
+    private var padLayout: some View {
+        GeometryReader { space in
+            let size = space.size
+            if size.width >= 880 && size.width > size.height {
+                let width = size.width * 0.48
+                HStack(spacing: 0) {
+                    artwork(width: width, height: size.height)
+                    ScrollView {
+                        sourcePicker.frame(minHeight: size.height)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                }
+            } else {
+                let banner = max(300, min(size.width * 0.6, size.height * 0.42))
+                ScrollView {
+                    VStack(spacing: 0) {
+                        artwork(width: size.width, height: banner)
+                        sourcePicker.frame(minHeight: max(0, size.height - banner))
+                    }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            }
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .ignoresSafeArea(.container, edges: .vertical)
+    }
+
+    private func artwork(width: CGFloat, height: CGFloat) -> some View {
+        let scale = min(height / 480, 1)
+        return Image("FirstLight")
+            .resizable().scaledToFill()
+            .frame(width: width, height: height)
+            .clipped()
+            .overlay(alignment: .top) {
+                VStack(spacing: 12 * scale) {
+                    Image("KaterMark")
+                        .resizable().scaledToFit()
+                        .frame(width: 136 * scale, height: 136 * scale)
+                        .frame(height: 88 * scale)
+                    Text(verbatim: "Kater")
+                        .font(.system(size: 52 * scale, weight: .bold))
+                }
+                .foregroundStyle(.white)
+                .frame(height: height * 0.61)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Kater")
+    }
+
+    private var sourcePicker: some View {
+        VStack(spacing: 24) {
+            Text("Choose your first source.")
+                .font(.largeTitle.bold())
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("welcome.introduction")
+            choices
+            CloudSetupButton()
+            PrivacyButton(title: "Privacy")
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .frame(minHeight: 44)
+        }
+        .frame(maxWidth: 480)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 56)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var phoneLayout: some View {
+        GeometryReader { space in
+            ScrollView {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 16)
+                    if height != .compact {
+                        Image("KaterMark")
+                            .resizable().scaledToFit()
+                            .frame(width: 122, height: 122)
+                            .frame(height: 84)
+                            .padding(.bottom, 14)
+                            .accessibilityHidden(true)
+                    }
+                    Text("Kater")
+                        .font(.largeTitle.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Choose your first source.")
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 6)
+                        .accessibilityIdentifier("welcome.introduction")
+                    choices.padding(.top, height == .compact ? 20 : 36)
+                    CloudSetupButton().padding(.top, 16)
+                    Spacer(minLength: 24)
+                    PrivacyButton(title: "Privacy")
+                        .font(.footnote)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .padding(.bottom, 12)
+                }
+                .frame(maxWidth: 480, minHeight: space.size.height)
+                .padding(.horizontal, 24)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+        }
+    }
+
     private var choices: some View {
         VStack(spacing: 0) {
             Menu {
@@ -605,7 +681,7 @@ private struct PhoneFirstSetup: View {
                 row("Media Server", detail: "Jellyfin, Emby, Plex and more", symbol: "server.rack")
             }
             .accessibilityIdentifier("welcome.media")
-            Divider().padding(.leading, 56)
+            Divider().padding(.leading, pad ? 64 : 56)
             Menu {
                 Button("M3U playlist") { manage(.playlist) }
                 Button("Xtream Codes") { manage(.xtream) }
@@ -613,9 +689,10 @@ private struct PhoneFirstSetup: View {
                 row("Live TV", detail: "M3U playlist or Xtream Codes", symbol: "tv")
             }
             .accessibilityIdentifier("welcome.live")
-            Divider().padding(.leading, 56)
+            Divider().padding(.leading, pad ? 64 : 56)
             Button { library.showFiles = true } label: {
-                row("Files & Folders", detail: "On this iPhone or on the network", symbol: "folder", menu: false)
+                row("Files & Folders", detail: pad ? "On this iPad or on the network" : "On this iPhone or on the network",
+                    symbol: "folder", menu: false)
             }
             .accessibilityIdentifier("welcome.files")
         }
@@ -629,13 +706,14 @@ private struct PhoneFirstSetup: View {
     private func row(_ title: LocalizedStringKey, detail: LocalizedStringKey, symbol: String, menu: Bool = true) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
-                .font(.title3)
+                .font(pad ? .title2 : .title3)
+                .foregroundStyle(pad ? Color.accentColor : Color.primary)
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                .frame(width: 26)
+                .frame(width: pad ? 34 : 26)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline)
-                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                Text(title).font(pad ? .title3.weight(.semibold) : .headline)
+                Text(detail).font(pad ? .callout : .subheadline).foregroundStyle(.secondary)
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -649,7 +727,7 @@ private struct PhoneFirstSetup: View {
         .foregroundStyle(.primary)
         .padding(.horizontal, 18)
         .padding(.vertical, 14)
-        .frame(minHeight: 74)
+        .frame(minHeight: pad ? 86 : 74)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -660,7 +738,7 @@ private struct PhoneFirstSetup: View {
 private struct FirstSetup: View {
     @Environment(Library.self) private var library
     let manage: (Source?) -> Void
-    #if !os(tvOS)
+    #if os(macOS)
         private let width: CGFloat = 320
     #endif
 
@@ -670,17 +748,13 @@ private struct FirstSetup: View {
                 .preferredColorScheme(.dark)
                 .background(Color.black.ignoresSafeArea())
         #elseif os(iOS)
-            if UIDevice.current.userInterfaceIdiom == .phone {
-                PhoneFirstSetup(manage: manage)
-            } else {
-                standardSetup
-            }
+            MobileFirstSetup(manage: manage)
         #else
             standardSetup
         #endif
     }
 
-    #if !os(tvOS)
+    #if os(macOS)
     private var standardSetup: some View {
         GeometryReader { space in
             ScrollView {

@@ -5864,6 +5864,17 @@
         }
       }
     },
+    "On this iPad or on the network": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf dem iPad oder im Netzwerk"
+          }
+        }
+      }
+    },
     "On this iPhone or on the network": {
       "extractionState": "manual",
       "localizations": {

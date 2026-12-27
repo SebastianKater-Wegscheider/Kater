@@ -6,6 +6,8 @@ When the last source is gone, a viewer should still be able to open a file, choo
 
 On the [iPhone 17 Pro](native/empty-phone-before.jpg) and [iPad Pro 11-inch](native/empty-pad-before.jpg) simulators at `dcf10b4`, the screen devoted a banner and three repeated descriptions to the first three services. On the phone, even at standard text size, Files and Profiles & Settings required scrolling. These captures used a disposable profile with the first connection flag already set.
 
+At the largest accessibility text size on an [iPhone SE simulator](native/empty-compact-before.jpg), the German question and the first provider occupy almost the whole visible area. The second provider begins at the bottom edge. The file and settings actions are several screens away.
+
 ## FigCraft review
 
 The local editable file is `design/Empty Library.figcraft`. The review starts with the completed setup flag and no current source. Use one primary action for adding a source, a direct alternative for local or network files and the same gear as on the mobile first run. The empty state needs no marketing text or provider descriptions. Keep the system menu grouped by source type, with fixed order. The Kater mark is decorative. All controls need native sizing and a scrollable fallback.
@@ -22,4 +24,8 @@ Before implementation, FigCraft Present traversed all 84 links on the 33 frames,
 
 ## Native comparison
 
-Open pending simulator verification. The Mac sidebar, Apple TV interface and compact legacy target have separate views. CarPlay does not manage connections. Hardware, spoken VoiceOver and an uncoached viewer walkthrough remain open.
+On a fresh iPhone 17 Pro simulator with iOS 27.3 at `3c0ee1f`, `testEmptyLibrary` passed both language combinations in 153.2 seconds. Each launch set the other system language. The revised [English](native/empty-phone-en.jpg) and [German](native/empty-phone-de.jpg) views fit the title, Add Source, Files & Folders and gear at the standard size without scrolling. R00 and R27 keep the title with the two actions. The native gear remains in the toolbar.
+
+The [system menu](native/empty-phone-choices.jpg) showed all six providers, grouped as in R01. It floats above the button, leaving the file action visible. The [Jellyfin editor](native/empty-phone-server.jpg) used the returning sign-in form without the first-run address step. Both Jellyfin and the playlist form returned to Sources. The standalone Audiobookshelf form dismissed directly. Files, Profiles and Language all returned to the starting profile without saving or making a request. Xcode string extraction passed for 876 compiler keys and 136 dynamic keys.
+
+The native iPad and larger text comparisons, increased contrast, recovery from storage failures and connected profiles remain open. The Mac sidebar, Apple TV interface and compact legacy target have separate views. CarPlay does not manage connections. Hardware, spoken VoiceOver and an uncoached viewer walkthrough remain open.

@@ -16,6 +16,8 @@ See [episode controls on Apple TV](TV-EPISODE-ACTIONS.md) for the original contr
 
 See [choosing Kater Test on each device](KATER-TEST.md) for the development install.
 
+See [reading a playback report on Apple TV](TV-PLAYBACK-REPORT.md) for the error and Settings paths, longer diagnostics and remote dismissal.
+
 See [recognising Kater Test and adding the first source on iPhone](IPHONE-FIRST-SOURCE.md) for the Home Screen icons, welcome screen and provider choices.
 
 See [chapters on the audiobook page](AUDIOBOOK-CHAPTERS.md) for browsing, playing and returning to a chapter.

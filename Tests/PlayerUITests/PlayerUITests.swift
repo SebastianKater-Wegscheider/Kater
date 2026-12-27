@@ -867,6 +867,55 @@ final class PlayerUITests: XCTestCase {
             XCTAssertTrue(home.wait(for: \.hasFocus, toEqual: true, timeout: 5))
         }
 
+        func testRemotePlaybackReport() throws {
+            #if targetEnvironment(simulator)
+                continueAfterFailure = false
+                let remote = XCUIRemote.shared
+                for german in [true, false] {
+                    let app = XCUIApplication()
+                    app.launchArguments = ["--lineup-fixture", "-AppleLanguages", german ? "(en)" : "(de)",
+                        "-language.interface", german ? "de" : "en"]
+                    app.launch()
+                    XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: 35))
+                    for _ in 0..<5 { remote.press(.down) }
+                    remote.press(.select)
+                    let label = german ? "Wiedergabebericht" : "Playback Report"
+                    let report = app.buttons[label].firstMatch
+                    XCTAssertTrue(report.waitForExistence(timeout: 8))
+                    remote.press(.right)
+                    for _ in 0..<7 where !report.hasFocus { remote.press(.down) }
+                    XCTAssertTrue(report.hasFocus)
+                    remote.press(.select)
+
+                    let title = app.staticTexts["report.title"].firstMatch
+                    let privacy = app.staticTexts["report.privacy"].firstMatch
+                    let details = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Playback · Idle'")).firstMatch
+                    let done = app.buttons[german ? "Fertig" : "Done"].firstMatch
+                    XCTAssertTrue(title.waitForExistence(timeout: 5))
+                    XCTAssertTrue(details.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                    XCTAssertEqual(title.label, label)
+                    XCTAssertLessThan(title.frame.maxY, privacy.frame.minY)
+                    XCTAssertLessThan(privacy.frame.maxY, details.frame.minY)
+                    XCTAssertLessThan(details.frame.maxY, done.frame.minY)
+                    XCTAssertTrue(app.frame.contains(done.frame))
+                    record(label)
+                    remote.press(.down)
+                    XCTAssertTrue(done.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                    if german {
+                        remote.press(.up)
+                        XCTAssertTrue(details.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                        remote.press(.menu)
+                    } else {
+                        remote.press(.select)
+                    }
+                    XCTAssertTrue(report.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                    app.terminate()
+                }
+            #else
+                throw XCTSkip("Use a disposable tvOS simulator.")
+            #endif
+        }
+
         func testRemoteGermanLineup() throws {
             continueAfterFailure = false
             let app = XCUIApplication()

@@ -183,9 +183,10 @@ def main():
                      "testDiscovery", "testGlassPlayer", "testHeroNavigation")
     listening_cases = ("testListening", "testEnglishListening")
     mobile_only = ("testGermanPreferences", "testGermanLiveControls", *library_cases, *listening_cases)
-    synthetic = ("testLiveLineup", "testGermanPreferences", *listening_cases)
+    synthetic = ("testLiveLineup", "testGermanPreferences", "testRemotePlaybackReport", *listening_cases)
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
                                            "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes", "testRemoteDirectPlay",
+                                           "testRemotePlaybackReport",
                                            "testWelcome", "testQuickConnect", "testEpisode", *mobile_only])
     parser.add_argument("--playback", choices=["origin", "resume"], help="Drive the real player from inside the simulator.")
     parser.add_argument("--ui", action="store_true", help="Follow a playback check with the UI suite on the same simulator.")
@@ -201,6 +202,8 @@ def main():
         parser.error("Use a fresh TV simulator with the direct playback fixture alone.")
     if args.only == "testPortraitChannels" and args.device != "phone":
         parser.error("The portrait channel list requires an iPhone.")
+    if args.only == "testRemotePlaybackReport" and (args.device != "tv" or args.playback or args.clone_preview):
+        parser.error("Use a fresh TV simulator with the synthetic report alone.")
     if args.only in listening_cases and (args.device == "tv" or args.playback):
         parser.error("Use a fresh iPhone or iPad with scripts/audiobookshelf-fixture.py for the listening tests.")
     if args.clone_preview and (args.only not in synthetic or args.playback or args.accessibility):

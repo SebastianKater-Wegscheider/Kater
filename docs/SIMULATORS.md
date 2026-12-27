@@ -83,7 +83,10 @@ python3 scripts/check-simulator.py phone --only testGlassPlayer
 python3 scripts/check-simulator.py phone --only testGermanLiveControls
 python3 scripts/check-simulator.py tv --only testRemoteGuide
 python3 scripts/check-simulator.py tv --only testRemoteEpisodes
+python3 scripts/check-simulator.py tv --only testRemoteMore
 ```
+
+Run the [More menu check](../design/TV-MORE-MENU.md) separately with a hybrid build. It uses both North Lake and Field One, pauses playback, opens the menu and checks the name and focus on return in German and English.
 
 On Mac, `scripts/check-scale.sh` generates 10,000 channels and a day of hourly listings. It measures parsing, indexing and lookup without fetching streams. `python3 scripts/check-guide.py` drives the actual offscreen Mac guide, checks wraparound, filters and encrypted favourites, and simulates a failed schedule refresh. `scripts/check-tracks.sh` measures decoded tones in two audio streams against the local Jellyfin fixture.
 

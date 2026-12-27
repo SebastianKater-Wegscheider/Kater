@@ -934,6 +934,62 @@ final class PlayerUITests: XCTestCase {
             record("TV sidebar")
         }
 
+        #if targetEnvironment(simulator)
+        func testRemoteMore() throws {
+            continueAfterFailure = false
+            let remote = XCUIRemote.shared
+            let app = XCUIApplication()
+            for live in [false, true] {
+                let language = live ? "en" : "de"
+                app.launchArguments = ["--local-fixtures", "--muted", live ? "--live-tab" : "--jellyfin-only",
+                    "-AppleLanguages", live ? "(de)" : "(en)", "-language.interface", language]
+                app.launch()
+                let start = app.buttons[live ? "channel.Field One" : "featured.play"].firstMatch
+                XCTAssertTrue(start.waitForExistence(timeout: 45))
+                for _ in 0..<4 where !start.hasFocus {
+                    remote.press(.right)
+                    if live && app.buttons["live.search"].firstMatch.hasFocus { remote.press(.down) }
+                }
+                XCTAssertTrue(start.hasFocus)
+                remote.press(.select)
+                let options = app.buttons["playback.options"].firstMatch
+                let child = options.otherElements.firstMatch
+                var focused: Bool { options.hasFocus || (child.exists && child.hasFocus) }
+                XCTAssertTrue(options.waitForExistence(timeout: 45))
+                let close = app.buttons["playback.close"].firstMatch
+                let toggle = app.buttons["playback.toggle"].firstMatch
+                XCTAssertTrue(close.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                remote.press(.playPause)
+                XCTAssertTrue(toggle.wait(for: \.label, toEqual: live ? "Play" : "Abspielen", timeout: 4))
+                if !focused && !app.buttons["playback.browse"].hasFocus && !app.buttons["playback.close"].hasFocus {
+                    remote.press(.up)
+                }
+                for _ in 0..<4 where !focused { remote.press(.right) }
+                record("More focus \(language)")
+                XCTAssertTrue(focused)
+                XCTAssertEqual(options.label, live ? "More" : "Mehr")
+                let pausedTime = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[0-9]+:[0-9]{2}")).firstMatch
+                let position = live ? nil : pausedTime.label
+                let info = app.descendants(matching: .any)[live ? "Playback Info" : "Wiedergabeinfo"].firstMatch
+                remote.press(.select)
+                XCTAssertTrue(info.waitForExistence(timeout: 5))
+                record("More menu \(language)")
+                remote.press(.down)
+                remote.press(.up)
+                remote.press(.menu)
+                XCTAssertTrue(info.waitForNonExistence(timeout: 5))
+                record("More return \(language)")
+                XCTAssertTrue(focused)
+                XCTAssertEqual(options.label, live ? "More" : "Mehr")
+                XCTAssertEqual(toggle.label, live ? "Play" : "Abspielen")
+                if let position { XCTAssertEqual(pausedTime.label, position) }
+                try app.performAccessibilityAudit(for: [.sufficientElementDescription, .trait, .textClipped])
+                remote.press(.menu)
+                app.terminate()
+            }
+        }
+        #endif
+
         func testRemoteEpisodes() throws {
             let app = try launch()
             let remote = XCUIRemote.shared

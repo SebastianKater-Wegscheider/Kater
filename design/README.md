@@ -16,6 +16,8 @@ See [episode controls on Apple TV](TV-EPISODE-ACTIONS.md) for the original contr
 
 See [choosing Kater Test on each device](KATER-TEST.md) for the development install.
 
+See [choosing a first source on iPad](IPAD-FIRST-SOURCE.md) for the responsive welcome screen and access to Settings before connecting.
+
 See [recognising Kater Test and adding the first source on iPhone](IPHONE-FIRST-SOURCE.md) for the Home Screen icons, welcome screen and provider choices.
 
 See [chapters on the audiobook page](AUDIOBOOK-CHAPTERS.md) for browsing, playing and returning to a chapter.

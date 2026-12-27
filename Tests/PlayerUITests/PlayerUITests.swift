@@ -1126,7 +1126,12 @@ final class PlayerUITests: XCTestCase {
             XCTAssertTrue(settings.waitForExistence(timeout: 60))
             record("No remaining sources")
             settings.tap()
-            XCTAssertTrue(app.navigationBars["Quellen"].firstMatch.waitForExistence(timeout: 15))
+            let preferences = app.navigationBars["Einstellungen"].firstMatch
+            XCTAssertTrue(preferences.waitForExistence(timeout: 15))
+            let provider = app.buttons["source.provider.Jellyfin"].firstMatch
+            XCTAssertFalse(provider.exists)
+            XCTAssertTrue(app.buttons["Profile"].firstMatch.isHittable)
+            record("Settings before connecting")
 
             func open(_ title: String) {
                 let button = app.buttons[title].firstMatch
@@ -1154,6 +1159,42 @@ final class PlayerUITests: XCTestCase {
             record("Trakt")
             back("Trakt")
             back("Dienste und Datenschutz")
+            open("Sprache")
+            back("Sprache")
+            let sources = app.descendants(matching: .any)["Quellen"].firstMatch
+            let address = app.textFields["source.server"].firstMatch
+            let password = app.secureTextFields["source.password"].firstMatch
+            let next = app.buttons["setup.continue"].firstMatch
+            let previous = app.buttons["Zurück"].firstMatch
+
+            func openSource() {
+                XCTAssertTrue(sources.waitForExistence(timeout: 10))
+                if !sources.isHittable { app.swipeUp() }
+                sources.tap()
+                XCTAssertTrue(provider.waitForExistence(timeout: 10))
+                if !provider.isHittable { app.swipeUp() }
+                XCTAssertTrue(provider.isHittable)
+                record("Sources in Settings")
+                provider.tap()
+                XCTAssertTrue(address.waitForExistence(timeout: 10))
+            }
+            func returnToSources() {
+                previous.tap()
+                XCTAssertTrue(preferences.waitForExistence(timeout: 10))
+                XCTAssertTrue(provider.waitForExistence(timeout: 10))
+                if !provider.isHittable { app.swipeUp() }
+                XCTAssertTrue(provider.isHittable)
+                record("Back to expanded Sources")
+                if !sources.isHittable { app.swipeDown() }
+                sources.tap()
+                XCTAssertTrue(provider.waitForNonExistence(timeout: 10))
+                XCTAssertTrue(app.staticTexts["sources.version"].firstMatch.waitForExistence(timeout: 10))
+            }
+
+            openSource()
+            XCTAssertFalse(next.exists)
+            XCTAssertTrue(password.exists)
+            returnToSources()
             app.buttons["Fertig"].firstMatch.tap()
             let files = app.buttons["Dateien & Ordner"].firstMatch
             XCTAssertTrue(files.waitForExistence(timeout: 10))
@@ -1162,6 +1203,29 @@ final class PlayerUITests: XCTestCase {
             record("Files without a server")
             app.buttons["Fertig"].firstMatch.tap()
             XCTAssertTrue(settings.waitForExistence(timeout: 10))
+
+            // The first-run address step is local validation. Never request a pairing code.
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                app.terminate()
+                app.launchArguments = ["-setup.hasConnectedSource", "NO", "-AppleLanguages", "(en)", "-language.interface", "de"]
+                app.launch()
+                let gear = app.buttons["welcome.settings"].firstMatch
+                XCTAssertTrue(gear.wait(for: \.isHittable, toEqual: true, timeout: 45))
+                gear.tap()
+                XCTAssertTrue(preferences.waitForExistence(timeout: 10))
+                openSource()
+                XCTAssertTrue(next.exists)
+                XCTAssertFalse(password.exists)
+                address.tap()
+                address.typeText("https://example.invalid\n")
+                XCTAssertTrue(password.waitForExistence(timeout: 10))
+                previous.tap()
+                XCTAssertTrue(address.waitForExistence(timeout: 10))
+                XCTAssertTrue(next.isEnabled)
+                returnToSources()
+                app.buttons["Fertig"].firstMatch.tap()
+                XCTAssertTrue(gear.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            }
         }
     #endif
 

@@ -43,6 +43,8 @@ Under **Sources → Language**, choose the language for Kater and, separately, t
 
 If a playing live channel loses its connection, Kater closes the old stream and tries once to reconnect. Close the player to stop that attempt. If the provider is busy, refuses access or no longer has the channel, Kater waits for a new selection. Switching channels closes the previous stream first.
 
+Before connecting a source on iPhone or iPad, open **Profiles & Settings** when available to choose a profile or change playback and language preferences. Expand **Sources** there to see the available services. In a connected library, **Sources** still opens with the provider list.
+
 On iPhone and iPad, start with any supported source. A Jellyfin connection alone also allows access to the [sample guide](#live-tv-and-the-programme-guide).
 
 <p align="center">

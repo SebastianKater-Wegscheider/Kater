@@ -184,6 +184,7 @@ struct Root: View {
         let id = UUID()
         let source: Source?
         let firstSetup: Bool
+        let opensSettings: Bool
     }
     @State private var sheet: SourceSheet?
     @State private var incoming: CatalogueLink?
@@ -397,7 +398,7 @@ struct Root: View {
             #endif
         }
         .sheet(item: $sheet) { selected in
-            SourcesView(initial: selected.source, firstSetup: selected.firstSetup)
+            SourcesView(initial: selected.source, firstSetup: selected.firstSetup, opensSettings: selected.opensSettings)
                 #if os(iOS)
                     .preferredColorScheme(selected.firstSetup && UIDevice.current.userInterfaceIdiom != .phone ? .dark : nil)
                 #else
@@ -418,7 +419,13 @@ struct Root: View {
     }
 
     private func manage(_ value: Source? = nil) {
-        sheet = SourceSheet(source: value, firstSetup: firstSetup)
+        // Preserve the entry point even if the last connection changes while the sheet is open.
+        #if os(iOS)
+            let settings = value == nil && library.accounts.isEmpty && library.issues.isEmpty && !library.hasListening
+        #else
+            let settings = false
+        #endif
+        sheet = SourceSheet(source: value, firstSetup: firstSetup, opensSettings: settings)
     }
 
     #if os(macOS)

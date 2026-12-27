@@ -54,6 +54,14 @@ Run `PLAYER_FIXTURES=1 scripts/test.sh --filter mpvLocalMKV` with the local Jell
 
 The app advertises MPV file and embedded-subtitle support only when automatic selection is enabled. It prefers AVPlayer for compatible originals, then MPV, then an unchanged HLS stream copy where permitted. An AVPlayer startup incompatibility can retry the same file with MPV. An MPV startup failure may retry through AVPlayer only when both selected streams can be copied and repackaging is allowed. MPV's AirPlay conversion path is disabled. AirPlay video routing is available on the AVPlayer path.
 
+### Recovering the first live picture
+
+On Mac with Xcode and FFmpeg including libx264, run `python3 scripts/check-live-recovery.py`. The [loopback test](../scripts/check-live-recovery.py) generates an eight-second interlaced H.264 stream with a single keyframe. The original live decoder timed out on Apple silicon after VideoToolbox rejected that picture. The [updated session](../Sources/MPVPlayback/MPVSession.swift) reached a frame and advanced in software. Each tune uses one HTTP request.
+
+Kater inspects up to 16 transport packets (3,008 bytes) within the existing 12-second opening deadline. If the first video picture is independently decodable, a fallback threshold of 32 lets the pinned mpv decoder replay its initial packets in software. Joining between keyframes can cause many missing-reference errors. Those joins and unrecognised starts retain the previous threshold of 100 to give VideoToolbox time to acquire a complete picture. If the prefix is inconclusive, software recovery can still need another keyframe.
+
+The [muted Mac check](../Tests/MPVTests/LiveTests.swift) joined progressive 720p50 H.264 at two offsets inside a four-second keyframe interval with no transport random-access flags. VideoToolbox reported hardware use for both joins, including its copy path at the earlier offset. A response stalled after 128 bytes timed out. After stopping it, the next progressive tune advanced using hardware. Loopback delivers the clips in bursts. These checks leave sustained playback, provider timing and physical iPhone, iPad and Apple TV behavior open.
+
 ### Build 29 live TV
 
 On macOS, start the loopback provider after running `scripts/fixtures.sh` and `scripts/hd-fixtures.sh`. Run `PLAYER_FIXTURES=1 scripts/test.sh --filter mpvLiveTransport` with that provider idle. The muted check mounts a video surface, waits for the first frame and verifies playback progress and an audio codec. It covers two HD keyframe intervals, a mid-stream join without random-access flags and 18 seconds of video delivered ahead of a 16-second HTTP gap.

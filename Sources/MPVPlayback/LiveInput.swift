@@ -15,6 +15,7 @@ final class LiveInput: Sendable {
 
     var issue: PlaybackIssue? { sink.issue.withLock { $0 } }
     var finished: Bool { task.state == .completed }
+    var independentStart: Bool? { sink.opening.withLock { $0.independent } ?? (finished ? false : nil) }
 
     init(url: URL) throws {
         let redirects = try LiveRedirects(url)
@@ -67,6 +68,7 @@ final class LiveInput: Sendable {
     private final class Sink: NSObject, URLSessionDataDelegate {
         let issue = Mutex<PlaybackIssue?>(nil)
         let output: FileHandle
+        let opening = Mutex(TransportStart())
 
         let redirects: LiveRedirects
         init(_ output: FileHandle, _ redirects: LiveRedirects) {
@@ -96,6 +98,7 @@ final class LiveInput: Sendable {
         }
 
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            opening.withLock { $0.append(data) }
             data.withUnsafeBytes { bytes in
                 guard let base = bytes.baseAddress else { return }
                 var offset = 0

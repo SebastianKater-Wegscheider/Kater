@@ -82,8 +82,11 @@ python3 scripts/check-simulator.py phone --only testDiscovery
 python3 scripts/check-simulator.py phone --only testGlassPlayer
 python3 scripts/check-simulator.py phone --only testGermanLiveControls
 python3 scripts/check-simulator.py tv --only testRemoteGuide
+python3 scripts/check-simulator.py tv --only testRemoteReveal
 python3 scripts/check-simulator.py tv --only testRemoteEpisodes
 ```
+
+The reveal check launches Kater twice on the same disposable Apple TV simulator, first in German and then in English, with the opposite system language each time. Use one resumable episode in the local Jellyfin fixture. After the controls fade, Select should focus Pause while the elapsed time continues to advance. A second Select should pause playback. The check returns to Home before relaunching.
 
 On Mac, `scripts/check-scale.sh` generates 10,000 channels and a day of hourly listings. It measures parsing, indexing and lookup without fetching streams. `python3 scripts/check-guide.py` drives the actual offscreen Mac guide, checks wraparound, filters and encrypted favourites, and simulates a failed schedule refresh. `scripts/check-tracks.sh` measures decoded tones in two audio streams against the local Jellyfin fixture.
 

@@ -182,9 +182,10 @@ def main():
     listening_cases = ("testListening", "testEnglishListening")
     mobile_only = ("testGermanPreferences", "testGermanLiveControls", *library_cases, *listening_cases)
     synthetic = ("testLiveLineup", "testGermanPreferences", *listening_cases)
+    remote_library_cases = ("testRemoteLibrary", "testRemoteEpisodes", "testRemoteReveal")
+    remote_cases = ("testRemoteGuide", *remote_library_cases)
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
-                                           "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes",
-                                           "testWelcome", "testQuickConnect", "testEpisode", *mobile_only])
+                                           *remote_cases, "testWelcome", "testQuickConnect", "testEpisode", *mobile_only])
     parser.add_argument("--playback", choices=["origin", "resume"], help="Drive the real player from inside the simulator.")
     parser.add_argument("--ui", action="store_true", help="Follow a playback check with the UI suite on the same simulator.")
     parser.add_argument("--measure", action="store_true", help="Include six MP4 starts and ten live channel changes.")
@@ -204,7 +205,7 @@ def main():
         args.only = "testAccessibleBrowsing"
     if (args.accessibility or args.only in mobile_only) and args.device == "tv":
         parser.error("This browsing case requires a phone or pad.")
-    if args.only in ("testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes") and args.device != "tv":
+    if args.only in remote_cases and args.device != "tv":
         parser.error("Remote checks require tvOS.")
     if args.continuity and (args.device == "tv" or not args.playback):
         parser.error("--continuity needs --playback on phone or pad.")
@@ -231,7 +232,7 @@ def main():
     folder = Path(tempfile.mkdtemp(prefix=args.device + "-", dir=base))
     password = root / ".local/jf/test-password"
     print("Test results", folder, flush=True)
-    if (args.playback or args.only in (None, "testEpisode", "testRemoteLibrary", *library_cases)) and not password.is_file():
+    if (args.playback or args.only in (None, "testEpisode", *remote_library_cases, *library_cases)) and not password.is_file():
         raise SystemExit("Set up the isolated Jellyfin fixture before testing an episode.")
     runtime, model = destination(args.device, platform, args.accessibility)
     print("Testing", model["name"], runtime["name"], flush=True)

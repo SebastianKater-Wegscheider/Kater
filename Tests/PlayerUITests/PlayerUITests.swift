@@ -797,6 +797,53 @@ final class PlayerUITests: XCTestCase {
     }
 
     #if os(tvOS)
+        func testRemoteDirectPlay() throws {
+            #if targetEnvironment(simulator)
+                try XCTSkipUnless(ProcessInfo.processInfo.environment["KATER_DIRECT_START"] == "1",
+                    "Use the simulator runner with --only testRemoteDirectPlay.")
+                continueAfterFailure = false
+                let app = XCUIApplication()
+                // Keep the automatic decoder, but do not let an HLS fallback
+                // hide a Direct Play startup failure.
+                app.launchArguments = ["--local-fixtures", "--muted", "--jellyfin-only",
+                    "-playback.transcoding", "directOnly", "-language.interface", "en"]
+                app.launch()
+                let remote = XCUIRemote.shared
+                let play = app.buttons["featured.play"].firstMatch
+                XCTAssertTrue(play.waitForExistence(timeout: 35))
+                if !play.hasFocus { remote.press(.right) }
+                XCTAssertTrue(play.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                remote.press(.select)
+                XCTAssertTrue(app.buttons["playback.cancel"].firstMatch.waitForExistence(timeout: 5))
+                let retry = app.buttons["Try Again"].firstMatch
+                XCTAssertTrue(retry.waitForExistence(timeout: 35))
+                XCTAssertTrue(app.staticTexts[
+                    "Playback took too long to start. Try again to continue from this position."
+                ].firstMatch.exists)
+                let report = app.buttons["Playback Report"].firstMatch
+                remote.press(.down)
+                XCTAssertTrue(report.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                remote.press(.select)
+                let details = app.staticTexts.matching(NSPredicate(
+                    format: "label CONTAINS 'Method · Direct play' AND label CONTAINS 'Player · MPV'"
+                )).firstMatch
+                XCTAssertTrue(details.waitForExistence(timeout: 5))
+                remote.press(.menu)
+                XCTAssertTrue(retry.waitForExistence(timeout: 5))
+                if report.hasFocus { remote.press(.up) }
+                if !retry.hasFocus { remote.press(.right) }
+                XCTAssertTrue(retry.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                remote.press(.select)
+                let caption = app.staticTexts["Across the lake"].firstMatch
+                XCTAssertTrue(caption.waitForExistence(timeout: 30))
+                record("Direct Play after retry")
+                remote.press(.menu)
+                XCTAssertTrue(play.waitForExistence(timeout: 6))
+            #else
+                throw XCTSkip("Use a disposable tvOS simulator.")
+            #endif
+        }
+
         func testRemoteHomeSettings() throws {
             continueAfterFailure = false
             let app = XCUIApplication()

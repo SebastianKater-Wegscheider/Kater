@@ -703,6 +703,99 @@ final class PlayerUITests: XCTestCase {
         #endif
     }
 
+    #if os(iOS) && targetEnvironment(simulator)
+        /// Requires the disposable provider started by check-simulator.py.
+        func testXtreamRecovery() async throws {
+            continueAfterFailure = false
+            guard let value = ProcessInfo.processInfo.environment["KATER_IMPORT_PORT"] else {
+                throw XCTSkip("Use scripts/check-simulator.py with --only testXtreamRecovery for a temporary provider.")
+            }
+            let port = try XCTUnwrap(UInt16(value))
+            let base = "http://127.0.0.1:\(port)"
+            let german = UIDevice.current.userInterfaceIdiom == .pad
+            let app = XCUIApplication()
+            app.launchArguments = [
+                "-setup.hasConnectedSource", "NO", "-AppleLanguages", german ? "(en)" : "(de)",
+                "-language.interface", german ? "de" : "en",
+            ]
+            app.launch()
+            let live = app.buttons["welcome.live"].firstMatch
+            XCTAssertTrue(live.wait(for: \.isHittable, toEqual: true, timeout: 45))
+            live.tap()
+            app.buttons["Xtream Codes"].firstMatch.tap()
+
+            let address = app.textFields["source.server"].firstMatch
+            let username = app.textFields[german ? "Benutzername" : "Username"].firstMatch
+            let password = app.secureTextFields["source.password"].firstMatch
+            let remember = app.switches[german ? "Auf diesem Gerät merken" : "Remember on this device"].firstMatch
+            let connect = app.buttons[german ? "Verbinden" : "Connect"].firstMatch
+            let cancel = app.buttons[german ? "Abbrechen" : "Cancel"].firstMatch
+            let error = app.staticTexts[german
+                ? "Diese Quelle ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut."
+                : "Can’t reach this source. Check the connection and try again."].firstMatch
+
+            XCTAssertTrue(address.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            address.tap()
+            address.typeText(base)
+            username.tap()
+            username.typeText("recovery")
+            password.tap()
+            // Some iOS runtimes offer to generate a password for adjacent secure fields.
+            let suggestion = app.buttons["GenerateStrongPasswordButton"].firstMatch
+            if suggestion.waitForExistence(timeout: 5) {
+                let dismiss = app.buttons["xmark"].firstMatch
+                // The system can expose the close button before its presentation finishes.
+                for _ in 0..<2 where suggestion.exists {
+                    XCTAssertTrue(dismiss.wait(for: \.isHittable, toEqual: true, timeout: 5))
+                    dismiss.tap()
+                    if suggestion.waitForNonExistence(timeout: 3) { break }
+                }
+                XCTAssertFalse(suggestion.exists)
+            }
+            password.typeText("demo\n")
+            remember.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+
+            func checkForm() {
+                XCTAssertTrue(connect.wait(for: \.isHittable, toEqual: true, timeout: 10))
+                XCTAssertTrue(connect.isEnabled)
+                XCTAssertEqual(address.value as? String, base)
+                XCTAssertEqual(username.value as? String, "recovery")
+                XCTAssertEqual(remember.value as? String, "0")
+                XCTAssertFalse(cancel.exists)
+            }
+
+            // The first lineup request fails. Retry without re-entering any details.
+            checkForm()
+            record("Xtream form")
+            connect.tap()
+            XCTAssertTrue(error.waitForExistence(timeout: 10))
+            checkForm()
+            record("Xtream provider unavailable")
+
+            // Synchronize with the held guide request rather than guessing when to cancel.
+            connect.tap()
+            let status = try XCTUnwrap(URL(string: base + "/waiting"))
+            let (data, _) = try await URLSession.shared.data(from: status)
+            XCTAssertTrue(try JSONDecoder().decode(Bool.self, from: data))
+            XCTAssertTrue(cancel.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            XCTAssertFalse(error.exists)
+            record("Xtream guide pending")
+            cancel.tap()
+            checkForm()
+            XCTAssertFalse(error.exists)
+            record("Xtream cancelled")
+
+            // The provider requires the original password on every attempt.
+            connect.tap()
+            let tab = app.buttons[german ? "Live-TV" : "Live TV"].firstMatch
+            XCTAssertTrue(tab.wait(for: \.isHittable, toEqual: true, timeout: 20))
+            tab.tap()
+            XCTAssertTrue(app.buttons["channel.Alpine"].firstMatch.waitForExistence(timeout: 10))
+            XCTAssertTrue(app.buttons["channel.Field One"].firstMatch.exists)
+            record("Xtream recovered lineup")
+        }
+    #endif
+
     func testWelcome() throws {
         let app = try launch(fixtures: false)
         XCTAssertTrue(app.staticTexts["welcome.introduction"].waitForExistence(timeout: 15))

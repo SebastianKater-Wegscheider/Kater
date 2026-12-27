@@ -1,5 +1,6 @@
 """Build and run Kater UI tests on one isolated, disposable Apple simulator."""
 import argparse
+from contextlib import nullcontext
 import json
 import os
 import re
@@ -13,11 +14,12 @@ from urllib.request import urlopen
 import uuid
 
 from simulators import destination, output, sim
+from xtream_fixture import xtream_fixture
 
 
-def logrun(log, *args, timeout=600):
+def logrun(log, *args, timeout=600, env=None):
     with open(log, "w") as stream:
-        result = subprocess.run(args, stdout=stream, stderr=subprocess.STDOUT, timeout=timeout)
+        result = subprocess.run(args, stdout=stream, stderr=subprocess.STDOUT, timeout=timeout, env=env)
     if result.returncode:
         raise SystemExit(f"Command failed with exit {result.returncode}. See {log}")
 
@@ -180,7 +182,7 @@ def main():
                      "testNextEpisode", "testWatchlist", "testBrowsePlayer", "testSchedule", "testSampleGuide",
                      "testDiscovery", "testGlassPlayer", "testHeroNavigation")
     listening_cases = ("testListening", "testEnglishListening")
-    mobile_only = ("testGermanPreferences", "testGermanLiveControls", *library_cases, *listening_cases)
+    mobile_only = ("testGermanPreferences", "testGermanLiveControls", "testXtreamRecovery", *library_cases, *listening_cases)
     synthetic = ("testLiveLineup", "testGermanPreferences", *listening_cases)
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
                                            "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes",
@@ -198,6 +200,9 @@ def main():
         parser.error("The portrait channel list requires an iPhone.")
     if args.only in listening_cases and (args.device == "tv" or args.playback):
         parser.error("Use a fresh iPhone or iPad with scripts/audiobookshelf-fixture.py for the listening tests.")
+    xtream = args.only == "testXtreamRecovery"
+    if xtream and args.playback:
+        parser.error("The Xtream setup check requires a fresh simulator without a connected source.")
     if args.clone_preview and (args.only not in synthetic or args.playback or args.accessibility):
         parser.error("--clone-preview is for the isolated lineup, listening and preferences checks only.")
     if args.accessibility and not (args.playback or args.only or args.ui):
@@ -281,7 +286,7 @@ def main():
             check.unlink()
             print("In-place build 35 upgrade retained Application Support", flush=True)
         frames = container / "Library/Caches/local-fixture-frames"
-        if password.is_file() and args.only not in synthetic:
+        if password.is_file() and args.only not in synthetic and not xtream:
             marker = container / "Library/Caches/local-fixture-password"
             marker.parent.mkdir(parents=True, exist_ok=True)
             with marker.open("xb") as dest, password.open("rb") as source:
@@ -313,16 +318,19 @@ def main():
             time.sleep(20)
             sim("terminate", device, "cloud.kater.player")
         print("Running", args.only or "all cases", flush=True)
-        # The listening checks need their own disposable simulator and HTTP fixture.
+        # The listening and Xtream setup checks need fresh simulators and separate fixtures.
         if args.only in listening_cases:
             selection = [f"-only-testing:{tests}/AudiobookUITests/{args.only}"]
         elif args.only:
             selection = [f"-only-testing:{tests}/PlayerUITests/{args.only}"]
         else:
-            selection = [f"-skip-testing:{tests}/AudiobookUITests"] if platform == "iOS" else []
-        logrun(folder / "test.log", "xcodebuild", "test-without-building", "-xctestrun", runfile,
-               "-destination", f"id={device}", "-resultBundlePath", result,
-               "-parallel-testing-enabled", "NO", *selection, timeout=900)
+            selection = ([f"-skip-testing:{tests}/AudiobookUITests",
+                          f"-skip-testing:{tests}/PlayerUITests/testXtreamRecovery"] if platform == "iOS" else [])
+        with xtream_fixture() if xtream else nullcontext() as port:
+            env = dict(os.environ, TEST_RUNNER_KATER_IMPORT_PORT=str(port)) if port else None
+            logrun(folder / "test.log", "xcodebuild", "test-without-building", "-xctestrun", runfile,
+                   "-destination", f"id={device}", "-resultBundlePath", result,
+                   "-parallel-testing-enabled", "NO", *selection, timeout=900, env=env)
         print("UI checks passed on", model["name"], flush=True)
         if failure is not None:
             raise failure

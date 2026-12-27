@@ -182,8 +182,8 @@ def main():
                      "testNextEpisode", "testWatchlist", "testBrowsePlayer", "testSchedule", "testSampleGuide",
                      "testDiscovery", "testGlassPlayer", "testHeroNavigation")
     listening_cases = ("testListening", "testEnglishListening")
-    mobile_only = ("testGermanPreferences", "testGermanLiveControls", *library_cases, *listening_cases)
-    synthetic = ("testLiveLineup", "testGermanPreferences", *listening_cases)
+    mobile_only = ("testGermanPreferences", "testGermanLiveControls", "testXtreamGuide", *library_cases, *listening_cases)
+    synthetic = ("testLiveLineup", "testGermanPreferences", "testXtreamGuide", *listening_cases)
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
                                            "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes", "testRemoteDirectPlay",
                                            "testWelcome", "testQuickConnect", "testEpisode", *mobile_only])
@@ -201,6 +201,8 @@ def main():
         parser.error("Use a fresh TV simulator with the direct playback fixture alone.")
     if args.only == "testPortraitChannels" and args.device != "phone":
         parser.error("The portrait channel list requires an iPhone.")
+    if args.only == "testXtreamGuide" and (args.clone_preview or args.playback):
+        parser.error("The Xtream guide entry check needs a fresh simulator.")
     if args.only in listening_cases and (args.device == "tv" or args.playback):
         parser.error("Use a fresh iPhone or iPad with scripts/audiobookshelf-fixture.py for the listening tests.")
     if args.clone_preview and (args.only not in synthetic or args.playback or args.accessibility):
@@ -322,13 +324,14 @@ def main():
             time.sleep(20)
             sim("terminate", device, "cloud.kater.player")
         print("Running", args.only or "all cases", flush=True)
-        # The listening checks need their own disposable simulator and HTTP fixture.
+        # Listening needs its own fixture. Guide entry starts with an empty setup.
         if args.only in listening_cases:
             selection = [f"-only-testing:{tests}/AudiobookUITests/{args.only}"]
         elif args.only:
             selection = [f"-only-testing:{tests}/PlayerUITests/{args.only}"]
         else:
-            selection = [f"-skip-testing:{tests}/AudiobookUITests"] if platform == "iOS" else []
+            selection = ([f"-skip-testing:{tests}/AudiobookUITests",
+                          f"-skip-testing:{tests}/PlayerUITests/testXtreamGuide"] if platform == "iOS" else [])
         with direct_play_fixture(folder) if direct else nullcontext() as env:
             logrun(folder / "test.log", "xcodebuild", "test-without-building", "-xctestrun", runfile,
                    "-destination", f"id={device}", "-resultBundlePath", result,

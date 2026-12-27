@@ -1008,6 +1008,75 @@ final class PlayerUITests: XCTestCase {
     #endif
 
     #if os(iOS) && targetEnvironment(simulator)
+        func testXtreamGuide() {
+            continueAfterFailure = false
+            let german = UIDevice.current.userInterfaceIdiom == .pad
+            let app = XCUIApplication()
+            app.launchArguments = [
+                "-setup.hasConnectedSource", "NO", "-AppleLanguages", german ? "(en)" : "(de)",
+                "-language.interface", german ? "de" : "en",
+            ]
+            app.launch()
+            let live = app.buttons["welcome.live"].firstMatch
+            XCTAssertTrue(live.wait(for: \.isHittable, toEqual: true, timeout: 45))
+            live.tap()
+            app.buttons["Xtream Codes"].firstMatch.tap()
+
+            let address = app.textFields["source.server"].firstMatch
+            let username = app.textFields[german ? "Benutzername" : "Username"].firstMatch
+            let password = app.secureTextFields["source.password"].firstMatch
+            let link = app.buttons["source.guideLink"].firstMatch
+            let guide = app.secureTextFields["source.guide"].firstMatch
+            let confirmation = german ? "Programm-Adresse eingegeben" : "Guide address entered"
+            func deferPasswordSaving(timeout: TimeInterval) {
+                // iOS may ask to save the fictional sign-in when the guide covers the form.
+                let prompts = UIDevice.current.userInterfaceIdiom == .pad ? app.alerts : app.sheets
+                let prompt = prompts.matching(NSPredicate(format: "label IN %@",
+                    ["Save Password?", "Passwort sichern?"])).firstMatch
+                if prompt.waitForExistence(timeout: timeout) {
+                    let later = prompt.buttons.matching(NSPredicate(format: "label IN %@",
+                        ["Not Now", "Later", "Später"])).firstMatch
+                    XCTAssertTrue(later.wait(for: \.isHittable, toEqual: true, timeout: 5))
+                    later.tap()
+                    XCTAssertTrue(prompt.waitForNonExistence(timeout: 5))
+                }
+            }
+            func enterGuide() {
+                XCTAssertTrue(link.wait(for: \.isHittable, toEqual: true, timeout: 8))
+                XCTAssertTrue((link.value as? String ?? "").isEmpty)
+                link.tap()
+                XCTAssertTrue(guide.waitForExistence(timeout: 10))
+                if !german { deferPasswordSaving(timeout: 10) }
+                XCTAssertTrue(guide.wait(for: \.isHittable, toEqual: true, timeout: 8))
+                XCTAssertFalse(password.exists)
+                guide.tap()
+                XCTAssertFalse(app.buttons["GenerateStrongPasswordButton"].firstMatch.waitForExistence(timeout: 3))
+                guide.typeText("https://example.invalid/guide.xml\n")
+                record("Optional guide")
+                app.navigationBars[german ? "Programm" : "Guide"].buttons.firstMatch.tap()
+                deferPasswordSaving(timeout: 3)
+                XCTAssertTrue(link.waitForExistence(timeout: 8))
+                XCTAssertEqual(link.value as? String, confirmation)
+            }
+
+            // Exercise both orders without sending a request to a provider.
+            if german { enterGuide() }
+            XCTAssertTrue(address.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            address.tap()
+            address.typeText("https://example.invalid")
+            username.tap()
+            username.typeText("viewer")
+            XCTAssertEqual(app.secureTextFields.count, 1)
+            password.tap()
+            XCTAssertFalse(app.buttons["GenerateStrongPasswordButton"].firstMatch.waitForExistence(timeout: 4))
+            password.typeText("demo\n")
+            if !german { enterGuide() }
+            XCTAssertEqual(link.value as? String, confirmation)
+            XCTAssertEqual(username.value as? String, "viewer")
+            XCTAssertTrue(app.buttons[german ? "Verbinden" : "Connect"].firstMatch.isEnabled)
+            record("Guide and existing sign-in")
+        }
+
         func testEntryScreens() throws {
             try checkEntries(german: true)
         }

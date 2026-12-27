@@ -25,4 +25,19 @@ The shared mobile controls need a phone regression check. Mac and Apple TV have 
 
 ## Native review
 
-Open pending simulator comparison. Spoken VoiceOver, a physical keyboard, hardware and an unaided viewer walkthrough are separate checks. No viewer wrong turn has been observed in this review.
+On Xcode 27.3, the iPad Pro 11-inch (M4) simulator ran the German app with English as the launch language. At `4bbee1b`, `testFirstSource` passed in 134 seconds. Both orientations retained the same three choices and the gear. Language was reachable before sign-in. The four media forms and both Live TV forms opened and returned, including after an invalid server address. The address never reached password entry. Files and Privacy both dismissed to the chooser. No pairing or sign-in was attempted. The mobile build with string extraction passed for 875 compiler keys and 136 dynamic keys.
+
+| Study | Native capture | Decision |
+| --- | --- | --- |
+| [Portrait](previews/ipad-welcome-00.png) | [German portrait](native/ipad-first-portrait.jpg) | The title and three rows fit at the standard size. Keep the system toolbar material. |
+| [Landscape](previews/ipad-welcome-25.png) | [German landscape](native/ipad-first-landscape.jpg) | Keep the image and interaction areas separate. The system crops the vector to the available height. |
+| I01 and I04 | [Media menu](native/ipad-first-menu.jpg) and [validation](native/ipad-first-error.jpg) | The menu anchors on the selected row. The real form keeps the invalid input editable. |
+| [Privacy](previews/ipad-welcome-24.png) | [First comparison](native/ipad-first-privacy-before.jpg) | The subdued opener style affected the presented sheet. Revise before completing this review. |
+
+### Privacy revision
+
+The first native pass exposed [#142](https://github.com/SebastianKater-Wegscheider/Kater/issues/142). In the unscaled simulator PNG, the most prominent dark text pixels in the paragraph and link samples were both `#8A8A8E` against white, about 3.44 to 1. Done used `#8B8B90` on `#F7F7FC`, about 3.18 to 1. These samples describe this rendering only. The adjacent Files sheet kept a dark Done button and distinct blue links.
+
+The revised FigCraft study keeps the system action colour for Privacy. Its sheet shows primary body text and distinct policy and support links. Present opened I24 and returned from each of I00, I25, I26 and I27 before changing the iPad opener. Only the first sheet is covered. No external link was followed. The phone’s inherited styling is tracked independently.
+
+Open checks include the revised native presentation, English, larger text, increased contrast, narrow iPad windows, successful loopback connection, the shared phone flow, spoken VoiceOver, hardware keyboard, physical devices and an uncoached walkthrough. No viewer wrong turn was observed.

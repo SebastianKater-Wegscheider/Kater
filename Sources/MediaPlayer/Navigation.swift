@@ -620,9 +620,6 @@ private struct MobileFirstSetup: View {
             choices
             CloudSetupButton()
             PrivacyButton(title: "Privacy")
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .frame(minHeight: 44)
         }
         .frame(maxWidth: 480)
         .padding(.horizontal, 24)

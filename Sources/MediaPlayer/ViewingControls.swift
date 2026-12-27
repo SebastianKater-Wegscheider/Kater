@@ -206,7 +206,12 @@ struct ViewingMenu: View {
             }
         } label: {
             Label("Sleep Timer", systemImage: playback.sleepAtEnd || playback.sleepDeadline != nil ? "moon.fill" : "moon")
-        }.accessibilityIdentifier("playback.sleep")
+        }
+        #if os(tvOS)
+            // The native menu otherwise exposes its title only on a child.
+            .accessibilityLabel("Sleep Timer")
+        #endif
+        .accessibilityIdentifier("playback.sleep")
         Button { panel = .settings } label: { Label("Playback Settings", systemImage: "slider.horizontal.3") }
             .accessibilityIdentifier("playback.settings")
     }

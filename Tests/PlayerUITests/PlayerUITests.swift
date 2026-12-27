@@ -887,56 +887,123 @@ final class PlayerUITests: XCTestCase {
             record("TV sidebar")
         }
 
-        /// Select on a hidden transport must reveal Pause without stopping the episode.
-        func testRemoteReveal() throws {
-            #if !targetEnvironment(simulator)
-                throw XCTSkip("Use the disposable Jellyfin fixture in Simulator.")
-            #else
-                continueAfterFailure = false
-                let remote = XCUIRemote.shared
-                let app = XCUIApplication()
-                // Run both launches on the same simulator, preserving the first session's progress.
-                for german in [true, false] {
-                    let language = german ? "de" : "en"
-                    app.launchArguments = [
-                        "--local-fixtures", "--muted", "--jellyfin-only",
-                        "-AppleLanguages", german ? "(en)" : "(de)", "-language.interface", language,
-                    ]
-                    app.launch()
-                    let play = app.buttons["featured.play"].firstMatch
-                    XCTAssertTrue(play.waitForExistence(timeout: 45))
-                    if !play.hasFocus { remote.press(.right) }
-                    XCTAssertTrue(play.wait(for: \.hasFocus, toEqual: true, timeout: 5))
-                    remote.press(.select)
-                    let toggle = app.buttons["playback.toggle"].firstMatch
-                    XCTAssertTrue(toggle.waitForExistence(timeout: 45))
-                    XCTAssertTrue(toggle.waitForNonExistence(timeout: 10))
-                    remote.press(.select)
-                    XCTAssertTrue(toggle.wait(for: \.hasFocus, toEqual: true, timeout: 5))
-
-                    // A button label alone cannot distinguish a pause from a stale label.
-                    let action = toggle.label
-                    // The generated episode is 25 minutes long. Remaining time has a minus sign.
-                    let elapsed = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[0-9]+:[0-9]{2}"))
-                    let initial = elapsed.firstMatch.label
-                    record("Revealed controls – \(language) – \(initial)")
-                    let changed = elapsed.matching(NSPredicate(format: "label != %@", initial)).firstMatch
-                    XCTAssertTrue(changed.waitForExistence(timeout: 2.5), "\(language) · \(action) · time stuck at \(initial)")
-                    let current = elapsed.firstMatch.label
-                    XCTAssertEqual(initial.compare(current, options: .numeric), .orderedAscending, "\(initial) → \(current)")
-                    XCTAssertEqual(action, "Pause", "\(language) · time advanced from \(initial) to \(current)")
-                    XCTAssertTrue(toggle.hasFocus)
-                    remote.press(.select)
-                    XCTAssertTrue(toggle.wait(for: \.label, toEqual: german ? "Abspielen" : "Play", timeout: 3))
-                    let paused = elapsed.firstMatch.label
-                    record("Paused the episode – \(language) – \(paused)")
-                    XCTAssertFalse(app.staticTexts[paused].waitForNonExistence(timeout: 1.5))
-                    remote.press(.menu)
-                    XCTAssertTrue(play.waitForExistence(timeout: 10))
-                    app.terminate()
+        #if targetEnvironment(simulator)
+        private func revealEpisode(
+            in app: XCUIApplication, german: Bool, duringFade: Bool = false
+        ) -> (XCUIElement, XCUIElement) {
+            let remote = XCUIRemote.shared
+            app.launchArguments = [
+                "--local-fixtures", "--muted", "--jellyfin-only",
+                "-AppleLanguages", german ? "(en)" : "(de)", "-language.interface", german ? "de" : "en",
+            ]
+            app.launch()
+            let play = app.buttons["featured.play"].firstMatch
+            XCTAssertTrue(play.waitForExistence(timeout: 45))
+            if !play.hasFocus { remote.press(.right) }
+            XCTAssertTrue(play.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+            remote.press(.select)
+            let toggle = app.buttons["playback.toggle"].firstMatch
+            XCTAssertTrue(toggle.waitForExistence(timeout: 45))
+            if duringFade {
+                // XCTest's normal one-second polling can miss the 180ms transition.
+                Thread.sleep(forTimeInterval: 2)
+                let deadline = ContinuousClock.now.advanced(by: .seconds(8))
+                while toggle.exists && ContinuousClock.now < deadline {
+                    Thread.sleep(forTimeInterval: 0.015)
                 }
-            #endif
+                XCTAssertFalse(toggle.exists)
+            } else {
+                XCTAssertTrue(toggle.waitForNonExistence(timeout: 10))
+            }
+            remote.press(.select)
+            XCTAssertTrue(toggle.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+            return (play, toggle)
         }
+
+        /// Select on a hidden transport must reveal Pause without stopping the episode.
+        func testRemoteReveal() {
+            continueAfterFailure = false
+            let remote = XCUIRemote.shared
+            let app = XCUIApplication()
+            // Run both launches on the same simulator, preserving the first session's progress.
+            for german in [true, false] {
+                let language = german ? "de" : "en"
+                let (play, toggle) = revealEpisode(in: app, german: german, duringFade: true)
+
+                // A button label alone cannot distinguish a pause from a stale label.
+                let action = toggle.label
+                // The generated episode is 25 minutes long. Remaining time has a minus sign.
+                let elapsed = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[0-9]+:[0-9]{2}"))
+                let initial = elapsed.firstMatch.label
+                record("Revealed controls – \(language) – \(initial)")
+                let changed = elapsed.matching(NSPredicate(format: "label != %@", initial)).firstMatch
+                XCTAssertTrue(changed.waitForExistence(timeout: 2.5), "\(language) · \(action) · time stuck at \(initial)")
+                let current = elapsed.firstMatch.label
+                XCTAssertEqual(initial.compare(current, options: .numeric), .orderedAscending, "\(initial) → \(current)")
+                XCTAssertEqual(action, "Pause", "\(language) · time advanced from \(initial) to \(current)")
+                XCTAssertTrue(toggle.hasFocus)
+                remote.press(.select)
+                XCTAssertTrue(toggle.wait(for: \.label, toEqual: german ? "Abspielen" : "Play", timeout: 3))
+                let paused = elapsed.firstMatch.label
+                record("Paused the episode – \(language) – \(paused)")
+                XCTAssertFalse(app.staticTexts[paused].waitForNonExistence(timeout: 1.5))
+                remote.press(.menu)
+                XCTAssertTrue(play.waitForExistence(timeout: 10))
+                app.terminate()
+            }
+        }
+
+        func testRemoteSleepTimer() {
+            continueAfterFailure = false
+            let remote = XCUIRemote.shared
+            let app = XCUIApplication()
+            for german in [true, false] {
+                let language = german ? "de" : "en"
+                let (_, toggle) = revealEpisode(in: app, german: german)
+                remote.press(.up)
+                let options = app.buttons["playback.options"].firstMatch
+                if !options.hasFocus { remote.press(.right) }
+                XCTAssertTrue(options.hasFocus)
+                record("More – \(language)")
+                remote.press(.select)
+                let browse = app.cells.containing(.button, identifier: "playback.browse").firstMatch
+                XCTAssertTrue(browse.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                record("Episodes – \(language)")
+                let timer = app.buttons["playback.sleep"].firstMatch
+                let row = app.cells.containing(.button, identifier: "playback.sleep").firstMatch
+                var timerFocused: Bool {
+                    if row.exists && row.hasFocus { return true }
+                    guard timer.exists else { return false }
+                    let inner = timer.otherElements.firstMatch
+                    return timer.hasFocus || (inner.exists && inner.hasFocus)
+                }
+                for _ in 0..<10 {
+                    if timerFocused { break }
+                    remote.press(.down)
+                }
+                record("Sleep Timer – \(language)")
+                XCTAssertTrue(timerFocused)
+                XCTAssertEqual(timer.label, german ? "Einschlaftimer" : "Sleep Timer")
+                remote.press(.down)
+                XCTAssertFalse(timerFocused)
+                remote.press(.up)
+                XCTAssertTrue(timerFocused)
+                remote.press(.select)
+                let end = app.descendants(matching: .any)[german ? "Ende der Folge" : "End of Episode"].firstMatch
+                XCTAssertTrue(end.waitForExistence(timeout: 5))
+                record("Choices – \(language)")
+                remote.press(.menu)
+                XCTAssertTrue(end.waitForNonExistence(timeout: 5))
+                record("Cancelled – \(language)")
+                XCTAssertTrue(timerFocused)
+                remote.press(.menu)
+                XCTAssertTrue(options.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                XCTAssertEqual(toggle.label, "Pause")
+                record("Back to More – \(language)")
+                app.terminate()
+            }
+        }
+        #endif
 
         func testRemoteEpisodes() throws {
             let app = try launch()

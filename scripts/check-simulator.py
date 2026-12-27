@@ -182,7 +182,7 @@ def main():
     listening_cases = ("testListening", "testEnglishListening")
     mobile_only = ("testGermanPreferences", "testGermanLiveControls", *library_cases, *listening_cases)
     synthetic = ("testLiveLineup", "testGermanPreferences", *listening_cases)
-    remote_library_cases = ("testRemoteLibrary", "testRemoteEpisodes", "testRemoteReveal")
+    remote_library_cases = ("testRemoteLibrary", "testRemoteEpisodes", "testRemoteReveal", "testRemoteSleepTimer")
     remote_cases = ("testRemoteGuide", *remote_library_cases)
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
                                            *remote_cases, "testWelcome", "testQuickConnect", "testEpisode", *mobile_only])

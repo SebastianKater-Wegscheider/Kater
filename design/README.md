@@ -10,7 +10,7 @@ See [taking media on a trip](DOWNLOADS.md) for downloaded playback and source av
 
 See the [optional iCloud sync proposal](ICLOUD-SYNC.md) for a new device, an existing profile and recovery after an interruption.
 
-See [Apple TV playback controls](TV-TRANSPORT.md) for the remote walkthrough and comparison.
+See [Apple TV playback controls](TV-TRANSPORT.md) for the remote walkthrough and comparison, including the [Sleep Timer accessibility review](TV-TRANSPORT.md#sleep-timer-in-more).
 
 See [steady episode controls on iPhone and iPad](MOBILE-EPISODE-BUTTONS.md) for the skip button transitions and [iPhone volume alignment](MOBILE-EPISODE-BUTTONS.md#iphone-volume-alignment) for the speaker and slider comparison.
 

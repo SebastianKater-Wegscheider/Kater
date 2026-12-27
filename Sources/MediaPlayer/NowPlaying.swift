@@ -189,6 +189,9 @@ struct NowPlaying: View {
                         // Select reveals controls without also pausing the AVKit surface.
                         Color.clear.contentShape(Rectangle()).focusable()
                             .focusEffectDisabled()
+                            .focused($pictureFocused)
+                            .onAppear { pictureFocused = true }
+                            .transition(.identity)
                             .onTapGesture { showControls() }
                             .accessibilityLabel("Show Controls")
                             .accessibilityIdentifier("playback.picture")

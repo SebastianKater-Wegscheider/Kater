@@ -650,6 +650,13 @@ struct NowPlaying: View {
     #if os(tvOS)
         private func moveVideo(_ direction: MoveCommandDirection) {
             guard !timing, !videoPanelOpen else { return }
+            // Neither upper button sits directly above the centred transport.
+            if direction == .down, videoFocus == .tracks || videoFocus == .more,
+                playback.paused, playback.ready, !voiceOver
+            {
+                videoFocus = .toggle
+                return
+            }
             if remoteCanStep, direction == .up || direction == .down {
                 quickChange = true
                 playback.step(forward: direction == .down, in: library)

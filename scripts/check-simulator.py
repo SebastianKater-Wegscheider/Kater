@@ -182,7 +182,9 @@ def main():
     listening_cases = ("testListening", "testEnglishListening")
     mobile_only = ("testGermanPreferences", "testGermanLiveControls", *library_cases, *listening_cases)
     synthetic = ("testLiveLineup", "testGermanPreferences", *listening_cases)
-    remote_library_cases = ("testRemoteLibrary", "testRemoteEpisodes", "testRemoteReveal", "testRemoteSleepTimer")
+    remote_transport_cases = ("testRemoteReveal", "testRemoteSleepTimer", "testRemoteTrackReturn",
+                              "testRemoteSubtitleShortcut")
+    remote_library_cases = ("testRemoteLibrary", "testRemoteEpisodes", *remote_transport_cases)
     remote_cases = ("testRemoteGuide", *remote_library_cases)
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
                                            *remote_cases, "testWelcome", "testQuickConnect", "testEpisode", *mobile_only])
@@ -319,8 +321,11 @@ def main():
             selection = [f"-only-testing:{tests}/AudiobookUITests/{args.only}"]
         elif args.only:
             selection = [f"-only-testing:{tests}/PlayerUITests/{args.only}"]
+        elif platform == "iOS":
+            selection = [f"-skip-testing:{tests}/AudiobookUITests"]
         else:
-            selection = [f"-skip-testing:{tests}/AudiobookUITests"] if platform == "iOS" else []
+            # The transport checks need a specific resumable episode and change its saved progress.
+            selection = [f"-skip-testing:{tests}/PlayerUITests/{case}" for case in remote_transport_cases]
         logrun(folder / "test.log", "xcodebuild", "test-without-building", "-xctestrun", runfile,
                "-destination", f"id={device}", "-resultBundlePath", result,
                "-parallel-testing-enabled", "NO", *selection, timeout=900)

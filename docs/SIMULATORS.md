@@ -84,12 +84,20 @@ python3 scripts/check-simulator.py phone --only testGermanLiveControls
 python3 scripts/check-simulator.py tv --only testRemoteGuide
 python3 scripts/check-simulator.py tv --only testRemoteReveal
 python3 scripts/check-simulator.py tv --only testRemoteSleepTimer
+python3 scripts/check-simulator.py tv --only testRemoteTrackReturn
+python3 scripts/check-simulator.py tv --only testRemoteSubtitleShortcut
 python3 scripts/check-simulator.py tv --only testRemoteEpisodes
 ```
 
-The reveal check launches Kater twice on the same disposable Apple TV simulator, first in German and then in English, with the opposite system language each time. Use one resumable episode in the local Jellyfin fixture. After the controls fade, Select should focus Pause while the elapsed time continues to advance. A second Select should pause playback. The check returns to Home before relaunching.
+Run the four transport checks individually with `--only`. They need one resumable episode in the local Jellyfin fixture and update its saved progress. The default TV run skips them.
+
+The reveal check launches Kater twice on the same disposable Apple TV simulator, first in German and then in English, with the opposite system language each time. After the controls fade, Select should focus Pause while the elapsed time continues to advance. A second Select should pause playback. The check returns to Home before relaunching.
 
 The Sleep Timer check uses the same episode and language pair. It opens More and checks that the button itself has the localised title. Opening the timer and pressing Back twice should return focus to the timer and then to More. The test reads the accessibility hierarchy. Spoken VoiceOver output needs separate review.
+
+The track return check uses a resumable 25-minute episode with two AAC tracks and one subtitle. It pauses with Select and opens Audio & Subtitles. Check Back, changing audio, switching between the subtitle and Off in both directions, and Back again. Down should focus Play without moving the clock. Select should resume the episode. The test reopens the menu to check the selections in both languages.
+
+The subtitle shortcut check uses the same episode. Change subtitles in More, press Back and move Down to Play. Reopen More to verify the choice and restore the original setting. Back and Down should focus Play again without moving the clock. Select should resume.
 
 On Mac, `scripts/check-scale.sh` generates 10,000 channels and a day of hourly listings. It measures parsing, indexing and lookup without fetching streams. `python3 scripts/check-guide.py` drives the actual offscreen Mac guide, checks wraparound, filters and encrypted favourites, and simulates a failed schedule refresh. `scripts/check-tracks.sh` measures decoded tones in two audio streams against the local Jellyfin fixture.
 

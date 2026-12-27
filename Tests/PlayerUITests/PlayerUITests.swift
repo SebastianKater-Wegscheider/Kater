@@ -1140,13 +1140,13 @@ final class PlayerUITests: XCTestCase {
             let playback = german ? "Wiedergabe" : "Playback"
             let services = german ? "Dienste und Datenschutz" : "Services & Privacy"
 
-            func reveal(_ element: XCUIElement) {
+            func reveal(_ element: XCUIElement, forTap: Bool = true) {
                 // Large Dynamic Type can put the next row beyond the loaded cells in a Form.
                 for _ in 0..<6 {
-                    if element.exists && element.isHittable { return }
+                    if element.exists && (!forTap || element.isHittable) { return }
                     if element.exists && element.frame.midY < app.frame.midY { app.swipeDown() } else { app.swipeUp() }
                 }
-                XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: 5))
+                XCTAssertTrue(element.wait(for: forTap ? \.isHittable : \.exists, toEqual: true, timeout: 5))
             }
             func open(_ title: String, from link: String? = nil) {
                 let name = link ?? title
@@ -1185,7 +1185,7 @@ final class PlayerUITests: XCTestCase {
             back(editor, to: profiles)
             open(editor, from: german ? "Profil erstellen" : "Create Profile")
             let save = app.buttons[german ? "Profil sichern" : "Save Profile"].firstMatch
-            XCTAssertTrue(save.waitForExistence(timeout: 10))
+            reveal(save, forTap: false)
             XCTAssertFalse(save.isEnabled)
             back(editor, to: profiles)
             XCTAssertTrue(main.isSelected)
@@ -1202,11 +1202,11 @@ final class PlayerUITests: XCTestCase {
             back(playback, to: sources)
             let language = german ? "Sprache" : "Language"
             open(language)
-            XCTAssertTrue(app.switches["language.originals"].firstMatch.waitForExistence(timeout: 10))
+            reveal(app.switches["language.originals"].firstMatch, forTap: false)
             back(language, to: sources)
             let home = german ? "Startseite und Suche" : "Home & Search"
             open(home)
-            XCTAssertTrue(app.switches["settings.hideSpoilers"].firstMatch.waitForExistence(timeout: 10))
+            reveal(app.switches["settings.hideSpoilers"].firstMatch, forTap: false)
             back(home, to: sources)
 
             open(services)

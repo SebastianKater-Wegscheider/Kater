@@ -148,8 +148,13 @@ final class PlayerUITests: XCTestCase {
             let title = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Mozilla Public License Version 2.0")).firstMatch
             XCTAssertTrue(title.waitForExistence(timeout: 8))
             record("Source licence")
-            app.navigationBars.buttons.firstMatch.tap()
-            XCTAssertTrue(license.waitForExistence(timeout: 6))
+            // The first button across all navigation bars can be the gear behind the sheet.
+            let document = app.navigationBars["Kater · MPL 2.0"].firstMatch
+            let back = document.buttons.firstMatch
+            XCTAssertTrue(back.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            back.tap()
+            XCTAssertTrue(document.waitForNonExistence(timeout: 8))
+            XCTAssertTrue(license.wait(for: \.isHittable, toEqual: true, timeout: 8))
         }
 
         func testScrubControls() throws {

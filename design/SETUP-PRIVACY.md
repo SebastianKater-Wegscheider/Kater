@@ -24,14 +24,21 @@ The iPad chooser is covered in [#118](https://github.com/SebastianKater-Wegschei
 
 On a fresh iPhone 17 Pro simulator running iOS 27.3, the [German setup sheet before the change](native/privacy-setup-before.png) used the same subdued colour for both links and reading text. The smaller size also carried into the sheet. The initial check opened the bundled Kater licence, then failed its return assertion because the test addressed the setup gear behind the sheet. That run supplies starting images only.
 
-The phone change removes the footnote font, plain button style and secondary foreground from the Privacy presenter. It keeps the 44-point target, bottom spacing, sheet contents and navigation. Repeat from setup and Services in English with a German system language, then in German with an English system language.
+The [revised footer](native/privacy-setup-footer.png) removes the footnote font, plain button style and secondary foreground from the Privacy presenter. It keeps the 44-point target, bottom spacing, sheet contents and navigation. The [German sheet](native/privacy-setup-after.png) now wraps the first paragraph across six lines instead of five. Both links are visibly distinct in [English](native/privacy-setup-english.png) and German.
 
-| Sample | German setup before |
-| --- | --- |
-| First paragraph | `#8A8A8E` on white, 3.44∶1 |
-| Policy link | `#8A8A8E` on white, 3.44∶1 |
-| Done | `#909094` on `#F8F7FC`, 2.98∶1 |
+| Sample | German setup before | German and English setup after |
+| --- | --- | --- |
+| First paragraph | `#8A8A8E` on white, 3.44∶1 | Black on white, 21.00∶1 |
+| Policy link | `#8A8A8E` on white, 3.44∶1 | `#0088FF` on white, 3.52∶1 |
+| Done | `#909094` on `#F8F7FC`, 2.98∶1 | Black on `#F8F7FC`, 19.70∶1 |
 
-These are screenshot samples. Compare the most common background and the darkest repeated ink colour within each text region using linear sRGB relative luminance. Ignore colours occurring fewer than nine times. Sample the full-resolution image before resizing. At a reference width of 360, the original rectangles (left, top, right, bottom) were (30, 313, 332, 402), (30, 177, 200, 202) and (22, 78, 68, 101).
+These are screenshot samples. Compare the most common background and the darkest repeated ink colour within each text region using linear sRGB relative luminance. Ignore colours occurring fewer than nine times. Sample the full-resolution image before resizing. At a reference width of 360, the rectangles (left, top, right, bottom) were (30, 313, 332, 402), (30, 177, 200, 202) and (22, 78, 68, 101). The system blue on white still falls below 4.5∶1.
 
-Both post-change routes, larger text, dark appearance, spoken VoiceOver, hardware and an uncoached walkthrough remain unverified.
+### Simulator results
+
+The local `MobileUITests.SetupPrivacyUITests` probe ran on a fresh iPhone 17 Pro simulator with iOS 27.3. The app built with localization extraction enabled and the catalogue check passed for 879 compiler keys.
+
+- `testOfflineCredits` passed using the corrected iOS method from [#159](https://github.com/SebastianKater-Wegscheider/Kater/issues/159) and the revised footer together. It opened the bundled Kater licence in the German interface and returned to the scrolled credits.
+- `testSetupPrivacy` opened the sheet with English selected over German, read the licence, returned to the same section and dismissed to setup. It reached Services & Privacy, then failed to find a tappable opener. Both routes use the same accessibility identifier. The run did not verify the Services sheet, its return or German selected over English.
+
+Larger text, increased contrast, dark appearance, spoken VoiceOver, reduced motion, hardware and an uncoached walkthrough remain open on iPhone. The checks never followed either online link.

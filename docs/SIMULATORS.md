@@ -83,10 +83,15 @@ python3 scripts/check-simulator.py phone --only testGlassPlayer
 python3 scripts/check-simulator.py phone --only testGermanLiveControls
 python3 scripts/check-simulator.py tv --only testRemoteGuide
 python3 scripts/check-simulator.py tv --only testRemoteEpisodeRecovery
+python3 scripts/check-simulator.py tv --only testRemoteSeason
 python3 scripts/check-simulator.py tv --only testRemoteEpisodes
 ```
 
-The recovery check starts from a single resumable S1 E1 in the generated Jellyfin library. A simulator-only flag makes the initial attempt to switch to S1 E2 fail. Back should restore S1 E1 and its focus in the episode list. On the second attempt, Try Again should open the actual S1 E2 fixture and focus that episode when the list reopens.
+Run the recovery and season checks individually with `--only`. Before each run, make S1 E1 the single resumable episode in the generated Jellyfin library. The default TV suite leaves these checks out because they depend on that watch history.
+
+The recovery check uses a simulator-only flag to make the initial attempt to switch to S1 E2 fail. Back should restore S1 E1 and its focus in the episode list. On the second attempt, Try Again should open the actual S1 E2 fixture and focus that episode when the list reopens.
+
+For the season check, also mark S1 E2 and S2 E1 watched in the generated series. Inspect Season 2, press Back to stay on Season 1, reopen the choices and select Season 2. Returning to Season 1 should put focus back on the playing episode. Only that episode should report selection. The button should name the selected season in the app language.
 
 On Mac, `scripts/check-scale.sh` generates 10,000 channels and a day of hourly listings. It measures parsing, indexing and lookup without fetching streams. `python3 scripts/check-guide.py` drives the actual offscreen Mac guide, checks wraparound, filters and encrypted favourites, and simulates a failed schedule refresh. `scripts/check-tracks.sh` measures decoded tones in two audio streams against the local Jellyfin fixture.
 

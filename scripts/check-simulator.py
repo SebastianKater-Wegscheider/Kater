@@ -182,7 +182,8 @@ def main():
     listening_cases = ("testListening", "testEnglishListening")
     mobile_only = ("testGermanPreferences", "testGermanLiveControls", *library_cases, *listening_cases)
     synthetic = ("testLiveLineup", "testGermanPreferences", *listening_cases)
-    remote_library_cases = ("testRemoteLibrary", "testRemoteEpisodes", "testRemoteEpisodeRecovery")
+    remote_sidebar_cases = ("testRemoteEpisodeRecovery", "testRemoteSeason")
+    remote_library_cases = ("testRemoteLibrary", "testRemoteEpisodes", *remote_sidebar_cases)
     remote_cases = ("testRemoteGuide", *remote_library_cases)
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
                                            *remote_cases, "testWelcome", "testQuickConnect", "testEpisode", *mobile_only])
@@ -319,8 +320,11 @@ def main():
             selection = [f"-only-testing:{tests}/AudiobookUITests/{args.only}"]
         elif args.only:
             selection = [f"-only-testing:{tests}/PlayerUITests/{args.only}"]
+        elif platform == "iOS":
+            selection = [f"-skip-testing:{tests}/AudiobookUITests"]
         else:
-            selection = [f"-skip-testing:{tests}/AudiobookUITests"] if platform == "iOS" else []
+            # The sidebar checks require a specific resumable episode and change its watch history.
+            selection = [f"-skip-testing:{tests}/PlayerUITests/{case}" for case in remote_sidebar_cases]
         logrun(folder / "test.log", "xcodebuild", "test-without-building", "-xctestrun", runfile,
                "-destination", f"id={device}", "-resultBundlePath", result,
                "-parallel-testing-enabled", "NO", *selection, timeout=900)

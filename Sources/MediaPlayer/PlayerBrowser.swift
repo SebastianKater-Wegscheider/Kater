@@ -53,7 +53,9 @@ import SwiftUI
                             }
                         } label: {
                             Label(locale.season(selected), systemImage: "chevron.down")
-                        }.accessibilityIdentifier("switch.season")
+                        }
+                        .accessibilityLabel(Text(verbatim: locale.season(selected)))
+                        .accessibilityIdentifier("switch.season")
                     } else {
                         Text(verbatim: locale.season(selected)).font(.callout).foregroundStyle(.secondary)
                     }
@@ -94,12 +96,16 @@ import SwiftUI
                                         }
                                     }.frame(maxWidth: .infinity, alignment: .leading)
                                     if current { Image(systemName: "speaker.wave.2.fill") }
-                                    else if episode.played == true { Image(systemName: "checkmark.circle.fill") }
+                                    else if episode.played == true {
+                                        // A checkmark would also mark this button as selected.
+                                        Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
+                                    }
                                 }
                             }
                             .buttonStyle(TVRowStyle(inset: 20))
                             .focused($focused, equals: episode.id)
                             .accessibilityAddTraits(current ? .isSelected : [])
+                            .accessibilityValue("Watched", isEnabled: !current && episode.played == true)
                             .accessibilityIdentifier("switch." + (episode.episode ?? episode.itemID))
                             .contextMenu { if !current { QueueActions(film: episode) } }
                             .id(episode.id)

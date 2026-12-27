@@ -1,5 +1,6 @@
 """Build and run Kater UI tests on one isolated, disposable Apple simulator."""
 import argparse
+from contextlib import nullcontext
 import json
 import os
 import re
@@ -12,12 +13,13 @@ import time
 from urllib.request import urlopen
 import uuid
 
+from direct_play import direct_play_fixture
 from simulators import destination, output, sim
 
 
-def logrun(log, *args, timeout=600):
+def logrun(log, *args, timeout=600, env=None):
     with open(log, "w") as stream:
-        result = subprocess.run(args, stdout=stream, stderr=subprocess.STDOUT, timeout=timeout)
+        result = subprocess.run(args, stdout=stream, stderr=subprocess.STDOUT, timeout=timeout, env=env)
     if result.returncode:
         raise SystemExit(f"Command failed with exit {result.returncode}. See {log}")
 
@@ -184,7 +186,7 @@ def main():
     synthetic = ("testLiveLineup", "testGermanPreferences", *listening_cases)
     remote_sidebar_cases = ("testRemoteEpisodeRecovery", "testRemoteSeason")
     remote_library_cases = ("testRemoteLibrary", "testRemoteEpisodes", *remote_sidebar_cases)
-    remote_cases = ("testRemoteGuide", *remote_library_cases)
+    remote_cases = ("testRemoteGuide", "testRemoteDirectPlay", *remote_library_cases)
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
                                            *remote_cases, "testWelcome", "testQuickConnect", "testEpisode", *mobile_only])
     parser.add_argument("--playback", choices=["origin", "resume"], help="Drive the real player from inside the simulator.")
@@ -196,6 +198,9 @@ def main():
     parser.add_argument("--boot-timeout", type=int, default=300, help="Maximum seconds to wait for Simulator to boot.")
     parser.add_argument("--settle", type=int, default=0, help="Seconds to wait for first-boot migrations after boot.")
     args = parser.parse_args()
+    direct = args.only == "testRemoteDirectPlay"
+    if direct and (args.device != "tv" or args.playback):
+        parser.error("Use a fresh TV simulator with the direct playback fixture alone.")
     if args.only == "testPortraitChannels" and args.device != "phone":
         parser.error("The portrait channel list requires an iPhone.")
     if args.only in listening_cases and (args.device == "tv" or args.playback):
@@ -231,7 +236,11 @@ def main():
     base.mkdir(parents=True, exist_ok=True)
     derived = base / "Derived"
     folder = Path(tempfile.mkdtemp(prefix=args.device + "-", dir=base))
-    password = root / ".local/jf/test-password"
+    if direct:
+        password = folder / "test-password"
+        password.write_text("synthetic")
+    else:
+        password = root / ".local/jf/test-password"
     print("Test results", folder, flush=True)
     if (args.playback or args.only in (None, "testEpisode", *remote_library_cases, *library_cases)) and not password.is_file():
         raise SystemExit("Set up the isolated Jellyfin fixture before testing an episode.")
@@ -325,9 +334,14 @@ def main():
         else:
             # The sidebar checks require a specific resumable episode and change its watch history.
             selection = [f"-skip-testing:{tests}/PlayerUITests/{case}" for case in remote_sidebar_cases]
-        logrun(folder / "test.log", "xcodebuild", "test-without-building", "-xctestrun", runfile,
-               "-destination", f"id={device}", "-resultBundlePath", result,
-               "-parallel-testing-enabled", "NO", *selection, timeout=900)
+        with direct_play_fixture(folder) if direct else nullcontext() as env:
+            logrun(folder / "test.log", "xcodebuild", "test-without-building", "-xctestrun", runfile,
+                   "-destination", f"id={device}", "-resultBundlePath", result,
+                   "-parallel-testing-enabled", "NO", *selection, timeout=900, env=env)
+        if direct:
+            # XCTest may have moved the container on reinstall.
+            container = Path(sim("get_app_container", device, "cloud.kater.player", "data"))
+            frames = container / "Library/Caches/local-fixture-frames"
         print("UI checks passed on", model["name"], flush=True)
         if failure is not None:
             raise failure
@@ -341,6 +355,12 @@ def main():
         if result.exists():
             subprocess.run(["xcrun", "xcresulttool", "export", "attachments", "--path", result,
                             "--output-path", folder / "shots", "--filter", "*.png"], stdout=subprocess.DEVNULL)
+    if direct:
+        pictures = list((folder / "shots").glob("*.png"))
+        if len(pictures) != 1:
+            raise SystemExit("Expected one Direct Play screenshot.")
+        subprocess.run(["xcrun", "swift", "scripts/check-picture.swift", pictures[0]], check=True)
+        print("Verified the MKV colour bars after retry.", flush=True)
 
 
 if __name__ == "__main__":

@@ -182,10 +182,13 @@ def main():
                      "testNextEpisode", "testWatchlist", "testBrowsePlayer", "testSchedule", "testSampleGuide",
                      "testDiscovery", "testGlassPlayer", "testHeroNavigation")
     listening_cases = ("testListening", "testEnglishListening")
+    tv_navigation = ("testFirstConnectionChoices", "testRemoteHomeSettings", "testRemoteEnglishSettings",
+                     "testRemoteGermanLineup")
     mobile_only = ("testGermanPreferences", "testGermanLiveControls", *library_cases, *listening_cases)
     synthetic = ("testLiveLineup", "testGermanPreferences", *listening_cases)
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
                                            "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes", "testRemoteDirectPlay",
+                                           *tv_navigation,
                                            "testWelcome", "testQuickConnect", "testEpisode", *mobile_only])
     parser.add_argument("--playback", choices=["origin", "resume"], help="Drive the real player from inside the simulator.")
     parser.add_argument("--ui", action="store_true", help="Follow a playback check with the UI suite on the same simulator.")
@@ -199,6 +202,8 @@ def main():
     direct = args.only == "testRemoteDirectPlay"
     if direct and (args.device != "tv" or args.playback):
         parser.error("Use a fresh TV simulator with the direct playback fixture alone.")
+    if args.only in tv_navigation and (args.device != "tv" or args.playback):
+        parser.error("Run this navigation check alone on a fresh TV simulator.")
     if args.only == "testPortraitChannels" and args.device != "phone":
         parser.error("The portrait channel list requires an iPhone.")
     if args.only in listening_cases and (args.device == "tv" or args.playback):
@@ -290,7 +295,7 @@ def main():
             check.unlink()
             print("In-place build 35 upgrade retained Application Support", flush=True)
         frames = container / "Library/Caches/local-fixture-frames"
-        if password.is_file() and args.only not in synthetic:
+        if args.only not in tv_navigation and args.only not in synthetic and password.is_file():
             marker = container / "Library/Caches/local-fixture-password"
             marker.parent.mkdir(parents=True, exist_ok=True)
             with marker.open("xb") as dest, password.open("rb") as source:

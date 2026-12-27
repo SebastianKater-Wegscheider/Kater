@@ -29,7 +29,11 @@ On an iPhone 17 Pro simulator with iOS 27.3, the synthetic lineup supplied 60 gr
 
 | Route | Before refresh | After refresh, no input |
 | --- | --- | --- |
-| German Search on an English system, after Mehr anzeigen | [Field 31 at 00:01](native/search-clock-field-start.png) | [Back to Field 1 at 00:02](native/search-clock-field-reset.png) |
-| English Live TV on a German system, This group | [Field 40 at 00:03](native/search-clock-live-start.png) | [Back to Field 1 at 00:04](native/search-clock-live-reset.png) |
+| German Search with English launch language, after Mehr anzeigen | [Field 31 at 00:01](native/search-clock-field-start.png) | [Back to Field 1 at 00:02](native/search-clock-field-reset.png) |
+| English Live TV with German launch language, This group | [Field 40 at 00:03](native/search-clock-live-start.png) | [Back to Field 1 at 00:04](native/search-clock-live-reset.png) |
 
-The revised native checks are pending. Keep the review open for the iPad, Mac and Apple TV journeys, a programme transition in the running app, return from playback, larger text, contrast, reduced motion, keyboard navigation, spoken VoiceOver and hardware focus. The separate Guide views use their own searches.
+The revised iPhone 17 Pro simulator run used the same lineup on iOS 27.3. The app language and the AppleLanguages launch argument differed in both tests. The German Search test passed. [Field 31](native/search-clock-field-kept.jpg) stayed in place from 00:40 to 00:41, with 66.2 seconds between captures. In English Live TV, [Field 40](native/search-clock-live-kept.jpg) stayed in place from 00:41 to 00:42, with 66.1 seconds between captures. Both rows remained tappable with the original query. A separate Swift check verified that a programme-only match expires at its end time while a station matching by name stays in the results.
+
+The Live TV test failed on return. Selecting All channels moved to the first match as intended. Closing search restored the original group and hid the query, but Field 1 was no longer reachable without scrolling. The final accessibility hierarchy showed the group near its end with Field 35 at the top of the list. Keep the return assertion and check how the saved group position interacts with search scrolling.
+
+The iPad, Mac and Apple TV journeys, a programme transition in the running app, cancellation and return after playback changes the ranking of visited stations remain open. Larger text, contrast, reduced motion, keyboard navigation, spoken VoiceOver and hardware focus are unverified. The separate Guide views use their own searches.

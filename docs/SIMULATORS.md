@@ -126,7 +126,9 @@ python3 scripts/check-simulator.py tv --only testRemoteDirectPlay
 python3 scripts/check-simulator.py tv --only testRemoteGermanDirectPlay
 ```
 
-First, press Back immediately after Resume while a simulated delay holds the start before network access. The test relaunches without that delay. Decoder selection stays on Automatic and Direct Play is required to prevent fallback to HLS. The server sends only the first 128 bytes of each range. Use Back, then Select on the focused Cancel during the next opening. All three cancellations must keep Kater in the foreground with Resume focused. See the [remote focus walkthrough](../design/TV-OPENING.md).
+Wait for the first-boot Control Center hint to clear from Home. Press Back immediately after Resume while a simulated delay holds the start before network access. Repeat and hold Back for a quarter of a second to cover the transition as Cancel appears.
+
+The test relaunches without the simulated delay. Decoder selection stays on Automatic and Direct Play is required to prevent fallback to HLS. The server sends only the first 128 bytes of each range. Press Up and check that Cancel keeps focus. Use Back, then repeat with Select. All four cancellations must keep Kater in the foreground with Resume focused. See the [remote focus walkthrough](../design/TV-OPENING.md).
 
 Let the next attempt time out. The test confirms **MPV** and **Direct play** in the Playback Report, then selects **Try Again**. On retry it checks the two-second resume position, subtitle, visible colour bars and advancing playback time, then returns to Home. The server must see range requests for every network attempt, no playback reports before the retry and one Direct Play start and stop for the retry.
 

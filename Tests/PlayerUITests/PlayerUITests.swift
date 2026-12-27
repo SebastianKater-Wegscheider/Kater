@@ -835,8 +835,16 @@ final class PlayerUITests: XCTestCase {
                 // Cancel before the indicator appears. Keep this input independent
                 // of how quickly the first HTTP request reaches the fixture.
                 launch(slow: true)
+                // A fresh tvOS simulator can put a Control Center hint over Home.
+                // Let it clear before sending Select and Back in quick succession.
+                Thread.sleep(forTimeInterval: 5)
                 remote.press(.select)
                 remote.press(.menu)
+                checkReturn()
+                // Back can also begin during the delay and end as Cancel
+                // becomes visible. A focus handoff here used to lose Back.
+                remote.press(.select)
+                remote.press(.menu, forDuration: 0.25)
                 checkReturn()
                 app.terminate()
 
@@ -848,6 +856,8 @@ final class PlayerUITests: XCTestCase {
                     let name = german ? "Abbrechen" : "Cancel"
                     XCTAssertEqual(cancel.label, name)
                     XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == %@", name)).count, 1)
+                    remote.press(.up)
+                    XCTAssertTrue(cancel.wait(for: \.hasFocus, toEqual: true, timeout: 3))
                     remote.press(button)
                     checkReturn()
                 }

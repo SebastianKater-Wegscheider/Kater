@@ -815,15 +815,14 @@ private struct OpeningIndicator: View {
     var body: some View {
         ZStack {
             #if os(tvOS)
-                // The library has already given up focus. Keep Back in Kater
-                // during the delay without showing a button on quick starts.
-                if !visible {
-                    Color.clear.contentShape(Rectangle()).focusable()
-                        .focusEffectDisabled()
-                        .focused($waiting)
-                        .onAppear { waiting = true }
-                        .accessibilityHidden(true)
-                }
+                // Keep the waiting target mounted while Cancel takes focus.
+                // Removing it can lose a Back press that spans the transition.
+                Color.clear.contentShape(Rectangle())
+                    .focusable(!cancelFocused)
+                    .focusEffectDisabled()
+                    .focused($waiting)
+                    .onAppear { waiting = true }
+                    .accessibilityHidden(true)
             #endif
             if visible {
                 HStack(spacing: 14) {

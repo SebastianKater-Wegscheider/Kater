@@ -1,0 +1,35 @@
+# Keeping a search in view as the guide changes
+
+A viewer has found a channel after expanding Search or scrolling through a Live TV group. A new programme starts while they read the results. The station, the query and the visible portion of the list should stay in place. A hit based solely on a finished programme should disappear. Opening a channel and going back should return to that result. Closing Live TV search should restore the original group.
+
+## Starting points
+
+The editable study is `design/Search Continuity.figcraft`. It uses original editable shapes and fictional listings. The local Apple kit files were absent. The native controls, material, text sizes and keyboard remain the reference for appearance. The [preview restrictions](previews/README.md) apply. CarPlay and the compact legacy interface use separate views.
+
+| Platform | Search EN / DE | Live TV EN / DE | Example |
+| --- | --- | --- | --- |
+| iPhone | S000 / S022 | S012 / S034 | [Expanded search](previews/search-clock-field-before.png) → [new programme](previews/search-clock-field-after.png) and [scoped list](previews/search-clock-live-before.png) → [same row](previews/search-clock-live-after.png) |
+| iPad | S044 / S066 | S056 / S078 | [Group and list](previews/search-clock-pad.png) |
+| Mac | S088 / S110 | S100 / S122 | [Search with sidebar](previews/search-clock-mac.png) |
+| Apple TV | S132 / S154 | S144 / S166 | [Focused channel](previews/search-clock-tv.png) |
+
+In Search, tap the field for “Field”, advance through loading to the bottom of the first page, then choose Show More. Advance the clock from 10:59 to 11:00. Field 31 HD should remain in the same place while Match Day gives way to Extra Time. Open that row, cancel during opening or follow the unavailable-source, Retry and Back links. Change the scope or query to check that a deliberate edit starts a new search. Restore the query after an empty result.
+
+In Live TV, choose Find a channel, enter “Field”, select This group and advance from the fourth row to the end of the group. Advance the clock and check Field 40 HD, then open the row and try Retry and Back. Test All channels and close the search. From either query entry, the Match Day shortcut models a search by programme. Advance through its [end time](previews/search-clock-ended.png) and change the query to recover. The clock, shortcut, loading and scroll links compress time and input for review. They add no controls to Kater.
+
+## Decision before implementation
+
+The linked review ran in FigCraft Present mode on 28 December 2026. All 312 links were exercised across 176 frames, with 456 transitions including repeated return paths. On the four platform layouts in both languages the selected row kept its position through the time change, Retry and Back. Empty results still led back to the query. The Apple TV frames show intended focus. This was an automated walkthrough without a viewer.
+
+The original study covered channels that remained valid. A second pass added a programme-only hit ending at the boundary, so keeping a station in view would not require freezing the schedule. Keep the existing native list and station identifiers mounted during a clock refresh. Refresh programme matches without clearing the results, showing the input spinner, moving focus to the first row or resetting Show More. A changed term, scope, source or index still starts a new lookup. Discard cancelled work before publishing results. The separate Guide screens are outside this review.
+
+## Native comparison
+
+On an iPhone 17 Pro simulator with iOS 27.3, the synthetic lineup supplied 60 groups of 40 stations. Both timed checks failed before the change. The query stayed “Field” in both.
+
+| Route | Before refresh | After refresh, no input |
+| --- | --- | --- |
+| German Search on an English system, after Mehr anzeigen | [Field 31 at 00:01](native/search-clock-field-start.png) | [Back to Field 1 at 00:02](native/search-clock-field-reset.png) |
+| English Live TV on a German system, This group | [Field 40 at 00:03](native/search-clock-live-start.png) | [Back to Field 1 at 00:04](native/search-clock-live-reset.png) |
+
+The revised native checks are pending. Keep the review open for the iPad, Mac and Apple TV journeys, a programme transition in the running app, return from playback, larger text, contrast, reduced motion, keyboard navigation, spoken VoiceOver and hardware focus. The separate Guide views use their own searches.

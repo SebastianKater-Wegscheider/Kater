@@ -73,6 +73,13 @@ python3 scripts/check-simulator.py pad --only testLiveLineup
 python3 scripts/check-simulator.py tv --only testLiveLineup
 ```
 
+Run the [timed search checks](../design/SEARCH-CONTINUITY.md) on a fresh phone or pad. Each waits 65 seconds for two guide clock samples. The regular suite skips these waits. Both cases use the synthetic lineup with no server. One expands German Search on an English system. The other checks a group in English Live TV on a German system, then closes the search.
+
+```sh
+python3 scripts/check-simulator.py phone --only testExpandedSearchAcrossGuideMinute
+python3 scripts/check-simulator.py phone --only testLiveSearchAcrossGuideMinute
+```
+
 ## Discovery, playback and scale
 
 Start the local Jellyfin and IPTV fixtures described above. Seed the episode via the origin playback check before the track and episode UI tests. Each simulator run creates and removes its own device.

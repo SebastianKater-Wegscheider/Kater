@@ -48,6 +48,8 @@ See [opening Kater](STARTUP.md) for the launch animation and handoff to the libr
 
 See [library matches before Live TV](SEARCH-ORDER.md) for the order of mixed search results.
 
+See [keeping a search in view](SEARCH-CONTINUITY.md) for expanded results and Live TV groups when the guide changes.
+
 See [switching tabs on iPhone and iPad](IOS-ENTRY.md) for the shared layout of Home, Library and Live TV.
 
 See [the Apple TV review](TV-43.md) for the Home Screen, focus and viewing distance.

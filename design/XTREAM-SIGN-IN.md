@@ -36,6 +36,12 @@ Open the editable local `design/Xtream input.figcraft`. The two flows start at *
 
 Only the iOS Xtream Codes guide field moves. The native Back action returns to the form. It makes no provider request. A checkmark confirms a supplied address without revealing any part of it or promising successful validation.
 
+## Clearing a pasted address
+
+The form treated a space left in the guide field as a supplied address. A local account check showed that spaces, a tab with a newline and a nonbreaking space each caused an invalid address error on save. Trimming these inputs produced the same provider default as an empty field. A padded valid address still worked and malformed text still failed.
+
+The iPhone and iPad recheck in Present passed 26 transitions across 22 frames each. Use the existing empty state when only whitespace remains. **02 → 22 → 02** and **03 → 04 → 03** leave the guide unset before and after password entry. **14 → 15 → 16 → 17 → 18 → 19 → 21** removes a saved guide and saves the connection. In each case the sign-in form should show no checkmark, announce no confirmation and use the provider guide on submission. Keep the text editable while entering it.
+
 ## Native comparison
 
 On iPhone 17 Pro with iOS 27.3, the app used English with a German system launch language. The scripted check entered a fictional username and password without a Generate Strong Password action. It then opened the optional guide and entered a secure address. The simulator offered to save the sign-in when the guide opened. The test declined this system-owned offer. Kater does not control password manager prompts.
@@ -54,10 +60,12 @@ Separate [iPhone](https://github.com/SebastianKater-Wegscheider/Kater/pull/110#i
 
 The system can offer to save an existing password when opening the guide. It uses a sheet on iPhone and an alert on iPad. A late sheet interrupted the iPhone setup-only test. The first iPad password-first integration run stopped at the alert. The revised test waits for the guide to arrive before looking for the system's defer option. The iPad integration rerun declined the offer, completed sign-in, exercised cancellation and retry, and passed the full edit sequence. The checks never approve saving the fictional sign-in.
 
+The revised iPhone setup check passed. After entering a single space, Back returned to a form without a checkmark or accessibility confirmation. The test entered an existing password, deferred the German system sheet and supplied a fictional guide address. The checkmark and English confirmation appeared, the username stayed in place and Connect was enabled. This check stopped before submission. The local account check above covered how blank inputs are handled on save.
+
 The iOS build used `SWIFT_EMIT_LOC_STRINGS=YES`. Localization validation covered 880 compiler keys and 136 dynamic keys.
 
-The local review copies are in `.local/xtream-sign-in/`. Compare `phone-guide.png` and `phone-confirmed.png` with frames 04 and 06. In `pad-confirmed.png` the German labels fit the wider dark sheet. In `phone-edit.png` the existing username and guide remain, with an empty password and Remember off. The final pickers in `phone-both.png` and `pad-both.png` show both fictional accounts.
+The local review copies are in `.local/xtream-sign-in/`. Compare `phone-guide.png` and `phone-confirmed.png` with frames 04 and 06. Compare `phone-blank.png`, `phone-default.png` and `phone-valid.png` with frames 22, 02 and 06. In `pad-confirmed.png` the German labels fit the wider dark sheet. In `phone-edit.png` the existing username and guide remain, with an empty password and Remember off. The final pickers in `phone-both.png` and `pad-both.png` show both fictional accounts.
 
 ## Checks still open
 
-Repeat the revised iPhone setup-only check. Compact widths with larger text, increased contrast, reduced motion, spoken order, keyboard focus, personal password managers, hardware and uncoached viewer observations remain open.
+The iPad run preceded the whitespace correction. Compact widths with larger text, increased contrast, reduced motion, spoken order, keyboard focus, personal password managers, hardware and uncoached viewer observations remain open.

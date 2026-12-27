@@ -479,6 +479,13 @@ struct SourcesView: View {
         }
     }
 
+    private var guideAddress: String {
+        #if os(iOS)
+            if selected == .xtream { return guide.trimmingCharacters(in: .whitespacesAndNewlines) }
+        #endif
+        return guide
+    }
+
     #if os(iOS)
         // A second secure field can make iOS treat the guide as password confirmation.
         private var xtreamGuide: some View {
@@ -488,7 +495,7 @@ struct SourcesView: View {
                         .textContentType(.URL).keyboardType(.URL)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .accessibilityIdentifier("source.guide")
-                    if guide.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("http:") {
+                    if guideAddress.lowercased().hasPrefix("http:") {
                         httpWarning
                     }
                 }
@@ -497,7 +504,7 @@ struct SourcesView: View {
             } label: {
                 HStack {
                     Text("XMLTV URL (optional)")
-                    if !guide.isEmpty {
+                    if !guideAddress.isEmpty {
                         Spacer()
                         Image(systemName: "checkmark")
                             .foregroundStyle(Color.accentColor)
@@ -506,7 +513,7 @@ struct SourcesView: View {
                 }
             }
             .accessibilityIdentifier("source.guideLink")
-            .accessibilityValue(guide.isEmpty ? Text(verbatim: "") : Text("Guide address entered"))
+            .accessibilityValue(guideAddress.isEmpty ? Text(verbatim: "") : Text("Guide address entered"))
             .disabled(working != nil)
         }
     #endif
@@ -518,7 +525,7 @@ struct SourcesView: View {
             Text("Positions waiting to sync are kept only until you quit.").foregroundStyle(.secondary)
         }
         if address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("http:")
-            || guide.lowercased().hasPrefix("http:")
+            || guideAddress.lowercased().hasPrefix("http:")
         {
             httpWarning
         }
@@ -691,7 +698,7 @@ struct SourcesView: View {
                     try await library.renew(password: password, for: current)
                 } else {
                     let input = try Account(
-                        source: source, address: address, guide: guide, username: username, secret: password,
+                        source: source, address: address, guide: guideAddress, username: username, secret: password,
                         profileID: library.profile.scopeID, name: name)
                     try await library.connect(input, remember: remember, replacing: current)
                 }

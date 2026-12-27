@@ -1041,26 +1041,32 @@ final class PlayerUITests: XCTestCase {
                     XCTAssertTrue(prompt.waitForNonExistence(timeout: 5))
                 }
             }
-            func enterGuide() {
+            func enterGuide(_ text: String, expectedValue: String, afterPassword: Bool = false) {
                 XCTAssertTrue(link.wait(for: \.isHittable, toEqual: true, timeout: 8))
                 XCTAssertTrue((link.value as? String ?? "").isEmpty)
                 link.tap()
                 XCTAssertTrue(guide.waitForExistence(timeout: 10))
-                if !german { deferPasswordSaving(timeout: 10) }
+                if afterPassword { deferPasswordSaving(timeout: 10) }
                 XCTAssertTrue(guide.wait(for: \.isHittable, toEqual: true, timeout: 8))
                 XCTAssertFalse(password.exists)
                 guide.tap()
                 XCTAssertFalse(app.buttons["GenerateStrongPasswordButton"].firstMatch.waitForExistence(timeout: 3))
-                guide.typeText("https://example.invalid/guide.xml\n")
-                record("Optional guide")
+                guide.typeText(text + "\n")
+                record(expectedValue.isEmpty ? "Blank optional guide" : "Optional guide")
                 app.navigationBars[german ? "Programm" : "Guide"].buttons.firstMatch.tap()
                 deferPasswordSaving(timeout: 3)
                 XCTAssertTrue(link.waitForExistence(timeout: 8))
-                XCTAssertEqual(link.value as? String, confirmation)
+                XCTAssertEqual(link.value as? String ?? "", expectedValue)
             }
 
             // Exercise both orders without sending a request to a provider.
-            if german { enterGuide() }
+            let example = "https://example.invalid/guide.xml"
+            if german {
+                enterGuide(example, expectedValue: confirmation)
+            } else {
+                enterGuide(" ", expectedValue: "")
+                record("Provider guide")
+            }
             XCTAssertTrue(address.wait(for: \.isHittable, toEqual: true, timeout: 8))
             address.tap()
             address.typeText("https://example.invalid")
@@ -1070,7 +1076,7 @@ final class PlayerUITests: XCTestCase {
             password.tap()
             XCTAssertFalse(app.buttons["GenerateStrongPasswordButton"].firstMatch.waitForExistence(timeout: 4))
             password.typeText("demo\n")
-            if !german { enterGuide() }
+            if !german { enterGuide(example, expectedValue: confirmation, afterPassword: true) }
             XCTAssertEqual(link.value as? String, confirmation)
             XCTAssertEqual(username.value as? String, "viewer")
             XCTAssertTrue(app.buttons[german ? "Verbinden" : "Connect"].firstMatch.isEnabled)

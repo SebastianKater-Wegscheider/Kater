@@ -14,6 +14,8 @@ See [steady episode controls on iPhone and iPad](MOBILE-EPISODE-BUTTONS.md) for 
 
 See [Intro and credits on Apple TV](TV-MARKERS.md) for the remote walkthrough and comparison.
 
+See [resuming with Select after changing tracks](TV-TRACK-FOCUS.md) for the paused Apple TV player.
+
 See [episode controls on Apple TV](TV-EPISODE-ACTIONS.md) for the original controls, both FigCraft options and the implementation review of the single-button design.
 
 See [choosing Kater Test on each device](KATER-TEST.md) for the development install.

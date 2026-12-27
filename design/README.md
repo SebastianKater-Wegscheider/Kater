@@ -40,6 +40,8 @@ See [a shorter Home](COMPACT-HOME.md) for the three-channel preview, the full fa
 
 See [favourite channels on Home](HOME-FAVOURITES.md) for the live highlight, row and last-star behaviour.
 
+See [returning to an empty mobile library](EMPTY-LIBRARY.md) for access to sources, local files and settings after removing the last source.
+
 See [choosing a first connection on Apple TV](TV-FIRST-RUN.md) for the tvOS setup screen, source choices and remote focus.
 
 See [Live TV when the guide cannot refresh](GUIDE-NOTICE.md) for saved listings, retry and empty favourites.

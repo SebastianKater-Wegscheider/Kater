@@ -65,10 +65,23 @@ The runner chooses the newest installed compatible runtime. It builds for testin
 
 ## Settings and synthetic live TV
 
-These cases can run without a server or a fixture password. The settings case skips initial setup, restores the local profile and launches the app in German with English as the system language. It opens playback preferences, profiles, Trakt and Files without a connected source, then checks the return path. The lineup cases use synthetic channels. The tvOS case moves focus down and up and checks the original channel.
+These cases run without a server or fixture password. Each preferences check starts with setup complete and no remaining sources. The German case launches Kater on an English system and the English case reverses the languages. Run each case on a fresh simulator.
 
 ```sh
+python3 scripts/check-simulator.py phone --only testGermanPreferences
+python3 scripts/check-simulator.py phone --only testEnglishPreferences
 python3 scripts/check-simulator.py pad --only testGermanPreferences
+python3 scripts/check-simulator.py pad --only testEnglishPreferences
+python3 scripts/check-simulator.py phone --only testGermanPreferences --accessibility
+```
+
+In the printed result folder, review `shots/` for the Sources sheet, the selected profile, the empty profile editor, Playback and its three sections, Language, Home & Search, Services & Privacy, Trakt, privacy, the Playback Report and Files. Back must restore each parent screen. Compare the compact [larger text and contrast](#larger-text-and-contrast) run with the default size.
+
+The test opens the empty NFS, WebDAV and available SMB forms, checks that Connect is disabled and cancels each one. Dismissing Sources and Files must return to the empty profile. The test leaves profiles unchanged, keeps reports local and skips file pickers, network discovery and service sign-in.
+
+The lineup cases use synthetic channels. The tvOS case moves focus down and up and checks the original channel.
+
+```sh
 python3 scripts/check-simulator.py pad --only testLiveLineup
 python3 scripts/check-simulator.py tv --only testLiveLineup
 ```

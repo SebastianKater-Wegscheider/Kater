@@ -21,7 +21,24 @@ The check inspects the phone device family, declared capabilities, minimum OS, a
 
 Use the [source build prerequisites](NATIVE-FROM-SOURCE.md). Keep this private. This development port has no distribution lock, approved source companion, tester build or store configuration. Use the same reviewed MPVUI commit, the existing LGPL patch and an initialized baseline store with the cached Apple inputs and bootstrap tools. The scripts copy those inputs into a new directory. They never run a command to publish, upload or sign.
 
-Set BASELINE to the pinned MPVUI checkout, REF to the current PlayerSources/Reference directory, DOVI to the verified source build containing the iOS Rust archive and generated header, and APP to a checkout containing the [compact project](https://github.com/SebastianKater-Wegscheider/Kater/pull/37). Use a new short path for OUT. Put the matching build tools on PATH and set KATER_HOST_TOOLS to the NASM and shaderc binary directories separated by a colon when using local bottles.
+Set BASELINE to the pinned MPVUI checkout, REF to the current PlayerSources/Reference directory and APP to a checkout containing the [compact project](https://github.com/SebastianKater-Wegscheider/Kater/pull/37). Use a new short path for OUT. Put the matching build tools on PATH and set KATER_HOST_TOOLS to the NASM and shaderc binary directories separated by a colon when using local bottles.
+
+### Prepare the iOS Rust input
+
+If you already have the original verified source build, set DOVI to that directory. Otherwise use the following commands in Bash or Zsh with Xcode 27.2. The Rust compiler embeds dependency source paths in diagnostic messages. Remap the private output directory to a stable prefix for this build only. Cargo's encoded flags take precedence over RUSTFLAGS, so retain the recipe's panic setting explicitly.
+
+```sh
+DOVI="$(pwd -P)/.local/touch-dovi"
+python3 scripts/native_rust.py "$DOVI" "$REF" --install --cbindgen "$(command -v cbindgen)"
+CARGO_ENCODED_RUSTFLAGS="$(printf '%s\037%s' '-Cpanic=abort' "--remap-path-prefix=$DOVI=/kater/touch")" \
+  python3 scripts/native_build.py "$DOVI" "$REF" libdovi --key ios/arm64 --jobs 2
+python3 scripts/native_rust.py "$DOVI" "$REF" --evidence
+python3 scripts/check-touch-binaries.py --static "$DOVI/replace/ios/arm64"
+```
+
+Keep the build record, cached crates, evidence and generated header together. The development check accepts the original archive or the separately pinned remapped archive. For the latter it also checks the source, compiler, recipe and crate records. A different digest stops staging. The release build and its source lock are unchanged.
+
+### Build the private device project
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer

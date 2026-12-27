@@ -4,6 +4,10 @@
 
 These instructions cover Kater **0.1.0 (44)** from source. The [AVPlayer-only project](TESTFLIGHT.md) omits mpv. The [hybrid project](LGPL-BUILD.md) builds its own copy of mpv and FFmpeg. Run all commands from the repository root.
 
+## Personal test devices
+
+To keep Kater on the App Store update path, use [Kater Test](KATER-TEST.md) on iPhone, iPad, Apple TV and Mac. It has a separate icon and library. Configuring Kater Test disables the standalone Mac installer below in that checkout.
+
 ## Try it on Mac
 
 The app targets macOS 26 or later. For this build we used Xcode 27.2 and Swift 6.4.2. The [source build](../README.md#building-and-testing) runs directly from the checkout. To install a local copy, use the installer below. From the repository root, run

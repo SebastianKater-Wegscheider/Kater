@@ -198,6 +198,29 @@ func encryptedLiveSettingsSurviveRelaunchWithoutEmbeddingTheGuide() async throws
     #expect(try await index.findChannels("field UHD") == [source[0], source[1], source[3]])
 }
 
+@Test func numericGroupAliasesKeepSourceAndStationNumbersSeparate() async throws {
+    let a = try liveFixture([("Sports", "Evening HD"), ("Sports", "Morning 4K"), ("Sports", "Field 20 HD"),
+                             ("Specials", "Evening HD"), ("Cinema", "Late HD")])
+    let b = try liveFixture([("Sports", "Evening HD")])
+    var preferences = LivePreferences()
+    let sports = LiveGroup.key(a[0])
+    preferences.organisation.aliases = [
+        sports: "Arena 2", LiveGroup.key(a[3]): "Aréna ２０", LiveGroup.key(a[4]): "Cinema 4K",
+    ]
+    let index = StationIndex(a + b, preferences: preferences)
+    let result = try await index.liveSearch("Arena 2", scope: sports, preferences: preferences, favourites: [], now: .now)
+    #expect(result.stations == [a[0], a[1]])
+    #expect(try await index.findChannels("arena 2 hd") == [a[0]])
+    #expect(try await index.findChannels("arena 2 uhd") == [a[1]])
+    #expect(try await index.findChannels("arena 20") == [a[2], a[3]])
+    #expect(try await index.findChannels("4").isEmpty)
+    #expect(try await index.findChannels("evening 2") == [a[0]])
+    preferences.original = true
+    let original = StationIndex(a + b, preferences: preferences)
+    #expect(try await original.findChannels("arena 2").isEmpty)
+    #expect(try await original.findChannels("sports evening") == [a[0], b[0]])
+}
+
 @Test func build38LivePreferencesDecodeWithDefaultOrganisation() throws {
     let data = Data("""
         {"scope":"favourites","positions":{},"pinned":[],"recentIDs":["sample"],"visits":{"sample":1},"original":false}

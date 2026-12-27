@@ -798,29 +798,68 @@ final class PlayerUITests: XCTestCase {
 
     #if os(tvOS)
         func testRemoteDirectPlay() throws {
+            try checkRemoteDirectPlay(german: false)
+        }
+
+        func testRemoteGermanDirectPlay() throws {
+            try checkRemoteDirectPlay(german: true)
+        }
+
+        private func checkRemoteDirectPlay(german: Bool) throws {
             #if targetEnvironment(simulator)
                 try XCTSkipUnless(ProcessInfo.processInfo.environment["KATER_DIRECT_START"] == "1",
-                    "Use the simulator runner with --only testRemoteDirectPlay.")
+                    "Use the simulator runner with the Direct Play fixture.")
                 continueAfterFailure = false
                 let app = XCUIApplication()
-                // Keep the automatic decoder, but do not let an HLS fallback
-                // hide a Direct Play startup failure.
-                app.launchArguments = ["--local-fixtures", "--muted", "--jellyfin-only",
-                    "-playback.transcoding", "directOnly", "-language.interface", "en"]
-                app.launch()
                 let remote = XCUIRemote.shared
                 let play = app.buttons["featured.play"].firstMatch
-                XCTAssertTrue(play.waitForExistence(timeout: 35))
-                if !play.hasFocus { remote.press(.right) }
-                XCTAssertTrue(play.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                let cancel = app.buttons["playback.cancel"].firstMatch
+                // Keep the automatic decoder, but do not let an HLS fallback
+                // hide a Direct Play startup failure.
+                func launch(slow: Bool) {
+                    app.launchArguments = ["--local-fixtures", "--muted", "--jellyfin-only",
+                        "-playback.transcoding", "directOnly", "-language.interface", german ? "de" : "en",
+                        "-AppleLanguages", german ? "(en)" : "(de)"]
+                    if slow { app.launchArguments.append("--slow-open") }
+                    app.launch()
+                    XCTAssertTrue(play.waitForExistence(timeout: 35))
+                    if !play.hasFocus { remote.press(.right) }
+                    XCTAssertTrue(play.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                }
+                func checkReturn() {
+                    XCTAssertTrue(play.waitForExistence(timeout: 5))
+                    XCTAssertEqual(app.state, .runningForeground)
+                    XCTAssertTrue(play.wait(for: \.hasFocus, toEqual: true, timeout: 3))
+                }
+
+                // Cancel before the indicator appears. Keep this input independent
+                // of how quickly the first HTTP request reaches the fixture.
+                launch(slow: true)
                 remote.press(.select)
-                XCTAssertTrue(app.buttons["playback.cancel"].firstMatch.waitForExistence(timeout: 5))
-                let retry = app.buttons["Try Again"].firstMatch
+                remote.press(.menu)
+                checkReturn()
+                app.terminate()
+
+                launch(slow: false)
+                for button in [XCUIRemote.Button.menu, .select] {
+                    remote.press(.select)
+                    XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+                    XCTAssertTrue(cancel.wait(for: \.hasFocus, toEqual: true, timeout: 3))
+                    let name = german ? "Abbrechen" : "Cancel"
+                    XCTAssertEqual(cancel.label, name)
+                    XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == %@", name)).count, 1)
+                    remote.press(button)
+                    checkReturn()
+                }
+                remote.press(.select)
+                XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+                let retry = app.buttons[german ? "Erneut versuchen" : "Try Again"].firstMatch
                 XCTAssertTrue(retry.waitForExistence(timeout: 35))
                 XCTAssertTrue(app.staticTexts[
-                    "Playback took too long to start. Try again to continue from this position."
+                    german ? "Der Start der Wiedergabe dauerte zu lange. Versuche es erneut, um hier fortzusetzen."
+                        : "Playback took too long to start. Try again to continue from this position."
                 ].firstMatch.exists)
-                let report = app.buttons["Playback Report"].firstMatch
+                let report = app.buttons[german ? "Wiedergabebericht" : "Playback Report"].firstMatch
                 remote.press(.down)
                 XCTAssertTrue(report.wait(for: \.hasFocus, toEqual: true, timeout: 5))
                 remote.press(.select)

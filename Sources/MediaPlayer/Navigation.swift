@@ -807,20 +807,51 @@ struct InlinePlayer: View {
 private struct OpeningIndicator: View {
     @Environment(Playback.self) private var playback
     @State private var visible = false
+    #if os(tvOS)
+        @FocusState private var waiting: Bool
+        @FocusState private var cancelFocused: Bool
+    #endif
 
     var body: some View {
         ZStack {
+            #if os(tvOS)
+                // The library has already given up focus. Keep Back in Kater
+                // during the delay without showing a button on quick starts.
+                if !visible {
+                    Color.clear.contentShape(Rectangle()).focusable()
+                        .focusEffectDisabled()
+                        .focused($waiting)
+                        .onAppear { waiting = true }
+                        .accessibilityHidden(true)
+                }
+            #endif
             if visible {
                 HStack(spacing: 14) {
                     ProgressView().controlSize(.small)
                     Text(playback.reconnecting ? "Reconnecting…" : "Opening…").font(.callout.weight(.medium))
-                    Button {
-                        playback.stop()
-                    } label: {
-                        Label("Cancel", systemImage: "xmark").labelStyle(.iconOnly)
-                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityIdentifier("playback.cancel")
-                }.padding(.leading, 22).padding(.trailing, 4).padding(.vertical, 5)
+                    #if os(tvOS)
+                        Button("Cancel") { playback.stop() }
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.capsule)
+                            .fixedSize()
+                            .focused($cancelFocused)
+                            .onAppear { cancelFocused = true }
+                            .accessibilityIdentifier("playback.cancel")
+                    #else
+                        Button {
+                            playback.stop()
+                        } label: {
+                            Label("Cancel", systemImage: "xmark").labelStyle(.iconOnly)
+                                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityIdentifier("playback.cancel")
+                    #endif
+                }
+                    #if os(tvOS)
+                        .fixedSize()
+                        .padding(.leading, 28).padding(.trailing, 16).padding(.vertical, 16)
+                    #else
+                        .padding(.leading, 22).padding(.trailing, 4).padding(.vertical, 5)
+                    #endif
                     .glassEffect(.regular, in: Capsule())
                     .shadow(color: .black.opacity(0.15), radius: 12, y: 6)
                     .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 80)

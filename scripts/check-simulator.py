@@ -185,7 +185,8 @@ def main():
     mobile_only = ("testGermanPreferences", "testGermanLiveControls", *library_cases, *listening_cases)
     synthetic = ("testLiveLineup", "testGermanPreferences", *listening_cases)
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
-                                           "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes", "testRemoteDirectPlay",
+                                           "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes",
+                                           "testRemoteDirectPlay", "testRemoteGermanDirectPlay",
                                            "testWelcome", "testQuickConnect", "testEpisode", *mobile_only])
     parser.add_argument("--playback", choices=["origin", "resume"], help="Drive the real player from inside the simulator.")
     parser.add_argument("--ui", action="store_true", help="Follow a playback check with the UI suite on the same simulator.")
@@ -196,7 +197,7 @@ def main():
     parser.add_argument("--boot-timeout", type=int, default=300, help="Maximum seconds to wait for Simulator to boot.")
     parser.add_argument("--settle", type=int, default=0, help="Seconds to wait for first-boot migrations after boot.")
     args = parser.parse_args()
-    direct = args.only == "testRemoteDirectPlay"
+    direct = args.only in ("testRemoteDirectPlay", "testRemoteGermanDirectPlay")
     if direct and (args.device != "tv" or args.playback):
         parser.error("Use a fresh TV simulator with the direct playback fixture alone.")
     if args.only == "testPortraitChannels" and args.device != "phone":

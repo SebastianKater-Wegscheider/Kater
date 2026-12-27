@@ -14,6 +14,8 @@ See [steady episode controls on iPhone and iPad](MOBILE-EPISODE-BUTTONS.md) for 
 
 See [episode controls on Apple TV](TV-EPISODE-ACTIONS.md) for the original controls, both FigCraft options and the implementation review of the single-button design.
 
+See [cancelling while a film opens on Apple TV](TV-OPENING.md) for early Back, Cancel and retry.
+
 See [choosing Kater Test on each device](KATER-TEST.md) for the development install.
 
 See [recognising Kater Test and adding the first source on iPhone](IPHONE-FIRST-SOURCE.md) for the Home Screen icons, welcome screen and provider choices.

@@ -252,7 +252,9 @@ struct NowPlaying: View {
                 VStack(spacing: 12) {
                     ProgressView()
                     if playback.reconnecting { Text("Reconnecting…") }
-                    #if !os(iOS)
+                    #if os(tvOS)
+                        if !opening { Button("Cancel") { playback.leavePlayer() } }
+                    #elseif !os(iOS)
                         Button("Cancel") { playback.leavePlayer() }
                     #endif
                 }

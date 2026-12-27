@@ -58,7 +58,10 @@ public struct MediaSegment: Decodable, Equatable, Sendable {
 
     /// Some providers truncate the runtime to whole milliseconds when closing an open-ended outro.
     private func reachesEnd(of duration: Double) -> Bool {
-        end >= duration || (endTicks.isMultiple(of: 10_000) && duration < end + 0.001)
+        if end >= duration { return true }
+        guard endTicks.isMultiple(of: 10_000) else { return false }
+        // Compute the next whole millisecond before conversion to avoid rounding the boundary up.
+        return duration < Double(endTicks / 10_000 + 1) / 1_000
     }
 
     public func isFinalCredits(duration: Double) -> Bool {

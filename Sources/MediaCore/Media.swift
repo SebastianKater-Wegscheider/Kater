@@ -156,9 +156,10 @@ public struct Account: Codable, Sendable, Equatable, Identifiable {
     /// An edit starts with a fresh account. Continuing stations and groups use the
     /// previous profile-scoped connection ID, even when the password or guide changes.
     public func retainingLiveIdentity(of previous: Account?) throws -> Account {
-        guard !source.isMediaServer, let previous, previous.canRenew(with: self), id != previous.id else {
-            return self
-        }
+        guard !source.isMediaServer, let previous else { return self }
+        let same = previous.canRenew(with: self)
+        if id == previous.id && !same { throw PlaybackIssue.rejected }
+        guard same, id != previous.id else { return self }
         return try Account(source: source, address: address.absoluteString, guide: guide?.absoluteString ?? "",
             username: username, secret: secret, id: previous.scope.connectionID, profileID: profileID, name: name)
     }

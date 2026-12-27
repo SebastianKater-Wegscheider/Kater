@@ -120,6 +120,18 @@ func editingTheSameLiveAccountKeepsItsScopedPreferences(_ source: Source) throws
     #expect(state.restricted(to: [edited.id, second]) == state)
 }
 
+@Test(arguments: [Source.xtream, .playlist])
+func liveEditsRejectAReusedConnectionIDForADifferentAccount(_ source: Source) throws {
+    let profile = UUID()
+    let url = "https://example.invalid/live"
+    let old = try Account(source: source, address: url, username: source == .xtream ? "viewer" : "", profileID: profile)
+    let changed = try Account(source: source, address: source == .xtream ? url : "https://example.invalid/another",
+        username: source == .xtream ? "other" : "", id: old.scope.connectionID, profileID: profile)
+    #expect(changed.id == old.id)
+    #expect(throws: PlaybackIssue.rejected) { try changed.retainingLiveIdentity(of: old) }
+    #expect(try old.retainingLiveIdentity(of: old) == old)
+}
+
 @Test func addingOrChangingALiveAccountKeepsIdentitiesSeparate() throws {
     let url = "https://example.invalid/live"
     let old = try Account(source: .xtream, address: url, username: "viewer")

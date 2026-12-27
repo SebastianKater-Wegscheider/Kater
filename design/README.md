@@ -2,6 +2,8 @@
 
 > Apple template elements in these previews may only be used within UI mock-ups for eligible Apple platforms. Do not extract, reuse or redistribute individual elements. Keep this restriction with the previews and inform every recipient. See the [Apple Design Resources licence, section 2](https://developer.apple.com/support/downloads/terms/apple-design-resources/Apple-Design-Resources-License-20230621-English.pdf#page=2).
 
+See [profile validation](PROFILE-VALIDATION.md) for missing names, incorrect PINs and timed retries in English and German.
+
 See [finding Kater in the App Store](APP-STORE.md) for the website and README download links.
 
 See [four-inch iPod touch](IPOD-TOUCH.md) for compact playback, onboarding and the open native checks.

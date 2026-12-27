@@ -12,6 +12,10 @@ This applies to code, tests, documentation, design, tooling and maintenance, inc
 6. **Finish routine changes autonomously.** For the requested work, mark the PR ready once verified. Resolve review threads. Verify the exact reviewed head against current `main` and wait for `issue`, `repository`, `swift` and `archives` to pass. Squash-merge without a separate routine approval. Never merge unrelated contributions automatically. Verify the merge, topic branch cleanup, issue status and [mirror](docs/RELEASING.md#git-mirror). Report the issue, PR, checks and any remaining gaps.
 7. **Separate integration from distribution.** Done means merged. Confirm the issue has a merge update and add the tested build number when it actually reaches testers. Follow the [release checklist](docs/RELEASING.md). Require separate explicit agreement for App Store releases, submissions, uploads, changes to distribution and stable release publication. A successful merge or Apple review never authorizes release. Verify actual availability before announcing it, tagging the shipped revision or changing store links.
 
+## Personal test devices
+
+Use [Kater Test](docs/KATER-TEST.md) exclusively for local installs and updates on personal devices. Keep **Kater** for App Store updates. Never overwrite, remove or re-sign the regular app or copy its data into the test sandbox. Build from the requested checkout with the private test configuration. Check the installed version and launch the test app. Keep device details local.
+
 # Kater design requirements
 
 These rules apply across the repository. Every new user-facing feature and every change to a screen, interaction or navigation path must follow the process below. This includes small additions to existing screens, settings, menus and error handling. Internal changes with no effect on the viewer are outside its scope.

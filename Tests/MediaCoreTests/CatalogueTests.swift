@@ -200,6 +200,27 @@ private func entry(
     #expect(markers.map(\.end) == [6.25, 60])
 }
 
+@Test func introSkipperKeepsValidTimingsBesideMalformedRanges() throws {
+    func merge(_ json: String) throws -> [MediaSegment] {
+        try Jellyfin.mergeIntroSkipper(Data(json.utf8), item: "episode", duration: 60,
+            missing: ["Intro", "Outro"], existing: [])
+    }
+
+    let intro = try merge("""
+        {"Introduction":{"EpisodeId":"episode","Start":1,"End":5},
+         "Credits":{"Start":55,"End":60}}
+        """)
+    #expect(intro == [MediaSegment(kind: "Intro", startTicks: 10_000_000, endTicks: 50_000_000)])
+
+    let credits = try merge("""
+        {"Introduction":{"EpisodeId":"episode","Start":"unknown","End":5},
+         "Credits":{"EpisodeId":"episode","IntroStart":55,"IntroEnd":60}}
+        """)
+    #expect(credits == [MediaSegment(kind: "Outro", startTicks: 550_000_000, endTicks: 600_000_000)])
+    #expect(try merge(#"{"Introduction":false,"Credits":[]}"#).isEmpty)
+    #expect(throws: DecodingError.self) { try merge("[]") }
+}
+
 @Test func jellyfinPluginOnlyFillsMissingRangesOnTheSameEpisode() throws {
     let payload = Data("""
         {"Introduction":{"EpisodeId":"12345678-1234-1234-1234-1234567890ab","Start":1.25,"End":7.5},

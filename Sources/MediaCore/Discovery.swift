@@ -227,6 +227,13 @@ extension Jellyfin {
         }
         struct Response: Decodable {
             let Introduction, Credits: Range?
+            enum CodingKeys: String, CodingKey { case Introduction, Credits }
+            init(from decoder: Decoder) throws {
+                let fields = try decoder.container(keyedBy: CodingKeys.self)
+                // A malformed range should not discard a valid timing for the other action.
+                Introduction = try? fields.decode(Range.self, forKey: .Introduction)
+                Credits = try? fields.decode(Range.self, forKey: .Credits)
+            }
         }
         let result = try JSONDecoder().decode(Response.self, from: data)
         var markers = existing

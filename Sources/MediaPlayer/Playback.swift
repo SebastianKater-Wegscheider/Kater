@@ -893,10 +893,15 @@ final class Playback {
                 // teardown count towards the quiet interval before opening another URL.
                 if let openAfter { try await Self.wait(until: openAfter) }
                 #if DEBUG && targetEnvironment(simulator)
-                    if ProcessInfo.processInfo.arguments.contains("--local-fixtures"),
-                        ProcessInfo.processInfo.arguments.contains("--slow-open")
-                    {
-                        try await Task.sleep(for: .seconds(30))
+                    let arguments = ProcessInfo.processInfo.arguments
+                    if arguments.contains("--local-fixtures") {
+                        if arguments.contains("--slow-open") { try await Task.sleep(for: .seconds(30)) }
+                        #if os(tvOS)
+                            // Fail only the new episode. Retry and Back must still open real fixture media.
+                            if arguments.contains("--fail-episode-switch"), switchingEpisode, !sameTitle {
+                                throw PlaybackIssue.offline
+                            }
+                        #endif
                     }
                 #endif
                 if afterInterruption { try await Task.sleep(for: .milliseconds(700)) }

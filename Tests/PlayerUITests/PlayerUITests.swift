@@ -918,6 +918,88 @@ final class PlayerUITests: XCTestCase {
             XCTAssertTrue(play.waitForExistence(timeout: 10))
         }
 
+        /// A failed switch can be abandoned or retried without losing the playing episode.
+        func testRemoteEpisodeRecovery() throws {
+            #if !targetEnvironment(simulator)
+                throw XCTSkip("Use the disposable Jellyfin fixture in Simulator.")
+            #else
+                continueAfterFailure = false
+                let app = XCUIApplication()
+                app.launchArguments = [
+                    "--local-fixtures", "--muted", "--jellyfin-only", "--fail-episode-switch",
+                    "-AppleLanguages", "(de)", "-language.interface", "en",
+                ]
+                app.launch()
+                let remote = XCUIRemote.shared
+                let play = app.buttons["featured.play"].firstMatch
+                XCTAssertTrue(play.waitForExistence(timeout: 45))
+                if !play.hasFocus { remote.press(.right) }
+                XCTAssertTrue(play.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                remote.press(.select)
+
+                let first = app.buttons["switch.S1 E1"].firstMatch
+                let second = app.buttons["switch.S1 E2"].firstMatch
+                let retry = app.buttons["Try Again"].firstMatch
+                func openEpisodes() {
+                    let browse = app.buttons["playback.browse"].firstMatch
+                    let tracks = app.buttons["playback.tracks"].firstMatch
+                    XCTAssertTrue(tracks.waitForExistence(timeout: 45))
+                    if browse.exists {
+                        if !browse.hasFocus { remote.press(.up) }
+                        if app.buttons["playback.close"].hasFocus { remote.press(.right) }
+                        if tracks.hasFocus { remote.press(.left) }
+                        XCTAssertTrue(browse.hasFocus)
+                    } else {
+                        // The simplified transport puts Episodes inside More.
+                        let options = app.buttons["playback.options"].firstMatch
+                        remote.press(.up)
+                        if !options.hasFocus { remote.press(.right) }
+                        XCTAssertTrue(options.hasFocus)
+                        remote.press(.select)
+                        let row = app.cells.containing(.button, identifier: "playback.browse").firstMatch
+                        XCTAssertTrue(row.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                    }
+                    remote.press(.select)
+                }
+                var previousProgress: Int?
+                for retrySwitch in [false, true] {
+                    openEpisodes()
+                    XCTAssertTrue(first.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                    XCTAssertTrue(first.isSelected)
+                    let value = try XCTUnwrap(first.value as? String)
+                    let progress = try XCTUnwrap(Int(value.filter(\.isNumber)))
+                    XCTAssertGreaterThan(progress, 0, "Start with a resumable episode.")
+                    if let previousProgress {
+                        // The indicator rounds to a percentage of the 25-minute fixture.
+                        XCTAssertEqual(progress, previousProgress, accuracy: 1)
+                    }
+                    previousProgress = progress
+                    record(retrySwitch ? "Restored first episode" : "Playing first episode")
+                    remote.press(.down)
+                    XCTAssertTrue(second.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                    remote.press(.select)
+                    XCTAssertTrue(retry.waitForExistence(timeout: 10))
+                    if retrySwitch {
+                        if !retry.hasFocus { remote.press(.right) }
+                        XCTAssertTrue(retry.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                        remote.press(.select)
+                    } else {
+                        record("Failed episode switch")
+                        remote.press(.menu)
+                    }
+                    XCTAssertTrue(retry.waitForNonExistence(timeout: 5))
+                }
+                openEpisodes()
+                XCTAssertTrue(second.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                XCTAssertTrue(second.isSelected)
+                record("Playing second episode after retry")
+                remote.press(.menu)
+                XCTAssertTrue(second.waitForNonExistence(timeout: 5))
+                remote.press(.menu)
+                XCTAssertTrue(play.waitForExistence(timeout: 10))
+            #endif
+        }
+
         func testRemoteGuide() throws {
             let app = try launch(live: true)
             let remote = XCUIRemote.shared

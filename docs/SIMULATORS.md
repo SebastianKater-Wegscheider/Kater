@@ -82,8 +82,11 @@ python3 scripts/check-simulator.py phone --only testDiscovery
 python3 scripts/check-simulator.py phone --only testGlassPlayer
 python3 scripts/check-simulator.py phone --only testGermanLiveControls
 python3 scripts/check-simulator.py tv --only testRemoteGuide
+python3 scripts/check-simulator.py tv --only testRemoteEpisodeRecovery
 python3 scripts/check-simulator.py tv --only testRemoteEpisodes
 ```
+
+The recovery check starts from a single resumable S1 E1 in the generated Jellyfin library. A simulator-only flag makes the initial attempt to switch to S1 E2 fail. Back should restore S1 E1 and its focus in the episode list. On the second attempt, Try Again should open the actual S1 E2 fixture and focus that episode when the list reopens.
 
 On Mac, `scripts/check-scale.sh` generates 10,000 channels and a day of hourly listings. It measures parsing, indexing and lookup without fetching streams. `python3 scripts/check-guide.py` drives the actual offscreen Mac guide, checks wraparound, filters and encrypted favourites, and simulates a failed schedule refresh. `scripts/check-tracks.sh` measures decoded tones in two audio streams against the local Jellyfin fixture.
 

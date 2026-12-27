@@ -41,4 +41,10 @@ The local `MobileUITests.SetupPrivacyUITests` probe ran on a fresh iPhone 17 Pro
 - `testOfflineCredits` passed using the corrected iOS method from [#159](https://github.com/SebastianKater-Wegscheider/Kater/issues/159) and the revised footer together. It opened the bundled Kater licence in the German interface and returned to the scrolled credits.
 - `testSetupPrivacy` opened the sheet with English selected over German, read the licence, returned to the same section and dismissed to setup. It reached Services & Privacy, then failed to find a tappable opener. Both routes use the same accessibility identifier. The run did not verify the Services sheet, its return or German selected over English.
 
+### Comparing both routes
+
+The follow-up at `2a158eb` selected the Services button by its identifier and localized label. The app code stayed unchanged. On the iPhone 17 Pro simulator with iOS 27.3, `testSetupPrivacy` passed in 112.517 seconds. The check recorded 20 captures. It ran English over German, then German over English. Each time it opened Privacy first from setup and then from Services, opened the bundled licence and returned to the scrolled credits. Done dismissed the sheet to the correct starting screen. Back and Done from Services returned to the chooser.
+
+The [English Services sheet](native/privacy-services-en.png) and [German Services sheet](native/privacy-services-de.png) match the text and action colours of the revised setup sheet. The nested sheet starts slightly lower. Using the same measurement method, the body (30, 339, 332, 423), policy link (30, 188, 200, 211) and Done (22, 86, 68, 109) measured 21.00∶1, 3.52∶1 and 19.70∶1 respectively. The link still needs a contrast review on both routes. The catalogue check covered 1,174 entries, 136 dynamic keys and 879 compiler keys.
+
 Larger text, increased contrast, dark appearance, spoken VoiceOver, reduced motion, hardware and an uncoached walkthrough remain open on iPhone. The checks never followed either online link.

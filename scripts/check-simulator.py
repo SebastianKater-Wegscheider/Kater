@@ -182,8 +182,8 @@ def main():
                      "testNextEpisode", "testWatchlist", "testBrowsePlayer", "testSchedule", "testSampleGuide",
                      "testDiscovery", "testGlassPlayer", "testHeroNavigation")
     listening_cases = ("testListening", "testEnglishListening")
-    mobile_only = ("testGermanPreferences", "testGermanLiveControls", "testCatchUp", *library_cases, *listening_cases)
-    synthetic = ("testLiveLineup", "testGermanPreferences", *listening_cases)
+    mobile_only = ("testOfflineCredits", "testGermanPreferences", "testGermanLiveControls", "testCatchUp", *library_cases, *listening_cases)
+    synthetic = ("testOfflineCredits", "testLiveLineup", "testGermanPreferences", *listening_cases)
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
                                            "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes",
                                            "testRemoteTrackFocus", "testRemoteDirectPlay",
@@ -202,6 +202,8 @@ def main():
         parser.error("Use a fresh TV simulator with the direct playback fixture alone.")
     if args.only == "testPortraitChannels" and args.device != "phone":
         parser.error("The portrait channel list requires an iPhone.")
+    if args.only == "testOfflineCredits" and (args.playback or args.clone_preview):
+        parser.error("Use a fresh phone or pad simulator for offline credits without playback.")
     if args.only in listening_cases and (args.device == "tv" or args.playback):
         parser.error("Use a fresh iPhone or iPad with scripts/audiobookshelf-fixture.py for the listening tests.")
     if args.clone_preview and (args.only not in synthetic or args.playback or args.accessibility):

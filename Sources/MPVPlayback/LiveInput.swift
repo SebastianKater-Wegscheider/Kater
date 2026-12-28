@@ -15,6 +15,7 @@ final class LiveInput: Sendable {
 
     var issue: PlaybackIssue? { sink.issue.withLock { $0 } }
     var finished: Bool { task.state == .completed }
+    var independentStart: Bool? { sink.opening.withLock { $0.independent } ?? (finished ? false : nil) }
 
     init(url: URL) throws {
         let redirects = try LiveRedirects(url)
@@ -22,8 +23,13 @@ final class LiveInput: Sendable {
         guard socketpair(AF_UNIX, SOCK_STREAM, 0, &descriptors) == 0 else { throw PlaybackIssue.offline }
         let input = FileHandle(fileDescriptor: descriptors[0], closeOnDealloc: true)
         let output = FileHandle(fileDescriptor: descriptors[1], closeOnDealloc: true)
+        // Darwin's socket pair limits bursts to the sender's buffer. Allow
+        // a full 64 KiB mpv read, keeping the default if the hint fails.
+        var capacity: Int32 = 64 * 1024
+        let size = socklen_t(MemoryLayout<Int32>.size)
+        _ = setsockopt(output.fileDescriptor, SOL_SOCKET, SO_SNDBUF, &capacity, size)
         var yes: Int32 = 1
-        guard setsockopt(descriptors[1], SOL_SOCKET, SO_NOSIGPIPE, &yes, socklen_t(MemoryLayout<Int32>.size)) == 0,
+        guard setsockopt(output.fileDescriptor, SOL_SOCKET, SO_NOSIGPIPE, &yes, size) == 0,
             let source = URL(string: "fd://\(input.fileDescriptor)")
         else { throw PlaybackIssue.unsupported }
         reader = input
@@ -67,6 +73,7 @@ final class LiveInput: Sendable {
     private final class Sink: NSObject, URLSessionDataDelegate {
         let issue = Mutex<PlaybackIssue?>(nil)
         let output: FileHandle
+        let opening = Mutex(TransportStart())
 
         let redirects: LiveRedirects
         init(_ output: FileHandle, _ redirects: LiveRedirects) {
@@ -96,6 +103,7 @@ final class LiveInput: Sendable {
         }
 
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            opening.withLock { $0.append(data) }
             data.withUnsafeBytes { bytes in
                 guard let base = bytes.baseAddress else { return }
                 var offset = 0

@@ -117,6 +117,15 @@ Use `--only testChannelSurfing` on phone, pad or tv with the local IPTV provider
 
 On iPhone, run `python3 scripts/check-simulator.py phone --only testPortraitChannels` with the same provider. Tap Alpine and City News without opening the sheet, rotate to landscape and back, step to Alpine and close to its guide row. See the [portrait walkthrough](../design/PORTRAIT-CHANNELS.md).
 
+With the same provider, try an earlier programme on Field One. Use a provider started from this checkout so it serves the separate Catch Up playlist and guide.
+
+```sh
+python3 scripts/check-simulator.py phone --only testCatchUp
+python3 scripts/check-simulator.py pad --only testCatchUp --skip-build
+```
+
+The iPhone check uses English and the iPad check uses German. Open Channels, choose **Catch Up**, play *First whistle* and return to the same live station. On iPhone the list below the picture disappears during replay and returns with Field One selected. Closing playback returns to Field One in the guide. The fixture uses the same generated video for both streams.
+
 ## Retry a stalled MKV on Apple TV
 
 Run `python3 scripts/check-simulator.py tv --only testRemoteDirectPlay` with FFmpeg installed and loopback port 18792 free. Stop the regular Jellyfin fixture first. This case starts its own [synthetic server](../scripts/direct_play.py) and creates a short H.264 MKV with silent E-AC-3 5.1 audio and an embedded English subtitle.

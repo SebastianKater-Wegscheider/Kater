@@ -1638,6 +1638,65 @@ final class PlayerUITests: XCTestCase {
         }
     #endif
 
+    #if os(iOS) && targetEnvironment(simulator)
+        func testCatchUp() {
+            continueAfterFailure = false
+            let phone = UIDevice.current.userInterfaceIdiom == .phone
+            let german = !phone
+            XCUIDevice.shared.orientation = .portrait
+            let app = XCUIApplication()
+            app.launchArguments = [
+                "--local-fixtures", "--live-tab", "--muted", "--catch-up-fixture",
+                "-AppleLanguages", german ? "(en)" : "(de)", "-language.interface", german ? "de" : "en",
+            ]
+            app.launch()
+            let station = app.buttons["channel.Field One"].firstMatch
+            XCTAssertTrue(station.wait(for: \.isHittable, toEqual: true, timeout: 45))
+            station.tap()
+            let browse = app.buttons["playback.browse"].firstMatch
+            let inline = app.buttons["portrait.channel.Field One"].firstMatch
+            let replay = liveTitle("First whistle", in: app)
+            let back = app.buttons[german ? "Zurück zum Liveprogramm" : "Return to Live"].firstMatch
+            // The sheet centres the current station. Replay actions sit above it.
+            func revealActions() {
+                let selected = app.buttons["switch.Field One"].firstMatch
+                XCTAssertTrue(selected.waitForExistence(timeout: 8))
+                if phone {
+                    let start = selected.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.3))
+                    start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 155)),
+                        withVelocity: .slow, thenHoldForDuration: 0.25)
+                }
+            }
+            XCTAssertTrue(browse.wait(for: \.isHittable, toEqual: true, timeout: 40))
+            if phone { XCTAssertTrue(inline.isSelected) }
+            browse.tap()
+            revealActions()
+            let catchUp = app.buttons[german ? "Nachholen" : "Catch Up"].firstMatch
+            XCTAssertTrue(catchUp.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            XCTAssertFalse(back.exists)
+            record("Catch Up on Field One")
+            catchUp.coordinate(withNormalizedOffset: CGVector(dx: 0.13, dy: 0.55)).tap()
+            let earlier = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "First whistle")).firstMatch
+            XCTAssertTrue(earlier.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            earlier.tap()
+            XCTAssertTrue(replay.waitForExistence(timeout: 10))
+            XCTAssertTrue(browse.wait(for: \.isHittable, toEqual: true, timeout: 40))
+            XCTAssertFalse(inline.exists)
+            record("Replay earlier programme")
+            browse.tap()
+            revealActions()
+            XCTAssertTrue(back.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            back.tap()
+            XCTAssertTrue(replay.waitForNonExistence(timeout: 10))
+            XCTAssertTrue(browse.wait(for: \.isHittable, toEqual: true, timeout: 40))
+            XCTAssertTrue(liveTitle("Field One", in: app).exists)
+            if phone { XCTAssertTrue(inline.isSelected) }
+            record("Back to live")
+            app.buttons["playback.close"].firstMatch.tap()
+            XCTAssertTrue(station.wait(for: \.isSelected, toEqual: true, timeout: 8))
+        }
+    #endif
+
     func testChannelSurfing() async throws {
         let app = try launch(live: true)
         let field = app.buttons["channel.Field One"].firstMatch

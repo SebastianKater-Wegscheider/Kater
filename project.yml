@@ -21,6 +21,18 @@ settings:
 targetTemplates:
   App:
     type: application
+    preBuildScripts:
+      - name: Protect personal installations
+        basedOnDependencyAnalysis: false
+        script: |
+          if [ "$ACTION" = build ] && [ -f "$SRCROOT/.local/kater-test.json" ]; then
+            case "$PLATFORM_NAME" in
+              iphoneos|appletvos|macosx)
+                echo "error: Use scripts/kater_test.py for personal devices. See docs/KATER-TEST.md."
+                exit 1
+                ;;
+            esac
+          fi
     sources:
       - Sources/MediaPlayer
       - path: LICENSE
@@ -119,7 +131,7 @@ targets:
       - target: KaterMobile
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: cloud.kater.player.mobiletests
+        PRODUCT_BUNDLE_IDENTIFIER: cloud.kater.player.mobileuitests
         TEST_TARGET_NAME: KaterMobile
   TVUITests:
     type: bundle.ui-testing

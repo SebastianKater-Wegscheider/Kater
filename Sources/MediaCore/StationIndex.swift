@@ -41,6 +41,11 @@ public struct StationIndex: Sendable {
         stations.reserveCapacity(input.count)
         var groupRows = [String: [Int]]()
         var ids = [String]()
+        ids.reserveCapacity(input.count)
+        var names = [String]()
+        names.reserveCapacity(input.count)
+        var labels = [StationLabel]()
+        labels.reserveCapacity(input.count)
         var groupsInOrder = [LiveGroup]()
         var groupOffsets = [String: Int]()
         var pending = [String: String]()
@@ -62,10 +67,14 @@ public struct StationIndex: Sendable {
             groupsInOrder[offset].count += 1
             guard !options.hidden.contains(key) else { continue }
             ids.append(groupsInOrder[offset].id)
+            // Share compatibility normalization between quality detection and search.
+            let normalized = channel.name.precomposedStringWithCompatibilityMapping
+            labels.append(StationLabel(channel.name, normalized: normalized))
+            names.append(normalized.searchKey)
             if let heading = pending.removeValue(forKey: key) { sections[channel.id] = heading }
             stations.append(channel)
         }
-        let variants = LiveVariants(stations, options: options)
+        let variants = LiveVariants(stations, groupIDs: ids, labels: labels, options: options)
         self.variants = variants
         groupIDs = ids
         aliases = options.aliases.mapValues { Self.key($0.stationKey) }
@@ -99,17 +108,14 @@ public struct StationIndex: Sendable {
         channels = stations
         var rows = [String: Int]()
         var buckets = [String: [Int]]()
-        var names = [String]()
         var listings = [[String]]()
         rows.reserveCapacity(stations.count)
-        names.reserveCapacity(stations.count)
         listings.reserveCapacity(stations.count)
         var titles = [String: String]()
         var last: Date?
         for (i, station) in stations.enumerated() {
             rows[station.id] = i
             if !station.group.isEmpty { buckets[station.group, default: []].append(i) }
-            names.append(station.name.stationKey)
             listings.append(
                 station.programmes.map { show in
                     if show.end > (last ?? .distantPast) { last = show.end }

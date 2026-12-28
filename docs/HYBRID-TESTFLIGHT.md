@@ -6,7 +6,7 @@ Use the [local LGPL project](LGPL-BUILD.md) for this candidate. All three applic
 
 ## Local verification
 
-The default archive and internal beta commands require the [reviewed source build](NATIVE-FROM-SOURCE.md). The optional `--lgpl` spelling selects the same profile. The public CI job uses `--av-only` for its separate smoke test because it has no private native artifacts. A missing or changed source build stops hybrid packaging.
+The default archive and internal beta commands require the [reviewed source build](NATIVE-FROM-SOURCE.md). The optional `--lgpl` spelling selects the same profile. The [local archive check](LOCAL-APPLE-CHECKS.md) uses `--av-only` in a disposable VM without private native artifacts. A missing or changed source build stops hybrid packaging.
 
 Use a clean checkout and the Mac with the pinned MPVUI baseline. Keep each reviewed build in its [fingerprint directory](NATIVE-FROM-SOURCE.md#review-and-archive-the-result) under `.local/from-source` or pass its path with `--source-build` when archiving. The commands below need no Apple account or device.
 

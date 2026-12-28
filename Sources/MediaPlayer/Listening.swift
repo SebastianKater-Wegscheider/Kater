@@ -757,14 +757,17 @@ extension Listening {
     private func syncLocalPositions() async {
         guard enabled, let connection, let vault else { return }
         let request = revision
-        for (key, pending) in checkpoints where pending.pending && pending.fromDownload == true {
-            guard !syncing.contains(key), books.contains(where: { $0.id == key }) else { continue }
+        for key in checkpoints.keys {
+            guard revision == request else { return }
+            guard !syncing.contains(key), let pending = checkpoints[key],
+                  pending.downloadTarget(for: key, in: books) != nil else { continue }
             syncing.insert(key)
             defer { syncing.remove(key) }
             do {
                 let remote = try await connection.client.remotePosition(key)
-                guard revision == request, checkpoints[key]?.position == pending.position else { continue }
-                let choice = pending.choice(remote: remote, duration: pending.duration)
+                guard revision == request, checkpoints[key] == pending,
+                      let book = pending.downloadTarget(for: key, in: books) else { continue }
+                let choice = pending.choice(remote: remote, duration: book.duration)
                 switch choice {
                 case .ask:
                     remotePositions[key] = remote
@@ -774,14 +777,16 @@ extension Listening {
                     break
                 case .local:
                     try await connection.client.syncDownloaded(key, checkpoint: pending)
+                    guard revision == request else { return }
                 }
-                guard revision == request else { return }
                 let acknowledged = choice == .server
                     ? remote ?? pending.position : pending.position
+                guard checkpoints[key]?.acknowledgeDownload(pending, at: acknowledged, for: key, in: books) == true
+                else { continue }
                 remotePositions[key] = acknowledged
-                if current?.id == key { baseline = acknowledged }
-                if checkpoints[key]?.position == pending.position { checkpoints[key]?.pending = false }
-                checkpoints[key]?.baseline = acknowledged
+                if localPlayback, current?.id == key, session?.duration == pending.duration {
+                    baseline = acknowledged
+                }
                 try await vault.saveCheckpoints(checkpoints, connection: connection.connection)
             } catch { continue }
         }

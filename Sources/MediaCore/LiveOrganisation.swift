@@ -41,10 +41,14 @@ public enum StreamQuality: String, Codable, CaseIterable, Sendable {
 public struct StationLabel: Equatable, Sendable {
     public let title: String
     public let quality: StreamQuality?
+    private static let trim = CharacterSet(charactersIn: "[]()|•·-_:/").union(.whitespacesAndNewlines)
 
     public init(_ name: String) {
-        let value = name.precomposedStringWithCompatibilityMapping
-        let trim = CharacterSet(charactersIn: "[]()|•·-_:/").union(.whitespacesAndNewlines)
+        self.init(name, normalized: name.precomposedStringWithCompatibilityMapping)
+    }
+
+    init(_ name: String, normalized value: String) {
+        let trim = Self.trim
         var base = value.trimmingCharacters(in: trim)
         var detected: StreamQuality?
         while let last = base.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).last,
@@ -131,20 +135,18 @@ extension LiveGroup {
 /// Preserve individual stream IDs even when only one row is displayed.
 /// Collapse only unambiguous quality variants of the same provider name.
 struct LiveVariants {
-    var labels: [StationLabel] = []
+    let labels: [StationLabel]
     var members: [Int: [Int]] = [:]
     var family: [Int: String] = [:]
     var replacement: [Int: Int] = [:]
     var suppressed = Set<Int>()
 
-    init(_ stations: [Channel], options: LiveOrganisation) {
+    init(_ stations: [Channel], groupIDs: [String], labels: [StationLabel], options: LiveOrganisation) {
+        self.labels = labels
         var sets = [String: [Int]]()
-        labels.reserveCapacity(stations.count)
-        for (i, station) in stations.enumerated() {
-            let label = StationLabel(station.name)
-            labels.append(label)
+        for (i, label) in labels.enumerated() {
             guard label.quality != nil else { continue }
-            let key = LiveGroup.key(station) + "/variant/" + label.title.lowercased()
+            let key = groupIDs[i] + "/variant/" + label.title.lowercased()
             sets[key, default: []].append(i)
         }
         for (key, rows) in sets where rows.count > 1 {

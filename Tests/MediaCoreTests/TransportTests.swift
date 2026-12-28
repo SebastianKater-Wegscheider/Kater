@@ -64,6 +64,35 @@ private func unmarked(_ seconds: Int, type: UInt8 = 0x65, pid: Int = 256) -> Dat
     return packet(pid: pid, bytes: header + [0, 0, 0, 1, 9, 0xf0, 0, 0, 1, type, 0x80])
 }
 
+@Test func liveStartUsesOnlyTheFirstVideoPicture() {
+    let audio = packet(pid: 257, bytes: [0, 0, 1, 0xc0, 0x65], randomAccess: true)
+    for first in [keyframe(0), unmarked(0)] {
+        var opening = TransportStart()
+        opening.append(program() + audio + first.prefix(35))
+        #expect(opening.independent == nil)
+        opening.append(first.dropFirst(35))
+        #expect(opening.independent == true)
+        opening.append(unmarked(1, type: 0x41))
+        #expect(opening.independent == true)
+    }
+    var joined = TransportStart()
+    joined.append(program() + audio + unmarked(0, type: 0x41) + keyframe(1))
+    #expect(joined.independent == false)
+}
+
+@Test func liveStartBoundsUnknownInput() {
+    var opening = TransportStart()
+    let padding = packet(pid: 8191, bytes: [])
+    for _ in 0..<16 { opening.append(padding) }
+    #expect(opening.independent == false)
+    opening.append(program() + keyframe(0))
+    #expect(opening.independent == false)
+
+    var invalid = TransportStart()
+    invalid.append(Data(repeating: 0, count: 4096))
+    #expect(invalid.independent == false)
+}
+
 @Test func unmarkedH264WithInterleavedAudio() throws {
     let audio = packet(pid: 257, bytes: [0, 0, 1, 0xc0, 0x65])
     var stream = TransportStream()

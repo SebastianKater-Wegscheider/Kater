@@ -21,15 +21,15 @@ Portrait puts the panel above the task. Limit its height to 38% of the window in
 
 The study uses editable shapes, labels and the original mark. There are no placed images. The [visual identity guidelines](../docs/BRANDING.md) apply. No Apple UI kit was present in the checkout.
 
-The shared mobile controls need a phone regression check. Mac and Apple TV have separate setup views for keyboard and remote navigation. The compact legacy target has its own root. CarPlay has no source setup.
+The iPhone and iPad share the source buttons and provider forms. Mac and Apple TV have separate setup views for keyboard and remote navigation. The compact legacy target has its own root. CarPlay has no source setup.
 
-Before implementation, FigCraft Present followed all 81 hotspots on the revised 30 frames. The review covered both menu dismissals, correction, cancellation during a check and recovery after a failed connection. The simulated connection results are storyboards. In the exported I00, I25, I26 and I27 frames, the visible mark was within one pixel of the panel centre on both axes.
+The Present walkthrough covered all 81 hotspots on the 30 revised frames before implementation. The review covered both menu dismissals, correction, cancellation during a check and recovery after a failed connection. The simulated connection results are storyboards. In the exported I00, I25, I26 and I27 frames, the visible mark was within one pixel of the panel centre on both axes.
 
 ## Native review
 
 The first monochrome build passed the German setup case in 95.615 seconds. Reviewing its capture showed that tinting the presenter made links in the Privacy sheet black. Before revising the button, Present reopened I24 from I00, I25, I26 and I27 and checked Done each time. Keep the monochrome tint on the button alone. The sheet should use system link colours.
 
-The English app with a German launch language passed the same route at the largest accessibility text size with increased contrast and dark appearance in 97.490 seconds. This run also preceded the link tint correction. In [portrait](native/ipad-first-large.jpg) and [landscape](native/ipad-first-large-wide.jpg) the task uses more than one screen. Scrolling exposed Files and Privacy. The mark remained centred after rotation. The title and descriptions wrapped without ellipses.
+On the revised build at `ecc89b1`, the English app with a German launch language passed the same route at the largest accessibility text size with increased contrast and dark appearance in 99.091 seconds. The document kept its blue links. In [portrait](native/ipad-first-large.jpg) and [landscape](native/ipad-first-large-wide.jpg) the task uses more than one screen. Scrolling exposed Files and Privacy. The mark remained centred after rotation. The title and descriptions wrapped without ellipses.
 
 | FigCraft | iPad Pro 11-inch simulator | Result |
 | --- | --- | --- |
@@ -37,8 +37,10 @@ The English app with a German launch language passed the same route at the large
 | [I25](previews/ipad-welcome-25.png) | [German landscape](native/ipad-first-landscape.jpg) | The mark sits in the middle of the leading panel. The actions remain together on the trailing side. |
 | I01, I04 | [Media Server](native/ipad-first-menu.jpg) and [invalid address](native/ipad-first-error.jpg) | The menu stays attached to the row. The viewer can correct the address or go back without saving. |
 
-The tests check the accessible name and frame of the image in both orientations. In the 2× captures, the visible silhouette was within one point of the centre on both axes. The Kater mark keeps its original vector geometry. The compiled asset catalogue includes the template mark and no decorative scene.
+The tests check the accessible name and frame of the image in both orientations. In the 2× captures, the visible silhouette was within one point of the centre on both axes. The visible vertical midpoint was 0.65 points above centre in portrait and 0.75 points above centre in landscape. The Kater mark keeps its original vector geometry. The compiled asset catalogue includes the template mark and no decorative scene.
 
 With the tint scoped to the opener, the German iPad Pro 11-inch (M4) check passed in 95.215 seconds on iPadOS 27.3 with English as the launch language. The [Privacy sheet](native/ipad-first-privacy.jpg) again shows blue links and primary text. All six provider forms opened and returned. Language, address validation, rotation, Files and Privacy passed. The simulator build used Xcode 27.3 with localization extraction. The catalogue check covered 1,175 entries, 136 dynamic keys and 875 compiler keys.
 
-A previous run reached [Home](native/ipad-first-playlist.jpg) with a synthetic M3U playlist and remembering off. The refreshed playlist, phone and accessibility comparisons remain open along with resizable windows, spoken VoiceOver, hardware keyboard and uncoached use. No personal libraries or physical devices were used.
+On the same revision, the [English chooser](native/ipad-first-english.jpg) led to [Home with a temporary playlist](native/ipad-first-playlist.jpg). In 34.870 seconds the iPad test rejected an invalid Jellyfin address, went back, connected a synthetic loopback M3U playlist with remembering off and confirmed the first station on the Live TV tab. No stream was played. On iPhone 17 Pro, the English regression of the existing phone layout and shared controls passed in 91.034 seconds.
+
+The narrow window is a design study. Resizable iPad windows, spoken VoiceOver, hardware keyboard and uncoached use remain open. No personal libraries or physical devices were used.

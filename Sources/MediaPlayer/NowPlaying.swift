@@ -21,6 +21,8 @@ struct NowPlaying: View {
     @State private var timing = false
     @State private var browsing = false
     #if os(tvOS)
+        @FocusState private var transportFocus: TVTransportFocus?
+        @State private var trackReturnItem: Film.ID?
         @FocusState private var browserFocused: Bool
         @FocusState private var pictureFocused: Bool
         @State private var quickChange = false
@@ -171,7 +173,10 @@ struct NowPlaying: View {
                         #if os(macOS)
                             .onContinuousHover { event in if case .active = event { showControls() } }
                         #elseif os(tvOS)
-                            .disabled(remoteCanStep || playback.retainsVideoSurface)
+                            // AVKit's full-screen focus region can consume Down from
+                            // either track control even with the timeline hidden.
+                            .disabled(remoteCanStep || playback.retainsVideoSurface
+                                || (transportFocus?.isTrackControl == true && playback.paused && !voiceOver))
                         #endif
                 }
                 #if os(tvOS)
@@ -337,11 +342,14 @@ struct NowPlaying: View {
                                 }.accessibilityIdentifier("playback.options").disabled(tuning)
                                 #if os(tvOS)
                                     if let ticket = playback.ticket {
-                                        TVTransportButtons(ticket: ticket)
+                                        TVTransportButtons(ticket: ticket, focus: $transportFocus)
                                     }
                                 #endif
                                 if playback.ticket != nil {
                                     Button {
+                                        #if os(tvOS)
+                                            trackReturnItem = playback.paused && !voiceOver ? playback.ticket?.item.id : nil
+                                        #endif
                                         languages = true
                                     } label: {
                                         if largeText {
@@ -351,6 +359,9 @@ struct NowPlaying: View {
                                             Label("Audio & Subtitles", systemImage: "captions.bubble")
                                         }
                                     }.accessibilityIdentifier("playback.tracks")
+                                    #if os(tvOS)
+                                        .focused($transportFocus, equals: .tracks)
+                                    #endif
                                 } else if playback.channelOrder.canStep {
                                     Button {
                                         playback.step(forward: false, in: library)
@@ -389,9 +400,28 @@ struct NowPlaying: View {
                         }
                         Spacer()
                         if playback.mpv != nil && playback.ready {
-                            FileTransport { showControls() }
+                            #if os(tvOS)
+                                FileTransport(focus: $transportFocus) { showControls() }
+                            #else
+                                FileTransport { showControls() }
+                            #endif
                         }
                     }.padding(18).transition(.opacity)
+                    #if os(tvOS)
+                        // AVKit can dismiss its timeline while the track sheet is up.
+                        // Leave an on-screen way to resume without a Play/Pause key.
+                        if playback.mpv == nil, playback.ticket != nil, playback.ready, playback.paused {
+                            Button { playback.toggle(); showControls() } label: {
+                                Label("Play", systemImage: "play.fill").labelStyle(.iconOnly)
+                            }
+                            .buttonStyle(.glass)
+                            .controlSize(.large)
+                            .focused($transportFocus, equals: .toggle)
+                            .accessibilityIdentifier("playback.toggle")
+                            .frame(maxWidth: .infinity)
+                            .focusSection()
+                        }
+                    #endif
                 }
             #endif
         }
@@ -464,7 +494,19 @@ struct NowPlaying: View {
                 if shown { dismissedAction = nil }
             }
             .onChange(of: playback.issue) { _, issue in
-                if issue != nil { quickChange = false }
+                if issue != nil {
+                    quickChange = false
+                    trackReturnItem = nil
+                }
+            }
+            .onChange(of: playback.ready && !languages) { _, available in
+                // Changing audio can replace the AVPlayer item and remove the entire
+                // transport. Wait for both the new controls and the sheet dismissal.
+                guard available, let item = trackReturnItem else { return }
+                trackReturnItem = nil
+                if playback.ticket?.item.id == item, playback.paused, !voiceOver {
+                    transportFocus = .tracks
+                }
             }
             .onExitCommand {
                 if timing { timing = false }
@@ -475,8 +517,19 @@ struct NowPlaying: View {
                 playback.toggle()
                 showControls()
             }
+            .onChange(of: transportFocus) { from, to in
+                // A spatial move can reach the nearest skip button without
+                // delivering a directional command to the player.
+                if from?.isTrackControl == true, to == .forward || to == .backward, playback.paused, !voiceOver {
+                    transportFocus = .toggle
+                }
+            }
             .onMoveCommand { direction in
                 guard !timing else { return }
+                if direction == .down, transportFocus?.isTrackControl == true, playback.paused, !languages, !voiceOver {
+                    transportFocus = .toggle
+                    return
+                }
                 if remoteCanStep, direction == .up || direction == .down {
                     quickChange = true
                     playback.step(forward: direction == .down, in: library)
@@ -928,6 +981,7 @@ struct LanguageSheet: View {
     private struct TVTransportButtons: View {
         @Environment(Playback.self) private var playback
         let ticket: Ticket
+        @FocusState.Binding var focus: TVTransportFocus?
         @State private var lastTrack: Int?
         @State private var scrubbing = false
 
@@ -939,6 +993,7 @@ struct LanguageSheet: View {
                     Label(session.active == nil ? "Enable Downloaded Subtitles" : "Return to Original Subtitles",
                         systemImage: session.active == nil ? "captions.bubble" : "captions.bubble.fill")
                 }.labelStyle(.iconOnly).accessibilityIdentifier("playback.toggleCaptions")
+                    .focused($focus, equals: .captions)
             } else if let first = ticket.captions.first {
                 Button {
                     if ticket.captionIndex >= 0 {
@@ -952,6 +1007,7 @@ struct LanguageSheet: View {
                     Label(ticket.captionIndex < 0 ? "Enable Subtitles" : "Disable Subtitles",
                         systemImage: ticket.captionIndex < 0 ? "captions.bubble" : "captions.bubble.fill")
                 }.labelStyle(.iconOnly).accessibilityIdentifier("playback.toggleCaptions")
+                    .focused($focus, equals: .captions)
                     .onChange(of: ticket.item.id) { _, _ in lastTrack = nil }
             }
             if let chapters = playback.scenes?.chapters, !chapters.isEmpty {

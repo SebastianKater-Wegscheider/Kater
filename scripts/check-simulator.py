@@ -184,7 +184,7 @@ def main():
     listening_cases = ("testListening", "testEnglishListening")
     mobile_only = ("testGermanPreferences", "testGermanLiveControls", *library_cases, *listening_cases)
     synthetic = ("testLiveLineup", "testGermanPreferences", *listening_cases)
-    remote_sidebar_cases = ("testRemoteEpisodeRecovery", "testRemoteSeason")
+    remote_sidebar_cases = ("testRemoteTrackFocus", "testRemoteEpisodeRecovery", "testRemoteSeason")
     remote_library_cases = ("testRemoteLibrary", "testRemoteEpisodes", *remote_sidebar_cases)
     remote_cases = ("testRemoteGuide", "testRemoteDirectPlay", *remote_library_cases)
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",

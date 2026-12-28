@@ -603,11 +603,21 @@ struct LiveSeekButtons: View {
         }
     }
 
+    #if os(tvOS)
+        enum TVTransportFocus {
+            case tracks, captions, backward, toggle, forward
+            var isTrackControl: Bool { self == .tracks || self == .captions }
+        }
+    #endif
+
     struct FileTransport: View {
         #if KATER_IOS15
         @EnvironmentObject private var playback: Playback
         #else
         @Environment(Playback.self) private var playback
+        #endif
+        #if os(tvOS)
+        @FocusState.Binding var focus: TVTransportFocus?
         #endif
         let interact: () -> Void
 
@@ -615,20 +625,33 @@ struct LiveSeekButtons: View {
             VStack(spacing: 10) {
                 if let duration = playback.ticket?.item.duration, duration > 0 {
                     FileTimeBar(duration: duration, interact: interact)
+                        .foregroundStyle(.white)
                 }
                 HStack(spacing: 20) {
                     Button { playback.seek(-10); interact() } label: {
                         Label("Back 10 seconds", systemImage: "gobackward.10")
                     }
+                    #if os(tvOS)
+                        .focused($focus, equals: .backward)
+                    #endif
                     Button { playback.toggle(); interact() } label: {
                         Label(playback.paused ? "Play" : "Pause", systemImage: playback.paused ? "play.fill" : "pause.fill")
                     }.accessibilityIdentifier("playback.toggle")
+                    #if os(tvOS)
+                        .focused($focus, equals: .toggle)
+                    #endif
                     Button { playback.seek(10); interact() } label: {
                         Label("Forward 10 seconds", systemImage: "goforward.10")
                     }
+                    #if os(tvOS)
+                        .focused($focus, equals: .forward)
+                    #endif
                 }.buttonStyle(.glass).labelStyle(.iconOnly).controlSize(.large)
             }
-            .foregroundStyle(.white).padding(14)
+            #if os(macOS)
+                .foregroundStyle(.white)
+            #endif
+            .padding(14)
             .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 18))
             .frame(maxWidth: 1000)
             #if os(tvOS)

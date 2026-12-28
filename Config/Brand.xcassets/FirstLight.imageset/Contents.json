@@ -1,7 +1,0 @@
-{
-  "images": [
-    { "filename": "FirstLight.svg", "idiom": "ipad" }
-  ],
-  "info": { "author": "cloud.kater.player", "version": 1 },
-  "properties": { "preserves-vector-representation": true }
-}

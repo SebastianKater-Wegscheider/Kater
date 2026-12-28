@@ -567,17 +567,17 @@ private struct MobileFirstSetup: View {
             if size.width >= 880 && size.width > size.height {
                 let width = size.width * 0.48
                 HStack(spacing: 0) {
-                    artwork(width: width, height: size.height)
+                    brandPanel(width: width, height: size.height)
                     ScrollView {
                         sourcePicker.frame(minHeight: size.height)
                     }
                     .scrollBounceBehavior(.basedOnSize)
                 }
             } else {
-                let banner = max(300, min(size.width * 0.6, size.height * 0.42))
+                let banner = max(220, min(size.width * 0.58, size.height * 0.38))
                 ScrollView {
                     VStack(spacing: 0) {
-                        artwork(width: size.width, height: banner)
+                        brandPanel(width: size.width, height: banner)
                         sourcePicker.frame(minHeight: max(0, size.height - banner))
                     }
                 }
@@ -588,26 +588,16 @@ private struct MobileFirstSetup: View {
         .ignoresSafeArea(.container, edges: .vertical)
     }
 
-    private func artwork(width: CGFloat, height: CGFloat) -> some View {
-        let scale = min(height / 480, 1)
-        return Image("FirstLight")
-            .resizable().scaledToFill()
-            .frame(width: width, height: height)
-            .clipped()
-            .overlay(alignment: .top) {
-                VStack(spacing: 12 * scale) {
-                    Image("KaterMark")
-                        .resizable().scaledToFit()
-                        .frame(width: 136 * scale, height: 136 * scale)
-                        .frame(height: 88 * scale)
-                    Text(verbatim: "Kater")
-                        .font(.system(size: 52 * scale, weight: .bold))
-                }
-                .foregroundStyle(.white)
-                .frame(height: height * 0.61)
-            }
-            .accessibilityElement(children: .ignore)
+    private func brandPanel(width: CGFloat, height: CGFloat) -> some View {
+        let side = min(216, width * 0.48, height * 0.56)
+        return Image("KaterMark")
+            .resizable().scaledToFit()
+            .foregroundStyle(.white)
+            .frame(width: side, height: side)
             .accessibilityLabel("Kater")
+            .accessibilityIdentifier("welcome.mark")
+            .frame(width: width, height: height)
+            .background(.black)
     }
 
     private var sourcePicker: some View {
@@ -619,8 +609,8 @@ private struct MobileFirstSetup: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("welcome.introduction")
             choices
-            CloudSetupButton()
-            PrivacyButton(title: "Privacy")
+            CloudSetupButton().tint(.primary)
+            PrivacyButton(title: "Privacy", labelTint: .primary)
         }
         .frame(maxWidth: 480)
         .padding(.horizontal, 24)
@@ -709,7 +699,6 @@ private struct MobileFirstSetup: View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
                 .font(pad ? .title2 : .title3)
-                .foregroundStyle(pad ? Color.accentColor : Color.primary)
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .frame(width: pad ? 34 : 26)
                 .accessibilityHidden(true)

@@ -60,11 +60,19 @@ final class FirstSourceUITests: XCTestCase {
                 return condition()
             }
             let window = app.windows.firstMatch
+            let mark = app.images["welcome.mark"].firstMatch
+            XCTAssertTrue(mark.waitForExistence(timeout: 5))
+            XCTAssertEqual(mark.label, "Kater")
             let portraitWidth = window.frame.width
+            let panelHeight = max(220, min(portraitWidth * 0.58, window.frame.height * 0.38))
+            XCTAssertEqual(mark.frame.midX, window.frame.midX, accuracy: 1)
+            XCTAssertEqual(mark.frame.midY, window.frame.minY + panelHeight / 2, accuracy: 1)
             defer { XCUIDevice.shared.orientation = .portrait }
             XCUIDevice.shared.orientation = .landscapeLeft
             XCTAssertTrue(waitForLayout { window.frame.width > portraitWidth + 100 })
             XCTAssertTrue(waitForLayout { media.frame.midX > window.frame.midX })
+            XCTAssertTrue(waitForLayout { abs(mark.frame.midY - window.frame.midY) <= 1 })
+            XCTAssertEqual(mark.frame.midX, window.frame.minX + window.frame.width * 0.24, accuracy: 1)
             capture("Landscape source choices")
             XCUIDevice.shared.orientation = .portrait
             XCTAssertTrue(waitForLayout { abs(window.frame.width - portraitWidth) < 1 })

@@ -127,7 +127,7 @@ public struct ListeningPosition: Codable, Equatable, Sendable {
     public var resume: Double { finished ? 0 : seconds }
 }
 
-public struct ListeningCheckpoint: Codable, Sendable {
+public struct ListeningCheckpoint: Codable, Equatable, Sendable {
     public var position: ListeningPosition
     public var baseline: ListeningPosition?
     public let duration: Double
@@ -143,9 +143,35 @@ public struct ListeningCheckpoint: Codable, Sendable {
 
     public enum Choice: Equatable, Sendable { case local, server, ask }
 
+    private func fits(duration current: Double) -> Bool {
+        duration.isFinite && duration > 0 && current.isFinite && current > 0 &&
+            abs(current - duration) < 2 && position.seconds.isFinite &&
+            position.seconds >= 0 && position.seconds <= min(duration, current)
+    }
+
+    /// An item ID can be reused for a different recording. Keep the download's
+    /// checkpoint pending until a compatible edition is in the catalogue again.
+    public func downloadTarget(for id: String, in catalogue: [Audiobook]) -> Audiobook? {
+        guard pending, fromDownload == true, let book = catalogue.first(where: { $0.id == id }),
+              fits(duration: book.duration) else { return nil }
+        return book
+    }
+
+    /// A later seek on this download still needs uploading, now against the
+    /// confirmed baseline. Never transfer an acknowledgement to another session.
+    public mutating func acknowledgeDownload(_ sent: Self, at confirmed: ListeningPosition,
+                                             for id: String, in catalogue: [Audiobook]) -> Bool {
+        guard pending, fromDownload == true, duration == sent.duration, baseline == sent.baseline,
+              let current = sent.downloadTarget(for: id, in: catalogue), fits(duration: current.duration)
+        else { return false }
+        pending = position != sent.position
+        baseline = confirmed
+        return true
+    }
+
     /// A rewind is a valid edit. Never use max(local, remote).
     public func choice(remote: ListeningPosition?, duration current: Double) -> Choice {
-        guard abs(current - duration) < 2, position.seconds <= current else { return .server }
+        guard fits(duration: current) else { return .server }
         guard let remote else { return .local }
         if remote.finished == position.finished && abs(remote.seconds - position.seconds) < 1 { return .server }
         if pending {

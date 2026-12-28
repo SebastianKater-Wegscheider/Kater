@@ -7,6 +7,8 @@ public actor Vault {
     private struct Entry: Codable {
         let account: Account
         let key: Data
+        // Missing on earlier installs, which store the shelf at the original URL.
+        var alternateShelf: Bool?
     }
     private let service: String
     private let directory: URL
@@ -141,9 +143,9 @@ public actor Vault {
     public func restore(connection id: UUID) throws -> (Account, Shelf)? {
         guard let entry = try entry(id) else { return nil }
         let source = entry.account.source
-        let url = directory.appending(component: entry.account.id.uuidString)
+        let url = shelfURL(for: entry)
         var shelf = (try? Self.open(Data(contentsOf: url), key: entry.key)) ?? Shelf()
-        if !source.isMediaServer, let data = try? Data(contentsOf: url.appendingPathExtension("stars")),
+        if !source.isMediaServer, let data = try? Data(contentsOf: cache(id).appendingPathExtension("stars")),
             let box = try? AES.GCM.SealedBox(combined: data),
             let clear = try? AES.GCM.open(
                 box, using: SymmetricKey(data: entry.key), authenticating: Data("stars".utf8)),
@@ -157,7 +159,7 @@ public actor Vault {
     /// Changing one star must not re-encode or re-encrypt an entire guide.
     public func saveFavourites(_ ids: Set<String>, for account: Account) throws {
         guard !account.source.isMediaServer else { throw PlaybackIssue.invalidData }
-        let secret = try key(for: account)
+        let secret = try matchingEntry(for: account).key
         let box = try AES.GCM.seal(
             JSONEncoder().encode(ids), using: SymmetricKey(data: secret),
             authenticating: Data("stars".utf8))
@@ -167,6 +169,11 @@ public actor Vault {
 
     private func cache(_ accountID: UUID) -> URL {
         directory.appending(component: accountID.uuidString)
+    }
+
+    private func shelfURL(for entry: Entry) -> URL {
+        let url = cache(entry.account.id)
+        return entry.alternateShelf == true ? url.appendingPathExtension("alternate") : url
     }
 
     public func downloadDirectory(_ id: UUID) throws -> URL {
@@ -213,6 +220,7 @@ public actor Vault {
         removeSubtitles(owner: account.id)
         discardDownloads(account.id)
         try? FileManager.default.removeItem(at: cache(account.id))
+        try? FileManager.default.removeItem(at: cache(account.id).appendingPathExtension("alternate"))
         try? FileManager.default.removeItem(at: cache(account.id).appendingPathExtension("stars"))
         try? FileManager.default.removeItem(at: artworkURL(account.id))
         artworkFiles[account.id] = nil
@@ -228,7 +236,7 @@ public actor Vault {
         guard account.source == .jellyfin else { throw PlaybackIssue.unsupported }
         if let (owner, files) = artworkFiles[account.id], owner == account { return files }
         let files = try ArtworkFiles(folder: artworkURL(account.id).appendingPathExtension("images"),
-            secret: key(for: account))
+            secret: matchingEntry(for: account).key)
         artworkFiles[account.id] = (account, files)
         return files
     }
@@ -285,14 +293,14 @@ public actor Vault {
         return entry.key
     }
 
-    private func key(for account: Account) throws -> Data {
+    private func matchingEntry(for account: Account) throws -> Entry {
         guard let entry = try entry(account.id) else { throw PlaybackIssue.keychain }
         // A refresh can outlive a credential renewal with the same UUID.
         // A local rename does not invalidate requests already in flight.
         var current = entry.account
         current.name = account.name
         guard current == account else { throw PlaybackIssue.rejected }
-        return entry.key
+        return entry
     }
 
     func progress(_ id: UUID) throws -> ProgressArchive {
@@ -323,8 +331,8 @@ public actor Vault {
 
     /// A delayed refresh cannot recreate a removed account or overwrite a replacement.
     public func update(_ account: Account, shelf: Shelf) throws {
-        let secret = try key(for: account)
-        try store(Self.seal(shelf, key: secret), at: cache(account.id))
+        let current = try matchingEntry(for: account)
+        try store(Self.seal(shelf, key: current.key), at: shelfURL(for: current))
     }
 
     public func save(_ account: Account, shelf: Shelf, replacing id: UUID? = nil) throws {
@@ -337,10 +345,21 @@ public actor Vault {
         if let current = try entry(account.id) {
             guard id == nil || id == account.id,
                 current.account.canRenew(with: account) else { throw PlaybackIssue.rejected }
-            let bytes = try JSONEncoder().encode(Entry(account: account, key: current.key))
-            try put(bytes, in: slot(account.id), updating: true)
+            // Stage the encrypted shelf without touching the active copy. One Keychain
+            // update commits both the credentials and the choice of shelf. An interrupted
+            // edit can leave only an unused file, overwritten on the next edit.
+            let next = Entry(account: account, key: current.key, alternateShelf: current.alternateShelf != true)
+            let bytes = try JSONEncoder().encode(next)
+            let destination = shelfURL(for: next)
+            try store(Self.seal(shelf, key: current.key), at: destination)
+            do {
+                try put(bytes, in: slot(account.id), updating: true)
+            } catch {
+                try? FileManager.default.removeItem(at: destination)
+                throw error
+            }
             artworkFiles[account.id] = nil
-            try update(account, shelf: shelf)
+            try? FileManager.default.removeItem(at: shelfURL(for: current))
             return
         }
         let previous = try id.flatMap { try entry($0)?.account }
@@ -369,7 +388,8 @@ public actor Vault {
         guard let current = try entry(id) else { throw PlaybackIssue.keychain }
         var account = current.account
         account.name = name
-        let value = try JSONEncoder().encode(Entry(account: account, key: current.key))
+        let value = try JSONEncoder().encode(Entry(account: account, key: current.key,
+                                                   alternateShelf: current.alternateShelf))
         try put(value, in: slot(id), updating: true)
     }
 

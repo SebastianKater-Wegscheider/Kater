@@ -1,5 +1,28 @@
 import Foundation
 
+/// Inspect a short prefix without consuming any bytes intended for playback.
+/// A join between pictures or an unknown start needs the normal live decoder grace.
+public struct TransportStart: Sendable {
+    private var stream = TransportStream()
+    private var remaining = 188 * 16
+    public private(set) var independent: Bool?
+
+    public init() {}
+
+    public mutating func append(_ data: Data) {
+        guard independent == nil, !data.isEmpty else { return }
+        let prefix = data.prefix(remaining)
+        remaining -= prefix.count
+        do {
+            try stream.append(prefix)
+            independent = stream.firstAccess
+            if remaining == 0 && independent == nil { independent = false }
+        } catch {
+            independent = false
+        }
+    }
+}
+
 /// Slice a single-program transport stream at video random access points.
 /// Keep the original timestamps, audio, captions and compressed video packets.
 struct TransportStream {
@@ -60,6 +83,7 @@ struct TransportStream {
     private var input = Data()
     private var pat = Data(), pmt = Data(), pending = Data()
     private var mapPID: Int?
+    fileprivate private(set) var firstAccess: Bool?
     private var start: Int?
     private var discontinuity = false
     private var discardedDiscontinuities = 0
@@ -193,6 +217,7 @@ struct TransportStream {
     }
 
     private mutating func boundary(pts: Int, dts: Int, independent: Bool) {
+        if firstAccess == nil { firstAccess = independent }
         if independent {
             cut(at: pts, dts: dts)
         } else if let partStart, allowParts, videoCodec == 0x1b {

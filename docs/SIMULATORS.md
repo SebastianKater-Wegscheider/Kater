@@ -65,10 +65,23 @@ The runner chooses the newest installed compatible runtime. It builds for testin
 
 ## Settings and synthetic live TV
 
-These cases can run without a server or a fixture password. The settings case skips initial setup, restores the local profile and launches the app in German with English as the system language. It opens playback preferences, profiles, Trakt and Files without a connected source, then checks the return path. The lineup cases use synthetic channels. The tvOS case moves focus down and up and checks the original channel.
+These cases run without a server or fixture password. Each preferences check starts with setup complete and no remaining sources. The German case launches Kater on an English system and the English case reverses the languages. Run each case on a fresh simulator.
 
 ```sh
+python3 scripts/check-simulator.py phone --only testGermanPreferences
+python3 scripts/check-simulator.py phone --only testEnglishPreferences
 python3 scripts/check-simulator.py pad --only testGermanPreferences
+python3 scripts/check-simulator.py pad --only testEnglishPreferences
+python3 scripts/check-simulator.py phone --only testGermanPreferences --accessibility
+```
+
+In the printed result folder, review `shots/` for the Sources sheet, the selected profile, the empty profile editor, Playback and its three sections, Language, Home & Search, Services & Privacy, Trakt, privacy, the Playback Report and Files. Back must restore each parent screen. Compare the compact [larger text and contrast](#larger-text-and-contrast) run with the default size.
+
+The test opens the empty NFS, WebDAV and available SMB forms, checks that Connect is disabled and cancels each one. Dismissing Sources and Files must return to the empty profile. The test leaves profiles unchanged, keeps reports local and skips file pickers, network discovery and service sign-in.
+
+The lineup cases use synthetic channels. The tvOS case moves focus down and up and checks the original channel.
+
+```sh
 python3 scripts/check-simulator.py pad --only testLiveLineup
 python3 scripts/check-simulator.py tv --only testLiveLineup
 ```
@@ -113,9 +126,20 @@ Use a new origin for each combined run because the UI tests let the episode play
 
 **Interaction.** With `--ui`, XCTest launches the app again and exercises the welcome screen, Continue Watching and live TV. It uses simulated touch or a Siri Remote. For one case, add `--only testLiveTV`, `--only testWelcome` or `--only testEpisode`. Inspect the screenshots under `pictures/` and `shots/` in the printed result folder. Check the focus highlight, caption placement, timeline and actual video. Keep raw logs and result bundles local.
 
+Run `python3 scripts/check-simulator.py phone --only testOfflineCredits` or the matching `pad` case on a fresh simulator without a provider. The test opens Privacy before sign-in, checks both link labels without opening them, reads the bundled MPL document and returns to the licence row. It does not need a fixture password.
+
 Use `--only testChannelSurfing` on phone, pad or tv with the local IPTV provider running. The test starts on Field One, steps through Alpine to City News without listings, reverses direction and checks that the guide returns to Alpine. On Apple TV it waits for focus to move to the picture before sending Down. See the [channel switching walkthrough](../design/CHANNEL-SURFING.md) for the delayed stream and failure cases.
 
 On iPhone, run `python3 scripts/check-simulator.py phone --only testPortraitChannels` with the same provider. Tap Alpine and City News without opening the sheet, rotate to landscape and back, step to Alpine and close to its guide row. See the [portrait walkthrough](../design/PORTRAIT-CHANNELS.md).
+
+With the same provider, try an earlier programme on Field One. Use a provider started from this checkout so it serves the separate Catch Up playlist and guide.
+
+```sh
+python3 scripts/check-simulator.py phone --only testCatchUp
+python3 scripts/check-simulator.py pad --only testCatchUp --skip-build
+```
+
+The iPhone check uses English and the iPad check uses German. Open Channels, choose **Catch Up**, play *First whistle* and return to the same live station. On iPhone the list below the picture disappears during replay and returns with Field One selected. Closing playback returns to Field One in the guide. The fixture uses the same generated video for both streams.
 
 ## Retry a stalled MKV on Apple TV
 

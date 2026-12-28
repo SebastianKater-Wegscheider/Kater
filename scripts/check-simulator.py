@@ -184,8 +184,11 @@ def main():
     listening_cases = ("testListening", "testEnglishListening")
     tv_navigation = ("testFirstConnectionChoices", "testRemoteHomeSettings", "testRemoteEnglishSettings",
                      "testRemoteGermanLineup")
-    mobile_only = ("testGermanPreferences", "testGermanLiveControls", *library_cases, *listening_cases)
-    synthetic = ("testLiveLineup", "testGermanPreferences", *listening_cases)
+    preferences = ("testGermanPreferences", "testEnglishPreferences")
+    mobile_only = ("testOfflineCredits", *preferences, "testGermanLiveControls", "testCatchUp",
+                   "testConnectedTabs", *library_cases, *listening_cases)
+    synthetic = ("testOfflineCredits", "testLiveLineup", *preferences, "testConnectedTabs",
+                 *listening_cases)
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
                                            "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes",
                                            "testRemoteTrackFocus", "testRemoteDirectPlay",
@@ -207,8 +210,14 @@ def main():
         parser.error("Run this navigation check alone on a fresh TV simulator.")
     if args.only == "testPortraitChannels" and args.device != "phone":
         parser.error("The portrait channel list requires an iPhone.")
+    if args.only == "testOfflineCredits" and (args.playback or args.clone_preview):
+        parser.error("Use a fresh phone or pad simulator for offline credits without playback.")
+    if args.only == "testConnectedTabs" and (args.playback or args.clone_preview):
+        parser.error("Use a fresh iPhone or iPad simulator for connected tabs without playback.")
     if args.only in listening_cases and (args.device == "tv" or args.playback):
         parser.error("Use a fresh iPhone or iPad with scripts/audiobookshelf-fixture.py for the listening tests.")
+    if args.only in preferences and args.playback:
+        parser.error("Run the preferences checks on an empty profile without playback.")
     if args.clone_preview and (args.only not in synthetic or args.playback or args.accessibility):
         parser.error("--clone-preview is for the isolated lineup, listening and preferences checks only.")
     if args.accessibility and not (args.playback or args.only or args.ui):
@@ -323,20 +332,27 @@ def main():
             # A restored device can take longer than XCTest's launch deadline
             # to register the first process. Warm up before the UI test.
             print("Warming up the preview simulator", flush=True)
-            warmup = (["-setup.hasConnectedSource", "YES", "-language.interface", "de"]
-                      if args.only == "testGermanPreferences" else ["--lineup-fixture", "--live-tab"])
-            sim("launch", device, "cloud.kater.player", *warmup, "-AppleLanguages", "(en)")
+            if args.only in preferences:
+                german = args.only == "testGermanPreferences"
+                warmup = ["-setup.hasConnectedSource", "YES", "-language.interface", "de" if german else "en",
+                          "-AppleLanguages", "(en)" if german else "(de)"]
+            else:
+                warmup = ["--lineup-fixture", "--live-tab", "-AppleLanguages", "(en)"]
+            sim("launch", device, "cloud.kater.player", *warmup)
             time.sleep(20)
             sim("terminate", device, "cloud.kater.player")
         print("Running", args.only or "all cases", flush=True)
         # The listening checks need their own disposable simulator and HTTP fixture.
         if args.only in listening_cases:
             selection = [f"-only-testing:{tests}/AudiobookUITests/{args.only}"]
+        elif args.only == "testConnectedTabs":
+            selection = [f"-only-testing:{tests}/ConnectedTabUITests/{args.only}"]
         elif args.only:
             selection = [f"-only-testing:{tests}/PlayerUITests/{args.only}"]
         else:
-            selection = ([f"-skip-testing:{tests}/AudiobookUITests"] if platform == "iOS" else
-                         [f"-skip-testing:{tests}/PlayerUITests/testRemoteTrackFocus"])
+            separate = (("AudiobookUITests", "ConnectedTabUITests") if platform == "iOS" else
+                        ("PlayerUITests/testRemoteTrackFocus",))
+            selection = [f"-skip-testing:{tests}/{case}" for case in separate]
         with direct_play_fixture(folder) if direct else nullcontext() as env:
             logrun(folder / "test.log", "xcodebuild", "test-without-building", "-xctestrun", runfile,
                    "-destination", f"id={device}", "-resultBundlePath", result,

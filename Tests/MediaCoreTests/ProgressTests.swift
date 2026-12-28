@@ -141,6 +141,98 @@ private func sample(_ id: UUID, local: Bool = false) throws -> Ticket {
     #expect(await server.posted == [5, 110])
 }
 
+private actor PlexTimeline {
+    private(set) var posted: [Int] = []
+    private var offset = 0
+    private var views = 0
+
+    func move(by milliseconds: Int) { offset += milliseconds }
+    func markWatched() { offset = 0; views += 1 }
+
+    func respond(_ request: URLRequest) throws -> Data {
+        let url = try #require(request.url)
+        switch url.path {
+        case "/library/metadata/42":
+            return Data(#"""
+                {"MediaContainer":{"Metadata":[{"ratingKey":"42","type":"movie","title":"Test",
+                  "viewOffset":\#(offset),"viewCount":\#(views)}]}}
+                """#.utf8)
+        case "/:/timeline":
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+            let time = try #require(query?.first { $0.name == "time" }?.value)
+            offset = try #require(Int(time))
+            posted.append(offset)
+            if posted.count == 1 { throw PlaybackIssue.offline }
+            return Data()
+        default: throw PlaybackIssue.invalidAddress
+        }
+    }
+}
+
+@MainActor private func lostPlexReply(_ event: ProgressEvent, seconds: Double = 1122.123456)
+    async throws -> (ProgressJournal, PlexTimeline, Ticket)
+{
+    var account = try Account(source: .plex, address: "https://example.invalid", secret: "fixture", userID: "7")
+    account.plexLink = PlexPairing.Link(serverID: "fixture", device: UUID())
+    let timeline = PlexTimeline()
+    let server = PlexServer(account) { try await timeline.respond($0) }
+    let history = ProgressJournal(server: server, accountID: account.id, vault: nil)
+    let film = Film(id: account.mediaID("42"), itemID: "42", title: "Test", series: nil, seriesID: nil,
+                    episode: nil, overview: "", position: 0, duration: 1500, imageID: nil, year: nil)
+    let ticket = Ticket(item: film, url: account.address, session: UUID().uuidString, mediaSource: "1",
+                        route: .direct, audio: [], captions: [], audioIndex: nil, captionIndex: -1)
+    _ = try await history.startingPosition("42")
+    history.submit(event, ticket: ticket, seconds: seconds, paused: true)
+    await history.flush()
+    #expect(history.networkFailed)
+    return (history, timeline, ticket)
+}
+
+@Test(arguments: [-1, 0, 1]) @MainActor func plexLostStopReply(_ delta: Int) async throws {
+    let (history, timeline, _) = try await lostPlexReply(.stop)
+    await timeline.move(by: delta)
+    try await history.retryPending()
+    if delta == 0 {
+        #expect(!history.networkFailed && history.positions.isEmpty)
+        #expect(try await history.startingPosition("42") == 1122.123)
+    } else {
+        let conflict = try #require(history.positions.first)
+        #expect(conflict.local == 1122.123456)
+        #expect(conflict.remote?.seconds == Double(1_122_123 + delta) / 1000)
+    }
+    #expect(await timeline.posted == [1_122_123])
+}
+
+@Test(arguments: [false, true]) @MainActor func plexLostReplyAtStart(_ watched: Bool) async throws {
+    let (history, timeline, _) = try await lostPlexReply(.stop, seconds: 0.0007)
+    if watched { await timeline.markWatched() }
+    try await history.retryPending()
+    if watched { #expect(history.positions.first?.remote?.Played == true) }
+    else { #expect(!history.networkFailed && history.positions.isEmpty) }
+    #expect(await timeline.posted == [0])
+}
+
+@Test @MainActor func plexLostPauseReply() async throws {
+    let (history, timeline, ticket) = try await lostPlexReply(.progress)
+    history.submit(.progress, ticket: ticket, seconds: 1122.123456, paused: true)
+    await history.flush()
+    #expect(!history.networkFailed && history.positions.isEmpty)
+    #expect(await timeline.posted == [1_122_123, 1_122_123])
+}
+
+@Test @MainActor func tickProgressPreservesSubmillisecondConflict() async throws {
+    let id = UUID(), server = ProgressFixture()
+    let history = ProgressJournal(server: server, accountID: id, vault: nil)
+    _ = try await history.startingPosition("item")
+    await server.set(.lostReply)
+    history.submit(.stop, ticket: try sample(id), seconds: 110.0000001, paused: true)
+    await history.flush()
+    await server.set(.online)
+    try await history.retryPending()
+    #expect(history.positions.first?.remote?.seconds == 110)
+    #expect(await server.posted == [110])
+}
+
 @Test @MainActor func stopSupersedesWaitingReports() async throws {
     let id = UUID()
     let server = ProgressFixture()

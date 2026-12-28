@@ -153,6 +153,23 @@ In the results directory, `frames.txt` records the successful retry's method, mi
 
 This isolates a stalled response after the first bytes arrive. It does not reproduce a particular server, HTTPS proxy, hardware decoder, audio route or HDMI transition. Check Back during loading separately.
 
+## Check Apple TV setup and Settings with the remote
+
+Run each case on a fresh tvOS simulator. These checks need no account, server or fixture password. Use `--skip-build` only with the same checkout and toolchain as the first run.
+
+```sh
+python3 scripts/check-simulator.py tv --only testFirstConnectionChoices
+python3 scripts/check-simulator.py tv --only testRemoteHomeSettings --skip-build
+python3 scripts/check-simulator.py tv --only testRemoteEnglishSettings --skip-build
+python3 scripts/check-simulator.py tv --only testRemoteGermanLineup --skip-build
+```
+
+The first case opens all six provider forms and Privacy, checks Back after each selection and moves up through the choices again. It stops before sign-in.
+
+The two Settings cases use a fictional channel list. They open Playback, Home & Search, Language, Services & Privacy and Playback Report. Back should restore focus to the row that opened each screen. The first run uses German app labels with an English system language override. The second reverses those languages. The lineup case checks the German guide heading and moves focus from the first channel to groups and back.
+
+Review the screenshots under `shots/` in each results folder. The simulated remote checks focus and navigation. Viewing distance, spoken VoiceOver and a physical remote need separate verification.
+
 ## Check the tvOS transition from AVPlayer to mpv
 
 Run `swift test --filter 'DisplaySwitchTests|DisplayMatchingTests'` on macOS to check AVKit teardown, the paused mpv handoff, retry limits and cancellation. These tests run without a TV, account or media server.

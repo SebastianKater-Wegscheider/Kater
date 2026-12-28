@@ -993,26 +993,60 @@ final class PlayerUITests: XCTestCase {
             #endif
         }
 
-        func testRemoteHomeSettings() throws {
+        #if targetEnvironment(simulator)
+        func testRemoteHomeSettings() {
+            checkRemoteSettings(german: true)
+        }
+
+        func testRemoteEnglishSettings() {
+            checkRemoteSettings(german: false)
+        }
+
+        private func checkRemoteSettings(german: Bool) {
             continueAfterFailure = false
             let app = XCUIApplication()
-            app.launchArguments = ["--lineup-fixture", "-AppleLanguages", "(en)", "-language.interface", "de"]
+            app.launchArguments = [
+                "--lineup-fixture", "-AppleLanguages", german ? "(en)" : "(de)",
+                "-language.interface", german ? "de" : "en",
+            ]
             app.launch()
             let remote = XCUIRemote.shared
             let home = app.buttons["tv.homeSettings"].firstMatch
             XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: 45))
             for _ in 0..<5 { remote.press(.down) }
             remote.press(.select)
-            record("TV settings tab")
             XCTAssertTrue(home.waitForExistence(timeout: 8))
+            XCTAssertEqual(home.label, german ? "Startseite und Suche" : "Home & Search")
+            record("TV settings tab")
             remote.press(.right)
             for _ in 0..<2 where !home.hasFocus { remote.press(.down) }
+            XCTAssertTrue(home.wait(for: \.hasFocus, toEqual: true, timeout: 5))
             record("TV preferences")
-            XCTAssertTrue(home.hasFocus)
-            remote.press(.select)
-            XCTAssertTrue(app.descendants(matching: .any)["settings.topShelf"].firstMatch.waitForExistence(timeout: 8))
-            record("TV shelf settings")
-            remote.press(.menu)
+
+            func visit(_ row: XCUIElement, _ destination: XCUIElement) {
+                XCTAssertTrue(row.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                let title = row.label
+                remote.press(.select)
+                XCTAssertTrue(destination.waitForExistence(timeout: 8), title)
+                record("TV – " + title)
+                remote.press(.menu)
+                XCTAssertTrue(row.wait(for: \.hasFocus, toEqual: true, timeout: 5), title)
+            }
+
+            let controls = app.descendants(matching: .any)
+            remote.press(.up)
+            visit(app.buttons[german ? "Wiedergabe" : "Playback"].firstMatch, controls["settings.autoplay"].firstMatch)
+            remote.press(.down)
+            visit(home, controls["settings.topShelf"].firstMatch)
+            remote.press(.down)
+            visit(app.buttons[german ? "Sprache" : "Language"].firstMatch, controls["language.interface"].firstMatch)
+            remote.press(.down)
+            let services = app.buttons[german ? "Dienste und Datenschutz" : "Services & Privacy"].firstMatch
+            visit(services, controls["privacy.open"].firstMatch)
+            remote.press(.down)
+            let report = app.buttons[german ? "Wiedergabebericht" : "Playback Report"].firstMatch
+            visit(report, app.buttons[german ? "Fertig" : "Done"].firstMatch)
+            for _ in 0..<3 { remote.press(.up) }
             XCTAssertTrue(home.wait(for: \.hasFocus, toEqual: true, timeout: 5))
         }
 
@@ -1038,6 +1072,7 @@ final class PlayerUITests: XCTestCase {
             remote.press(.right)
             XCTAssertTrue(first.wait(for: \.hasFocus, toEqual: true, timeout: 5))
         }
+        #endif
 
         func testRemoteLibrary() throws {
             let app = try launch(jellyfinOnly: true)

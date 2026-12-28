@@ -893,6 +893,150 @@ final class PlayerUITests: XCTestCase {
             #endif
         }
 
+        /// North Lake S1 E1 from the loopback Jellyfin fixture has two audio tracks and a subtitle.
+        func testRemoteTrackFocus() throws {
+            #if targetEnvironment(simulator)
+                continueAfterFailure = false
+                let remote = XCUIRemote.shared
+                let app = XCUIApplication()
+                for native in [true, false] {
+                    let german = !native
+                    let language = german ? "de" : "en"
+                    app.launchArguments = [
+                        "--local-fixtures", "--muted", "--jellyfin-only",
+                        "-playback.avPlayerOnly", native ? "YES" : "NO",
+                        "-AppleLanguages", german ? "(en)" : "(de)", "-language.interface", language,
+                    ]
+                    app.launch()
+                    let resume = app.buttons["featured.play"].firstMatch
+                    XCTAssertTrue(resume.waitForExistence(timeout: 45))
+                    if !resume.hasFocus { remote.press(.right) }
+                    XCTAssertTrue(resume.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                    remote.press(.select)
+                    let toggle = app.buttons["playback.toggle"].firstMatch
+                    let tracks = app.buttons["playback.tracks"].firstMatch
+                    let captions = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'subtitle.'")).firstMatch
+                    let audio = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'AAC'"))
+                    let play = german ? "Abspielen" : "Play"
+                    let back = app.buttons[german ? "10 Sekunden zurück" : "Back 10 seconds"].firstMatch
+                    let forward = app.buttons[german ? "10 Sekunden vor" : "Forward 10 seconds"].firstMatch
+                    let elapsed = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[0-9]+:[0-9]{2}")).firstMatch
+                    XCTAssertTrue(tracks.waitForExistence(timeout: 45))
+                    if native {
+                        // Wait for the opening transition to finish and give the system
+                        // player focus before pausing with Select.
+                        XCTAssertTrue(tracks.waitForNonExistence(timeout: 12))
+                        remote.press(.select)
+                        record("System Select \(language)")
+                    } else {
+                        XCTAssertTrue(toggle.exists)
+                        let close = app.buttons["playback.close"].firstMatch
+                        // The controls enter the accessibility tree before tvOS
+                        // has picked the initial focus during the opening fade.
+                        if !toggle.hasFocus {
+                            XCTAssertTrue(close.wait(for: \.hasFocus, toEqual: true, timeout: 3))
+                            remote.press(.right)
+                            XCTAssertTrue(app.buttons["playback.browse"].firstMatch.hasFocus)
+                            remote.press(.down)
+                            if back.hasFocus { remote.press(.right) }
+                            if forward.hasFocus { remote.press(.left) }
+                        }
+                        record("Pause focus \(language)")
+                        XCTAssertTrue(toggle.hasFocus)
+                        XCTAssertEqual(toggle.label, "Pause")
+                        remote.press(.select)
+                    }
+                    let canResume = toggle.waitForExistence(timeout: 8)
+                    if !canResume { record("Missing Play \(language)") }
+                    XCTAssertTrue(canResume)
+                    XCTAssertTrue(toggle.wait(for: \.label, toEqual: play, timeout: 8))
+                    let position = native ? nil : elapsed.label
+                    record("Paused \(language)")
+                    func focusTracks() {
+                        if !tracks.hasFocus {
+                            remote.press(.up)
+                            for _ in 0..<7 where !tracks.hasFocus { remote.press(.right) }
+                        }
+                        XCTAssertTrue(tracks.wait(for: \.hasFocus, toEqual: true, timeout: 4))
+                    }
+                    var expectedAudio: String?
+                    for action in ["Back", "Audio", "Subtitle", "Off", "Verify"] {
+                        focusTracks()
+                        remote.press(.select)
+                        XCTAssertTrue(captions.waitForExistence(timeout: 8))
+                        XCTAssertEqual(audio.count, 2)
+                        if let expectedAudio { XCTAssertTrue(app.buttons[expectedAudio].firstMatch.isSelected) }
+                        if action == "Off" { XCTAssertTrue(captions.isSelected) }
+                        if action == "Verify" { XCTAssertFalse(captions.isSelected) }
+                        if action == "Back" || action == "Verify" {
+                            record("Track choices \(action) \(language)")
+                            remote.press(.menu)
+                        } else {
+                            let audioIndex = audio.element(boundBy: 1).isSelected ? 0 : 1
+                            if action == "Audio" { expectedAudio = audio.element(boundBy: audioIndex).label }
+                            let steps = action == "Audio" ? audioIndex : (action == "Subtitle" ? 3 : 2)
+                            for _ in 0..<steps { remote.press(.down) }
+                            remote.press(.select)
+                        }
+                        XCTAssertTrue(captions.waitForNonExistence(timeout: 8))
+                        XCTAssertTrue(toggle.waitForExistence(timeout: 40))
+                        XCTAssertTrue(toggle.wait(for: \.label, toEqual: play, timeout: 40))
+                        record("Return after \(action) \(language)")
+                        XCTAssertTrue(tracks.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                        remote.press(.down)
+                        let playFocused = toggle.wait(for: \.hasFocus, toEqual: true, timeout: 4)
+                        record("Down after \(action) \(language)")
+                        XCTAssertTrue(playFocused)
+                        XCTAssertEqual(toggle.label, play)
+                        if !native && action == "Back" {
+                            remote.press(.left)
+                            XCTAssertTrue(back.hasFocus)
+                            remote.press(.right)
+                            XCTAssertTrue(toggle.hasFocus)
+                            remote.press(.right)
+                            XCTAssertTrue(forward.hasFocus)
+                            remote.press(.left)
+                            XCTAssertTrue(toggle.hasFocus)
+                        }
+                        if let position { XCTAssertEqual(elapsed.label, position) }
+                    }
+                    let shortcut = app.buttons["playback.toggleCaptions"].firstMatch
+                    let disable = german ? "Untertitel deaktivieren" : "Disable Subtitles"
+                    let enable = german ? "Untertitel aktivieren" : "Enable Subtitles"
+                    for nextLabel in [disable, enable] {
+                        focusTracks()
+                        for _ in 0..<3 where !shortcut.hasFocus { remote.press(.left) }
+                        XCTAssertTrue(shortcut.hasFocus)
+                        XCTAssertNotEqual(shortcut.label, nextLabel)
+                        remote.press(.select)
+                        XCTAssertTrue(shortcut.wait(for: \.label, toEqual: nextLabel, timeout: 5))
+                        XCTAssertTrue(shortcut.hasFocus)
+                        remote.press(.down)
+                        XCTAssertTrue(toggle.wait(for: \.hasFocus, toEqual: true, timeout: 4))
+                        XCTAssertEqual(toggle.label, play)
+                        XCTAssertEqual(shortcut.label, nextLabel)
+                        if let position { XCTAssertEqual(elapsed.label, position) }
+                        record("Down from shortcut \(nextLabel)")
+                    }
+                    remote.press(.select)
+                    if native {
+                        XCTAssertTrue(toggle.waitForNonExistence(timeout: 5))
+                        record("Playing again \(language)")
+                        Thread.sleep(forTimeInterval: 1.5)
+                    } else {
+                        XCTAssertTrue(toggle.wait(for: \.label, toEqual: "Pause", timeout: 4))
+                        if let position { XCTAssertTrue(app.staticTexts[position].waitForNonExistence(timeout: 3)) }
+                    }
+                    record("Resumed \(language)")
+                    remote.press(.menu)
+                    XCTAssertTrue(resume.waitForExistence(timeout: 8))
+                    app.terminate()
+                }
+            #else
+                throw XCTSkip("Use the disposable tvOS simulator and generated sample.")
+            #endif
+        }
+
         func testRemoteHomeSettings() throws {
             continueAfterFailure = false
             let app = XCUIApplication()

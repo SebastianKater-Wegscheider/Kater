@@ -724,7 +724,9 @@ final class Library {
                 }
                 if !ProcessInfo.processInfo.arguments.contains("--jellyfin-only") {
                     do {
-                        let input = try Account(source: .playlist, address: "http://127.0.0.1:18791/channels.m3u")
+                        let playlist = ProcessInfo.processInfo.arguments.contains("--catch-up-fixture")
+                            ? "catch-up.m3u" : "channels.m3u"
+                        let input = try Account(source: .playlist, address: "http://127.0.0.1:18791/\(playlist)")
                         try await connect(input, remember: false)
                     } catch { initialErrors[.playlist] = error as? PlaybackIssue ?? .invalidData }
                 }

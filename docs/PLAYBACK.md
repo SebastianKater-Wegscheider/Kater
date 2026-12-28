@@ -15,6 +15,14 @@ Across the four platform and CPU combinations, 110 of 114 link inputs were byte-
 
 The 8-bit readback and decoded PCM leave HDR display accuracy, HDMI passthrough and real-time playback on devices open. Repeat the [physical Apple TV switch](SIMULATORS.md#check-the-tvos-transition-from-avplayer-to-mpv) and the [field test](FIELD-TEST.md) with the signed candidate.
 
+## Interlaced broadcasts and recordings
+
+On Mac with Xcode and FFmpeg including libx264, run `python3 scripts/check-deinterlacing.py` from the repository root. The [fixture generator](../scripts/check-deinterlacing.py) weaves successive moving pictures into fields. The [playback test](../Tests/MPVTests/DeinterlacingTests.swift) opens each transport stream twice through Kater’s mpv session, first as a local recording and then as live TV over loopback. It mounts a muted sample-buffer player in an offscreen window and checks for a frame and an advancing clock.
+
+On Apple silicon the interlaced MPEG-2 clips produced 59.94 frames per second for 480i (bottom field first) and 1080i (top field first), and 50 for 576i (top field first). The top-field-first H.264 recording and live response at 1080i produced 50. The progressive 720p50 H.264 control stayed at 50 with deinterlacing inactive and VideoToolbox reporting hardware decoding on both paths.
+
+Automatic deinterlacing relies on the decoder’s field flags. It leaves progressive video alone and can use software filtering for interlaced frames. Incorrect or missing flags can leave combing visible. The test measures mpv filter output timestamps. Physical display cadence, motion quality, sustained load and performance on iPhone, iPad and Apple TV need separate checks.
+
 ## Build 35 on a physical iPhone
 
 [Device results](BUILD-35.md#physical-iphone-playback) cover H.264, HEVC Main 10, subtitle cues, paused seeking, local resume and ten switches between HLS and continuous MPEG-TS.

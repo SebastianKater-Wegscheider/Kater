@@ -23,8 +23,13 @@ final class LiveInput: Sendable {
         guard socketpair(AF_UNIX, SOCK_STREAM, 0, &descriptors) == 0 else { throw PlaybackIssue.offline }
         let input = FileHandle(fileDescriptor: descriptors[0], closeOnDealloc: true)
         let output = FileHandle(fileDescriptor: descriptors[1], closeOnDealloc: true)
+        // Darwin's socket pair limits bursts to the sender's buffer. Allow
+        // a full 64 KiB mpv read, keeping the default if the hint fails.
+        var capacity: Int32 = 64 * 1024
+        let size = socklen_t(MemoryLayout<Int32>.size)
+        _ = setsockopt(output.fileDescriptor, SOL_SOCKET, SO_SNDBUF, &capacity, size)
         var yes: Int32 = 1
-        guard setsockopt(descriptors[1], SOL_SOCKET, SO_NOSIGPIPE, &yes, socklen_t(MemoryLayout<Int32>.size)) == 0,
+        guard setsockopt(output.fileDescriptor, SOL_SOCKET, SO_NOSIGPIPE, &yes, size) == 0,
             let source = URL(string: "fd://\(input.fileDescriptor)")
         else { throw PlaybackIssue.unsupported }
         reader = input

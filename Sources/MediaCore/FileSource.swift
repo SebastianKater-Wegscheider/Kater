@@ -229,30 +229,6 @@ public struct HTTPFileSource: FileSource {
         if let authorization { request.setValue(authorization, forHTTPHeaderField: "Authorization") }
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         request.setValue("bytes=\(offset)-\(offset + Int64(count) - 1)", forHTTPHeaderField: "Range")
-        let (bytes, result) = try await HTTP.session.bytes(for: request)
-        defer { bytes.task.cancel() }
-        guard let response = result as? HTTPURLResponse else { throw PlaybackIssue.invalidData }
-        let range = response.value(forHTTPHeaderField: "Content-Range") ?? ""
-        if response.statusCode == 416, range.hasPrefix("bytes */"),
-            let length = Int64(range.dropFirst(8)), length >= 0, offset >= length { return Data() }
-        try PlaybackIssue.check(response)
-        var skip = offset
-        var expected = count
-        if response.statusCode == 206 {
-            expected = Int(try Self.partialEnd(response, offset: offset, count: count) - offset)
-            skip = 0
-        } else if response.statusCode != 200 { throw PlaybackIssue.invalidData }
-        var block = Data()
-        block.reserveCapacity(expected)
-        for try await byte in bytes {
-            if skip > 0 { skip -= 1 }
-            else {
-                block.append(byte)
-                if block.count == expected { break }
-            }
-        }
-        try Task.checkCancellation()
-        if response.statusCode == 206 && block.count != expected { throw PlaybackIssue.invalidData }
-        return block
+        return try await HTTP.readRange(request, offset: offset, count: count)
     }
 }

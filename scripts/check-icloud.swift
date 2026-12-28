@@ -77,6 +77,68 @@ private struct CheckCloud {
         }
     }
 
+    static func checkFileRewind(_ device: Device) async throws {
+        enum Failure: Error { case appliedStalePosition(Double?) }
+        let url = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString + ".mp4")
+        try Data(repeating: 1, count: 8192).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let library = device.library
+        var folder = try await FileLibrary(opening: url)
+        guard let video = folder.index.videos.first else { throw CloudFailure.unavailable }
+        folder.index.choices[video.id, default: .init()].seconds = 1122
+        library.store(folder)
+        await library.flushFiles()
+        let profile = CloudProfile(name: "Robin")
+        var link = CloudLink(owner: "A", local: library.profile.id, remote: profile.id, categories: [.files])
+        let scope = UUID().uuidString
+        link.folders[scope] = folder.id
+        let initial = try CloudPlan(local: library.cloudSnapshot(profile, link: link),
+            remote: profile, link: link, device: .mac)
+        link.acknowledged = initial.applied
+        // The peer has moved forward since the last shared position.
+        var peer = CloudSnapshot()
+        folder.index.choices[video.id]?.seconds = 1250
+        peer.readFolder(folder, scope: scope, profile: initial.result)
+        let remote = try CloudPlan(local: peer, remote: initial.result, link: link, device: .phone).result
+        let snapshot = library.cloudSnapshot(remote, link: link)
+        let revision = library.fileRevision
+        let plan = try CloudPlan(local: snapshot, remote: remote, link: link, device: .mac)
+
+        // Reproduce a local seek while other categories are still saving.
+        library.recordFile(try await folder.open(video), seconds: 370)
+        await library.flushFiles()
+        do {
+            try await library.applyCloudFiles(plan, snapshot: snapshot, revision: revision)
+            let position = library.fileLibraries.first?.index.choices[video.id]?.seconds
+            library.removeFiles(folder.id)
+            await library.flushFiles()
+            throw Failure.appliedStalePosition(position)
+        } catch CloudFailure.changed {}
+        guard library.fileLibraries.first?.index.choices[video.id]?.seconds == 370,
+            try await device.vault.fileLibraries().first?.index.choices[video.id]?.seconds == 370
+        else { throw CloudFailure.changed }
+        let current = library.cloudSnapshot(remote, link: link)
+        let currentRevision = library.fileRevision
+        let retry = try CloudPlan(local: current, remote: remote, link: link, device: .mac)
+        guard retry.conflicts.count == 1, let key = retry.conflicts.first,
+            key.kind == .position, remote.records[key]?.value == .position(1250)
+        else { throw CloudFailure.changed }
+        let resolved = try CloudPlan(local: current, remote: remote, link: link, device: .mac,
+            choices: [key: .local])
+        guard resolved.uploads == [key], resolved.result.records[key]?.value == .position(370)
+        else { throw CloudFailure.changed }
+        // The alternative is still available when explicitly chosen on a fresh snapshot.
+        let accept = try CloudPlan(local: current, remote: remote, link: link, device: .mac,
+            choices: [key: .remote])
+        try await library.applyCloudFiles(accept, snapshot: current, revision: currentRevision)
+        guard library.fileLibraries.first?.index.choices[video.id]?.seconds == 1250,
+            try await device.vault.fileLibraries().first?.index.choices[video.id]?.seconds == 1250
+        else { throw CloudFailure.changed }
+        library.removeFiles(folder.id)
+        await library.flushFiles()
+        print("A delayed file update preserved a local rewind for explicit conflict resolution")
+    }
+
     static func main() async throws {
         NSApplication.shared.setActivationPolicy(.prohibited)
         let db = Mock()
@@ -95,6 +157,7 @@ private struct CheckCloud {
         guard await db.reads == 0, await db.writes == 0, !one.cloud.active, !two.cloud.active else {
             throw CloudFailure.changed
         }
+        try await checkFileRewind(one)
         try await one.act(.preview)
         guard let draft = one.cloud.review(one.library, profile: CloudProfile(name: "Robin")) else {
             throw CloudFailure.locked

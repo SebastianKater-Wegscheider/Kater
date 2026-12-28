@@ -183,11 +183,17 @@ def main():
                      "testNextEpisode", "testWatchlist", "testBrowsePlayer", "testSchedule", "testSampleGuide",
                      "testDiscovery", "testGlassPlayer", "testHeroNavigation")
     listening_cases = ("testListening", "testEnglishListening")
-    mobile_only = ("testGermanPreferences", "testGermanLiveControls", "testXtreamRecovery", *library_cases, *listening_cases)
-    synthetic = ("testLiveLineup", "testGermanPreferences", *listening_cases)
+    tv_navigation = ("testFirstConnectionChoices", "testRemoteHomeSettings", "testRemoteEnglishSettings",
+                     "testRemoteGermanLineup")
+    preferences = ("testGermanPreferences", "testEnglishPreferences")
+    mobile_only = ("testOfflineCredits", *preferences, "testGermanLiveControls", "testCatchUp",
+                   "testConnectedTabs", "testXtreamRecovery", *library_cases, *listening_cases)
+    synthetic = ("testOfflineCredits", "testLiveLineup", *preferences, "testConnectedTabs",
+                 *listening_cases)
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
                                            "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes",
                                            "testRemoteTrackFocus", "testRemoteDirectPlay",
+                                           *tv_navigation,
                                            "testWelcome", "testQuickConnect", "testEpisode", *mobile_only])
     parser.add_argument("--playback", choices=["origin", "resume"], help="Drive the real player from inside the simulator.")
     parser.add_argument("--ui", action="store_true", help="Follow a playback check with the UI suite on the same simulator.")
@@ -201,10 +207,18 @@ def main():
     direct = args.only == "testRemoteDirectPlay"
     if direct and (args.device != "tv" or args.playback):
         parser.error("Use a fresh TV simulator with the direct playback fixture alone.")
+    if args.only in tv_navigation and (args.device != "tv" or args.playback):
+        parser.error("Run this navigation check alone on a fresh TV simulator.")
     if args.only == "testPortraitChannels" and args.device != "phone":
         parser.error("The portrait channel list requires an iPhone.")
+    if args.only == "testOfflineCredits" and (args.playback or args.clone_preview):
+        parser.error("Use a fresh phone or pad simulator for offline credits without playback.")
+    if args.only == "testConnectedTabs" and (args.playback or args.clone_preview):
+        parser.error("Use a fresh iPhone or iPad simulator for connected tabs without playback.")
     if args.only in listening_cases and (args.device == "tv" or args.playback):
         parser.error("Use a fresh iPhone or iPad with scripts/audiobookshelf-fixture.py for the listening tests.")
+    if args.only in preferences and args.playback:
+        parser.error("Run the preferences checks on an empty profile without playback.")
     xtream = args.only == "testXtreamRecovery"
     if xtream and args.playback:
         parser.error("The Xtream setup check requires a fresh simulator without a connected source.")
@@ -296,7 +310,7 @@ def main():
             check.unlink()
             print("In-place build 35 upgrade retained Application Support", flush=True)
         frames = container / "Library/Caches/local-fixture-frames"
-        if password.is_file() and args.only not in synthetic and not xtream:
+        if args.only not in tv_navigation and args.only not in synthetic and not xtream and password.is_file():
             marker = container / "Library/Caches/local-fixture-password"
             marker.parent.mkdir(parents=True, exist_ok=True)
             with marker.open("xb") as dest, password.open("rb") as source:
@@ -322,21 +336,28 @@ def main():
             # A restored device can take longer than XCTest's launch deadline
             # to register the first process. Warm up before the UI test.
             print("Warming up the preview simulator", flush=True)
-            warmup = (["-setup.hasConnectedSource", "YES", "-language.interface", "de"]
-                      if args.only == "testGermanPreferences" else ["--lineup-fixture", "--live-tab"])
-            sim("launch", device, "cloud.kater.player", *warmup, "-AppleLanguages", "(en)")
+            if args.only in preferences:
+                german = args.only == "testGermanPreferences"
+                warmup = ["-setup.hasConnectedSource", "YES", "-language.interface", "de" if german else "en",
+                          "-AppleLanguages", "(en)" if german else "(de)"]
+            else:
+                warmup = ["--lineup-fixture", "--live-tab", "-AppleLanguages", "(en)"]
+            sim("launch", device, "cloud.kater.player", *warmup)
             time.sleep(20)
             sim("terminate", device, "cloud.kater.player")
         print("Running", args.only or "all cases", flush=True)
         # The listening and Xtream setup checks need fresh simulators and separate fixtures.
         if args.only in listening_cases:
             selection = [f"-only-testing:{tests}/AudiobookUITests/{args.only}"]
+        elif args.only == "testConnectedTabs":
+            selection = [f"-only-testing:{tests}/ConnectedTabUITests/{args.only}"]
         elif args.only:
             selection = [f"-only-testing:{tests}/PlayerUITests/{args.only}"]
         else:
-            selection = ([f"-skip-testing:{tests}/AudiobookUITests",
-                          f"-skip-testing:{tests}/PlayerUITests/testXtreamRecovery"] if platform == "iOS" else
-                         [f"-skip-testing:{tests}/PlayerUITests/testRemoteTrackFocus"])
+            separate = (("AudiobookUITests", "ConnectedTabUITests", "PlayerUITests/testXtreamRecovery")
+                        if platform == "iOS" else
+                        ("PlayerUITests/testRemoteTrackFocus",))
+            selection = [f"-skip-testing:{tests}/{case}" for case in separate]
         with (xtream_fixture() if xtream else nullcontext()) as port, \
                 (direct_play_fixture(folder) if direct else nullcontext()) as env:
             if port:

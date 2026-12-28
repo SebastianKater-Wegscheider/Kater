@@ -149,8 +149,13 @@ final class PlayerUITests: XCTestCase {
             let title = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Mozilla Public License Version 2.0")).firstMatch
             XCTAssertTrue(title.waitForExistence(timeout: 8))
             record("Source licence")
-            app.navigationBars.buttons.firstMatch.tap()
-            XCTAssertTrue(license.waitForExistence(timeout: 6))
+            // The first button across all navigation bars can be the gear behind the sheet.
+            let document = app.navigationBars["Kater · MPL 2.0"].firstMatch
+            let back = document.buttons.firstMatch
+            XCTAssertTrue(back.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            back.tap()
+            XCTAssertTrue(document.waitForNonExistence(timeout: 8))
+            XCTAssertTrue(license.wait(for: \.isHittable, toEqual: true, timeout: 8))
         }
 
         func testScrubControls() throws {
@@ -990,26 +995,60 @@ final class PlayerUITests: XCTestCase {
             #endif
         }
 
-        func testRemoteHomeSettings() throws {
+        #if targetEnvironment(simulator)
+        func testRemoteHomeSettings() {
+            checkRemoteSettings(german: true)
+        }
+
+        func testRemoteEnglishSettings() {
+            checkRemoteSettings(german: false)
+        }
+
+        private func checkRemoteSettings(german: Bool) {
             continueAfterFailure = false
             let app = XCUIApplication()
-            app.launchArguments = ["--lineup-fixture", "-AppleLanguages", "(en)", "-language.interface", "de"]
+            app.launchArguments = [
+                "--lineup-fixture", "-AppleLanguages", german ? "(en)" : "(de)",
+                "-language.interface", german ? "de" : "en",
+            ]
             app.launch()
             let remote = XCUIRemote.shared
             let home = app.buttons["tv.homeSettings"].firstMatch
             XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: 45))
             for _ in 0..<5 { remote.press(.down) }
             remote.press(.select)
-            record("TV settings tab")
             XCTAssertTrue(home.waitForExistence(timeout: 8))
+            XCTAssertEqual(home.label, german ? "Startseite und Suche" : "Home & Search")
+            record("TV settings tab")
             remote.press(.right)
             for _ in 0..<2 where !home.hasFocus { remote.press(.down) }
+            XCTAssertTrue(home.wait(for: \.hasFocus, toEqual: true, timeout: 5))
             record("TV preferences")
-            XCTAssertTrue(home.hasFocus)
-            remote.press(.select)
-            XCTAssertTrue(app.descendants(matching: .any)["settings.topShelf"].firstMatch.waitForExistence(timeout: 8))
-            record("TV shelf settings")
-            remote.press(.menu)
+
+            func visit(_ row: XCUIElement, _ destination: XCUIElement) {
+                XCTAssertTrue(row.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                let title = row.label
+                remote.press(.select)
+                XCTAssertTrue(destination.waitForExistence(timeout: 8), title)
+                record("TV – " + title)
+                remote.press(.menu)
+                XCTAssertTrue(row.wait(for: \.hasFocus, toEqual: true, timeout: 5), title)
+            }
+
+            let controls = app.descendants(matching: .any)
+            remote.press(.up)
+            visit(app.buttons[german ? "Wiedergabe" : "Playback"].firstMatch, controls["settings.autoplay"].firstMatch)
+            remote.press(.down)
+            visit(home, controls["settings.topShelf"].firstMatch)
+            remote.press(.down)
+            visit(app.buttons[german ? "Sprache" : "Language"].firstMatch, controls["language.interface"].firstMatch)
+            remote.press(.down)
+            let services = app.buttons[german ? "Dienste und Datenschutz" : "Services & Privacy"].firstMatch
+            visit(services, controls["privacy.open"].firstMatch)
+            remote.press(.down)
+            let report = app.buttons[german ? "Wiedergabebericht" : "Playback Report"].firstMatch
+            visit(report, app.buttons[german ? "Fertig" : "Done"].firstMatch)
+            for _ in 0..<3 { remote.press(.up) }
             XCTAssertTrue(home.wait(for: \.hasFocus, toEqual: true, timeout: 5))
         }
 
@@ -1035,6 +1074,7 @@ final class PlayerUITests: XCTestCase {
             remote.press(.right)
             XCTAssertTrue(first.wait(for: \.hasFocus, toEqual: true, timeout: 5))
         }
+        #endif
 
         func testRemoteLibrary() throws {
             let app = try launch(jellyfinOnly: true)
@@ -1263,51 +1303,129 @@ final class PlayerUITests: XCTestCase {
         }
 
         func testGermanPreferences() throws {
+            checkPreferences(german: true)
+        }
+
+        func testEnglishPreferences() throws {
+            checkPreferences(german: false)
+        }
+
+        private func checkPreferences(german: Bool) {
             continueAfterFailure = false
             let app = XCUIApplication()
-            // Exercise normal profile restoration with setup complete, even on a fresh simulator.
-            app.launchArguments = ["-setup.hasConnectedSource", "YES", "-AppleLanguages", "(en)", "-language.interface", "de"]
+            // Restore an empty profile after setup. Keep the system language opposite to Kater's.
+            app.launchArguments = [
+                "-setup.hasConnectedSource", "YES", "-AppleLanguages", german ? "(en)" : "(de)",
+                "-language.interface", german ? "de" : "en",
+            ]
             app.launch()
-            let settings = app.buttons["Profile & Einstellungen"].firstMatch
-            XCTAssertTrue(settings.waitForExistence(timeout: 60))
-            record("No remaining sources")
-            settings.tap()
-            XCTAssertTrue(app.navigationBars["Quellen"].firstMatch.waitForExistence(timeout: 15))
+            let settings = german ? "Profile & Einstellungen" : "Profiles & Settings"
+            let sources = german ? "Quellen" : "Sources"
+            let done = german ? "Fertig" : "Done"
+            let profiles = german ? "Profile" : "Profiles"
+            let playback = german ? "Wiedergabe" : "Playback"
+            let services = german ? "Dienste und Datenschutz" : "Services & Privacy"
 
-            func open(_ title: String) {
-                let button = app.buttons[title].firstMatch
-                XCTAssertTrue(button.waitForExistence(timeout: 10), title)
+            func reveal(_ element: XCUIElement, forTap: Bool = true) {
+                // Large Dynamic Type can put the next row beyond the loaded cells in a Form.
+                for _ in 0..<6 {
+                    if element.exists && (!forTap || element.isHittable) { return }
+                    if element.exists && element.frame.midY < app.frame.midY { app.swipeDown() } else { app.swipeUp() }
+                }
+                XCTAssertTrue(element.wait(for: forTap ? \.isHittable : \.exists, toEqual: true, timeout: 5))
+            }
+            func open(_ title: String, from link: String? = nil) {
+                let name = link ?? title
+                let button = app.buttons[name].firstMatch
+                reveal(button)
                 button.tap()
-                XCTAssertTrue(app.navigationBars[title].firstMatch.waitForExistence(timeout: 6), title)
+                XCTAssertTrue(app.navigationBars[title].firstMatch.waitForExistence(timeout: 10), title)
+                // A dotted identifier becomes a file extension and bypasses the PNG export filter.
+                record(name.contains(".") ? title : name)
             }
-            func back(_ title: String) {
+            func back(_ title: String, to parent: String) {
                 app.navigationBars[title].buttons.firstMatch.tap()
-                XCTAssertTrue(app.navigationBars[title].firstMatch.waitForNonExistence(timeout: 6))
+                XCTAssertTrue(app.navigationBars[parent].firstMatch.waitForExistence(timeout: 10), parent)
+            }
+            func dismiss(_ title: String, cancelling: Bool = false) {
+                let bar = app.navigationBars[title].firstMatch
+                let cancel = german ? "Abbrechen" : "Cancel"
+                bar.buttons[cancelling ? cancel : done].firstMatch.tap()
+                XCTAssertTrue(bar.waitForNonExistence(timeout: 10), title)
             }
 
-            open("Wiedergabe")
-            for title in ["Ton und Untertitel", "Player und Streaming", "Automatische Wiedergabe"] {
-                open(title)
-                record(title)
-                back(title)
+            let entry = app.buttons[settings].firstMatch
+            XCTAssertTrue(entry.waitForExistence(timeout: 60))
+            record("No remaining sources")
+            if !entry.isHittable {
+                reveal(entry)
+                record("Profiles and files")
             }
-            back("Wiedergabe")
-            open("Profile")
-            XCTAssertTrue(app.buttons["Hauptprofil"].firstMatch.waitForExistence(timeout: 6))
-            back("Profile")
-            open("Dienste und Datenschutz")
+            open(sources, from: settings)
+            open(profiles)
+            let main = app.buttons[german ? "Hauptprofil" : "Main Profile"].firstMatch
+            XCTAssertTrue(main.waitForExistence(timeout: 10))
+            XCTAssertTrue(main.isSelected)
+            let editor = german ? "Profil" : "Profile"
+            open(editor, from: german ? "Aktuelles Profil bearbeiten" : "Edit Current Profile")
+            back(editor, to: profiles)
+            open(editor, from: german ? "Profil erstellen" : "Create Profile")
+            let save = app.buttons[german ? "Profil sichern" : "Save Profile"].firstMatch
+            reveal(save, forTap: false)
+            XCTAssertFalse(save.isEnabled)
+            back(editor, to: profiles)
+            XCTAssertTrue(main.isSelected)
+            back(profiles, to: sources)
+
+            open(playback)
+            let sections = german
+                ? ["Automatische Wiedergabe", "Ton und Untertitel", "Player und Streaming"]
+                : ["Autoplay", "Audio & Subtitles", "Player & Streaming"]
+            for title in sections {
+                open(title)
+                back(title, to: playback)
+            }
+            back(playback, to: sources)
+            let language = german ? "Sprache" : "Language"
+            open(language)
+            reveal(app.switches["language.originals"].firstMatch, forTap: false)
+            back(language, to: sources)
+            let home = german ? "Startseite und Suche" : "Home & Search"
+            open(home)
+            reveal(app.switches["settings.hideSpoilers"].firstMatch, forTap: false)
+            back(home, to: sources)
+
+            open(services)
             open("Trakt")
-            record("Trakt")
-            back("Trakt")
-            back("Dienste und Datenschutz")
-            app.buttons["Fertig"].firstMatch.tap()
-            let files = app.buttons["Dateien & Ordner"].firstMatch
-            XCTAssertTrue(files.waitForExistence(timeout: 10))
-            files.tap()
-            XCTAssertTrue(app.navigationBars["Dateien"].firstMatch.waitForExistence(timeout: 10))
-            record("Files without a server")
-            app.buttons["Fertig"].firstMatch.tap()
-            XCTAssertTrue(settings.waitForExistence(timeout: 10))
+            back("Trakt", to: services)
+            let privacy = german ? "Datenschutz in Kater" : "Privacy in Kater"
+            open(privacy, from: "privacy.open")
+            dismiss(privacy)
+            XCTAssertTrue(app.navigationBars[services].firstMatch.waitForExistence(timeout: 10))
+            back(services, to: sources)
+            let report = german ? "Wiedergabebericht" : "Playback Report"
+            reveal(app.buttons[report].firstMatch)
+            record("Settings")
+            open(report)
+            dismiss(report)
+            XCTAssertTrue(app.navigationBars[sources].firstMatch.waitForExistence(timeout: 10))
+            dismiss(sources)
+
+            let files = german ? "Dateien" : "Files"
+            open(files, from: german ? "Dateien & Ordner" : "Files & Folders")
+            // Cancel each empty form without starting discovery or opening a file picker.
+            for kind in ["SMB", "NFS", "WebDAV"] {
+                let link = "files." + kind.lowercased()
+                if kind == "SMB" && !app.buttons[link].firstMatch.exists { continue }
+                open(kind, from: link)
+                let connect = app.navigationBars[kind].buttons[german ? "Verbinden" : "Connect"].firstMatch
+                XCTAssertTrue(connect.waitForExistence(timeout: 10))
+                XCTAssertFalse(connect.isEnabled)
+                dismiss(kind, cancelling: true)
+                XCTAssertTrue(app.navigationBars[files].firstMatch.waitForExistence(timeout: 10))
+            }
+            dismiss(files)
+            reveal(entry)
         }
     #endif
 
@@ -1637,6 +1755,65 @@ final class PlayerUITests: XCTestCase {
             let returned = app.buttons["channel.Alpine"].firstMatch
             XCTAssertTrue(returned.wait(for: \.isSelected, toEqual: true, timeout: 8))
             record("Back to Alpine")
+        }
+    #endif
+
+    #if os(iOS) && targetEnvironment(simulator)
+        func testCatchUp() {
+            continueAfterFailure = false
+            let phone = UIDevice.current.userInterfaceIdiom == .phone
+            let german = !phone
+            XCUIDevice.shared.orientation = .portrait
+            let app = XCUIApplication()
+            app.launchArguments = [
+                "--local-fixtures", "--live-tab", "--muted", "--catch-up-fixture",
+                "-AppleLanguages", german ? "(en)" : "(de)", "-language.interface", german ? "de" : "en",
+            ]
+            app.launch()
+            let station = app.buttons["channel.Field One"].firstMatch
+            XCTAssertTrue(station.wait(for: \.isHittable, toEqual: true, timeout: 45))
+            station.tap()
+            let browse = app.buttons["playback.browse"].firstMatch
+            let inline = app.buttons["portrait.channel.Field One"].firstMatch
+            let replay = liveTitle("First whistle", in: app)
+            let back = app.buttons[german ? "Zurück zum Liveprogramm" : "Return to Live"].firstMatch
+            // The sheet centres the current station. Replay actions sit above it.
+            func revealActions() {
+                let selected = app.buttons["switch.Field One"].firstMatch
+                XCTAssertTrue(selected.waitForExistence(timeout: 8))
+                if phone {
+                    let start = selected.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.3))
+                    start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 155)),
+                        withVelocity: .slow, thenHoldForDuration: 0.25)
+                }
+            }
+            XCTAssertTrue(browse.wait(for: \.isHittable, toEqual: true, timeout: 40))
+            if phone { XCTAssertTrue(inline.isSelected) }
+            browse.tap()
+            revealActions()
+            let catchUp = app.buttons[german ? "Nachholen" : "Catch Up"].firstMatch
+            XCTAssertTrue(catchUp.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            XCTAssertFalse(back.exists)
+            record("Catch Up on Field One")
+            catchUp.coordinate(withNormalizedOffset: CGVector(dx: 0.13, dy: 0.55)).tap()
+            let earlier = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "First whistle")).firstMatch
+            XCTAssertTrue(earlier.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            earlier.tap()
+            XCTAssertTrue(replay.waitForExistence(timeout: 10))
+            XCTAssertTrue(browse.wait(for: \.isHittable, toEqual: true, timeout: 40))
+            XCTAssertFalse(inline.exists)
+            record("Replay earlier programme")
+            browse.tap()
+            revealActions()
+            XCTAssertTrue(back.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            back.tap()
+            XCTAssertTrue(replay.waitForNonExistence(timeout: 10))
+            XCTAssertTrue(browse.wait(for: \.isHittable, toEqual: true, timeout: 40))
+            XCTAssertTrue(liveTitle("Field One", in: app).exists)
+            if phone { XCTAssertTrue(inline.isSelected) }
+            record("Back to live")
+            app.buttons["playback.close"].firstMatch.tap()
+            XCTAssertTrue(station.wait(for: \.isSelected, toEqual: true, timeout: 8))
         }
     #endif
 

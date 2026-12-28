@@ -93,6 +93,63 @@ private func liveFixture(_ lines: [(String, String)]) throws -> [Channel] {
     #expect(pruned.visits == [a[0].id: 2])
 }
 
+@Test(arguments: [Source.xtream, .playlist])
+func editingTheSameLiveAccountKeepsItsScopedPreferences(_ source: Source) throws {
+    let profile = UUID()
+    let address = "https://example.invalid/live"
+    let username = source == .xtream ? "viewer" : ""
+    let old = try Account(source: source, address: address, username: username, profileID: profile)
+    let input = try Account(source: source, address: address, guide: "https://example.invalid/guide.xml",
+        username: username, secret: "corrected", profileID: profile, name: "Summit")
+    let edited = try input.retainingLiveIdentity(of: old)
+    #expect(edited.id == old.id)
+    #expect(edited.scope.connectionID == old.scope.connectionID)
+    #expect(edited.name == input.name && edited.guide == input.guide)
+    #expect(edited.secret == input.secret)
+
+    let second = UUID()
+    let channel = old.mediaID("alpine")
+    let group = old.mediaID("travel")
+    var state = LivePreferences()
+    state.scope = group
+    state.pinned = [group, second.uuidString + "/films"]
+    state.positions[group] = channel
+    state.organisation.aliases[group] = "Travel highlights"
+    state.visited(channel)
+    state.setAudioDelay(200, for: channel)
+    #expect(state.restricted(to: [edited.id, second]) == state)
+}
+
+@Test(arguments: [Source.xtream, .playlist])
+func liveEditsRejectAReusedConnectionIDForADifferentAccount(_ source: Source) throws {
+    let profile = UUID()
+    let url = "https://example.invalid/live"
+    let old = try Account(source: source, address: url, username: source == .xtream ? "viewer" : "", profileID: profile)
+    let changed = try Account(source: source, address: source == .xtream ? url : "https://example.invalid/another",
+        username: source == .xtream ? "other" : "", id: old.scope.connectionID, profileID: profile)
+    #expect(changed.id == old.id)
+    #expect(throws: PlaybackIssue.rejected) { try changed.retainingLiveIdentity(of: old) }
+    #expect(try old.retainingLiveIdentity(of: old) == old)
+}
+
+@Test func addingOrChangingALiveAccountKeepsIdentitiesSeparate() throws {
+    let url = "https://example.invalid/live"
+    let old = try Account(source: .xtream, address: url, username: "viewer")
+    #expect(try old.retainingLiveIdentity(of: nil) == old)
+    for other in try [
+        Account(source: .xtream, address: url, username: "other"),
+        Account(source: .xtream, address: "https://example.invalid/other", username: "viewer"),
+        Account(source: .xtream, address: url, username: "viewer", profileID: UUID()),
+        Account(source: .playlist, address: url, username: "viewer"),
+    ] {
+        #expect(try other.retainingLiveIdentity(of: old) == other)
+    }
+    let server = try Account(source: .jellyfin, address: url, userID: "one")
+    let newLogin = try Account(source: .jellyfin, address: url, userID: "one")
+    #expect(server.canRenew(with: newLogin))
+    #expect(try newLogin.retainingLiveIdentity(of: server) == newLogin)
+}
+
 @Test(.enabled(if: ProcessInfo.processInfo.environment["PLAYER_STORAGE_FIXTURES"] == "1"))
 func encryptedLiveSettingsSurviveRelaunchWithoutEmbeddingTheGuide() async throws {
     let service = "test.live." + UUID().uuidString

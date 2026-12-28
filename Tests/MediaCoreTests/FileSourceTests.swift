@@ -351,6 +351,13 @@ struct FileSourceTests {
     for action in CatalogueLink.Action.allCases {
         let link = try #require(CatalogueLink(action: action, connection: id, item: "film-1"))
         #expect(CatalogueLink(link.url) == link)
+        #if KATER_TEST
+            #expect(link.url.scheme == "kater-test")
+            #expect(CatalogueLink(URL(string: "kater://" + link.id)!) == nil)
+        #else
+            #expect(link.url.scheme == "kater")
+            #expect(CatalogueLink(URL(string: "kater-test://" + link.id)!) == nil)
+        #endif
         #expect(link.mediaID == id.uuidString + "/film-1")
     }
     for value in ["kater://open/\(id)/a?callback=https://example.com", "kater://play/\(id)/a/b",

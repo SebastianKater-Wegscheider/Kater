@@ -11,7 +11,7 @@ Merging to `main` completes the implementation. Store distribution is a separate
 
 ## Verify the candidate
 
-1. Record platform, marketing version, build number, exact clean commit and archive for each candidate. Match them with the values in App Store Connect. Check the [release documentation](HYBRID-TESTFLIGHT.md). Public CI verifies unsigned AVPlayer archives. Separately verify signed hybrid archives, native libraries, debug symbols, licences, source packages, checksums and hardware results.
+1. Record platform, marketing version, build number, exact clean commit and archive for each candidate. Match them with the values in App Store Connect. Check the [release documentation](HYBRID-TESTFLIGHT.md). The [local archive check](LOCAL-APPLE-CHECKS.md) verifies unsigned AVPlayer archives. Separately verify signed hybrid archives, native libraries, debug symbols, licences, source packages, checksums and hardware results.
 2. Use a build tag such as `v0.1.0-build.45` for a new candidate of 0.1.0. Preserve previously published build tags, assets and download URLs. Match each candidate to its own sources.
 3. After the approved TestFlight build becomes available, add the build number, audience, platform and test steps to the relevant issues. Keep private review details and credentials out of GitHub.
 4. Agree on Store submission and publication separately. Check actual availability and the live product link on each platform before announcing a release.

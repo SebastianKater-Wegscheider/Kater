@@ -3,6 +3,79 @@ import Testing
 @testable import MediaCore
 
 struct CloudSyncTests {
+    @Test func reconnectAfterMixedOfflineEdits() throws {
+        let profile = CloudProfile(name: "Robin")
+        var directory = CloudDirectory(owner: "A")
+        var phone = CloudLink(owner: "A", local: UUID(), remote: profile.id, categories: CloudCategory.initial)
+        var peer = CloudLink(owner: "A", local: UUID(), remote: profile.id, categories: CloudCategory.initial)
+        let source = CloudKey(.connection, "lineup")
+        let star = CloudKey(.star, "lineup", "one")
+        let alias = CloudKey(.alias, "lineup", "sport")
+        let pin = CloudKey(.pin, "lineup", "sport")
+        let saved = CloudKey(.saved, "catalogue", "original")
+        let rows = CloudKey.preference(.rows)
+        let position = CloudKey(.position, UUID().uuidString, "edition")
+        var here = CloudSnapshot()
+        here.set(source, .source(.playlist))
+        here.set(star, .marked)
+        here.set(alias, .label("Matches"))
+        here.set(pin, nil)
+        here.set(saved, .marked)
+        here.set(rows, .preference(.text("New Movies|New TV Shows")))
+        here.set(position, .position(1122))
+        let first = try CloudPlan(local: here, remote: profile, link: phone, device: .phone)
+        #expect(first.result.records[position] == nil)
+        try directory.replace(first.result, creating: true)
+        let previous = directory
+        phone.acknowledged = first.applied
+        peer.acknowledged = first.applied
+        peer.revision = directory.revision
+
+        // The peer changes a pin and Home order while the phone deletes a star and alias.
+        var away = here
+        away.set(pin, .marked)
+        away.set(rows, .preference(.text("New TV Shows|New Movies")))
+        here.set(star, nil)
+        here.set(alias, nil)
+        here.set(rows, .preference(.text("New Movies")))
+        let changed = try CloudPlan(local: here, remote: first.result, link: phone, device: .phone)
+        #expect(changed.uploads == [star, alias, rows])
+        try directory.replace(changed.result)
+        let restored = try JSONDecoder().decode(CloudLink.self, from: JSONEncoder().encode(peer))
+        try restored.check(directory, localID: peer.local)
+        let preview = try CloudPlan(local: away, remote: changed.result, link: restored, device: .mac)
+        #expect(preview.conflicts == [rows])
+        #expect(preview.uploads == [pin])
+        #expect(preview.applied[rows] == nil)
+        #expect(preview.applied[star] == changed.result.records[star])
+        #expect(preview.applied[alias] == changed.result.records[alias])
+        #expect(preview.applied[saved] == first.result.records[saved])
+        #expect(directory.profiles[profile.id] == changed.result)
+
+        let accepted = try CloudPlan(local: away, remote: changed.result, link: restored,
+            device: .mac, choices: [rows: .remote])
+        #expect(accepted.conflicts.isEmpty && accepted.uploads == [pin])
+        #expect(accepted.applied[rows]?.value == here.values[rows])
+        #expect(accepted.result.records[pin]?.value == .marked)
+        try directory.replace(accepted.result)
+        peer.acknowledged.merge(accepted.applied) { _, latest in latest }
+        peer.revision = directory.revision
+        #expect(throws: CloudFailure.changed) { try peer.check(previous, localID: peer.local) }
+        #expect(throws: CloudFailure.account) { try peer.check(directory, localID: phone.local) }
+
+        // Access to the playlist lapses. Only the unrelated library and preferences are available.
+        var disconnected = CloudSnapshot()
+        disconnected.set(saved, .marked)
+        disconnected.set(rows, here.values[rows])
+        let partial = try CloudPlan(local: disconnected, remote: accepted.result, link: peer, device: .mac)
+        #expect(partial.unavailable == [source, pin])
+        #expect(partial.uploads.isEmpty && partial.result == accepted.result)
+        here.set(pin, .marked)
+        let replay = try CloudPlan(local: here, remote: accepted.result, link: peer, device: .mac)
+        #expect(replay.uploads.isEmpty && replay.conflicts.isEmpty && replay.unavailable.isEmpty)
+        #expect(replay.result == accepted.result)
+    }
+
     @Test func profileIsolationAndDeletion() throws {
         var directory = CloudDirectory(owner: "A")
         let one = CloudProfile(name: "Robin")
@@ -254,6 +327,18 @@ extension CloudSyncTests {
         let conflict = try CloudPlan(local: offline, remote: newer.result, link: link, device: .phone)
         let key = try #require(conflict.conflicts.first)
         #expect(!conflict.applyPositions(snapshot: offline, folder: &b))
+        // A deferred conflict must survive reopening the link, even when the folder is unavailable.
+        let reopened = try JSONDecoder().decode(CloudLink.self, from: JSONEncoder().encode(link))
+        let missing = try CloudPlan(local: .init(), remote: newer.result, link: reopened, device: .phone)
+        #expect(missing.unavailable.contains(key) && missing.uploads.isEmpty)
+        let deferred = try CloudPlan(local: offline, remote: newer.result, link: reopened, device: .phone)
+        #expect(deferred.conflicts == [key] && deferred.result == newer.result)
+        #expect(b.index.choices[edition]?.seconds == 370)
+        let keepRemote = try CloudPlan(local: offline, remote: newer.result, link: reopened,
+            device: .phone, choices: [key: .remote])
+        var alternative = b
+        #expect(keepRemote.applyPositions(snapshot: offline, folder: &alternative))
+        #expect(alternative.index.choices[edition]?.seconds == 1250 && alternative.index.choices[cut] == nil)
         let chosen = try CloudPlan(local: offline, remote: newer.result, link: link, device: .phone, choices: [key: .local])
         link.acknowledged = newer.applied
         let other = snapshot(a, chosen.result)
@@ -267,6 +352,10 @@ extension CloudSyncTests {
         let complete = try CloudPlan(local: last, remote: end.result, link: link, device: .phone)
         #expect(complete.applyPositions(snapshot: last, folder: &b))
         #expect(b.index.choices[edition]?.seconds == 0)
+        link.acknowledged.merge(complete.applied) { _, latest in latest }
+        let repeatDelivery = try CloudPlan(local: snapshot(b, end.result), remote: end.result, link: link, device: .phone)
+        #expect(repeatDelivery.uploads.isEmpty && repeatDelivery.conflicts.isEmpty)
+        #expect(repeatDelivery.result == end.result && b.index.choices[cut] == nil)
     }
 }
 #endif

@@ -3,6 +3,20 @@ import SwiftUI
 
 @main
 struct PlayerApp: App {
+    #if KATER_IOS15
+        init() {
+            // On iOS 15 the first multiline measurement registers typesetter defaults.
+            // Do this before SwiftUI observes defaults and starts its first layout pass.
+            if #unavailable(iOS 16.0) {
+                let sample = NSAttributedString(string: "Kater Test", attributes: [
+                    .font: UIFont.preferredFont(forTextStyle: .body), .paragraphStyle: NSParagraphStyle.default,
+                ])
+                _ = sample.boundingRect(with: CGSize(width: 48, height: 128),
+                                        options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
+            }
+        }
+    #endif
+
     #if os(macOS)
         @NSApplicationDelegateAdaptor(MacLifecycle.self) private var lifecycle
         private struct ReportSheet: Identifiable {

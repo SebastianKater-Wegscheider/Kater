@@ -29,7 +29,7 @@ public struct StationIndex: Sendable {
     public let visibleGroups: [LiveGroup]
     public let lineup: [Channel]
     private let variants: LiveVariants
-    private let aliases: [String: String]
+    private let aliases: [String: (key: String, numbers: [String])]
     private let groupIDs: [String]
     public let headings: [String: String]
     let liveRows: [String: [Int]]
@@ -77,7 +77,10 @@ public struct StationIndex: Sendable {
         let variants = LiveVariants(stations, groupIDs: ids, labels: labels, options: options)
         self.variants = variants
         groupIDs = ids
-        aliases = options.aliases.mapValues { Self.key($0.stationKey) }
+        aliases = options.aliases.mapValues {
+            let words = $0.stationTokens
+            return (words.joined(), words.filter { $0.allSatisfy(\.isNumber) })
+        }
         // Only a combined lineup needs a second set of offsets. Scoped
         // searches still include every stream without scanning other groups.
         var alternatives = [String: [Int]]()
@@ -165,19 +168,22 @@ public struct StationIndex: Sendable {
             if offset.isMultiple(of: 64) { try Task.checkCancellation() }
             guard let index = subset == nil ? offset : byID[candidate.id] else { continue }
             let name = channelKeys[index]
+            let alias = aliases.isEmpty ? nil : aliases[groupIDs[index]]
             if parts.allSatisfy({ word, tag, number in
                 if let tag, let quality = variants.labels[index].quality { return tag == quality }
                 if number {
-                    guard name.contains(word) || candidate.group.contains(word) else { return false }
-                    // A 4K badge is not a station number.
+                    let inAlias = alias?.numbers.contains(word) == true
+                    guard inAlias || name.contains(word) || candidate.group.contains(word) else { return false }
+                    // Station numbers outrank group numbers. Ignore quality badges such as 4K.
                     let label = variants.labels[index]
                     let title = label.quality == nil ? names[index] : label.title
                     let numbers = title.split(whereSeparator: { !$0.isNumber })
                     if !numbers.isEmpty { return numbers.contains(Substring(word)) }
-                    return candidate.group.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains(Substring(word))
+                    return inAlias
+                        || candidate.group.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains(Substring(word))
                 }
                 return name.contains(word) || groupKeys[candidate.group]?.contains(word) == true
-                    || aliases[groupIDs[index]]?.contains(word) == true
+                    || alias?.key.contains(word) == true
             }) {
                 matches.append(channels[index])
             }

@@ -97,7 +97,21 @@ class FileHandler(BaseHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError):
                 pass
             return
+        if self.path in ("/short-range", "/long-range", "/end-range"):
+            if self.path == "/end-range":
+                self.send_response(416)
+                self.send_header("Content-Range", "bytes */8")
+                body = b"out of range"
+            else:
+                self.send_response(206)
+                self.send_header("Content-Range", "bytes 4-7/8")
+                body = b"123" if self.path == "/short-range" else b"12345"
+            self.end_headers()
+            self.wfile.write(body)
+            return
         value = self.headers.get("Range")
+        if self.path == "/interrupted-range":
+            self.server.range_hits.append((self.command, value))
         payload = PAYLOAD * 35 if self.path == "/large" else PAYLOAD
         content = payload
         if value and self.path != "/ignore":
@@ -120,6 +134,10 @@ class FileHandler(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command == "GET":
             try:
+                # Close mid-range after a valid header. Recovery must request
+                # the same block again after checking the file identity.
+                if self.path == "/interrupted-range" and len(self.server.range_hits) == 1:
+                    content = content[:10_000]
                 self.wfile.write(content)
             except (BrokenPipeError, ConnectionResetError):
                 pass
@@ -132,6 +150,7 @@ if __name__ == "__main__":
           ThreadingHTTPServer(("127.0.0.1", 0), FileHandler) as other):
         server.other = other.server_port
         server.guide_hits = []
+        server.range_hits = []
         server.throttle_hits = 0
         server.wake_hits = Counter()
         start = datetime.now(timezone.utc) - timedelta(minutes=5)
@@ -152,6 +171,8 @@ if __name__ == "__main__":
             assert server.guide_hits == ["/lineup", "/guide-data", "/guide-data", "/broken",
                                          "/lineup", "/recovering-guide", "/recovering-guide"]
             assert server.throttle_hits == 2
+            block = ("GET", "bytes=300003-370002")
+            assert server.range_hits == [block, ("HEAD", None), block]
             assert server.wake_hits == dict(recovered=2, outage=2, suspended=1, superseded=1,
                                             denied=1, unavailable=1, limited=1, write=1, ordinary=1, playlist=1)
         finally:

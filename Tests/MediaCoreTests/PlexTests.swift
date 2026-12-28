@@ -80,6 +80,34 @@ private actor PairingFixture {
     }
 }
 
+private func storesPairingInput(_ account: Account) throws -> Bool {
+    let data = try JSONEncoder().encode(account)
+    var fields = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    var link = try #require(fields["plexLink"] as? [String: Any])
+    // Either UUID can contain the four PIN digits. Verify just those two
+    // values separately so even a PIN embedded in another field is caught.
+    let id = fields.removeValue(forKey: "id") as? String
+    let device = link.removeValue(forKey: "device") as? String
+    try #require(id == account.id.uuidString)
+    try #require(device == account.plexLink?.device.uuidString)
+    fields["plexLink"] = link
+    let saved = String(decoding: try JSONSerialization.data(withJSONObject: fields), as: UTF8.self)
+    return saved.contains("grant-") || saved.contains("0123")
+}
+
+@Test func plexHomePairingDistinguishesIdentifiersFromSavedInputs() throws {
+    let id = try #require(UUID(uuidString: "01230000-0000-4000-8000-000000000001"))
+    let device = try #require(UUID(uuidString: "00000000-0000-4000-8000-000000000123"))
+    var account = try Account(source: .plex, address: "https://example.invalid", secret: "server-only", id: id)
+    account.plexLink = PlexPairing.Link(serverID: "serverA", device: device)
+    #expect(try !storesPairingInput(account))
+    account.name = "Viewer 0123"
+    #expect(try storesPairingInput(account))
+    account.name = nil
+    account.plexLink = PlexPairing.Link(serverID: "grant-51", device: device)
+    #expect(try storesPairingInput(account))
+}
+
 @Test func plexHomePairingVerifiesDeviceServerAndProfile() async throws {
     let fixture = PairingFixture()
     let flow = PlexPairing { try await fixture.handle($0) }
@@ -103,8 +131,9 @@ private actor PairingFixture {
     await #expect(throws: PlaybackIssue.rejected) { try await flow.login(other, profile: nil, previous: local) }
     let viewer = try await flow.login(other, profile: nil)
     #expect(viewer.isOtherPlexProfile(of: remote) && viewer.id != local.id)
-    let saved = String(decoding: try JSONEncoder().encode(viewer), as: UTF8.self)
-    #expect(!saved.contains("grant-") && !saved.contains("0123"))
+    for account in [local, remote, viewer] {
+        #expect(try !storesPairingInput(account))
+    }
     await fixture.replaceMachine()
     await #expect(throws: PlaybackIssue.rejected) { try await flow.login(choices[0], profile: nil) }
 }

@@ -28,14 +28,14 @@ class GuideServer(BaseHTTPRequestHandler):
                      f'/stream.ts?revision={GuideServer.loads}\n')
         elif path == "/guide.xml":
             GuideServer.guides += 1
-            if GuideServer.guides == 2:
+            if GuideServer.guides in (2, 4):
                 # A well-formed XML login page, not an XMLTV response.
                 reply = "<html><title>Login</title></html>"
             else:
                 now = datetime.datetime.now(datetime.timezone.utc)
                 start = (now - datetime.timedelta(minutes=15)).strftime("%Y%m%d%H%M%S %z")
                 end = (now + datetime.timedelta(hours=2)).strftime("%Y%m%d%H%M%S %z")
-                title = "Before" if GuideServer.guides == 1 else "Latest"
+                title = {1: "Before", 3: "Recovered", 5: "Latest"}[GuideServer.guides]
                 reply = (f'<tv><programme channel="a" start="{start}" stop="{end}">'
                          f'<title>{title}</title></programme></tv>')
         else:
@@ -60,6 +60,6 @@ if __name__ == "__main__":
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             subprocess.run([".local/CheckGuide", str(server.server_port)], check=True, timeout=60)
-            assert GuideServer.loads == GuideServer.guides == 3
+            assert (GuideServer.loads, GuideServer.guides) == (3, 5)
         finally:
             server.shutdown()

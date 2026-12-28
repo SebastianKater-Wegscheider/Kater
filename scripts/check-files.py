@@ -163,7 +163,8 @@ if __name__ == "__main__":
             threading.Thread(target=endpoint.serve_forever, daemon=True).start()
         try:
             subprocess.run(["scripts/test.sh", "-j", "2", "--disable-automatic-resolution",
-                            "--filter", "FileSourceTests|liveRedirectLoopback|guideRefreshLoopback|catalogue.*Loopback"],
+                            "--filter", "FileSourceTests|LiveInputTests|liveRedirectLoopback|"
+                                        "guideRefreshLoopback|catalogue.*Loopback"],
                            cwd=Path(__file__).resolve().parents[1], check=True,
                            env={**os.environ, "KATER_FILE_PORT": str(server.server_port)})
             assert server.hits == ["/busy", "/busy"] and not other.hits

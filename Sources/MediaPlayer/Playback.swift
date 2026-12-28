@@ -928,13 +928,12 @@ final class Playback {
                 let url: URL
                 switch selection {
                 case .file(let file):
-                    var result = try await file.ticket(enableMPV: ViewingPreferences.enableMPV)
+                    var result = try await file.ticket(enableMPV: ViewingPreferences.enableMPV, preferMPV: preferMPV)
                     if file.download != nil {
                         guard let journal = history?(file.item) else { throw PlaybackIssue.rejected }
                         currentHistory = journal
                         result = result.selecting(audio: audio ?? result.audioIndex, captions: captions ?? result.captionIndex)
                     }
-                    if preferMPV && result.supportsMPV { result = try result.usingMPV() }
                     ticket = result
                     position = seconds ?? file.item.position
                     url = result.url
@@ -1051,9 +1050,11 @@ final class Playback {
                 }
                 try Task.checkCancellation()
                 let item = player.currentItem
-                if case .file(let file) = selection {
-                    if file.download == nil { self.captions = file.captions }
-                    if let duration = mpv?.duration { ticket = ticket?.withFileDuration(duration) }
+                let selectedFile: FilePlayback? = if case .file(let file) = selection { file } else { nil }
+                if let file = selectedFile, file.download == nil { self.captions = file.captions }
+                // A library film may also have opened its downloaded original.
+                if selectedFile != nil || localOriginal != nil, let duration = mpv?.duration {
+                    ticket = ticket?.withFileDuration(duration)
                 }
                 #if os(tvOS)
                     finishHandoff(started: true)
@@ -1129,7 +1130,7 @@ final class Playback {
                     if let relay, let issue = await relay.issue { throw issue }
                     try Task.checkCancellation()
                     // EOF on a truncated relay response is not a completed film.
-                    if case .file(let file) = selection, file.usesRelay,
+                    if let file = selectedFile, file.usesRelay,
                        item?.status == .failed || mpv?.failed == true || mpv?.ended == true,
                        let failure = await file.relayFailure {
                         throw failure

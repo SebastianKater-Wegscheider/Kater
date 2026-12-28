@@ -244,7 +244,11 @@ private func entry(
     #expect(!counts(.off, 59))
     #expect(!counts(.automatic, 58, duration: 61))
     #expect(counts(.automatic, 58, duration: 60.0008))
+    #expect(!counts(.automatic, 58, duration: 60.001))
     #expect(!counts(.automatic, 58, duration: 60.002))
+    let fractional = MediaSegment(kind: "Outro", startTicks: 150_000_000, endTicks: 640_010_000)
+    #expect(fractional.isFinalCredits(duration: 64.0019))
+    #expect(!fractional.isFinalCredits(duration: 64.002))
     #expect(TVEpisodeAction.resolve(marker: credits, position: 58, duration: 60.0008, hasNext: true, controls: false) == .next(credits))
     #expect(!counts(.automatic, 60))
     let whole = MediaSegment(kind: "Outro", startTicks: 0, endTicks: 600_000_000)
@@ -252,6 +256,21 @@ private func entry(
         whole, mode: .automatic, duration: 60, position: 0, rate: 1, seconds: 5))
     var skips = SegmentSkips()
     #expect(skips.automaticTarget(for: whole, at: 0, duration: 60, playing: true, seeking: false) == nil)
+}
+
+@Test func fullEpisodeCreditsCannotSkipTheRecordingAtMillisecondPrecision() {
+    let whole = MediaSegment(kind: "Outro", startTicks: 0, endTicks: 600_000_000)
+    for duration in [60.0, 60.0008] {
+        var skips = SegmentSkips()
+        #expect(MediaSegment.playbackMarkers([whole], scenes: nil, duration: duration).isEmpty)
+        #expect(skips.automaticTarget(for: whole, at: 0, duration: duration, playing: true, seeking: false) == nil)
+        #expect(TVEpisodeAction.resolve(
+            marker: whole, position: 0, duration: duration, hasNext: false, controls: false) == nil)
+    }
+    // A real gap after a marker must stay available for the extra scene.
+    #expect(!whole.isFinalCredits(duration: 61))
+    #expect(TVEpisodeAction.resolve(
+        marker: whole, position: 58, duration: 61, hasNext: true, controls: false) == .skip(whole))
 }
 
 @Test func countdownSurvivesEndCardAndRespectsSleepAndCheckIn() {

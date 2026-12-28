@@ -28,9 +28,10 @@ public struct MediaLink: Sendable, Equatable, Identifiable {
             ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
             url.user == nil, url.password == nil, url.fragment == nil, url.host()?.isEmpty == false,
             !url.path.lowercased().contains(".strmlnk"), !url.path.lowercased().contains(".strm"),
-            !line.lowercased().contains("kater:"),
+            !line.lowercased().contains("kater:"), !line.lowercased().contains("kater-test:"),
             let decoded = line.removingPercentEncoding,
-            !decoded.lowercased().contains("kater:"), !decoded.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
+            !decoded.lowercased().contains("kater:"), !decoded.lowercased().contains("kater-test:"),
+            !decoded.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
         else { throw PlaybackIssue.invalidAddress }
         if kind == .strm {
             guard ["mp4", "m4v", "mov", "m3u8", "ts", "mkv", "webm", "m2ts", "avi"].contains(url.pathExtension.lowercased())
@@ -50,7 +51,7 @@ public struct CatalogueLink: Equatable, Identifiable, Sendable {
     public let item: String
     public var id: String { action.rawValue + "/" + mediaID }
     public var mediaID: String { connection.uuidString + "/" + item }
-    public var url: URL { URL(string: "kater://" + id)! }
+    public var url: URL { URL(string: katerURLScheme + "://" + id)! }
 
     public init?(action: Action, connection: UUID, item: String) {
         guard (1...128).contains(item.count),
@@ -63,7 +64,7 @@ public struct CatalogueLink: Equatable, Identifiable, Sendable {
 
     public init?(_ url: URL) {
         guard let parsed = URLComponents(url: url, resolvingAgainstBaseURL: false),
-            parsed.scheme == "kater", let host = parsed.host, let action = Action(rawValue: host),
+            parsed.scheme == katerURLScheme, let host = parsed.host, let action = Action(rawValue: host),
             parsed.user == nil, parsed.password == nil, parsed.port == nil,
             parsed.query == nil, parsed.fragment == nil, parsed.path == parsed.percentEncodedPath
         else { return nil }

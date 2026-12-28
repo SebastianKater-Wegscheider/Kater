@@ -15,6 +15,14 @@ Across the four platform and CPU combinations, 110 of 114 link inputs were byte-
 
 The 8-bit readback and decoded PCM leave HDR display accuracy, HDMI passthrough and real-time playback on devices open. Repeat the [physical Apple TV switch](SIMULATORS.md#check-the-tvos-transition-from-avplayer-to-mpv) and the [field test](FIELD-TEST.md) with the signed candidate.
 
+## Interlaced broadcasts and recordings
+
+On Mac with Xcode and FFmpeg including libx264, run `python3 scripts/check-deinterlacing.py` from the repository root. The [fixture generator](../scripts/check-deinterlacing.py) weaves successive moving pictures into fields. The [playback test](../Tests/MPVTests/DeinterlacingTests.swift) opens each transport stream twice through Kater’s mpv session, first as a local recording and then as live TV over loopback. It mounts a muted sample-buffer player in an offscreen window and checks for a frame and an advancing clock.
+
+On Apple silicon the interlaced MPEG-2 clips produced 59.94 frames per second for 480i (bottom field first) and 1080i (top field first), and 50 for 576i (top field first). The top-field-first H.264 recording and live response at 1080i produced 50. The progressive 720p50 H.264 control stayed at 50 with deinterlacing inactive and VideoToolbox reporting hardware decoding on both paths.
+
+Automatic deinterlacing relies on the decoder’s field flags. It leaves progressive video alone and can use software filtering for interlaced frames. Incorrect or missing flags can leave combing visible. The test measures mpv filter output timestamps. Physical display cadence, motion quality, sustained load and performance on iPhone, iPad and Apple TV need separate checks.
+
 ## Build 35 on a physical iPhone
 
 [Device results](BUILD-35.md#physical-iphone-playback) cover H.264, HEVC Main 10, subtitle cues, paused seeking, local resume and ten switches between HLS and continuous MPEG-TS.
@@ -53,6 +61,14 @@ The [marker tests](../Tests/MediaCoreTests/CatalogueTests.swift) cover missing b
 Run `PLAYER_FIXTURES=1 scripts/test.sh --filter mpvLocalMKV` with the local Jellyfin fixture below. A muted Mac playback session opens the original MKV at 18:42 under **Direct Play only**, checks the active subtitle while paused, changes audio track, disables subtitles, seeks and checks that playback advances. The test does not send Jellyfin playback reports. [Routing tests](../Tests/MediaCoreTests/NativePlaybackTests.swift) cover DTS, TrueHD, embedded PGS, explicit stream copy, conversion limits and the AVPlayer-only switch.
 
 The app advertises MPV file and embedded-subtitle support only when automatic selection is enabled. It prefers AVPlayer for compatible originals, then MPV, then an unchanged HLS stream copy where permitted. An AVPlayer startup incompatibility can retry the same file with MPV. An MPV startup failure may retry through AVPlayer only when both selected streams can be copied and repackaging is allowed. MPV's AirPlay conversion path is disabled. AirPlay video routing is available on the AVPlayer path.
+
+### Recovering the first live picture
+
+On Mac with Xcode and FFmpeg including libx264, run `python3 scripts/check-live-recovery.py`. The [loopback test](../scripts/check-live-recovery.py) generates an eight-second interlaced H.264 stream with a single keyframe. The original live decoder timed out on Apple silicon after VideoToolbox rejected that picture. The [updated session](../Sources/MPVPlayback/MPVSession.swift) reached a frame and advanced in software. Each tune uses one HTTP request.
+
+Kater inspects up to 16 transport packets (3,008 bytes) within the existing 12-second opening deadline. If the first video picture is independently decodable, a fallback threshold of 32 lets the pinned mpv decoder replay its initial packets in software. Joining between keyframes can cause many missing-reference errors. Those joins and unrecognised starts retain the previous threshold of 100 to give VideoToolbox time to acquire a complete picture. If the prefix is inconclusive, software recovery can still need another keyframe.
+
+The [muted Mac check](../Tests/MPVTests/LiveTests.swift) joined progressive 720p50 H.264 at two offsets inside a four-second keyframe interval with no transport random-access flags. VideoToolbox reported hardware use for both joins, including its copy path at the earlier offset. A response stalled after 128 bytes timed out. After stopping it, the next progressive tune advanced using hardware. Loopback delivers the clips in bursts. These checks leave sustained playback, provider timing and physical iPhone, iPad and Apple TV behavior open.
 
 ### Build 29 live TV
 

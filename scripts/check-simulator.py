@@ -184,7 +184,7 @@ def main():
     listening_cases = ("testListening", "testEnglishListening")
     mobile_only = ("testGermanPreferences", "testGermanLiveControls", *library_cases, *listening_cases)
     synthetic = ("testLiveLineup", "testGermanPreferences", *listening_cases)
-    remote_transport_cases = ("testRemoteReveal", "testRemoteSleepTimer", "testRemoteTrackReturn",
+    remote_transport_cases = ("testRemoteTrackFocus", "testRemoteReveal", "testRemoteSleepTimer", "testRemoteTrackReturn",
                               "testRemoteSubtitleShortcut")
     remote_library_cases = ("testRemoteLibrary", "testRemoteEpisodes", *remote_transport_cases)
     remote_cases = ("testRemoteGuide", "testRemoteDirectPlay", *remote_library_cases)

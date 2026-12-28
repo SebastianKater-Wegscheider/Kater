@@ -16,6 +16,8 @@ See [resuming after choosing tracks on Apple TV](TV-TRACK-RETURN.md) for returni
 
 See [steady episode controls on iPhone and iPad](MOBILE-EPISODE-BUTTONS.md) for the skip button transitions and [iPhone volume alignment](MOBILE-EPISODE-BUTTONS.md#iphone-volume-alignment) for the speaker and slider comparison.
 
+See [resuming with Select after changing tracks](TV-TRACK-FOCUS.md) for the paused Apple TV player.
+
 See [episode controls on Apple TV](TV-EPISODE-ACTIONS.md) for the original controls, both FigCraft options and the implementation review of the single-button design.
 
 See [choosing Kater Test on each device](KATER-TEST.md) for the development install.

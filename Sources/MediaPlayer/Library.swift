@@ -561,8 +561,6 @@ final class Library {
         guard next != live else { return }
         let rebuild = next.original != live.original || next.organisation != live.organisation
         live = next
-        let saved = Set(connections.values.filter { !$0.source.isMediaServer && !isTemporary($0.id) }.map(\.id))
-        let snapshot = saved.isEmpty ? LivePreferences() : next.restricted(to: saved)
         if rebuild {
             refreshLineup?.cancel()
             refreshLineup = Task { [profileID = profile.id] in
@@ -570,6 +568,12 @@ final class Library {
                 if profile.id == profileID, !switching { await reindex(.playlist) }
             }
         }
+        persistLivePreferences()
+    }
+
+    private func persistLivePreferences() {
+        let saved = Set(connections.values.filter { !$0.source.isMediaServer && !isTemporary($0.id) }.map(\.id))
+        let snapshot = saved.isEmpty ? LivePreferences() : live.restricted(to: saved)
         guard snapshot != persistedLive else { return }
         persistedLive = snapshot
         let previous = liveWrite
@@ -1137,12 +1141,15 @@ final class Library {
         revision[slot] = request
         busy.insert(slot)
         defer { if revision[slot] == request { busy.remove(slot); revision[slot] = nil } }
-        let account = try await authenticate()
+        let input = try await authenticate()
+        let account = try input.retainingLiveIdentity(of: old)
         let id = account.id
         let source = account.source
         do {
             try Task.checkCancellation()
-            guard account.profileID == profile.scopeID, connections[id] == nil || old?.id == id else { throw PlaybackIssue.rejected }
+            guard account.profileID == profile.scopeID, connections[input.id] == nil || old?.id == input.id else {
+                throw PlaybackIssue.rejected
+            }
             let same = old?.canRenew(with: account) == true
             guard !requireSame || same, old == nil || source == old?.source else { throw PlaybackIssue.rejected }
             var shelf = try await load(account)
@@ -1171,7 +1178,11 @@ final class Library {
             jellyfinUpdates.removeValue(forKey: id)?.stop()
             connections[id] = account
             libraries[id] = shelf
-            if !source.isMediaServer, let old, old.id != id { pruneLive() }
+            if !source.isMediaServer, let old {
+                // Remembering the same account can change without altering any live setting.
+                if old.id == id { persistLivePreferences() }
+                else { pruneLive() }
+            }
             initialErrors[source] = nil
             failures[id] = nil
             await reindex(source)

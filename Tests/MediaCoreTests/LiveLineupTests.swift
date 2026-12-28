@@ -93,6 +93,63 @@ private func liveFixture(_ lines: [(String, String)]) throws -> [Channel] {
     #expect(pruned.visits == [a[0].id: 2])
 }
 
+@Test(arguments: [Source.xtream, .playlist])
+func editingTheSameLiveAccountKeepsItsScopedPreferences(_ source: Source) throws {
+    let profile = UUID()
+    let address = "https://example.invalid/live"
+    let username = source == .xtream ? "viewer" : ""
+    let old = try Account(source: source, address: address, username: username, profileID: profile)
+    let input = try Account(source: source, address: address, guide: "https://example.invalid/guide.xml",
+        username: username, secret: "corrected", profileID: profile, name: "Summit")
+    let edited = try input.retainingLiveIdentity(of: old)
+    #expect(edited.id == old.id)
+    #expect(edited.scope.connectionID == old.scope.connectionID)
+    #expect(edited.name == input.name && edited.guide == input.guide)
+    #expect(edited.secret == input.secret)
+
+    let second = UUID()
+    let channel = old.mediaID("alpine")
+    let group = old.mediaID("travel")
+    var state = LivePreferences()
+    state.scope = group
+    state.pinned = [group, second.uuidString + "/films"]
+    state.positions[group] = channel
+    state.organisation.aliases[group] = "Travel highlights"
+    state.visited(channel)
+    state.setAudioDelay(200, for: channel)
+    #expect(state.restricted(to: [edited.id, second]) == state)
+}
+
+@Test(arguments: [Source.xtream, .playlist])
+func liveEditsRejectAReusedConnectionIDForADifferentAccount(_ source: Source) throws {
+    let profile = UUID()
+    let url = "https://example.invalid/live"
+    let old = try Account(source: source, address: url, username: source == .xtream ? "viewer" : "", profileID: profile)
+    let changed = try Account(source: source, address: source == .xtream ? url : "https://example.invalid/another",
+        username: source == .xtream ? "other" : "", id: old.scope.connectionID, profileID: profile)
+    #expect(changed.id == old.id)
+    #expect(throws: PlaybackIssue.rejected) { try changed.retainingLiveIdentity(of: old) }
+    #expect(try old.retainingLiveIdentity(of: old) == old)
+}
+
+@Test func addingOrChangingALiveAccountKeepsIdentitiesSeparate() throws {
+    let url = "https://example.invalid/live"
+    let old = try Account(source: .xtream, address: url, username: "viewer")
+    #expect(try old.retainingLiveIdentity(of: nil) == old)
+    for other in try [
+        Account(source: .xtream, address: url, username: "other"),
+        Account(source: .xtream, address: "https://example.invalid/other", username: "viewer"),
+        Account(source: .xtream, address: url, username: "viewer", profileID: UUID()),
+        Account(source: .playlist, address: url, username: "viewer"),
+    ] {
+        #expect(try other.retainingLiveIdentity(of: old) == other)
+    }
+    let server = try Account(source: .jellyfin, address: url, userID: "one")
+    let newLogin = try Account(source: .jellyfin, address: url, userID: "one")
+    #expect(server.canRenew(with: newLogin))
+    #expect(try newLogin.retainingLiveIdentity(of: server) == newLogin)
+}
+
 @Test(.enabled(if: ProcessInfo.processInfo.environment["PLAYER_STORAGE_FIXTURES"] == "1"))
 func encryptedLiveSettingsSurviveRelaunchWithoutEmbeddingTheGuide() async throws {
     let service = "test.live." + UUID().uuidString
@@ -196,6 +253,29 @@ func encryptedLiveSettingsSurviveRelaunchWithoutEmbeddingTheGuide() async throws
     #expect(try await index.findChannels("field 4") == [source[1]])
     #expect(try await index.findChannels("field 40 full hd") == [source[2]])
     #expect(try await index.findChannels("field UHD") == [source[0], source[1], source[3]])
+}
+
+@Test func numericGroupAliasesKeepSourceAndStationNumbersSeparate() async throws {
+    let a = try liveFixture([("Sports", "Evening HD"), ("Sports", "Morning 4K"), ("Sports", "Field 20 HD"),
+                             ("Specials", "Evening HD"), ("Cinema", "Late HD")])
+    let b = try liveFixture([("Sports", "Evening HD")])
+    var preferences = LivePreferences()
+    let sports = LiveGroup.key(a[0])
+    preferences.organisation.aliases = [
+        sports: "Arena 2", LiveGroup.key(a[3]): "Aréna ２０", LiveGroup.key(a[4]): "Cinema 4K",
+    ]
+    let index = StationIndex(a + b, preferences: preferences)
+    let result = try await index.liveSearch("Arena 2", scope: sports, preferences: preferences, favourites: [], now: .now)
+    #expect(result.stations == [a[0], a[1]])
+    #expect(try await index.findChannels("arena 2 hd") == [a[0]])
+    #expect(try await index.findChannels("arena 2 uhd") == [a[1]])
+    #expect(try await index.findChannels("arena 20") == [a[2], a[3]])
+    #expect(try await index.findChannels("4").isEmpty)
+    #expect(try await index.findChannels("evening 2") == [a[0]])
+    preferences.original = true
+    let original = StationIndex(a + b, preferences: preferences)
+    #expect(try await original.findChannels("arena 2").isEmpty)
+    #expect(try await original.findChannels("sports evening") == [a[0], b[0]])
 }
 
 @Test func build38LivePreferencesDecodeWithDefaultOrganisation() throws {

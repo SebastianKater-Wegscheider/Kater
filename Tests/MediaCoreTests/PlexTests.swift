@@ -293,3 +293,29 @@ private actor PlexResumeFixture {
     let denied = PlexServer(source) { _ in throw PlaybackIssue.rejected }
     await #expect(throws: PlaybackIssue.rejected) { try await denied.resumeChanges(for: shelf) }
 }
+
+@Test func plexRelaysSingleRecordingsWithRecognizedExtensionsOnly() async throws {
+    let account = try plexAccount(url: "https://example.invalid")
+    let film = Film(id: account.mediaID("1"), itemID: "1", title: "Test", series: nil, seriesID: nil,
+                    episode: nil, overview: "", position: 0, duration: 0, imageID: nil, year: nil)
+    func prepare(_ ext: String, enabled: Bool = true) async throws -> Ticket {
+        let client = PlexServer(account) { request in
+            #expect(request.url?.path == "/library/metadata/1")
+            return Data("""
+            {"MediaContainer":{"Metadata":[{"ratingKey":"1","type":"movie","title":"Test",
+            "Media":[{"id":21,"container":"mpegts","Part":[{"key":"/library/parts/5/7/file.\(ext)",
+            "size":12345,"Stream":[{"streamType":1,"index":0,"codec":"mpeg2video"},
+            {"streamType":2,"index":1,"codec":"mp2"}]}]}]}]}}
+            """.utf8)
+        }
+        return try await client.prepare(film, audio: 1, captions: nil, mediaSource: nil, preferredSource: nil,
+                                        enableMPV: enabled, forcedOnly: false, preferences: nil)
+    }
+    let ticket = try await prepare("ts")
+    #expect(ticket.engine == .mpv && ticket.direct && ticket.audioIndex == 1)
+    #expect(ticket.url.host() == "127.0.0.1" && ticket.url.pathExtension == "ts" && ticket.url.query == nil)
+    await #expect(throws: PlaybackIssue.directRequired) { try await prepare("ts", enabled: false) }
+    for ext in ["m3u8", "ts?other", "ts/other"] {
+        await #expect(throws: PlaybackIssue.unsupported) { try await prepare(ext) }
+    }
+}

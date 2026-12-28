@@ -239,7 +239,7 @@ public struct FilePlayback: Sendable {
     public let captions: Captions?
     public private(set) var download: OfflineCopy?
 
-    fileprivate init(access: FileAccess, library: UUID, url: URL, item: Film, captions: Captions?) {
+    init(access: FileAccess, library: UUID, url: URL, item: Film, captions: Captions?) {
         self.access = access
         self.library = library
         self.url = url
@@ -255,17 +255,32 @@ public struct FilePlayback: Sendable {
         self.download = download
     }
 
-    public func ticket(enableMPV: Bool) async throws -> Ticket {
-        let asset = AVURLAsset(url: url)
-        var film = item
-        let native = (try? await asset.load(.isPlayable)) == true
-        if native, let duration = try? await asset.load(.duration).seconds, duration.isFinite { film.duration = duration }
+    public func ticket(enableMPV: Bool, preferMPV: Bool = false) async throws -> Ticket {
         try Task.checkCancellation()
-        guard native || enableMPV else { throw PlaybackIssue.unsupported }
+        var film = item
+        let ext = url.pathExtension.lowercased()
+        let file = url.isFileURL || usesRelay
+        // Explicit mpv retries, downloads and Matroska files need no Apple
+        // probe. The player supplies the duration once it has opened the file.
+        var useMPV = enableMPV && (download != nil || (file && (preferMPV || ext == "mkv" || ext == "webm")))
+        if !useMPV {
+            let asset = AVURLAsset(url: url)
+            let native = (try? await asset.load(.isPlayable)) == true
+            try Task.checkCancellation()
+            guard native || enableMPV else { throw PlaybackIssue.unsupported }
+            if native, let duration = try? await asset.load(.duration).seconds, duration.isFinite { film.duration = duration }
+            useMPV = !native || (enableMPV && preferMPV)
+            if !useMPV, enableMPV, file, ["mp4", "m4v", "mov"].contains(ext),
+                (try? await asset.loadTracks(withMediaType: .audio))?.isEmpty == true {
+                // A failed metadata check must not block a playable silent movie.
+                useMPV = (try? await MovieAudio.isPresent(at: url)) == true
+            }
+            try Task.checkCancellation()
+        }
         return Ticket(item: film, url: url, session: UUID().uuidString, mediaSource: item.itemID, route: .direct,
             audio: download?.audio ?? [], captions: download?.captions ?? [], audioIndex: download?.audioIndex,
             captionIndex: download?.captionIndex ?? -1,
-            engine: enableMPV && (download != nil || !native) ? .mpv : .avPlayer, supportsMPV: enableMPV)
+            engine: useMPV ? .mpv : .avPlayer, supportsMPV: enableMPV)
     }
 }
 

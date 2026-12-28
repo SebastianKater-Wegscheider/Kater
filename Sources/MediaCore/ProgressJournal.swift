@@ -218,7 +218,7 @@ public final class ProgressJournal {
                     guard conflicts[item] == nil else { return }
                     let remote = try await server.watchState(item)
                     guard !disconnected, records[item]?.id == record.id else { return }
-                    guard remote == record.baseline || remote.PlaybackPositionTicks == record.ticks else {
+                    guard remote == record.baseline || matchesReportedPosition(remote, record) else {
                         conflicts[item] = remote
                         return
                     }
@@ -292,6 +292,15 @@ public final class ProgressJournal {
         await writes?.value
     }
 
+    private func matchesReportedPosition(_ state: WatchState, _ record: ProgressRecord) -> Bool {
+        // Plex sends whole milliseconds. Compare the exact time on the wire,
+        // so a neighbouring millisecond still counts as a separate edit.
+        if state.PlaybackPositionTicks == record.ticks { return true }
+        // A watched title at zero is distinct from a sub-millisecond stop.
+        guard server is PlexServer, !state.Played else { return false }
+        return state.PlaybackPositionTicks == record.ticks / 10_000 * 10_000
+    }
+
     private func recover(_ record: ProgressRecord, replacing approved: WatchState?) async throws {
         let item = record.item
         guard !disconnected, !recovering.contains(item), records[item]?.id == record.id else { return }
@@ -300,10 +309,11 @@ public final class ProgressJournal {
         let remote = try await server.watchState(item)
         try Task.checkCancellation()
         guard !disconnected, records[item]?.id == record.id else { return }
-        if remote.PlaybackPositionTicks == record.ticks {
+        if matchesReportedPosition(remote, record) {
             // The server received the report but the connection dropped before the reply.
             if let id = record.downloadID { acknowledged[id] = remote }
             clear(item)
+            if activeItem == nil && records.isEmpty { networkFailed = false }
             return
         }
         guard remote == (approved ?? record.baseline) else {
@@ -317,7 +327,7 @@ public final class ProgressJournal {
             // server state before removing the pending write.
             let state = try await server.watchState(item)
             guard !disconnected, records[item]?.downloadID == id else { return }
-            if state.PlaybackPositionTicks == record.ticks || (state.Played && state.seconds == 0) {
+            if matchesReportedPosition(state, record) || (state.Played && state.seconds == 0) {
                 acknowledged[id] = state
                 if records[item]?.id != record.id {
                     records[item]?.baseline = state

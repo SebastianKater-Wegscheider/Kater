@@ -110,13 +110,24 @@ enum HTTP {
         }
     }
 
-    private static func receive(_ request: URLRequest, limit: Int, image: Bool) async throws -> Data {
+    // Playback ranges share the session's redirect and trust policy, but
+    // have their own retry budget and must not wait on catalogue requests.
+    static func readRange(_ request: URLRequest, offset: Int64, count: Int) async throws -> Data {
+        do {
+            return try await receive(request, limit: count, image: false, rangeOffset: offset)
+        } catch {
+            try Task.checkCancellation()
+            throw error
+        }
+    }
+
+    private static func receive(_ request: URLRequest, limit: Int, image: Bool, rangeOffset: Int64? = nil) async throws -> Data {
         try Task.checkCancellation()
-        let permit = try request.httpMethod == "GET" ? ReadThrottle.shared.begin(request.url) : nil
+        let permit = try rangeOffset == nil && request.httpMethod == "GET" ? ReadThrottle.shared.begin(request.url) : nil
         defer { ReadThrottle.shared.finish(permit) }
         let task = session.dataTask(with: request)
         let data = try await withTaskCancellationHandler {
-            try await policy.receive(task, limit: limit, image: image, permit: permit)
+            try await policy.receive(task, limit: limit, image: image, permit: permit, rangeOffset: rangeOffset)
         } onCancel: {
             task.cancel()
         }
@@ -149,20 +160,69 @@ private final class RedirectPolicy: NSObject, URLSessionDownloadDelegate, URLSes
         let image: Bool
         let completion: CheckedContinuation<Data, Error>
         let permit: ReadThrottle.Permit?
+        let rangeOffset: Int64?
         var data = Data()
         var accepted = false
+        var skip: Int64 = 0
+        var partialLength: Int?
+
+        // False means an unsatisfiable range at or past EOF. Ignore any
+        // response body, which may be an HTML error page.
+        mutating func accept(_ response: URLResponse) throws -> Bool {
+            guard !accepted else { throw PlaybackIssue.invalidData }
+            if let offset = rangeOffset {
+                guard let http = response as? HTTPURLResponse else { throw PlaybackIssue.invalidData }
+                if http.statusCode == 416, let range = http.value(forHTTPHeaderField: "Content-Range"),
+                    range.hasPrefix("bytes */"), let length = Int64(range.dropFirst(8)), length >= 0, offset >= length {
+                    return false
+                }
+                try PlaybackIssue.check(http)
+                switch http.statusCode {
+                case 206:
+                    partialLength = Int(try HTTPFileSource.partialEnd(http, offset: offset, count: limit) - offset)
+                case 200:
+                    // The server ignored Range. Discard the prefix as it
+                    // arrives and cancel as soon as the requested block fits.
+                    skip = offset
+                default: throw PlaybackIssue.invalidData
+                }
+                data.reserveCapacity(partialLength ?? limit)
+            } else {
+                ReadThrottle.shared.observe(response, permit: permit)
+                try PlaybackIssue.check(response)
+                guard response.expectedContentLength <= limit, !image || response.mimeType?.hasPrefix("image/") == true
+                else { throw PlaybackIssue.invalidData }
+            }
+            accepted = true
+            return true
+        }
+
+        mutating func append(_ chunk: Data) throws -> Bool {
+            let discard = Int(min(skip, Int64(chunk.count)))
+            skip -= Int64(discard)
+            let bytes = chunk.dropFirst(discard)
+            let remaining = (partialLength ?? limit) - data.count
+            if rangeOffset != nil && partialLength == nil {
+                data.append(bytes.prefix(remaining))
+                return data.count == limit
+            }
+            guard bytes.count <= remaining else { throw PlaybackIssue.invalidData }
+            data.append(bytes)
+            return false
+        }
     }
 
     private let bodies = Mutex<[Int: Body]>([:])
 
-    func receive(_ task: URLSessionDataTask, limit: Int, image: Bool, permit: ReadThrottle.Permit?) async throws -> Data {
+    func receive(_ task: URLSessionDataTask, limit: Int, image: Bool, permit: ReadThrottle.Permit?,
+                 rangeOffset: Int64?) async throws -> Data {
         let id = task.taskIdentifier
         return try await withCheckedThrowingContinuation { completion in
             // Cancellation can arrive before registration. Check while holding
             // the same lock as didComplete so a callback cannot be lost.
             let registered = bodies.withLock { pending in
                 guard !Task.isCancelled else { return false }
-                pending[id] = Body(limit: limit, image: image, completion: completion, permit: permit)
+                pending[id] = Body(limit: limit, image: image, completion: completion, permit: permit, rangeOffset: rangeOffset)
                 return true
             }
             if registered { task.resume() } else { completion.resume(throwing: CancellationError()) }
@@ -175,16 +235,12 @@ private final class RedirectPolicy: NSObject, URLSessionDownloadDelegate, URLSes
     ) {
         let id = dataTask.taskIdentifier
         do {
-            try bodies.withLock { pending in
-                guard let body = pending[id] else { return }
-                ReadThrottle.shared.observe(response, permit: body.permit)
-                try PlaybackIssue.check(response)
-                guard !body.accepted, response.expectedContentLength <= body.limit,
-                    !body.image || response.mimeType?.hasPrefix("image/") == true
-                else { throw PlaybackIssue.invalidData }
-                pending[id]?.accepted = true
+            let eof = try bodies.withLock { pending -> Body? in
+                guard try pending[id]?.accept(response) == false else { return nil }
+                return pending.removeValue(forKey: id)
             }
-            completionHandler(.allow)
+            eof?.completion.resume(returning: Data())
+            completionHandler(eof == nil ? .allow : .cancel)
         } catch {
             let body = bodies.withLock { $0.removeValue(forKey: id) }
             body?.completion.resume(throwing: error)
@@ -194,16 +250,19 @@ private final class RedirectPolicy: NSObject, URLSessionDownloadDelegate, URLSes
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         let id = dataTask.taskIdentifier
-        // Content-Length can be missing or describe the compressed body.
-        let refused = bodies.withLock { pending -> Body? in
-            guard let limit = pending[id]?.limit, let count = pending[id]?.data.count else { return nil }
-            guard data.count <= limit - count else { return pending.removeValue(forKey: id) }
-            pending[id]?.data.append(data)
-            return nil
-        }
-        if let refused {
+        do {
+            let complete = try bodies.withLock { pending -> Body? in
+                guard try pending[id]?.append(data) == true else { return nil }
+                return pending.removeValue(forKey: id)
+            }
+            if let complete {
+                dataTask.cancel()
+                complete.completion.resume(returning: complete.data)
+            }
+        } catch {
+            let body = bodies.withLock { $0.removeValue(forKey: id) }
             dataTask.cancel()
-            refused.completion.resume(throwing: PlaybackIssue.invalidData)
+            body?.completion.resume(throwing: error)
         }
     }
 
@@ -211,7 +270,9 @@ private final class RedirectPolicy: NSObject, URLSessionDownloadDelegate, URLSes
         let id = task.taskIdentifier
         guard let body = bodies.withLock({ $0.removeValue(forKey: id) }) else { return }
         if let error { body.completion.resume(throwing: error) }
-        else if body.accepted { body.completion.resume(returning: body.data) }
+        else if body.accepted, body.partialLength == nil || body.data.count == body.partialLength {
+            body.completion.resume(returning: body.data)
+        }
         else { body.completion.resume(throwing: PlaybackIssue.invalidData) }
     }
 

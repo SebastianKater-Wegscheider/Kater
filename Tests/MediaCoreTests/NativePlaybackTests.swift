@@ -321,6 +321,13 @@ private func select(
         let video = try #require(profile["DirectPlayProfiles"] as? [[String: String]])
         let subtitles = try #require(profile["SubtitleProfiles"] as? [[String: String]])
         #expect(video.contains { $0["Container"]?.contains("mkv") == true && $0["AudioCodec"]?.contains("dts") == true } == enabled)
+        let advertised = Set(video.flatMap { ($0["Container"] ?? "").split(separator: ",") })
+        for ext in ["avi", "ts", "m2ts", "mts", "mpegts", "mpg", "mpeg", "vob"] {
+            #expect(advertised.contains(Substring(ext)) == enabled)
+        }
+        let hls = try #require(profile["TranscodingProfiles"] as? [[String: Any]])
+        #expect(hls.compactMap { $0["Container"] as? String } == ["mp4"])
+        #expect(hls.compactMap { $0["AudioCodec"] as? String } == ["aac,ac3,eac3"])
         #expect(subtitles.contains { $0["Format"] == "pgssub" && $0["Method"] == "Embed" } == enabled)
     }
 }
@@ -396,4 +403,27 @@ private func select(
     #expect(wheel.change(x: -1, y: 0) == 0)
     #expect(abs(wheel.change(x: 0, y: -1) + 15) < 0.001)
     #expect(wheel.change(x: 0, y: 1) == 0)
+}
+
+@Test func mpvCanPlayServerRecordingsWithoutConversion() throws {
+    let recordings = [
+        ("avi", "mpeg4", "mp3"), ("avi", "mjpeg", "pcm_s16le"), ("ts", "mpeg2video", "mp2"),
+        ("mpegts", "h264", "ac3"), ("m2ts", "h264", "pcm_bluray"), ("mts", "h264", "ac3"),
+        ("mpg", "mpeg1video", "mp2"), ("mpeg", "mpeg2video", "mp2"), ("vob", "mpeg2video", "pcm_dvd"),
+    ]
+    for (container, video, audio) in recordings {
+        var file = version("recording", container: container.uppercased(), video: video, audio: audio)
+        let result = try select([file], policy: .directOnly, audio: 1, enableMPV: true)
+        #expect(result.engine == .mpv && result.direct && result.audioIndex == 1)
+        #expect(result.url.pathExtension == container && result.url.query?.contains("static=true") == true)
+        #expect(throws: PlaybackIssue.directRequired) { try select([file], policy: .directOnly) }
+        file["SupportsDirectPlay"] = false
+        #expect(throws: PlaybackIssue.directRequired) { try select([file], policy: .directOnly, enableMPV: true) }
+    }
+    let file = version("copy", container: "ts", audio: "ac3")
+    #expect(try select([file], requireStream: true, enableMPV: true).route == .remux)
+    #expect(try select([file], policy: .whenNeeded, enableMPV: true, limit: 500_000).route == .transcode)
+    #expect(throws: PlaybackIssue.audioConversionRequired) {
+        try select([version("unknown", container: "avi", audio: "unknown")], policy: .directOnly, audio: 1, enableMPV: true)
+    }
 }

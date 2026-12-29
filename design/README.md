@@ -18,6 +18,8 @@ See [episode controls on Apple TV](TV-EPISODE-ACTIONS.md) for the original contr
 
 See [choosing Kater Test on each device](KATER-TEST.md) for the development install.
 
+See [Mac commands and the playback report](MAC-REPORT-LANGUAGE.md) for the language used by the app when it differs from the system.
+
 See [recognising Kater Test and adding the first source on iPhone](IPHONE-FIRST-SOURCE.md) for the Home Screen icons, welcome screen and provider choices.
 
 See [chapters on the audiobook page](AUDIOBOOK-CHAPTERS.md) for browsing, playing and returning to a chapter.
@@ -44,7 +46,11 @@ See [favourite channels on Home](HOME-FAVOURITES.md) for the live highlight, row
 
 See [choosing a first connection on Apple TV](TV-FIRST-RUN.md) for the tvOS setup screen, source choices and remote focus.
 
+See [reading settings on Apple TV](TV-SETTINGS-EXPLANATIONS.md) for the playback and metadata explanations.
+
 See [Live TV when the guide cannot refresh](GUIDE-NOTICE.md) for saved listings, retry and empty favourites.
+
+See [returning to Live TV on Apple TV](GUIDE-RETURN.md) for the programme boundary, focus, elapsed bar and the next listing.
 
 See [opening Kater](STARTUP.md) for the launch animation and handoff to the library.
 

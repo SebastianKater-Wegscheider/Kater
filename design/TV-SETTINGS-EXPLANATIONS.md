@@ -37,6 +37,16 @@ Other footers in Autoplay, Audio & Subtitles, Player & Streaming, Smart Resume a
 
 Before implementation, FigCraft Present completed a continuous walk in each language, covering all 46 links and 68 transitions across the 18 frames. Every frame was reachable and had a return path to its language’s starting frame. No preference value changes in this reading task.
 
-## Verification still open
+## Native comparison
 
-Repeat both routes in the simulator, including Up, Down and Back. Check the first and last rendered lines in each language and remeasure the notes on the native background. Larger text, increased contrast, reduced motion, spoken VoiceOver, a first-time viewer observation, physical remote operation and viewing distance remain open.
+Ran the two Settings journeys on disposable 1080p tvOS 27.3 simulators with the opposite system language. The tests now follow the focused form cell down to Skip Intro and back to Autoplay, then down through Metadata language to Prefer original titles and up again. Back restored the original Settings row. No choice changed. The new captures show the second focus position for Playback and the last for Language.
+
+| Explanation | English | German | English sample | German sample |
+| --- | --- | --- | --- | --- |
+| Credits | [Playback](native/tv-playback-note-after-en.jpg) | [Wiedergabe](native/tv-playback-note-after-de.jpg) | 13.02∶1 | 13.02∶1 |
+| Metadata | [Language](native/tv-language-note-after-en.jpg) | [Sprache](native/tv-language-note-after-de.jpg) | 11.42∶1 | 11.42∶1 |
+| Adjacent Top Shelf reference | Home & Search | Startseite und Suche | 10.44∶1 | 10.46∶1 |
+
+Repeated the original sample regions on the entry captures. All four explanations fit, including the end of the German credits paragraph on the second line. Relative to the study, native line breaks differ and the focused row grows slightly. The adjacent community marker explanation and Top Shelf note remain distinct from the white focus highlight. The compiler localisation check covered 806 keys.
+
+These are simulator observations. This runtime did not expose system text size and contrast overrides through the simulator UI command. No physical remote, spoken VoiceOver, seat-distance assessment or uncoached viewer session is represented. The changed text has no interaction or animation.

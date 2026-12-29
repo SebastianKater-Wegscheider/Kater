@@ -37,6 +37,83 @@ final class PlayerUITests: XCTestCase {
     }
 
     #if os(tvOS)
+        func testFirstConnectionFocus() throws {
+            #if !targetEnvironment(simulator)
+                throw XCTSkip("Use an empty simulator for first launch.")
+            #else
+                continueAfterFailure = false
+                let app = XCUIApplication()
+                let remote = XCUIRemote.shared
+                for german in [true, false] {
+                    let language = german ? "de" : "en"
+                    app.launchArguments = ["-setup.hasConnectedSource", "NO", "-AppleLanguages", german ? "(en)" : "(de)",
+                                           "-language.interface", language]
+                    app.launch()
+                    XCTAssertTrue(app.staticTexts["welcome.introduction"].firstMatch.waitForExistence(timeout: 45))
+                    let focus = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+                    for name in ["Jellyfin", "Emby", "Plex", "Audiobookshelf", "M3U", "Xtream Codes"] {
+                        let prefix = language + " " + name
+                        let row = app.buttons[name == "Audiobookshelf" ? "listening.source" : "welcome." + name].firstMatch
+                        XCTAssertTrue(row.wait(for: \.hasFocus, toEqual: true, timeout: 8), name)
+                        remote.press(.select)
+                        let back = app.buttons[name == "Audiobookshelf" ? "listening.close" : german ? "Zurück" : "Back"].firstMatch
+                        XCTAssertTrue(back.waitForExistence(timeout: 12), name)
+                        XCTAssertTrue(focus.waitForExistence(timeout: 6))
+                        let title = app.staticTexts["setup.title"].firstMatch
+                        XCTAssertTrue(title.waitForExistence(timeout: 5))
+                        XCTAssertTrue(title.label.contains(name), title.label)
+                        XCTAssertLessThan(title.frame.maxY, focus.frame.minY)
+                        let first = focus.label
+                        record(prefix + " first")
+                        var count = 0
+                        while !back.hasFocus && focus.label != back.label && count < 10 {
+                            remote.press(.down)
+                            count += 1
+                        }
+                        record(prefix + " last")
+                        XCTAssertGreaterThan(count, 0)
+                        XCTAssertTrue(back.hasFocus || focus.label == back.label, name)
+                        XCTAssertTrue(app.frame.contains(focus.frame), name)
+                        for _ in 0..<count { remote.press(.up) }
+                        XCTAssertTrue(focus.wait(for: \.label, toEqual: first, timeout: 4), name)
+                        record(prefix + " up")
+                        if german {
+                            remote.press(.menu)
+                        } else {
+                            for _ in 0..<count { remote.press(.down) }
+                            XCTAssertTrue(back.hasFocus || focus.label == back.label, name)
+                            remote.press(.select)
+                        }
+                        XCTAssertTrue(row.wait(for: \.hasFocus, toEqual: true, timeout: 8), name)
+                        record(prefix + " return")
+                        remote.press(.down)
+                    }
+                    app.terminate()
+
+                    app.launchArguments.append("--invalid-setup-address")
+                    app.launch()
+                    let jellyfin = app.buttons["welcome.Jellyfin"].firstMatch
+                    XCTAssertTrue(jellyfin.wait(for: \.hasFocus, toEqual: true, timeout: 45))
+                    remote.press(.select)
+                    let next = app.buttons["setup.continue"].firstMatch
+                    XCTAssertTrue(next.waitForExistence(timeout: 8))
+                    if !next.hasFocus && focus.label != next.label { remote.press(.down) }
+                    let error = app.staticTexts[german ? "Prüfe die vollständige HTTP- oder HTTPS-Adresse."
+                        : "Check the full HTTP or HTTPS address."].firstMatch
+                    for _ in 0..<2 {
+                        XCTAssertTrue(next.hasFocus || focus.label == next.label, focus.label)
+                        remote.press(.select)
+                        XCTAssertTrue(error.waitForExistence(timeout: 5))
+                        XCTAssertTrue(app.frame.contains(error.frame))
+                    }
+                    record(language + " invalid address")
+                    remote.press(.menu)
+                    XCTAssertTrue(jellyfin.wait(for: \.hasFocus, toEqual: true, timeout: 8))
+                    app.terminate()
+                }
+            #endif
+        }
+
         func testFirstConnectionChoices() throws {
             #if !targetEnvironment(simulator)
                 throw XCTSkip("Use an empty simulator for first launch.")

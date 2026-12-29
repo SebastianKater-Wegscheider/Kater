@@ -78,6 +78,11 @@ struct SourcesView: View {
     init(initial: Source?, firstSetup: Bool = false) {
         self.firstSetup = firstSetup
         _selected = State(initialValue: initial)
+        #if DEBUG && os(tvOS) && targetEnvironment(simulator)
+            if firstSetup, initial == .jellyfin, ProcessInfo.processInfo.arguments.contains("--invalid-setup-address") {
+                _address = State(initialValue: "https://")
+            }
+        #endif
         #if DEBUG && os(iOS) && targetEnvironment(simulator)
             if initial == .jellyfin, ProcessInfo.processInfo.arguments.contains("--quick-connect-fixture") {
                 _address = State(initialValue: "http://127.0.0.1:18792")
@@ -180,7 +185,11 @@ struct SourcesView: View {
                 .scrollDismissesKeyboard(.immediately)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
-            .navigationTitle(LocalizedStringKey(quickStep != nil ? "Quick Connect" : (selected?.rawValue ?? "Sources")))
+            #if os(tvOS)
+                .frame(maxWidth: firstSetup ? 1120 : nil)
+            #endif
+            .sourceTitle(LocalizedStringKey(quickStep != nil ? "Quick Connect" : (selected?.rawValue ?? "Sources")),
+                         firstSetup: firstSetup && selected != nil)
             .interactiveDismissDisabled(working != nil)
         }
         .onDisappear { working?.cancel() }
@@ -262,8 +271,14 @@ struct SourcesView: View {
                 .disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } header: {
             Text("Where is your library?")
+                #if os(tvOS)
+                    .foregroundStyle(.white.opacity(0.90))
+                #endif
         } footer: {
             Text("Enter the address you use to open Jellyfin in a browser. Include the port or base path if your server uses one.")
+                #if os(tvOS)
+                    .foregroundStyle(.white.opacity(0.90)).font(.callout)
+                #endif
         }
     }
 
@@ -459,7 +474,12 @@ struct SourcesView: View {
                     ? "Paste the complete playlist address, including https://. A guide is optional."
                     : "Enter the server address including https:// and any port or base path."
             )
-            .font(.footnote).foregroundStyle(.secondary)
+            #if os(tvOS)
+                .font(firstSetup ? .callout : .footnote)
+                .foregroundStyle(firstSetup ? Color.white.opacity(0.90) : Color.secondary)
+            #else
+                .font(.footnote).foregroundStyle(.secondary)
+            #endif
         }
     }
 
@@ -855,6 +875,25 @@ struct PrivacyButton: View {
             Button { showingPrivacy = false } label: {
                 Text("Done").tvFormAction()
             }
+        #endif
+    }
+}
+
+extension View {
+    @ViewBuilder func sourceTitle(_ title: LocalizedStringKey, firstSetup: Bool) -> some View {
+        #if os(tvOS)
+            if firstSetup {
+                VStack(spacing: 24) {
+                    Text(title).font(.title2.bold()).foregroundStyle(.white)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("setup.title")
+                    self
+                }
+            } else {
+                navigationTitle(title)
+            }
+        #else
+            navigationTitle(title)
         #endif
     }
 }

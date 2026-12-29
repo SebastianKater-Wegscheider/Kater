@@ -22,6 +22,17 @@ An additional Mac run combined this change with the pending progress work in #77
 
 The Mac debug build with string extraction passed the catalogue check. The Swift suites passed with fixture-dependent skips.
 
-## Verification still required
+## Native comparison in a disposable Mac VM
 
-Capture a side-by-side native comparison suitable for publication. Repeat the full retry and cancellation sequence in English, check both keyboard directions through every control, listen to VoiceOver and verify contrast, text sizing, appearance and reduced motion. A fresh viewer walkthrough remains open.
+Started the actual welcome view with an empty restored library. Selected the Live TV menu and Xtream Codes, returned with Back and reopened it. A private debug harness prefilled the fictional fields. The two runs used the opposite system language and the same local fixture. No permanent credentials were saved. The images crop out the address and account fields.
+
+| Present task | German on English | English on German |
+| --- | --- | --- |
+| 3 · Read the warning, storage switch and action | ![Verbinden](native/mac-source-de-xtream.jpg) | ![Connect](native/mac-source-en-xtream.jpg) |
+| 3 → 1 · Back to setup | ![Zurück](native/mac-source-de-back.jpg) | ![Back](native/mac-source-en-back.jpg) |
+| 4 → 3 · Cancel a pending request | ![Abbrechen](native/mac-source-de-loading.jpg) | ![Cancel](native/mac-source-en-loading.jpg) |
+| 5 → 3 · Unavailable, then retry | ![German recovery](native/mac-source-de-error.jpg) | ![English recovery](native/mac-source-en-error.jpg) |
+
+Tab and Shift-Tab each traversed seven distinct responders. The test read the action names through the window’s own accessibility tree. Cancel kept the username and the form. A temporary service failure displayed the localized explanation. After restoring the fixture, Connect reached Home and the expected Xtream account. This isolates the original loading UI from the separate progress change in #77.
+
+Spoken VoiceOver, a broader appearance and text-size matrix, reduced motion and an independent viewer walkthrough remain unobserved. These are VM observations.

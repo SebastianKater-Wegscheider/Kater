@@ -191,6 +191,17 @@ struct Root: View {
     #if os(tvOS)
         @State private var pendingShelf: HomeShelf.Link?
 
+        private func sourcePresentation(fullScreen: Bool) -> Binding<SourceSheet?> {
+            func matches(_ item: SourceSheet) -> Bool {
+                (item.firstSetup && item.source != nil) == fullScreen
+            }
+            return Binding(
+                get: { sheet.flatMap { matches($0) ? $0 : nil } },
+                set: { value in
+                    if let sheet, matches(sheet) { self.sheet = value }
+                })
+        }
+
         private func openShelf(_ link: HomeShelf.Link) {
             guard playback.choice == nil, !library.selectingProfile, !library.switching, sheet == nil,
                 !library.showFiles, incoming == nil else { return }
@@ -396,7 +407,15 @@ struct Root: View {
                 destination = .home
             #endif
         }
-        .sheet(item: $sheet) { selected in
+        #if os(tvOS)
+            .fullScreenCover(item: sourcePresentation(fullScreen: true)) { selected in
+                SourcesView(initial: selected.source, firstSetup: true)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.black.ignoresSafeArea())
+                    .preferredColorScheme(.dark)
+            }
+        #endif
+        .sheet(item: sourceSheet) { selected in
             SourcesView(initial: selected.source, firstSetup: selected.firstSetup)
                 #if os(iOS)
                     .preferredColorScheme(selected.firstSetup && UIDevice.current.userInterfaceIdiom != .phone ? .dark : nil)
@@ -415,6 +434,14 @@ struct Root: View {
                 mac.managing = false
                 if inline { playback.stop() }
             }
+        #endif
+    }
+
+    private var sourceSheet: Binding<SourceSheet?> {
+        #if os(tvOS)
+            sourcePresentation(fullScreen: false)
+        #else
+            $sheet
         #endif
     }
 

@@ -182,8 +182,8 @@ def main():
                      "testNextEpisode", "testWatchlist", "testBrowsePlayer", "testSchedule", "testSampleGuide",
                      "testDiscovery", "testGlassPlayer", "testHeroNavigation")
     listening_cases = ("testListening", "testEnglishListening")
-    tv_navigation = ("testFirstConnectionChoices", "testRemoteHomeSettings", "testRemoteEnglishSettings",
-                     "testRemoteGermanLineup", "testRemoteGuideBoundary")
+    tv_navigation = ("testFirstConnectionChoices", "testFirstConnectionFocus", "testRemoteHomeSettings",
+                     "testRemoteEnglishSettings", "testRemoteGermanLineup", "testRemoteGuideBoundary")
     preferences = ("testGermanPreferences", "testEnglishPreferences")
     mobile_only = ("testOfflineCredits", *preferences, "testGermanLiveControls", "testCatchUp",
                    "testConnectedTabs", *library_cases, *listening_cases)

@@ -340,7 +340,7 @@ final class Library {
     #endif
     private(set) var fileLibraries = [FileLibrary]()
     private var fileWrites: Task<Void, Never>?
-    private var fileRevision = UUID()
+    private(set) var fileRevision = UUID()
 
     func tmdbToken() async throws -> String? { try await vault.tmdbToken() }
     func rememberTMDB(_ token: String?) async throws { try await vault.saveTMDBToken(token) }
@@ -561,8 +561,6 @@ final class Library {
         guard next != live else { return }
         let rebuild = next.original != live.original || next.organisation != live.organisation
         live = next
-        let saved = Set(connections.values.filter { !$0.source.isMediaServer && !isTemporary($0.id) }.map(\.id))
-        let snapshot = saved.isEmpty ? LivePreferences() : next.restricted(to: saved)
         if rebuild {
             refreshLineup?.cancel()
             refreshLineup = Task { [profileID = profile.id] in
@@ -570,6 +568,12 @@ final class Library {
                 if profile.id == profileID, !switching { await reindex(.playlist) }
             }
         }
+        persistLivePreferences()
+    }
+
+    private func persistLivePreferences() {
+        let saved = Set(connections.values.filter { !$0.source.isMediaServer && !isTemporary($0.id) }.map(\.id))
+        let snapshot = saved.isEmpty ? LivePreferences() : live.restricted(to: saved)
         guard snapshot != persistedLive else { return }
         persistedLive = snapshot
         let previous = liveWrite
@@ -694,7 +698,8 @@ final class Library {
                 let input = try? Account(source: .playlist, address: "https://example.invalid/fixture.m3u") {
                 temporary.insert(input.id)
                 connections[input.id] = input
-                let sample = await Task.detached { GuidePreview.largeLineup(input) }.value
+                let boundary = ProcessInfo.processInfo.arguments.contains("--guide-boundary") ? Date.now.addingTimeInterval(38) : nil
+                let sample = await Task.detached { GuidePreview.largeLineup(input, changeAt: boundary) }.value
                 libraries[input.id] = sample
                 await reindex(.playlist)
                 if let group = stations.visibleGroups.first {
@@ -720,7 +725,9 @@ final class Library {
                 }
                 if !ProcessInfo.processInfo.arguments.contains("--jellyfin-only") {
                     do {
-                        let input = try Account(source: .playlist, address: "http://127.0.0.1:18791/channels.m3u")
+                        let playlist = ProcessInfo.processInfo.arguments.contains("--catch-up-fixture")
+                            ? "catch-up.m3u" : "channels.m3u"
+                        let input = try Account(source: .playlist, address: "http://127.0.0.1:18791/\(playlist)")
                         try await connect(input, remember: false)
                     } catch { initialErrors[.playlist] = error as? PlaybackIssue ?? .invalidData }
                 }
@@ -1137,12 +1144,15 @@ final class Library {
         revision[slot] = request
         busy.insert(slot)
         defer { if revision[slot] == request { busy.remove(slot); revision[slot] = nil } }
-        let account = try await authenticate()
+        let input = try await authenticate()
+        let account = try input.retainingLiveIdentity(of: old)
         let id = account.id
         let source = account.source
         do {
             try Task.checkCancellation()
-            guard account.profileID == profile.scopeID, connections[id] == nil || old?.id == id else { throw PlaybackIssue.rejected }
+            guard account.profileID == profile.scopeID, connections[input.id] == nil || old?.id == input.id else {
+                throw PlaybackIssue.rejected
+            }
             let same = old?.canRenew(with: account) == true
             guard !requireSame || same, old == nil || source == old?.source else { throw PlaybackIssue.rejected }
             var shelf = try await load(account)
@@ -1171,7 +1181,11 @@ final class Library {
             jellyfinUpdates.removeValue(forKey: id)?.stop()
             connections[id] = account
             libraries[id] = shelf
-            if !source.isMediaServer, let old, old.id != id { pruneLive() }
+            if !source.isMediaServer, let old {
+                // Remembering the same account can change without altering any live setting.
+                if old.id == id { persistLivePreferences() }
+                else { pruneLive() }
+            }
             initialErrors[source] = nil
             failures[id] = nil
             await reindex(source)
@@ -1663,10 +1677,10 @@ extension Library {
 }
 
 extension Library {
-    func applyCloudFiles(_ plan: CloudPlan, snapshot: CloudSnapshot) async throws {
+    func applyCloudFiles(_ plan: CloudPlan, snapshot: CloudSnapshot, revision: UUID) async throws {
         guard !snapshot.folders.isEmpty else { return }
+        guard fileRevision == revision else { throw CloudFailure.changed }
         let owner = profile.id
-        let revision = fileRevision
         var next = fileLibraries
         var changed = false
         for index in next.indices {

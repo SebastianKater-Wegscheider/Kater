@@ -80,6 +80,34 @@ private actor PairingFixture {
     }
 }
 
+private func storesPairingInput(_ account: Account) throws -> Bool {
+    let data = try JSONEncoder().encode(account)
+    var fields = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    var link = try #require(fields["plexLink"] as? [String: Any])
+    // Either UUID can contain the four PIN digits. Verify just those two
+    // values separately so even a PIN embedded in another field is caught.
+    let id = fields.removeValue(forKey: "id") as? String
+    let device = link.removeValue(forKey: "device") as? String
+    try #require(id == account.id.uuidString)
+    try #require(device == account.plexLink?.device.uuidString)
+    fields["plexLink"] = link
+    let saved = String(decoding: try JSONSerialization.data(withJSONObject: fields), as: UTF8.self)
+    return saved.contains("grant-") || saved.contains("0123")
+}
+
+@Test func plexHomePairingDistinguishesIdentifiersFromSavedInputs() throws {
+    let id = try #require(UUID(uuidString: "01230000-0000-4000-8000-000000000001"))
+    let device = try #require(UUID(uuidString: "00000000-0000-4000-8000-000000000123"))
+    var account = try Account(source: .plex, address: "https://example.invalid", secret: "server-only", id: id)
+    account.plexLink = PlexPairing.Link(serverID: "serverA", device: device)
+    #expect(try !storesPairingInput(account))
+    account.name = "Viewer 0123"
+    #expect(try storesPairingInput(account))
+    account.name = nil
+    account.plexLink = PlexPairing.Link(serverID: "grant-51", device: device)
+    #expect(try storesPairingInput(account))
+}
+
 @Test func plexHomePairingVerifiesDeviceServerAndProfile() async throws {
     let fixture = PairingFixture()
     let flow = PlexPairing { try await fixture.handle($0) }
@@ -103,8 +131,9 @@ private actor PairingFixture {
     await #expect(throws: PlaybackIssue.rejected) { try await flow.login(other, profile: nil, previous: local) }
     let viewer = try await flow.login(other, profile: nil)
     #expect(viewer.isOtherPlexProfile(of: remote) && viewer.id != local.id)
-    let saved = String(decoding: try JSONEncoder().encode(viewer), as: UTF8.self)
-    #expect(!saved.contains("grant-") && !saved.contains("0123"))
+    for account in [local, remote, viewer] {
+        #expect(try !storesPairingInput(account))
+    }
     await fixture.replaceMachine()
     await #expect(throws: PlaybackIssue.rejected) { try await flow.login(choices[0], profile: nil) }
 }
@@ -263,4 +292,30 @@ private actor PlexResumeFixture {
     #expect(try await unsupported.resumeChanges(for: shelf) == nil)
     let denied = PlexServer(source) { _ in throw PlaybackIssue.rejected }
     await #expect(throws: PlaybackIssue.rejected) { try await denied.resumeChanges(for: shelf) }
+}
+
+@Test func plexRelaysSingleRecordingsWithRecognizedExtensionsOnly() async throws {
+    let account = try plexAccount(url: "https://example.invalid")
+    let film = Film(id: account.mediaID("1"), itemID: "1", title: "Test", series: nil, seriesID: nil,
+                    episode: nil, overview: "", position: 0, duration: 0, imageID: nil, year: nil)
+    func prepare(_ ext: String, enabled: Bool = true) async throws -> Ticket {
+        let client = PlexServer(account) { request in
+            #expect(request.url?.path == "/library/metadata/1")
+            return Data("""
+            {"MediaContainer":{"Metadata":[{"ratingKey":"1","type":"movie","title":"Test",
+            "Media":[{"id":21,"container":"mpegts","Part":[{"key":"/library/parts/5/7/file.\(ext)",
+            "size":12345,"Stream":[{"streamType":1,"index":0,"codec":"mpeg2video"},
+            {"streamType":2,"index":1,"codec":"mp2"}]}]}]}]}}
+            """.utf8)
+        }
+        return try await client.prepare(film, audio: 1, captions: nil, mediaSource: nil, preferredSource: nil,
+                                        enableMPV: enabled, forcedOnly: false, preferences: nil)
+    }
+    let ticket = try await prepare("ts")
+    #expect(ticket.engine == .mpv && ticket.direct && ticket.audioIndex == 1)
+    #expect(ticket.url.host() == "127.0.0.1" && ticket.url.pathExtension == "ts" && ticket.url.query == nil)
+    await #expect(throws: PlaybackIssue.directRequired) { try await prepare("ts", enabled: false) }
+    for ext in ["m3u8", "ts?other", "ts/other"] {
+        await #expect(throws: PlaybackIssue.unsupported) { try await prepare(ext) }
+    }
 }

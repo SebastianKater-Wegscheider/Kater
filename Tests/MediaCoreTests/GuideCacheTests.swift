@@ -109,6 +109,24 @@ private func shelf(_ source: Account, key: String = "fresh") throws -> Shelf {
     #expect(order.ordered(in: [preview[0], preview[1]]) == [preview[0]])
 }
 
+@Test func programmeClockAtTheGuideBoundary() throws {
+    var station = try #require(GuidePreview.channels(at: instant).first)
+    station.programmes = [listing("Match Day", -1800, 0), listing("Extra Time", 0, 5400),
+                          listing("Trackside", 5400, 7200)]
+    let before = instant.addingTimeInterval(-1)
+    #expect(station.current(at: before)?.title == "Match Day")
+    #expect(station.next(at: before)?.title == "Extra Time")
+    let current = try #require(station.current(at: instant))
+    #expect(current.title == "Extra Time")
+    #expect(current.fraction(at: instant) == 0)
+    #expect(station.next(at: instant)?.title == "Trackside")
+    station.programmes.remove(at: 1)
+    #expect(station.current(at: instant) == nil)
+    #expect(station.next(at: instant)?.title == "Trackside")
+    station.programmes = []
+    #expect(station.current(at: instant) == nil && station.next(at: instant) == nil)
+}
+
 @Test func guideMetadataAndLogos() throws {
     let source = try Account(source: .playlist, address: "https://example.org/tv/list.m3u")
     let playlist = try IPTV(source).parse(

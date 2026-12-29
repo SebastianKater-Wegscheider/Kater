@@ -48,6 +48,8 @@ See [reading settings on Apple TV](TV-SETTINGS-EXPLANATIONS.md) for the playback
 
 See [Live TV when the guide cannot refresh](GUIDE-NOTICE.md) for saved listings, retry and empty favourites.
 
+See [returning to Live TV on Apple TV](GUIDE-RETURN.md) for the programme boundary, focus, elapsed bar and the next listing.
+
 See [opening Kater](STARTUP.md) for the launch animation and handoff to the library.
 
 See [library matches before Live TV](SEARCH-ORDER.md) for the order of mixed search results.

@@ -183,7 +183,7 @@ def main():
                      "testDiscovery", "testGlassPlayer", "testHeroNavigation")
     listening_cases = ("testListening", "testEnglishListening")
     tv_navigation = ("testFirstConnectionChoices", "testRemoteHomeSettings", "testRemoteEnglishSettings",
-                     "testRemoteGermanLineup")
+                     "testRemoteGermanLineup", "testRemoteGuideBoundary")
     preferences = ("testGermanPreferences", "testEnglishPreferences")
     mobile_only = ("testOfflineCredits", *preferences, "testGermanLiveControls", "testCatchUp",
                    "testConnectedTabs", *library_cases, *listening_cases)

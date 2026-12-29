@@ -1100,23 +1100,46 @@ final class PlayerUITests: XCTestCase {
             XCTAssertTrue(home.wait(for: \.hasFocus, toEqual: true, timeout: 5))
             record("TV preferences")
 
-            func visit(_ row: XCUIElement, _ destination: XCUIElement) {
+            func visit(_ row: XCUIElement, _ destination: XCUIElement, reading: [String] = []) {
                 XCTAssertTrue(row.wait(for: \.hasFocus, toEqual: true, timeout: 5))
                 let title = row.label
                 remote.press(.select)
                 XCTAssertTrue(destination.waitForExistence(timeout: 8), title)
                 record("TV – " + title)
+                if !reading.isEmpty {
+                    let stops = [destination] + reading.map { app.descendants(matching: .any)[$0].firstMatch }
+                    // A Form can focus the enclosing cell instead of the Toggle or Picker.
+                    func focused(_ control: XCUIElement) -> Bool {
+                        let rows = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true"))
+                        let row = rows.firstMatch
+                        guard row.waitForExistence(timeout: 4), control.exists else { return false }
+                        return row.frame.contains(CGPoint(x: control.frame.midX, y: control.frame.midY))
+                            && abs(row.frame.midY - control.frame.midY) < control.frame.height / 2
+                    }
+                    XCTAssertTrue(focused(destination), title)
+                    for stop in stops.dropFirst() {
+                        remote.press(.down)
+                        XCTAssertTrue(focused(stop), title)
+                    }
+                    record("Reading – " + title)
+                    for stop in stops.dropLast().reversed() {
+                        remote.press(.up)
+                        XCTAssertTrue(focused(stop), title)
+                    }
+                }
                 remote.press(.menu)
                 XCTAssertTrue(row.wait(for: \.hasFocus, toEqual: true, timeout: 5), title)
             }
 
             let controls = app.descendants(matching: .any)
             remote.press(.up)
-            visit(app.buttons[german ? "Wiedergabe" : "Playback"].firstMatch, controls["settings.autoplay"].firstMatch)
+            visit(app.buttons[german ? "Wiedergabe" : "Playback"].firstMatch, controls["settings.autoplay"].firstMatch,
+                  reading: ["playback.introMode"])
             remote.press(.down)
             visit(home, controls["settings.topShelf"].firstMatch)
             remote.press(.down)
-            visit(app.buttons[german ? "Sprache" : "Language"].firstMatch, controls["language.interface"].firstMatch)
+            visit(app.buttons[german ? "Sprache" : "Language"].firstMatch, controls["language.interface"].firstMatch,
+                  reading: ["language.metadata", "language.originals"])
             remote.press(.down)
             let services = app.buttons[german ? "Dienste und Datenschutz" : "Services & Privacy"].firstMatch
             visit(services, controls["privacy.open"].firstMatch)
@@ -1125,6 +1148,62 @@ final class PlayerUITests: XCTestCase {
             visit(report, app.buttons[german ? "Fertig" : "Done"].firstMatch)
             for _ in 0..<3 { remote.press(.up) }
             XCTAssertTrue(home.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+        }
+
+        func testRemoteGuideBoundary() throws {
+            continueAfterFailure = false
+            for language in ["en", "de"] {
+                let app = XCUIApplication()
+                app.launchArguments = ["--lineup-fixture", "--guide-boundary", "--live-tab",
+                                       "-AppleLanguages", language == "de" ? "(en)" : "(de)", "-language.interface", language]
+                app.launch()
+                let remote = XCUIRemote.shared
+                let first = app.buttons["channel.Field 1 HD"].firstMatch
+                let guide = app.buttons["guide.open"].firstMatch
+                XCTAssertTrue(first.waitForExistence(timeout: 45))
+                for _ in 0..<4 where !first.hasFocus {
+                    remote.press(.right)
+                    if app.buttons["live.search"].firstMatch.hasFocus { remote.press(.down) }
+                }
+                XCTAssertTrue(first.hasFocus)
+                XCTAssertTrue(first.label.contains("Match Day"), first.label)
+                record(language + " before boundary")
+                for _ in 0..<4 where !guide.hasFocus {
+                    if first.hasFocus { remote.press(.up) } else { remote.press(.right) }
+                }
+                XCTAssertTrue(guide.hasFocus)
+                remote.press(.select)
+                let station = app.buttons["station.Field 1 HD"].firstMatch
+                XCTAssertTrue(station.wait(for: \.hasFocus, toEqual: true, timeout: 8))
+                func footer(_ text: String) -> XCUIElement {
+                    app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+                }
+                XCTAssertTrue(footer("Field 1 HD · Match Day").waitForExistence(timeout: 5))
+                remote.press(.right)
+                XCTAssertTrue(station.hasFocus)
+                XCTAssertTrue(station.label.contains("Road Race"), station.label)
+                XCTAssertTrue(footer("Field 1 HD · Match Day").exists)
+                record(language + " looking ahead")
+                remote.press(.left)
+                remote.press(.down)
+                XCTAssertTrue(app.buttons["station.Field 2 HD"].firstMatch.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                let missing = language == "de" ? "Keine Programmdaten" : "No listings"
+                XCTAssertTrue(footer("Field 2 HD · " + missing).waitForExistence(timeout: 5))
+                record(language + " missing listing")
+                remote.press(.up)
+                XCTAssertTrue(station.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                XCTAssertTrue(footer("Field 1 HD · Extra Time").waitForExistence(timeout: 45))
+                record(language + " guide after boundary")
+                remote.press(.menu)
+                XCTAssertTrue(first.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                record(language + " back after boundary")
+                let label = first.label
+                let current = try XCTUnwrap(label.range(of: "Extra Time"))
+                let next = try XCTUnwrap(label.range(of: "Trackside"))
+                XCTAssertLessThan(current.lowerBound, next.lowerBound)
+                XCTAssertFalse(first.label.contains("Match Day"))
+                app.terminate()
+            }
         }
 
         func testRemoteGermanLineup() throws {

@@ -25,4 +25,15 @@ The first native pass showed a further entry point after Back. Home displayed a 
 
 ## Native comparison
 
-Verification pending.
+| Task | FigCraft | Running app |
+| --- | --- | --- |
+| iPhone, Emby in German | [R25](previews/recovery-phone.jpg) | [Before](native/recovery-before.jpg) · [Valley](native/recovery-phone.jpg) |
+| iPad, English | [R47](previews/recovery-pad.jpg) | [Emby](native/recovery-pad.jpg) · [Plex code entry point](native/recovery-pad-plex.jpg) |
+| Mac, main window after leaving the player | [R111](previews/recovery-mac.jpg) | [From separate window](native/recovery-mac.jpg) · [From inline playback](native/recovery-mac-plex.jpg) |
+| Apple TV, German | [R155](previews/recovery-tv.jpg) | [Emby](native/recovery-tv.jpg) · [Denied file](native/recovery-tv-file.jpg) |
+
+The original empty Jellyfin sheet has gone. The native form retains the provider controls, shows Valley and Robin, and keeps the address out of the editable fields. The iPad and Mac use sheets. Apple TV keeps the full-screen form, remote focus and Menu return. The file error stays in the player with Try Again. Removing Valley leaves Back available without offering another account.
+
+- Ran `testRejectedPlayback` on iPhone 17 Pro, iPad Pro 11-inch and Apple TV simulators with English and German opposite the system language. Exercised six cases per language, including rejected Emby, Jellyfin and Plex, removal and denied local and network files. Verified the provider-specific action, return, Home re-entry and the unaffected second account. On iPhone and iPad an isolated Emby endpoint also exercised cancellation and retry after rejection.
+- In an isolated macOS VM, exercised the six cases in both languages in the main and separate players using the app's accessibility actions. Opening renewal stopped the original film once at 42 seconds, kept the sibling account visible and attached the form to the main window. The Mac images show just the sheet.
+- Ran the Swift suites, including persisted progress and pending stop coverage, and the repository checks. All examples use synthetic data. No live authentication, physical devices, human VoiceOver session or unassisted viewer observation. The simulations check routing and preservation of the session. They cannot establish provider availability.

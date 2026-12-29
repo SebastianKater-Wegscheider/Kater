@@ -18,6 +18,8 @@ See [episode controls on Apple TV](TV-EPISODE-ACTIONS.md) for the original contr
 
 See [choosing Kater Test on each device](KATER-TEST.md) for the development install.
 
+See [reading a playback report on Apple TV](TV-PLAYBACK-REPORT.md) for the error and Settings paths, longer diagnostics and remote dismissal.
+
 See [Mac commands and the playback report](MAC-REPORT-LANGUAGE.md) for the language used by the app when it differs from the system.
 
 See [recognising Kater Test and adding the first source on iPhone](IPHONE-FIRST-SOURCE.md) for the Home Screen icons, welcome screen and provider choices.

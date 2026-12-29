@@ -188,11 +188,11 @@ def main():
     mobile_only = ("testOfflineCredits", *preferences, "testGermanLiveControls", "testCatchUp",
                    "testConnectedTabs", *library_cases, *listening_cases)
     synthetic = ("testOfflineCredits", "testLiveLineup", *preferences, "testConnectedTabs",
-                 *listening_cases)
+                 "testRemotePlaybackReport", *listening_cases)
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
                                            "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes",
                                            "testRemoteTrackFocus", "testRemoteDirectPlay",
-                                           *tv_navigation,
+                                           *tv_navigation, "testRemotePlaybackReport",
                                            "testWelcome", "testQuickConnect", "testEpisode", *mobile_only])
     parser.add_argument("--playback", choices=["origin", "resume"], help="Drive the real player from inside the simulator.")
     parser.add_argument("--ui", action="store_true", help="Follow a playback check with the UI suite on the same simulator.")
@@ -210,6 +210,8 @@ def main():
         parser.error("Run this navigation check alone on a fresh TV simulator.")
     if args.only == "testPortraitChannels" and args.device != "phone":
         parser.error("The portrait channel list requires an iPhone.")
+    if args.only == "testRemotePlaybackReport" and (args.device != "tv" or args.playback or args.clone_preview):
+        parser.error("Use a fresh TV simulator with the synthetic report alone.")
     if args.only == "testOfflineCredits" and (args.playback or args.clone_preview):
         parser.error("Use a fresh phone or pad simulator for offline credits without playback.")
     if args.only == "testConnectedTabs" and (args.playback or args.clone_preview):

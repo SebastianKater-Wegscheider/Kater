@@ -1050,6 +1050,62 @@ final class PlayerUITests: XCTestCase {
             XCTAssertTrue(home.wait(for: \.hasFocus, toEqual: true, timeout: 5))
         }
 
+        func testRemoteGuideBoundary() throws {
+            continueAfterFailure = false
+            for language in ["en", "de"] {
+                let app = XCUIApplication()
+                app.launchArguments = ["--lineup-fixture", "--guide-boundary", "--live-tab",
+                                       "-AppleLanguages", language == "de" ? "(en)" : "(de)", "-language.interface", language]
+                app.launch()
+                let remote = XCUIRemote.shared
+                let first = app.buttons["channel.Field 1 HD"].firstMatch
+                let guide = app.buttons["guide.open"].firstMatch
+                XCTAssertTrue(first.waitForExistence(timeout: 45))
+                for _ in 0..<4 where !first.hasFocus {
+                    remote.press(.right)
+                    if app.buttons["live.search"].firstMatch.hasFocus { remote.press(.down) }
+                }
+                XCTAssertTrue(first.hasFocus)
+                XCTAssertTrue(first.label.contains("Match Day"), first.label)
+                record(language + " before boundary")
+                for _ in 0..<4 where !guide.hasFocus {
+                    if first.hasFocus { remote.press(.up) } else { remote.press(.right) }
+                }
+                XCTAssertTrue(guide.hasFocus)
+                remote.press(.select)
+                let station = app.buttons["station.Field 1 HD"].firstMatch
+                XCTAssertTrue(station.wait(for: \.hasFocus, toEqual: true, timeout: 8))
+                func footer(_ text: String) -> XCUIElement {
+                    app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+                }
+                XCTAssertTrue(footer("Field 1 HD · Match Day").waitForExistence(timeout: 5))
+                remote.press(.right)
+                XCTAssertTrue(station.hasFocus)
+                XCTAssertTrue(station.label.contains("Road Race"), station.label)
+                XCTAssertTrue(footer("Field 1 HD · Match Day").exists)
+                record(language + " looking ahead")
+                remote.press(.left)
+                remote.press(.down)
+                XCTAssertTrue(app.buttons["station.Field 2 HD"].firstMatch.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                let missing = language == "de" ? "Keine Programmdaten" : "No listings"
+                XCTAssertTrue(footer("Field 2 HD · " + missing).waitForExistence(timeout: 5))
+                record(language + " missing listing")
+                remote.press(.up)
+                XCTAssertTrue(station.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                XCTAssertTrue(footer("Field 1 HD · Extra Time").waitForExistence(timeout: 45))
+                record(language + " guide after boundary")
+                remote.press(.menu)
+                XCTAssertTrue(first.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                record(language + " back after boundary")
+                let label = first.label
+                let current = try XCTUnwrap(label.range(of: "Extra Time"))
+                let next = try XCTUnwrap(label.range(of: "Trackside"))
+                XCTAssertLessThan(current.lowerBound, next.lowerBound)
+                XCTAssertFalse(first.label.contains("Match Day"))
+                app.terminate()
+            }
+        }
+
         func testRemoteGermanLineup() throws {
             continueAfterFailure = false
             let app = XCUIApplication()

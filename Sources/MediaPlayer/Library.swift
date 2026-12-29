@@ -728,7 +728,8 @@ final class Library {
                 let input = try? Account(source: .playlist, address: "https://example.invalid/fixture.m3u") {
                 temporary.insert(input.id)
                 connections[input.id] = input
-                let sample = await Task.detached { GuidePreview.largeLineup(input) }.value
+                let boundary = ProcessInfo.processInfo.arguments.contains("--guide-boundary") ? Date.now.addingTimeInterval(38) : nil
+                let sample = await Task.detached { GuidePreview.largeLineup(input, changeAt: boundary) }.value
                 libraries[input.id] = sample
                 await reindex(.playlist)
                 if let group = stations.visibleGroups.first {

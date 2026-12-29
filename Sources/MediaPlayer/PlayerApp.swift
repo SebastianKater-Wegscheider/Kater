@@ -192,6 +192,13 @@ struct PlayerApp: App {
                         playback.player.isMuted = true
                     }
                 #endif
+                #if DEBUG && targetEnvironment(simulator)
+                    let options = ProcessInfo.processInfo.arguments
+                    if let index = options.firstIndex(of: "--rejected-playback"), index + 1 < options.count {
+                        try? await library.installRejectedPlayback(playback, scenario: options[index + 1])
+                        return
+                    }
+                #endif
                 #if os(iOS)
                     await MobileSession.shared.restore()
                 #else
@@ -250,6 +257,11 @@ struct PlayerApp: App {
         }
         if state == .active { library.setServerForeground(true) }
         if active, library.restored {
+            #if DEBUG && targetEnvironment(simulator)
+                // The recovery fixture has no server credentials. An activation
+                // refresh would reject the deliberately unaffected peer too.
+                if ProcessInfo.processInfo.arguments.contains("--rejected-playback") { return }
+            #endif
             library.refreshOnReturn(resumeOtherServers: playback.choice == nil)
             if library.hasListening, library.listening.current == nil {
                 Task { await library.listening.refresh(force: true) }

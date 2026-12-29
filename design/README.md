@@ -46,6 +46,8 @@ See [choosing a first connection on Apple TV](TV-FIRST-RUN.md) for the tvOS setu
 
 See [Live TV when the guide cannot refresh](GUIDE-NOTICE.md) for saved listings, retry and empty favourites.
 
+See [signing back into the playback account](PLAYBACK-ACCOUNT.md) for the rejected title, file access and return path.
+
 See [opening Kater](STARTUP.md) for the launch animation and handoff to the library.
 
 See [library matches before Live TV](SEARCH-ORDER.md) for the order of mixed search results.

@@ -153,6 +153,7 @@ struct Browse: View {
     @State private var now = Date()
     let destination: Destination
     let manage: (Source?) -> Void
+    let renew: (UUID) -> Void
     #if os(macOS)
         var searchRequest: UUID?
         @FocusState private var searching: Bool
@@ -479,7 +480,7 @@ struct Browse: View {
                         systemImage: "person.crop.circle.badge.exclamationmark"
                     )
                     .font(.headline)
-                    Button("Sign In Again") { manage(account.source) }
+                    Button("Sign In Again") { renew(account.id) }
                 }
             } else if let issue = library.failures[account.id] {
                 VStack(alignment: .leading, spacing: 6) {

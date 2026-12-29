@@ -1,6 +1,7 @@
 """Build and run Kater UI tests on one isolated, disposable Apple simulator."""
 import argparse
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import re
@@ -9,6 +10,7 @@ import shutil
 from statistics import median
 import subprocess
 import tempfile
+import threading
 import time
 from urllib.request import urlopen
 import uuid
@@ -22,6 +24,38 @@ def logrun(log, *args, timeout=600, env=None):
         result = subprocess.run(args, stdout=stream, stderr=subprocess.STDOUT, timeout=timeout, env=env)
     if result.returncode:
         raise SystemExit(f"Command failed with exit {result.returncode}. See {log}")
+
+
+@contextmanager
+def rejected_account():
+    """Keep the first renewal pending for Cancel, then reject the retry."""
+    attempts = []
+
+    class Rejected(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            data = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            if self.path != "/emby/Users/AuthenticateByName" or json.loads(data).get("Username") != "Robin":
+                self.send_error(400)
+                return
+            attempts.append(True)
+            if len(attempts) == 1:
+                time.sleep(8)
+            self.send_response(401)
+            self.end_headers()
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Rejected) as server:
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            yield dict(os.environ, TEST_RUNNER_KATER_RENEW_PORT=str(server.server_port))
+            if len(attempts) != 2:
+                raise SystemExit("Expected cancellation and a retry for the same Emby account.")
+        finally:
+            server.shutdown()
+            thread.join()
 
 
 def provider():
@@ -187,12 +221,12 @@ def main():
     preferences = ("testGermanPreferences", "testEnglishPreferences")
     mobile_only = ("testOfflineCredits", *preferences, "testGermanLiveControls", "testCatchUp",
                    "testConnectedTabs", *library_cases, *listening_cases)
-    synthetic = ("testOfflineCredits", "testLiveLineup", *preferences, "testConnectedTabs",
+    synthetic = ("testOfflineCredits", "testLiveLineup", *preferences, "testConnectedTabs", "testRejectedPlayback",
                  *listening_cases)
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
                                            "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes",
                                            "testRemoteTrackFocus", "testRemoteDirectPlay",
-                                           *tv_navigation,
+                                           *tv_navigation, "testRejectedPlayback",
                                            "testWelcome", "testQuickConnect", "testEpisode", *mobile_only])
     parser.add_argument("--playback", choices=["origin", "resume"], help="Drive the real player from inside the simulator.")
     parser.add_argument("--ui", action="store_true", help="Follow a playback check with the UI suite on the same simulator.")
@@ -353,7 +387,10 @@ def main():
             separate = (("AudiobookUITests", "ConnectedTabUITests") if platform == "iOS" else
                         ("PlayerUITests/testRemoteTrackFocus",))
             selection = [f"-skip-testing:{tests}/{case}" for case in separate]
-        with direct_play_fixture(folder) if direct else nullcontext() as env:
+        fixture = direct_play_fixture(folder) if direct else nullcontext()
+        if args.only == "testRejectedPlayback" and args.device != "tv":
+            fixture = rejected_account()
+        with fixture as env:
             logrun(folder / "test.log", "xcodebuild", "test-without-building", "-xctestrun", runfile,
                    "-destination", f"id={device}", "-resultBundlePath", result,
                    "-parallel-testing-enabled", "NO", *selection, timeout=900, env=env)

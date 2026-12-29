@@ -65,7 +65,7 @@ enum Destination: String, CaseIterable, Identifiable {
                 detached = true
                 window.contentView = NSHostingView(
                     rootView:
-                        DetachedPlayer().environment(self).environment(library).environment(playback))
+                        DetachedPlayer().modifier(LanguageContext()).environment(self).environment(library).environment(playback))
                 window.center()
             }
             guard let window = videoWindow else { return }
@@ -112,6 +112,7 @@ enum Destination: String, CaseIterable, Identifiable {
         var destination: Destination = .home
         var searchRequest = UUID()
         var managing = false
+        var signInRequest: UUID?
 
         func open(_ destination: Destination, folder: String = "") {
             // A sidebar shortcut opens the grid. The grid's own picker keeps its filters and stack.
@@ -184,6 +185,7 @@ struct Root: View {
         let id = UUID()
         let source: Source?
         let firstSetup: Bool
+        var renewal: UUID?
     }
     @State private var sheet: SourceSheet?
     @State private var incoming: CatalogueLink?
@@ -254,15 +256,17 @@ struct Root: View {
                 .disabled(inline)
                 .accessibilityHidden(inline)
                 .opacity(!inline || opening ? 1 : 0)
-            InlinePlayer(inline: inline, opening: opening) {
-                let issue = playback.issue
+            InlinePlayer(inline: inline, opening: opening) { connection in
                 playback.stop()
+                if let connection {
+                    renew(connection)
+                    return
+                }
                 #if os(macOS)
                     mac.open(.home)
                 #elseif os(iOS)
                     destination = .home
                 #endif
-                if issue == .rejected { manage(.jellyfin) }
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: entered)
@@ -397,7 +401,7 @@ struct Root: View {
             #endif
         }
         .sheet(item: $sheet) { selected in
-            SourcesView(initial: selected.source, firstSetup: selected.firstSetup)
+            SourcesView(initial: selected.source, firstSetup: selected.firstSetup, renewal: selected.renewal)
                 #if os(iOS)
                     .preferredColorScheme(selected.firstSetup && UIDevice.current.userInterfaceIdiom != .phone ? .dark : nil)
                 #else
@@ -409,6 +413,11 @@ struct Root: View {
         }
         #if os(macOS)
             .background { if inline { PlaybackToolbar() } }
+            .onChange(of: mac.signInRequest) { _, connection in
+                guard let connection else { return }
+                mac.signInRequest = nil
+                renew(connection)
+            }
             .onChange(of: sheet != nil) { _, open in mac.managing = open }
             .onDisappear {
                 mac.managing = false
@@ -419,6 +428,11 @@ struct Root: View {
 
     private func manage(_ value: Source? = nil) {
         sheet = SourceSheet(source: value, firstSetup: firstSetup)
+    }
+
+    private func renew(_ id: UUID) {
+        guard let account = library.connections[id], account.source.isMediaServer else { return }
+        sheet = SourceSheet(source: account.source, firstSetup: false, renewal: id)
     }
 
     #if os(macOS)
@@ -482,7 +496,7 @@ struct Root: View {
             } detail: {
                 NavigationStack {
                     Browse(
-                        destination: mac.destination, manage: manage,
+                        destination: mac.destination, manage: manage, renew: renew,
                         searchRequest: mac.searchRequest
                     )
                     .navigationTitle(inline ? playback.choice?.title ?? "Kater" : locale.label(mac.destination.rawValue))
@@ -493,7 +507,7 @@ struct Root: View {
             if library.accounts.isEmpty && library.issues.isEmpty && !library.hasListening {
                 // All tabs would otherwise present identical setup screens. Give
                 // the source choices the full area, including on compact phones.
-                Browse(destination: .home, manage: manage)
+                Browse(destination: .home, manage: manage, renew: renew)
             } else {
                 TabView(selection: $destination) {
                     ForEach(Destination.allCases) { tab in
@@ -502,7 +516,7 @@ struct Root: View {
                             role: tab.role
                         ) {
                             NavigationStack {
-                                Browse(destination: tab, manage: manage)
+                                Browse(destination: tab, manage: manage, renew: renew)
                                     #if !os(tvOS)
                                         .navigationTitle(LocalizedStringKey(tab.rawValue))
                                     #endif
@@ -760,9 +774,10 @@ private struct FirstSetup: View {
                 if let next = playback.nextEpisode {
                     NextEpisodeView(film: next).id(next.id)
                 } else if playback.choice != nil {
-                    NowPlaying {
+                    NowPlaying { connection in
                         playback.stop()
-                        mac.open(.home)
+                        if let connection { mac.signInRequest = connection }
+                        else { mac.open(.home) }
                     }
                     if playback.issue == nil && !playback.ready && playback.choice?.isLive != true {
                         OpeningIndicator()
@@ -782,7 +797,7 @@ private struct FirstSetup: View {
 struct InlinePlayer: View {
     let inline: Bool
     let opening: Bool
-    let recover: () -> Void
+    let recover: (UUID?) -> Void
     @Environment(Playback.self) private var playback
 
     var body: some View {

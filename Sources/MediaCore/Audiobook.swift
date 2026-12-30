@@ -239,7 +239,13 @@ public struct ListeningSession: Sendable {
     public let duration: Double
     public let tracks: [Track]
     public let chapters: [Chapter]
-    public let progress: ListeningPosition?
+    public private(set) var progress: ListeningPosition?
+
+    public func withProgress(_ position: ListeningPosition) -> Self {
+        var updated = self
+        updated.progress = position
+        return updated
+    }
 
     init(id: String, tracks: [Track], chapters: [Chapter], progress: ListeningPosition?) throws {
         var cursor = 0.0

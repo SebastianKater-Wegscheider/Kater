@@ -146,17 +146,24 @@ python3 scripts/check-simulator.py pad --only testCatchUp --skip-build
 
 The iPhone check uses English and the iPad check uses German. Open Channels, choose **Catch Up**, play *First whistle* and return to the same live station. On iPhone the list below the picture disappears during replay and returns with Field One selected. Closing playback returns to Field One in the guide. The fixture uses the same generated video for both streams.
 
-## Retry a stalled MKV on Apple TV
+## Cancel and retry a stalled MKV on Apple TV
 
-Run `python3 scripts/check-simulator.py tv --only testRemoteDirectPlay` with FFmpeg installed and loopback port 18792 free. Stop the regular Jellyfin fixture first. This case starts its own [synthetic server](../scripts/direct_play.py) and creates a short H.264 MKV with silent E-AC-3 5.1 audio and an embedded English subtitle.
+With FFmpeg installed, stop the regular Jellyfin fixture and leave loopback port 18792 free. Run the tests separately. Each starts its own [synthetic server](../scripts/direct_play.py) and creates a short H.264 MKV with silent E-AC-3 5.1 audio and an embedded English subtitle.
 
-The test leaves decoder selection on Automatic and requires Direct Play to prevent fallback to HLS. It opens the film from Home. The server sends only the first 128 bytes of each range until the app displays a startup timeout. The test confirms **MPV** and **Direct play** in the Playback Report, then selects **Try Again**.
+```sh
+python3 scripts/check-simulator.py tv --only testRemoteDirectPlay
+python3 scripts/check-simulator.py tv --only testRemoteGermanDirectPlay
+```
 
-On retry the test checks the two-second resume position, subtitle, visible colour bars and advancing playback time, then returns to Home. The server must see range requests for both attempts, no playback reports for the failed session and one Direct Play start and stop for the retry.
+Wait for the first-boot Control Center hint to clear from Home. Press Back immediately after Resume while a simulated delay holds the start before network access. Repeat and hold Back for a quarter of a second to cover the transition as Cancel appears.
+
+The test relaunches without the simulated delay. Decoder selection stays on Automatic and Direct Play is required to prevent fallback to HLS. The server sends only the first 128 bytes of each range. Press Up and check that Cancel keeps focus. Use Back, then repeat with Select. All four cancellations must keep Kater in the foreground with Resume focused. See the [remote focus walkthrough](../design/TV-OPENING.md).
+
+Let the next attempt time out. The test confirms **MPV** and **Direct play** in the Playback Report, then selects **Try Again**. On retry it checks the two-second resume position, subtitle, visible colour bars and advancing playback time, then returns to Home. The server must see range requests for every network attempt, no playback reports before the retry and one Direct Play start and stop for the retry.
 
 In the results directory, `frames.txt` records the successful retry's method, milliseconds to player readiness and media position in seconds. Use the screenshot in `shots/` to confirm that the picture was visible. The readiness signal alone cannot establish when it appeared.
 
-This isolates a stalled response after the first bytes arrive. It does not reproduce a particular server, HTTPS proxy, hardware decoder, audio route or HDMI transition. Check Back during loading separately.
+This isolates a stalled response after the first bytes arrive. It does not reproduce a particular server, HTTPS proxy, hardware decoder, audio route or HDMI transition.
 
 ## Check Apple TV setup and Settings with the remote
 

@@ -21,6 +21,8 @@ See [episode controls on Apple TV](TV-EPISODE-ACTIONS.md) for the original contr
 
 See [selected tracks on Apple TV](TV-TRACK-MARK.md) for checkmark contrast and labels when moving focus in Audio & Subtitles.
 
+See [cancelling while a film opens on Apple TV](TV-OPENING.md) for early Back, Cancel and retry.
+
 See [choosing Kater Test on each device](KATER-TEST.md) for the development install.
 
 See [reading selected playback preferences](READABLE-SETTINGS.md) for menu values and sheet headings at larger text sizes on iPhone and iPad.
@@ -35,7 +37,7 @@ See [recognising Kater Test and adding the first source on iPhone](IPHONE-FIRST-
 
 See [chapters on the audiobook page](AUDIOBOOK-CHAPTERS.md) for browsing, playing and returning to a chapter.
 
-See [listening to a saved edition](AUDIOBOOK-EDITIONS.md) for a recording that changes under the same catalogue ID.
+See [listening to a saved edition](AUDIOBOOK-EDITIONS.md) for a recording that changes under the same catalogue ID and [progress across devices](AUDIOBOOK-EDITIONS.md#downloaded-listening-progress).
 
 See [audiobook series and the Apple TV shelf](AUDIOBOOK-SERIES.md) for grouping, episode search and continuing playback.
 

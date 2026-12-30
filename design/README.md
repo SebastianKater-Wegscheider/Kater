@@ -24,6 +24,8 @@ See [opening Playback Info](PLAYBACK-INFO.md) for the live player menu and the r
 
 See [steady episode controls on iPhone and iPad](MOBILE-EPISODE-BUTTONS.md) for the skip button transitions and [iPhone volume alignment](MOBILE-EPISODE-BUTTONS.md#iphone-volume-alignment) for the speaker and slider comparison.
 
+See [Intro and credits on Apple TV](TV-MARKERS.md) for the remote walkthrough and comparison.
+
 See [resuming with Select after changing tracks](TV-TRACK-FOCUS.md) for the paused Apple TV player.
 See [reaching the track picker from a movie](TV-MOVIE-TRACKS.md) for the AVPlayer timeline without Episodes.
 

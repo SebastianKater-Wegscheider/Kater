@@ -6,7 +6,9 @@
     /// Keep the browser mounted for the return trip, outside the focus tree.
     @MainActor @Observable
     final class TVGuideRoute {
-        var selection: GuideSelection?
+        var selection: GuideSelection? {
+            didSet { (selection ?? oldValue)?.now = .now }
+        }
         var group = ""
     }
 
@@ -27,6 +29,17 @@
         }
     }
 
+    extension GuideSelection {
+        // A channel change during playback takes priority. A previous group
+        // can leave either identifier outside the current list.
+        func stationToRestore(in stations: [Channel], playback: Playback) -> String? {
+            guard let lastChannel else { return nil }
+            if let tuned = playback.selectedChannelID, tuned != lastChannel,
+                stations.contains(where: { $0.id == tuned }) { return tuned }
+            return stations.contains(where: { $0.id == lastChannel }) ? lastChannel : nil
+        }
+    }
+
     private struct RemoteGuide: View {
         @State private var offset = 0
         @Environment(\.locale) private var locale
@@ -35,21 +48,30 @@
         let selection: GuideSelection
         let group: String
         @FocusState private var focused: String?
-        @State private var now = Date()
+        private var now: Date { selection.now }
+
+        private var nextChange: Date? {
+            guard let focused, let station = library.stations[focused],
+                  let change = station.current(at: now)?.end ?? station.next(at: now)?.start,
+                  change.timeIntervalSince(now) <= 30 else { return nil }
+            return change
+        }
         @State private var searching = false
         @FocusState private var searchFocus: Bool
+        @FocusState private var findFocused: Bool
         @State private var query = ""
         @State private var matches = [StationIndex.Match]()
         private struct SearchRequest: Equatable {
             let query: String
             let revision: UUID
             let scope: String
-            let minute: Int
         }
+        @State private var completedSearch: SearchRequest?
 
         var body: some View {
             let options = selection.channels(in: library)
-            let snapshot = matches
+            let request = SearchRequest(query: query, revision: library.stations.revision, scope: library.live.scope)
+            let snapshot = completedSearch == request ? matches : []
             let stations = query.isEmpty ? options : snapshot.map(\.channel)
             let window = GuideWindow(at: now.addingTimeInterval(Double(offset) * 7200), columns: 4)
             let later = (library.stations.end ?? now) > window.end
@@ -65,9 +87,10 @@
                     } label: {
                         Label(searching ? "Close search" : "Find a channel", systemImage: searching ? "xmark" : "magnifyingglass")
                             .labelStyle(.iconOnly)
-                    }.accessibilityIdentifier("guide.search")
+                    }.accessibilityIdentifier("guide.search").focused($findFocused)
                     Button("Earlier") { offset -= 1 }.disabled(offset == 0)
                     Button("Now") {
+                        selection.now = .now
                         offset = 0
                         query = ""
                     }.accessibilityIdentifier("guide.now")
@@ -126,20 +149,25 @@
                         }.padding(.vertical, 24)
                     }.scrollClipDisabled()
                         .overlay {
-                            if stations.isEmpty {
+                            if !query.isEmpty && completedSearch != request {
+                                ProgressView().accessibilityLabel("Searching…")
+                            } else if stations.isEmpty {
                                 if query.isEmpty { ContentUnavailableView("No channels", systemImage: "tv") }
                                 else { ContentUnavailableView.search(text: query) }
                             }
                         }
                         .task(id: playback.choice != nil) {
-                            guard playback.choice == nil, let first = stations.first else { return }
-                            let target = selection.lastChannel.map { playback.selectedChannelID ?? $0 } ?? first.id
-                            guard stations.contains(where: { $0.id == target }) else { return }
-                            selection.lastChannel = target
-                            reader.scrollTo(target, anchor: .center)
+                            guard playback.choice == nil else { return }
+                            let target = selection.stationToRestore(in: stations, playback: playback) ?? stations.first?.id
+                            if let target {
+                                selection.lastChannel = target
+                                reader.scrollTo(target, anchor: .center)
+                            }
                             // Wait for the navigation stack to become focusable after the dismissal.
                             try? await Task.sleep(for: .milliseconds(260))
-                            if !Task.isCancelled, playback.choice == nil { focused = target }
+                            guard !Task.isCancelled, playback.choice == nil else { return }
+                            if let target { focused = target }
+                            else if !searching { findFocused = true }
                         }
                 }
                 if let id = focused, let station = library.stations[id] {
@@ -148,24 +176,27 @@
                 }
             }
             .padding(.top, 52)
-            .task(
-                id: SearchRequest(
-                    query: query, revision: library.stations.revision, scope: library.live.scope, minute: Int(now.timeIntervalSince1970 / 60))
-            ) {
-                matches = []
-                guard !query.isEmpty else { return }
+            .task(id: SearchRefresh(request, at: request.query.isEmpty ? nil : now)) {
                 do {
-                    try await Task.sleep(for: .milliseconds(150))
-                    let result = try await library.stations.search(query, in: options, now: now)
+                    if completedSearch != request {
+                        completedSearch = nil
+                        matches = []
+                        guard !request.query.isEmpty else { return }
+                        try await Task.sleep(for: .milliseconds(150))
+                    }
+                    let found = try await library.stations.search(request.query, in: options, now: now)
                     try Task.checkCancellation()
-                    matches = result
+                    matches = found
+                    completedSearch = request
                 } catch {}
             }
-            .task {
-                while !Task.isCancelled {
-                    now = .now
-                    try? await Task.sleep(for: .seconds(30))
-                }
+            .task(id: nextChange) {
+                // The browser keeps ticking underneath. Wake at the focused
+                // programme's edge too, including a gap before the next listing.
+                guard let nextChange else { return }
+                let delay = nextChange.timeIntervalSinceNow
+                if delay > 0 { try? await Task.sleep(for: .seconds(min(delay, 30))) }
+                if !Task.isCancelled { selection.now = .now }
             }
         }
 

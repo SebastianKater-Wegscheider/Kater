@@ -97,8 +97,16 @@ public enum GuidePreview {
     extension GuidePreview {
         /// No provider, network requests or credentials. Only the first
         /// group has a schedule so the empty-guide path stays testable.
-        public static func largeLineup(_ account: Account) -> Shelf {
-            let examples = channels(at: .now)
+        public static func largeLineup(_ account: Account, changeAt boundary: Date? = nil) -> Shelf {
+            var examples = channels(at: .now)
+            if let boundary {
+                let delta = boundary.timeIntervalSince(examples[1].programmes[0].end)
+                examples[1].programmes = examples[1].programmes.map {
+                    Programme(title: $0.title, start: $0.start.addingTimeInterval(delta),
+                              end: $0.end.addingTimeInterval(delta), summary: $0.summary, category: $0.category)
+                }
+                examples[2].programmes = []
+            }
             let groups = ["League HD/4K", "News", "Travel", "Sport", "Music", "Local", "Culture", "Films", "Nature ᵁᴴᴰ", "Events"]
             let counts = [40, 30, 40, 45, 50, 55, 60, 65, 15, 600]
             let url = URL(fileURLWithPath: "/dev/null")

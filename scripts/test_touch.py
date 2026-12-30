@@ -111,6 +111,20 @@ class TouchBuildTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 check(legacy + modern, "x86_64")
 
+    def test_live_session_patch_applies_to_current_player(self):
+        source = Path(__file__).resolve().parents[1] / "Sources/MPVPlayback"
+        with tempfile.TemporaryDirectory() as work:
+            player = Path(work) / "Sources/MPVPlayback"
+            shutil.copytree(source, player)
+            touch_player.apply_patch(Path(work), "touch-session.patch")
+            live = (player / "LiveInput.swift").read_text()
+            session = (player / "MPVSession.swift").read_text()
+        self.assertNotIn("import Synchronization", live)
+        self.assertNotIn("Mutex", live)
+        self.assertIn("StreamLock(TransportStart())", live)
+        self.assertIn("MediaCore.ContinuousClock.now + .seconds(12)", session)
+        self.assertIn("input.independentStart", session)
+
 
 if __name__ == "__main__":
     unittest.main()

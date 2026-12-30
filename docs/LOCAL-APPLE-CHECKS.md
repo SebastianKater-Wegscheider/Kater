@@ -1,6 +1,21 @@
 # Local Apple checks
 
-GitHub Actions runs `issue` and `repository` on Linux. A maintainer runs `swift` and `archives` on Apple silicon and reports both checks with the dedicated GitHub App. All four checks are required on the reviewed PR head. A private run leaves the GitHub checks pending.
+GitHub Actions runs `issue` and `repository` on Linux for every PR. Both must pass. After review, a maintainer runs the same [launcher command](#run-manually) for every PR. The dedicated GitHub App reports `swift` and `archives` on the reviewed commit. Both must pass unless the launcher verifies a documentation-only change. A private run publishes no results.
+
+## Documentation-only pull requests
+
+A README edit with screenshots can proceed while another PR uses the Mac VM. The installed launcher compares the full Git trees of current `main` and the reviewed head, including deletions and both sides of moves. No label, PR description or special command selects this path.
+
+Every changed file must be a regular, non-executable file in the following list.
+
+- `AGENTS.md`, `ALPHA.md`, `CONTRIBUTING.md`, `MANIFESTO.md`, `README.md`, `ROADMAP.md`, `SECURITY.md` or `.github/PULL_REQUEST_TEMPLATE.md`.
+- Markdown (`.md`) and preview images (`.png`, `.jpg`, `.jpeg`, `.gif`, `.svg`) under `docs/` or `design/`. [The launcher](../scripts/local_apple_checks.py) accepts names starting with an ASCII letter, digit, hyphen or underscore. Later characters may also include spaces and dots.
+
+Four guides under `docs/` are [source package inputs](../scripts/source_pack.py) and always require builds (`LGPL-BUILD.md`, `HYBRID-TESTFLIGHT.md`, `NATIVE-FROM-SOURCE.md` and `RELINKING.md`).
+
+With `--publish`, verify that the dedicated app reports **both** Apple checks as `skipped` for that head. This records the scope check without reserving the VM, downloading dependencies or building an app. A missing or cancelled check still blocks the merge.
+
+Mixed changes, unknown paths, source package inputs such as `BUILDING.md` and `NOTICE.md`, empty diffs and `--main` runs take the full build path. A failed comparison or stale revision stops the run. Review again against current `main` before retrying.
 
 ## Install from a trusted checkout
 
@@ -25,6 +40,8 @@ install -m 600 scripts/local_apple_checks.py scripts/kater_check_app.py "$ci/"
 python3 scripts/test_local_apple_checks.py
 ```
 
+After a launcher update merges, reinstall both Python files together from reviewed `main` and rerun the offline tests. An older installation may still build documentation changes.
+
 ## Run manually
 
 Run from the private installation. Substitute the current full reviewed commit ID. Review PRs again after a head or base change. Only open `codex/` PRs in this repository that contain the current `main` are eligible. Forks are excluded. There is no webhook listener, scheduled job, shared runner or service. The Mac must be awake and online for preparation and reporting.
@@ -33,11 +50,11 @@ Run from the private installation. Substitute the current full reviewed commit I
 cd "$HOME/Library/Application Support/KaterCI"
 python3 -I local_apple_checks.py --main --head "$MAIN_SHA"
 python3 -Es local_apple_checks.py --pr "$PR" --head "$HEAD_SHA"
-# To run both jobs and publish their actual results after review
+# Publish both conclusions after review, including verified documentation skips
 python3 -Es local_apple_checks.py --pr "$PR" --head "$HEAD_SHA" --publish
 ```
 
-Each job gets a new clone of the pinned VM. A disconnected socket carries the virtual network adapter. Only guest loopback is needed for fixture tests. No host directory, clipboard, USB device, signing material or reporting token is shared. The launcher attaches a read-only ISO containing the public inputs. It checks for unexpected default routes, checks out the expected commit inside the VM, checks Xcode 27.2 and runs the commands defined in [the launcher](../scripts/local_apple_checks.py). `swift` resolves the pinned packages, checks iOS 15 compatibility, runs Swift and loopback tests, builds the Mac app and checks its signature and the lockfile. `archives` builds unsigned AVPlayer archives for iOS, tvOS and macOS, compares the source and symbols and builds the compact iOS 15 target. No App Store or TestFlight credentials are needed.
+Each build job gets a new clone of the pinned VM. A disconnected socket carries the virtual network adapter. Only guest loopback is needed for fixture tests. No host directory, clipboard, USB device, signing material or reporting token is shared. The launcher attaches a read-only ISO containing the public inputs. It checks for unexpected default routes, checks out the expected commit inside the VM, checks Xcode 27.2 and runs the commands defined in [the launcher](../scripts/local_apple_checks.py). `swift` resolves the pinned packages, checks iOS 15 compatibility, runs Swift and loopback tests, builds the Mac app and checks its signature and the lockfile. `archives` builds unsigned AVPlayer archives for iOS, tvOS and macOS, compares the source and symbols and builds the compact iOS 15 target. No App Store or TestFlight credentials are needed.
 
 Read private logs for skipped fixtures and failures. Treat guest output as untrusted. Keep logs local and never paste them into GitHub. Interrupted, timed out or stale work cannot report success. If a crash leaves an in-progress check, rerun on the reviewed head after recovery. If a VM remains, set `TART_HOME="$HOME/Library/Application Support/KaterCI/tart-data"` in the environment, inspect `tart list` and stop and delete only the identified abandoned `kater-check-` clone. Avoid broad pruning. Logs remain private until the maintainer removes them.
 

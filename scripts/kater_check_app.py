@@ -70,6 +70,7 @@ class Reporter:
 
     def finish(self, name, run_id, result):
         summaries = {
+            "skipped": "Documentation-only change verified against current main. No Apple build ran.",
             "success": "The offline Xcode 27.2 check passed at the reviewed revision.",
             "failure": "The local check failed. The maintainer has private diagnostics.",
             "cancelled": "The check was interrupted or the reviewed revision changed. Run again.",

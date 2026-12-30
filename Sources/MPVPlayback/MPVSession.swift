@@ -127,6 +127,9 @@ public final class MPVSession {
             automaticallyPlays: false,
             cache: .init(mode: live ? .enabled : .automatic, maximumBytes: Int64(budget.ahead),
                 maximumBackBytes: Int64(budget.behind)),
+            // Preserve field cadence on flagged broadcasts and recordings.
+            // Avoid forcing progressive VideoToolbox frames through a software filter.
+            deinterlace: .init(mode: .automatic),
             displayMatching: live ? .disabled : .automatic, hardwareDecoding: .automatic,
             initialBufferDuration: live ? .milliseconds(120) : MPVPlayerConfiguration.defaultInitialBufferDuration,
             logLevel: .none,
@@ -169,11 +172,19 @@ public final class MPVSession {
         guard let input else { throw PlaybackIssue.unsupported }
         try Task.checkCancellation()
         input.start()
-        player.load(input.source, playAutomatically: false)
+        var loading = false
         let deadline = ContinuousClock.now + .seconds(12)
         while true {
             try Task.checkCancellation()
             if let issue = input.issue { throw issue }
+            if !loading, let independent = input.independentStart {
+                // mpv retains the initial packets for software replay only up to
+                // a threshold of 32. Preserve a lone keyframe if hardware rejects
+                // the stream. Midstream joins need the longer grace above.
+                if independent { player.setProperty("hwdec-software-fallback", to: "32") }
+                player.load(input.source, playAutomatically: false)
+                loading = true
+            }
             if player.state.isTerminal { throw PlaybackIssue.unsupported }
             if player.isPlaybackReady && player.hasVideoFrame {
                 monitorTiming()

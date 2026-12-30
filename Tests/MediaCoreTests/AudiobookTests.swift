@@ -6,6 +6,125 @@ import Testing
 struct AudiobookTests {
     private let origin = URL(string: "https://library.example/abs")!
 
+    @Test func downloadedEditionRequiresTheSameRecording() throws {
+        let book = Audiobook(id: "harbour", title: "Harbour", author: "Lee", narrator: "Alex",
+                             duration: 3600, hasCover: true)
+        let data = """
+            {"id":"harbour","media":{"audioFiles":[
+              {"ino":"first","index":1,"duration":1800,"metadata":{"size":4,"ext":".mp3","mtimeMs":1}},
+              {"ino":"last","index":2,"duration":1800,"metadata":{"size":6,"ext":".mp3","mtimeMs":2}}
+            ],"chapters":[{"start":0,"end":1800,"title":"Port"},{"start":1800,"end":3600,"title":"Wake"}]}}
+            """
+        let copy = try BookDownload.plan(Data(data.utf8), book: book)
+        let original = try JSONDecoder().decode(BookDownload.self, from: JSONEncoder().encode(copy))
+        #expect(original.matches(book))
+        #expect(original.savedBook.fileCount == 2)
+        var updated = book
+        updated.progress = ListeningPosition(seconds: 45, finished: false)
+        #expect(original.matches(updated))
+        let shorter = Audiobook(id: book.id, title: book.title, author: book.author, narrator: book.narrator,
+                                duration: 1200, hasCover: true)
+        #expect(!original.matches(shorter))
+        let revised = Audiobook(id: book.id, title: book.title, author: book.author, narrator: "Kai",
+                                duration: 3600, hasCover: true)
+        #expect(!original.matches(revised))
+        let page = """
+            {"results":[{"id":"harbour","media":{"numAudioFiles":1,"duration":3600,
+             "metadata":{"title":"Harbour","authorName":"Lee","narratorName":"Alex"}}}],"total":1}
+            """
+        let single = try #require(Audiobookshelf.decodePage(Data(page.utf8)).books.first)
+        #expect(single.fileCount == 1)
+        #expect(!original.matches(single))
+        var point = ListeningCheckpoint(position: .init(seconds: 2400, finished: false),
+                                        baseline: nil, duration: 3600, pending: true)
+        point.fromDownload = true
+        point.recording = original.savedBook.recording
+        let restored = try JSONDecoder().decode(ListeningCheckpoint.self, from: JSONEncoder().encode(point))
+        #expect(restored == point)
+        for change in [("first", "new"), ("\"size\":4", "\"size\":5"), ("\"mtimeMs\":1", "\"mtimeMs\":3"),
+                       ("\"index\":1", "\"index\":3")] {
+            let payload = Data(data.replacingOccurrences(of: change.0, with: change.1).utf8)
+            let other = try BookDownload.plan(payload, book: book).savedBook
+            #expect(!original.matches(other))
+            #expect(restored.downloadTarget(for: book.id, in: [other]) == nil)
+            var later = restored
+            later.recording = other.recording
+            let accepted = later.acknowledgeDownload(restored, at: point.position, for: book.id, in: [original.savedBook])
+            #expect(!accepted)
+            #expect(later.pending)
+        }
+        updated.files = .unavailable
+        #expect(!original.matches(updated))
+        #expect(restored.downloadTarget(for: book.id, in: [updated]) == nil)
+        let matching = try BookDownload.plan(Data(data.utf8), book: book).savedBook
+        #expect(original.matches(matching))
+        #expect(restored.downloadTarget(for: book.id, in: [matching]) == matching)
+    }
+
+    @Test func verifyingSavedRecordingsBoundsRequestsAndPreservesOrder() async throws {
+        actor Requests {
+            var seen = [String]()
+            var active = 0
+            var peak = 0
+            func inspect(_ book: Audiobook, copies: [String: BookDownload]) async throws -> BookDownload {
+                seen.append(book.id)
+                active += 1
+                peak = max(active, peak)
+                defer { active -= 1 }
+                try await Task.sleep(for: .milliseconds(book.id == "part0" ? 30 : 2))
+                guard book.id != "part2", let copy = copies[book.id] else { throw PlaybackIssue.offline }
+                return copy
+            }
+        }
+        let requests = Requests()
+        let books = (0..<11).map {
+            Audiobook(id: "part\($0)", title: "Day \($0)", author: nil, narrator: nil, duration: 90, hasCover: false)
+        }
+        let copies = try Dictionary(uniqueKeysWithValues: books.dropLast().map { book in
+            let data = """
+                {"id":"\(book.id)","media":{"audioFiles":[
+                  {"ino":"track","duration":90,"metadata":{"size":4,"ext":"mp3"}}]}}
+                """
+            return (book.id, try BookDownload.plan(Data(data.utf8), book: book))
+        })
+        let checked = try await Audiobookshelf.identifyDownloads(in: books, saved: copies, checkpoints: [:]) {
+            try await requests.inspect($0, copies: copies)
+        }
+        #expect(checked.map(\.id) == books.map(\.id))
+        #expect(await requests.peak <= 4)
+        #expect(await requests.seen.sorted() == copies.keys.sorted())
+        #expect(checked[2].needsFileCheck)
+        #expect(copies["part2"]?.matches(checked[2]) == false)
+        #expect(checked.last == books.last)
+        #expect(checked[0] == copies["part0"]?.savedBook)
+
+        var point = ListeningCheckpoint(position: .init(seconds: 45, finished: false), baseline: nil, duration: 90, pending: true)
+        point.recording = copies["part0"]?.savedBook.recording
+        let retained = try await Audiobookshelf.identifyDownloads(in: books, saved: [:], checkpoints: ["part0": point]) {
+            try await requests.inspect($0, copies: copies)
+        }
+        #expect(retained[0] == checked[0])
+        #expect(retained.dropFirst() == books.dropFirst())
+        await #expect(throws: PlaybackIssue.rejected) {
+            try await Audiobookshelf.identifyDownloads(in: books, saved: copies, checkpoints: [:]) { _ in
+                throw PlaybackIssue.rejected
+            }
+        }
+    }
+
+    @Test func replacingAnEpisodeDoesNotAdvanceTheOldEdition() throws {
+        var first = Audiobook(id: "one", title: "Pilot", author: nil, narrator: nil, duration: 3600, hasCover: false)
+        var short = Audiobook(id: "one", title: "Pilot", author: nil, narrator: nil, duration: 1200, hasCover: false)
+        var next = Audiobook(id: "two", title: "Return", author: nil, narrator: nil, duration: 1200, hasCover: false)
+        let id = AudiobookSeries.ID(library: "library", series: "journey")
+        first.series = .init(id: id, name: "Journey", sequence: "1")
+        short.series = first.series
+        next.series = .init(id: id, name: "Journey", sequence: "2")
+        let group = try #require(AudiobookShelf(books: [short, next]).series.first)
+        #expect(group.after(first) == nil)
+        #expect(group.after(short) == next)
+    }
+
     @Test func downloadedBookKeepsTrackOrderAndCrossFileChapter() async throws {
         let book = Audiobook(id: "harbour", title: "Harbour", author: nil, narrator: nil,
                              duration: 240, hasCover: false)
@@ -191,6 +310,97 @@ struct AudiobookTests {
         #expect(entry.choice(remote: other, duration: 600) == .server)
         #expect(entry.choice(remote: nil, duration: 600) == .local)
         #expect(ListeningPosition(seconds: 600, finished: true).resume == 0)
+    }
+
+    @Test func downloadedCheckpointRequiresTheCurrentEdition() throws {
+        let id = "harbour"
+        func recording(_ duration: Double) -> Audiobook {
+            Audiobook(id: id, title: "Harbour", author: nil, narrator: nil, duration: duration, hasCover: false)
+        }
+        let old = ListeningPosition(seconds: 2600, finished: false)
+        let rewind = ListeningPosition(seconds: 2400, finished: false)
+        var saved = ListeningCheckpoint(position: rewind, baseline: old, duration: 3600, pending: true)
+        saved.fromDownload = true
+        var catalogue = [recording(3600)]
+        #expect(saved.downloadTarget(for: id, in: catalogue) != nil)
+        #expect(saved.downloadTarget(for: "missing", in: catalogue) == nil)
+
+        // The catalogue can change while the provider looks up the current progress.
+        catalogue = [recording(1200)]
+        #expect(saved.downloadTarget(for: id, in: catalogue) == nil)
+        #expect(saved.downloadTarget(for: id, in: [recording(7200)]) == nil)
+        #expect(saved.pending && saved.position == rewind)
+        for duration in [3598.0, 3602.0] {
+            #expect(saved.downloadTarget(for: id, in: [recording(duration)]) == nil)
+        }
+        for duration in [3598.01, 3601.99] {
+            let book = try #require(saved.downloadTarget(for: id, in: [recording(duration)]))
+            #expect(saved.choice(remote: old, duration: book.duration) == .local)
+            #expect(saved.choice(remote: rewind, duration: book.duration) == .server)
+            #expect(saved.choice(remote: .init(seconds: 1900, finished: false), duration: book.duration) == .ask)
+        }
+        saved.pending = false
+        #expect(saved.downloadTarget(for: id, in: [recording(3600)]) == nil)
+        saved.pending = true
+        saved.fromDownload = false
+        #expect(saved.downloadTarget(for: id, in: [recording(3600)]) == nil)
+    }
+
+    @Test func downloadedReplyOnlyAcknowledgesTheOriginalCheckpoint() {
+        let book = Audiobook(id: "harbour", title: "Harbour", author: nil, narrator: nil,
+                             duration: 3600, hasCover: false)
+        let old = ListeningPosition(seconds: 2600, finished: false)
+        let sent = ListeningPosition(seconds: 2400, finished: false)
+        var saved = ListeningCheckpoint(position: sent, baseline: old, duration: 3600, pending: true)
+        saved.fromDownload = true
+        var replaced = ListeningCheckpoint(position: sent, baseline: old, duration: 7200, pending: true)
+        replaced.fromDownload = true
+        var streamed = saved
+        streamed.fromDownload = false
+        var resolved = saved
+        resolved.pending = false
+        var edited = saved
+        edited.baseline = nil
+        for replacement in [replaced, streamed, resolved, edited] {
+            #expect(replacement != saved)
+            var current = replacement
+            let accepted = current.acknowledgeDownload(saved, at: sent, for: book.id, in: [book])
+            #expect(!accepted && current == replacement)
+        }
+
+        var missing = saved
+        let removed = missing.acknowledgeDownload(saved, at: sent, for: book.id, in: [])
+        #expect(!removed && missing == saved)
+        var later = saved
+        later.position = ListeningPosition(seconds: 370, finished: false)
+        let advanced = later.acknowledgeDownload(saved, at: sent, for: book.id, in: [book])
+        #expect(advanced && later.pending && later.position.seconds == 370)
+        #expect(later.baseline == sent && later.choice(remote: sent, duration: 3600) == .local)
+        var current = saved
+        let confirmed = current.acknowledgeDownload(saved, at: sent, for: book.id, in: [book])
+        #expect(confirmed && !current.pending && current.baseline == sent)
+    }
+
+    @Test func invalidDownloadedCheckpointsStayLocal() {
+        func accepts(_ time: Double, saved: Double = 1, current: Double = 1) -> Bool {
+            let book = Audiobook(id: "short", title: "Wave", author: nil, narrator: nil,
+                                 duration: current, hasCover: false)
+            var checkpoint = ListeningCheckpoint(position: .init(seconds: time, finished: time == saved),
+                                                 baseline: nil, duration: saved, pending: true)
+            checkpoint.fromDownload = true
+            return checkpoint.downloadTarget(for: book.id, in: [book]) != nil
+        }
+        #expect(accepts(0))
+        #expect(accepts(1))
+        #expect(!accepts(1.1, saved: 1, current: 1.5))
+        #expect(!accepts(1.1, saved: 1.5, current: 1))
+        for invalid in [Double.nan, .infinity, -.infinity, -0.5] {
+            #expect(!accepts(invalid))
+            #expect(!accepts(0, saved: invalid))
+            #expect(!accepts(0, current: invalid))
+        }
+        #expect(!accepts(0, saved: 0))
+        #expect(!accepts(0, current: 0))
     }
 }
 

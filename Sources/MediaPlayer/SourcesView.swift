@@ -944,6 +944,7 @@ struct PrivacyButton: View {
     #endif
 
     var title: LocalizedStringKey = "Privacy in Kater"
+    var labelTint: Color?
     @Environment(\.locale) private var privacyLocale
     @State private var showingPrivacy = false
 
@@ -954,6 +955,7 @@ struct PrivacyButton: View {
             Label(title, systemImage: "hand.raised")
                 .frame(minHeight: 44)
         }
+        .tint(labelTint)
         .accessibilityIdentifier("privacy.open")
         #if os(tvOS)
             .fullScreenCover(isPresented: $showingPrivacy) {

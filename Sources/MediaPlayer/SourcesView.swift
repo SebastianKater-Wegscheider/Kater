@@ -40,6 +40,7 @@ struct StatusRow: View {
 
 struct SourcesView: View {
     let firstSetup: Bool
+    let renewal: UUID?
     @State private var enteredServer = false
     @State private var pairing = false
     @State private var embyCode: String?
@@ -75,9 +76,17 @@ struct SourcesView: View {
         guard selected?.isMediaServer == true, !replacing, let editing else { return false }
         return login || (!managing && library.failures[editing] == .rejected)
     }
-    init(initial: Source?, firstSetup: Bool = false) {
+    init(initial: Source?, firstSetup: Bool = false, renewal: UUID? = nil) {
         self.firstSetup = firstSetup
+        self.renewal = renewal
+        _editing = State(initialValue: renewal)
+        _login = State(initialValue: renewal != nil)
         _selected = State(initialValue: initial)
+        #if DEBUG && os(tvOS) && targetEnvironment(simulator)
+            if firstSetup, initial == .jellyfin, ProcessInfo.processInfo.arguments.contains("--invalid-setup-address") {
+                _address = State(initialValue: "https://")
+            }
+        #endif
         #if DEBUG && os(iOS) && targetEnvironment(simulator)
             if initial == .jellyfin, ProcessInfo.processInfo.arguments.contains("--quick-connect-fixture") {
                 _address = State(initialValue: "http://127.0.0.1:18792")
@@ -88,7 +97,9 @@ struct SourcesView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if pairing {
+                if renewal != nil, current?.source != selected {
+                    Text("This connection is no longer available.")
+                } else if pairing {
                     embySignIn
                 } else if let quickStep {
                     quickSignIn(quickStep)
@@ -180,7 +191,11 @@ struct SourcesView: View {
                 .scrollDismissesKeyboard(.immediately)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
-            .navigationTitle(LocalizedStringKey(quickStep != nil ? "Quick Connect" : (selected?.rawValue ?? "Sources")))
+            #if os(tvOS)
+                .frame(maxWidth: firstSetup || renewal != nil ? 1120 : nil)
+            #endif
+            .sourceTitle(LocalizedStringKey(quickStep != nil ? "Quick Connect" : (selected?.rawValue ?? "Sources")),
+                         prominent: renewal != nil || (firstSetup && selected != nil))
             .interactiveDismissDisabled(working != nil)
         }
         .onDisappear { working?.cancel() }
@@ -190,7 +205,9 @@ struct SourcesView: View {
                 working = Task {
                     defer { working = nil }
                     await library.disconnect(connection: current.id)
-                    if library.connections[current.id] == nil { select(current.source) }
+                    if library.connections[current.id] == nil {
+                        if renewal != nil { dismiss() } else { select(current.source) }
+                    }
                     else { message = PlaybackIssue.keychain.localizedDescription }
                 }
             }
@@ -229,7 +246,9 @@ struct SourcesView: View {
     }
 
     private func goBack() {
-        if firstSetup && enteredServer {
+        if renewal != nil {
+            dismiss()
+        } else if firstSetup && enteredServer {
             enteredServer = false
             message = nil
             password = ""
@@ -262,8 +281,14 @@ struct SourcesView: View {
                 .disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } header: {
             Text("Where is your library?")
+                #if os(tvOS)
+                    .foregroundStyle(.white.opacity(0.90))
+                #endif
         } footer: {
             Text("Enter the address you use to open Jellyfin in a browser. Include the port or base path if your server uses one.")
+                #if os(tvOS)
+                    .foregroundStyle(.white.opacity(0.90)).font(.callout)
+                #endif
         }
     }
 
@@ -290,7 +315,9 @@ struct SourcesView: View {
     @ViewBuilder private func renew(_ account: Account) -> some View {
         Section("Sign in again") {
             LabeledContent("Server", value: account.label)
+                .accessibilityIdentifier("renewal.server")
             LabeledContent("Username", value: account.username)
+                .accessibilityIdentifier("renewal.username")
             if account.address.scheme?.lowercased() == "http" {
                 httpWarning
             }
@@ -420,6 +447,10 @@ struct SourcesView: View {
                             .font(.subheadline).foregroundStyle(.secondary)
                     } else {
                         TextField("Server URL", text: $address)
+                            #if os(iOS)
+                                .textContentType(source == .xtream ? .URL : nil)
+                                .keyboardType(source == .xtream ? .URL : .default)
+                            #endif
                             .accessibilityIdentifier("source.server")
                     }
                     if source == .jellyfin {
@@ -433,9 +464,21 @@ struct SourcesView: View {
                         }
                     }
                     TextField("Username", text: $username)
+                        #if os(iOS)
+                            .textContentType(source == .xtream ? .username : nil)
+                        #endif
                     SecureField("Password", text: $password)
+                        #if os(iOS)
+                            .textContentType(source == .xtream ? .password : nil)
+                        #endif
                         .accessibilityIdentifier("source.password")
-                    if source == .xtream { SecureField("XMLTV URL (optional)", text: $guide) }
+                    if source == .xtream {
+                        #if os(iOS)
+                            xtreamGuide
+                        #else
+                            SecureField("XMLTV URL (optional)", text: $guide)
+                        #endif
+                    }
                 }
             }
             .autocorrectionDisabled()
@@ -459,9 +502,53 @@ struct SourcesView: View {
                     ? "Paste the complete playlist address, including https://. A guide is optional."
                     : "Enter the server address including https:// and any port or base path."
             )
-            .font(.footnote).foregroundStyle(.secondary)
+            #if os(tvOS)
+                .font(firstSetup ? .callout : .footnote)
+                .foregroundStyle(firstSetup ? Color.white.opacity(0.90) : Color.secondary)
+            #else
+                .font(.footnote).foregroundStyle(.secondary)
+            #endif
         }
     }
+
+    private var guideAddress: String {
+        #if os(iOS)
+            if selected == .xtream { return guide.trimmingCharacters(in: .whitespacesAndNewlines) }
+        #endif
+        return guide
+    }
+
+    #if os(iOS)
+        // A second secure field can make iOS treat the guide as password confirmation.
+        private var xtreamGuide: some View {
+            NavigationLink {
+                Form {
+                    SecureField("XMLTV URL (optional)", text: $guide)
+                        .textContentType(.URL).keyboardType(.URL)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .accessibilityIdentifier("source.guide")
+                    if guideAddress.lowercased().hasPrefix("http:") {
+                        httpWarning
+                    }
+                }
+                .navigationTitle("Guide")
+                .navigationBarTitleDisplayMode(.inline)
+            } label: {
+                HStack {
+                    Text("XMLTV URL (optional)")
+                    if !guideAddress.isEmpty {
+                        Spacer()
+                        Image(systemName: "checkmark")
+                            .foregroundStyle(Color.accentColor)
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+            .accessibilityIdentifier("source.guideLink")
+            .accessibilityValue(guideAddress.isEmpty ? Text(verbatim: "") : Text("Guide address entered"))
+            .disabled(working != nil)
+        }
+    #endif
 
     @ViewBuilder private func storageOptions(_ source: Source) -> some View {
         Toggle("Remember on this device", isOn: $remember)
@@ -470,7 +557,7 @@ struct SourcesView: View {
             Text("Positions waiting to sync are kept only until you quit.").foregroundStyle(.secondary)
         }
         if address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("http:")
-            || guide.lowercased().hasPrefix("http:")
+            || guideAddress.lowercased().hasPrefix("http:")
         {
             httpWarning
         }
@@ -643,7 +730,7 @@ struct SourcesView: View {
                     try await library.renew(password: password, for: current)
                 } else {
                     let input = try Account(
-                        source: source, address: address, guide: guide, username: username, secret: password,
+                        source: source, address: address, guide: guideAddress, username: username, secret: password,
                         profileID: library.profile.scopeID, name: name)
                     try await library.connect(input, remember: remember, replacing: current)
                 }
@@ -758,6 +845,9 @@ struct PrivacyButton: View {
                             }
                         }
                         .navigationTitle("Privacy in Kater")
+                        #if os(iOS)
+                            .navigationBarTitleDisplayMode(.inline)
+                        #endif
                 }
                 #if os(macOS)
                     .frame(width: 540, height: 560)
@@ -855,6 +945,25 @@ struct PrivacyButton: View {
             Button { showingPrivacy = false } label: {
                 Text("Done").tvFormAction()
             }
+        #endif
+    }
+}
+
+extension View {
+    @ViewBuilder func sourceTitle(_ title: LocalizedStringKey, prominent: Bool) -> some View {
+        #if os(tvOS)
+            if prominent {
+                VStack(spacing: 24) {
+                    Text(title).font(.title2.bold()).foregroundStyle(.white)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("setup.title")
+                    self
+                }
+            } else {
+                navigationTitle(title)
+            }
+        #else
+            navigationTitle(title)
         #endif
     }
 }

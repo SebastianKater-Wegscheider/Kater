@@ -143,6 +143,16 @@ python3 scripts/check-simulator.py tv --only testRemoteSavedConnection
 
 The iPhone check uses English and the iPad check uses German. On Apple TV, use the remote to reach the saved playlist in Settings, open Edit Connection and focus Save Changes. Done returns focus to the playlist. Open Add Connection and check that Connect is disabled and Done returns to the same source.
 
+## Audiobooks on Apple TV
+
+Start a fresh silent recording fixture with `python3 scripts/audiobookshelf-fixture.py --series` and leave it running in a separate terminal. Run the following check on a new disposable Apple TV simulator.
+
+```sh
+python3 scripts/check-simulator.py tv --only testRemoteListening
+```
+
+The test connects to the local fixture and resumes a recording at 1:37. It checks that Back leaves the recording running while browsing and that time advances across seven seconds on the tvOS Home screen. Reopening the player should preserve progress. Play/Pause should hold the clock and the compact controls should resume and stop playback. Stop the fixture after the run. The silent recording cannot verify audible output or hardware interruptions.
+
 ## Discovery, playback and scale
 
 Start the local Jellyfin and IPTV fixtures described above. Seed the episode via the origin playback check before the track and episode UI tests. Each simulator run creates and removes its own device.

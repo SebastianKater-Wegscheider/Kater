@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: MPL-2.0
+import Foundation
+import Testing
+@testable import MediaCore
+
+struct MusicMatchesTests {
+    private let profile = UUID()
+    private let trackID = UUID()
+    private let releaseID = UUID()
+    private func makeSource() -> LibraryScope { LibraryScope(connectionID: UUID(), profileID: profile) }
+    private func page(_ scope: LibraryScope, title: String = "Red Ferry", album: String = "Harbour Lights",
+                      otherRelease: Bool = false, missing: Bool = false, seconds: Int = 206,
+                      year: Int = 2011) -> MusicResults {
+        let local = MusicID(scope: scope, kind: .album, value: "7")
+        let edition = MusicAlbum(id: local, name: album, year: year, releaseID: otherRelease ? UUID() : releaseID)
+        let song = MusicTrack(id: MusicID(scope: scope, kind: .track, value: "7"), title: title,
+                              artist: "Mara Vale", album: local, disc: 1, number: 2, seconds: seconds,
+                              musicBrainzID: missing ? nil : trackID)
+        return MusicResults(artists: [], albums: [edition], tracks: [song])
+    }
+
+    @Test func oneStableRowSelectsExactlyOneSource() throws {
+        let a = makeSource(), b = makeSource()
+        var results = MusicMatches(profile: profile)
+        let one = results.begin(a)
+        let two = results.begin(b)
+        results.finish(try #require(two), with: page(b))
+        let initial = try #require(results.rows().first)
+        results.finish(try #require(one), with: page(a))
+        let rows = results.rows(preferred: b)
+        #expect(rows.count == 1)
+        let row = try #require(rows.first)
+        #expect(row.id == initial.id)
+        #expect(row.selected.id.scope == b)
+        #expect(row.alternatives.map(\.id.scope) == [a])
+        let explicit = results.rows(preferred: a, selection: row.selected.id)
+        #expect(explicit.first?.selected.id.scope == b)
+        #expect(results.rows(preferred: a).first?.selected.id.scope == a)
+        let left = try OpenSubsonic(scope: a, root: URL(string: "https://one.example/subsonic")!) { _ in throw CancellationError() }
+        let right = try OpenSubsonic(scope: b, root: URL(string: "https://two.example")!) { _ in throw CancellationError() }
+        #expect(try right.streamRequest(row.selected.id).url?.host() == "two.example")
+        #expect(throws: MusicLibraryError.invalidRequest) { try left.streamRequest(row.selected.id) }
+    }
+
+    @Test func conflictingOrInsufficientEvidenceKeepsCopiesSeparate() throws {
+        let a = makeSource(), b = makeSource()
+        let same = page(b)
+        for candidate in [
+            page(b, title: "Red Ferry (Live)"), page(b, album: "Harbour Lights (Remastered)"),
+            page(b, otherRelease: true), page(b, missing: true), page(b, seconds: 208),
+            page(b, album: "Winter compilation"), page(b, year: 2026),
+            MusicResults(artists: [], albums: [], tracks: same.tracks),
+            MusicResults(artists: [], albums: same.albums + same.albums, tracks: same.tracks)
+        ] {
+            var results = MusicMatches(profile: profile)
+            let one = results.begin(a), two = results.begin(b)
+            results.finish(try #require(one), with: page(a))
+            results.finish(try #require(two), with: candidate)
+            #expect(results.rows().map(\.selected.id.scope) == [a, b])
+        }
+    }
+
+    @Test func staleResponsesAndForeignProfilesNeverResurrectRows() throws {
+        let a = makeSource(), b = makeSource()
+        var results = MusicMatches(profile: profile)
+        let other = LibraryScope(connectionID: a.connectionID, profileID: UUID())
+        let rejected = results.begin(other)
+        #expect(rejected == nil)
+        let old = results.begin(a), fresh = results.begin(a), two = results.begin(b)
+        results.finish(try #require(fresh), with: page(a))
+        results.finish(try #require(old), with: page(a, title: "old"))
+        results.finish(try #require(two), with: page(b))
+        let outage = results.begin(b)
+        results.finish(try #require(outage), with: nil)
+        #expect(results.rows(preferred: b).first?.selected.title == "Red Ferry")
+        #expect(results.rows(preferred: b).first?.selected.id.scope == a)
+        let late = results.begin(a)
+        results.remove(a)
+        let reload = results.begin(a)
+        results.finish(try #require(late), with: page(a))
+        #expect(results.rows().isEmpty)
+        results.finish(try #require(reload), with: page(other))
+        #expect(results.rows().isEmpty)
+    }
+
+    @Test func doNotUseAnUntypedAlbumOrArtistIDAsATrack() async throws {
+        let source = makeSource()
+        let id = trackID.uuidString
+        let reader = try OpenSubsonic(scope: source, root: URL(string: "https://one.example")!) { _ in
+            let data = """
+            {"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":{"song":[
+              {"id":"1","title":"A","mediaType":"song","musicBrainzId":"\(id)"},
+              {"id":"2","title":"B","mediaType":"album","musicBrainzId":"\(id)"},
+              {"id":"3","title":"C","musicBrainzId":"\(id)"}
+            ]}}}
+            """
+            return .init(status: 200, data: Data(data.utf8))
+        }
+        let songs = try await reader.search("Ferry", offset: 0, limit: 3).tracks
+        #expect(songs.map(\.musicBrainzID) == [trackID, nil, nil])
+    }
+}

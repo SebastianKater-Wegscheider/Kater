@@ -2145,7 +2145,7 @@ final class PlayerUITests: XCTestCase {
             ]
             app.launch()
             let settings = german ? "Profile & Einstellungen" : "Profiles & Settings"
-            let sources = german ? "Quellen" : "Sources"
+            let preferences = german ? "Einstellungen" : "Settings"
             let done = german ? "Fertig" : "Done"
             let profiles = german ? "Profile" : "Profiles"
             let playback = german ? "Wiedergabe" : "Playback"
@@ -2186,7 +2186,11 @@ final class PlayerUITests: XCTestCase {
                 reveal(entry)
                 record("Profiles and files")
             }
-            open(sources, from: settings)
+            open(preferences, from: settings)
+            let provider = app.buttons["source.provider.Jellyfin"].firstMatch
+            XCTAssertFalse(provider.exists)
+            XCTAssertTrue(app.buttons[profiles].firstMatch.isHittable)
+            record("Settings before connecting")
             open(profiles)
             let main = app.buttons[german ? "Hauptprofil" : "Main Profile"].firstMatch
             XCTAssertTrue(main.waitForExistence(timeout: 10))
@@ -2200,7 +2204,7 @@ final class PlayerUITests: XCTestCase {
             XCTAssertFalse(save.isEnabled)
             back(editor, to: profiles)
             XCTAssertTrue(main.isSelected)
-            back(profiles, to: sources)
+            back(profiles, to: preferences)
 
             open(playback)
             let sections = german
@@ -2233,15 +2237,15 @@ final class PlayerUITests: XCTestCase {
                 }
                 back(title, to: playback)
             }
-            back(playback, to: sources)
+            back(playback, to: preferences)
             let language = german ? "Sprache" : "Language"
             open(language)
             reveal(app.switches["language.originals"].firstMatch, forTap: false)
-            back(language, to: sources)
+            back(language, to: preferences)
             let home = german ? "Startseite und Suche" : "Home & Search"
             open(home)
             reveal(app.switches["settings.hideSpoilers"].firstMatch, forTap: false)
-            back(home, to: sources)
+            back(home, to: preferences)
 
             open(services)
             open("Trakt")
@@ -2250,14 +2254,20 @@ final class PlayerUITests: XCTestCase {
             open(privacy, from: "privacy.open")
             dismiss(privacy)
             XCTAssertTrue(app.navigationBars[services].firstMatch.waitForExistence(timeout: 10))
-            back(services, to: sources)
+            back(services, to: preferences)
             let report = german ? "Wiedergabebericht" : "Playback Report"
             reveal(app.buttons[report].firstMatch)
             record("Settings")
             open(report)
             dismiss(report)
-            XCTAssertTrue(app.navigationBars[sources].firstMatch.waitForExistence(timeout: 10))
-            dismiss(sources)
+            XCTAssertTrue(app.navigationBars[preferences].firstMatch.waitForExistence(timeout: 10))
+            if german {
+                dismiss(preferences)
+                reveal(entry)
+                open(preferences, from: settings)
+                checkProviderEntry(app, provider: provider, preferences: preferences, reveal: reveal)
+            }
+            dismiss(preferences)
 
             let files = german ? "Dateien" : "Files"
             open(files, from: german ? "Dateien & Ordner" : "Files & Folders")
@@ -2274,6 +2284,80 @@ final class PlayerUITests: XCTestCase {
             }
             dismiss(files)
             reveal(entry)
+            if german && UIDevice.current.userInterfaceIdiom == .phone {
+                app.terminate()
+                app.launchArguments = ["-setup.hasConnectedSource", "NO", "-AppleLanguages", "(en)", "-language.interface", "de"]
+                app.launch()
+                let gear = app.buttons["welcome.settings"].firstMatch
+                XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: 45))
+                reveal(gear)
+                gear.tap()
+                XCTAssertTrue(app.navigationBars[preferences].firstMatch.waitForExistence(timeout: 10))
+                checkProviderEntry(app, provider: provider, preferences: preferences, reveal: reveal, firstSetup: true)
+                app.buttons["Fertig"].firstMatch.tap()
+                XCTAssertTrue(gear.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            }
+        }
+
+        private func checkProviderEntry(_ app: XCUIApplication, provider: XCUIElement, preferences: String,
+                                        reveal: (XCUIElement, Bool) -> Void, firstSetup: Bool = false) {
+            let sources = app.descendants(matching: .any)["Quellen"].firstMatch
+            let address = app.textFields["source.server"].firstMatch
+            let password = app.secureTextFields["source.password"].firstMatch
+            let next = app.buttons["setup.continue"].firstMatch
+            let previous = app.buttons["Zurück"].firstMatch
+
+            func openSource() {
+                reveal(sources, true)
+                sources.tap()
+                reveal(provider, true)
+                // A partially visible row can report a hit point on the disclosure above it.
+                if provider.frame.midY > app.frame.maxY - 44 {
+                    let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
+                    start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -220)),
+                                withVelocity: .slow, thenHoldForDuration: 0.25)
+                    reveal(provider, true)
+                }
+                record("Sources in Settings")
+                provider.tap()
+                if !address.waitForExistence(timeout: 2) { app.swipeDown() }
+                reveal(address, true)
+            }
+            func returnToSources() {
+                previous.tap()
+                XCTAssertTrue(app.navigationBars[preferences].firstMatch.waitForExistence(timeout: 10))
+                reveal(provider, true)
+                record("Back to expanded Sources")
+                // At accessibility sizes the disclosure above Jellyfin can be
+                // outside the loaded rows. Scroll back toward it first.
+                for _ in 0..<4 where !sources.exists {
+                    let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+                    start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 160)),
+                                withVelocity: .slow, thenHoldForDuration: 0.1)
+                }
+                reveal(sources, true)
+                sources.tap()
+                XCTAssertTrue(provider.waitForNonExistence(timeout: 10))
+                reveal(app.staticTexts["sources.version"].firstMatch, false)
+            }
+
+            openSource()
+            if firstSetup {
+                reveal(next, false)
+                XCTAssertFalse(password.exists)
+                reveal(address, true)
+                address.tap()
+                address.typeText("https://example.invalid\n")
+                reveal(password, false)
+                previous.tap()
+                if !address.waitForExistence(timeout: 2) { app.swipeDown() }
+                reveal(address, true)
+                XCTAssertTrue(next.isEnabled)
+            } else {
+                XCTAssertFalse(next.exists)
+                reveal(password, false)
+            }
+            returnToSources()
         }
     #endif
 

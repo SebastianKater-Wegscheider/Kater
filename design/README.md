@@ -18,7 +18,11 @@ See [resuming with Select after changing tracks](TV-TRACK-FOCUS.md) for the paus
 
 See [episode controls on Apple TV](TV-EPISODE-ACTIONS.md) for the original controls, both FigCraft options and the implementation review of the single-button design.
 
+See [selected tracks on Apple TV](TV-TRACK-MARK.md) for checkmark contrast and labels when moving focus in Audio & Subtitles.
+
 See [choosing Kater Test on each device](KATER-TEST.md) for the development install.
+
+See [reading selected playback preferences](READABLE-SETTINGS.md) for menu values and sheet headings at larger text sizes on iPhone and iPad.
 
 See [reading a playback report on Apple TV](TV-PLAYBACK-REPORT.md) for the error and Settings paths, longer diagnostics and remote dismissal.
 

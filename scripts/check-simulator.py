@@ -17,6 +17,7 @@ import uuid
 
 from direct_play import direct_play_fixture
 from simulators import destination, output, sim
+from xtream_fixture import xtream_fixture
 
 
 def logrun(log, *args, timeout=600, env=None):
@@ -219,15 +220,19 @@ def main():
     tv_navigation = ("testFirstConnectionChoices", "testFirstConnectionFocus", "testRemoteHomeSettings",
                      "testRemoteEnglishSettings", "testRemoteGermanLineup", "testRemoteGuideBoundary")
     preferences = ("testGermanPreferences", "testEnglishPreferences")
-    mobile_only = ("testOfflineCredits", *preferences, "testGermanLiveControls", "testCatchUp",
-                   "testConnectedTabs", "testXtreamGuide", *library_cases, *listening_cases)
+    timed_search = ("testExpandedSearchAcrossGuideMinute", "testLiveSearchAcrossGuideMinute",
+                    "testScheduleSearchAcrossGuideMinute")
+    mobile_only = ("testOfflineCredits", *preferences, "testGermanLiveControls", "testCatchUp", "testLivePlaybackInfo",
+                   "testConnectedTabs", "testXtreamGuide", "testSavedConnection", "testXtreamRecovery", *library_cases, *listening_cases, *timed_search)
     synthetic = ("testOfflineCredits", "testLiveLineup", *preferences, "testConnectedTabs", "testXtreamGuide",
-                 "testRejectedPlayback",
-                 "testRemotePlaybackReport", *listening_cases)
+                 "testRejectedPlayback", "testSavedConnection", "testRemoteSavedConnection",
+                 "testRemotePlaybackReport", *listening_cases, *timed_search)
     profile_check = "testProfileValidation"
     mobile_only += (profile_check,)
     synthetic += (profile_check,)
-    parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
+    portrait_cases = ("testPortraitChannels", "testPortraitGroups")
+    parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", *portrait_cases,
+                                           "testRemoteGuideGroups", "testRemoteSavedConnection",
                                            "testRemoteGuide", "testRemoteLibrary", "testRemoteMore", "testRemoteEpisodes",
                                            "testRemoteTrackFocus", "testRemoteDirectPlay", "testRemoteGermanDirectPlay",
                                            *tv_navigation, "testRemotePlaybackReport", "testRejectedPlayback",
@@ -241,12 +246,14 @@ def main():
     parser.add_argument("--boot-timeout", type=int, default=300, help="Maximum seconds to wait for Simulator to boot.")
     parser.add_argument("--settle", type=int, default=0, help="Seconds to wait for first-boot migrations after boot.")
     args = parser.parse_args()
+    if args.only == "testRemoteGuideGroups" and (args.device != "tv" or args.playback):
+        parser.error("Use a fresh TV simulator for the guide focus check.")
     direct = args.only in ("testRemoteDirectPlay", "testRemoteGermanDirectPlay")
     if direct and (args.device != "tv" or args.playback):
         parser.error("Use a fresh TV simulator with the direct playback fixture alone.")
     if args.only in tv_navigation and (args.device != "tv" or args.playback):
         parser.error("Run this navigation check alone on a fresh TV simulator.")
-    if args.only == "testPortraitChannels" and args.device != "phone":
+    if args.only in portrait_cases and args.device != "phone":
         parser.error("The portrait channel list requires an iPhone.")
     if args.only == "testRemotePlaybackReport" and (args.device != "tv" or args.playback or args.clone_preview):
         parser.error("Use a fresh TV simulator with the synthetic report alone.")
@@ -254,6 +261,8 @@ def main():
         parser.error("Use a fresh phone or pad simulator for profile validation.")
     if args.only == "testXtreamGuide" and (args.clone_preview or args.playback):
         parser.error("The Xtream guide entry check needs a fresh simulator.")
+    if args.only in timed_search and (args.playback or args.clone_preview):
+        parser.error("Use a fresh phone or pad simulator for the timed search checks.")
     if args.only == "testOfflineCredits" and (args.playback or args.clone_preview):
         parser.error("Use a fresh phone or pad simulator for offline credits without playback.")
     if args.only == "testConnectedTabs" and (args.playback or args.clone_preview):
@@ -264,13 +273,17 @@ def main():
         parser.error("Use a fresh iPhone or iPad with scripts/audiobookshelf-fixture.py for the listening tests.")
     if args.only in preferences and args.playback:
         parser.error("Run the preferences checks on an empty profile without playback.")
+    xtream = args.only == "testXtreamRecovery"
+    if xtream and args.playback:
+        parser.error("The Xtream setup check requires a fresh simulator without a connected source.")
     if args.clone_preview and (args.only not in synthetic or args.playback or args.accessibility):
         parser.error("--clone-preview is for the isolated lineup, listening and preferences checks only.")
     if args.accessibility and not (args.playback or args.only or args.ui):
         args.only = "testAccessibleBrowsing"
     if (args.accessibility or args.only in mobile_only) and args.device == "tv":
         parser.error("This browsing case requires a phone or pad.")
-    if args.only in ("testRemoteGuide", "testRemoteLibrary", "testRemoteMore", "testRemoteEpisodes", "testRemoteTrackFocus") and args.device != "tv":
+    if args.only in ("testRemoteGuide", "testRemoteLibrary", "testRemoteMore", "testRemoteEpisodes",
+                     "testRemoteTrackFocus", "testRemoteSavedConnection") and args.device != "tv":
         parser.error("Remote checks require tvOS.")
     if args.continuity and (args.device == "tv" or not args.playback):
         parser.error("--continuity needs --playback on phone or pad.")
@@ -352,7 +365,8 @@ def main():
             check.unlink()
             print("In-place build 35 upgrade retained Application Support", flush=True)
         frames = container / "Library/Caches/local-fixture-frames"
-        if args.only not in tv_navigation and args.only not in synthetic and password.is_file():
+        if (args.only != "testRemoteGuideGroups" and args.only not in tv_navigation
+                and args.only not in synthetic and not xtream and password.is_file()):
             marker = container / "Library/Caches/local-fixture-password"
             marker.parent.mkdir(parents=True, exist_ok=True)
             with marker.open("xb") as dest, password.open("rb") as source:
@@ -388,7 +402,7 @@ def main():
             time.sleep(20)
             sim("terminate", device, "cloud.kater.player")
         print("Running", args.only or "all cases", flush=True)
-        # Listening needs its own fixture. Guide entry starts with an empty setup.
+        # Listening and Xtream recovery need their own fixtures. Guide entry starts with an empty setup.
         if args.only == profile_check:
             selection = [f"-only-testing:{tests}/ProfileLanguageUITests/{args.only}"]
         elif args.only in listening_cases:
@@ -399,14 +413,19 @@ def main():
             selection = [f"-only-testing:{tests}/PlayerUITests/{args.only}"]
         else:
             separate = (("AudiobookUITests", "ConnectedTabUITests", "ProfileLanguageUITests",
-                         "PlayerUITests/testXtreamGuide")
+                         "PlayerUITests/testXtreamGuide", "PlayerUITests/testXtreamRecovery")
                         if platform == "iOS" else
                         ("PlayerUITests/testRemoteMore", "PlayerUITests/testRemoteTrackFocus"))
             selection = [f"-skip-testing:{tests}/{case}" for case in separate]
+            # Run the real-time minute checks explicitly on a fresh lineup.
+            if platform == "iOS":
+                selection.extend(f"-skip-testing:{tests}/PlayerUITests/{case}" for case in timed_search)
         fixture = direct_play_fixture(folder) if direct else nullcontext()
         if args.only == "testRejectedPlayback" and args.device != "tv":
             fixture = rejected_account()
-        with fixture as env:
+        with (xtream_fixture() if xtream else nullcontext()) as port, fixture as env:
+            if port:
+                env = dict(os.environ, TEST_RUNNER_KATER_IMPORT_PORT=str(port))
             logrun(folder / "test.log", "xcodebuild", "test-without-building", "-xctestrun", runfile,
                    "-destination", f"id={device}", "-resultBundlePath", result,
                    "-parallel-testing-enabled", "NO", *selection, timeout=900, env=env)

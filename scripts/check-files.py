@@ -41,6 +41,23 @@ class FileHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
+        if url.path == "/player_api.php":
+            params = parse_qs(url.query)
+            action = params.get("action", [""])[0]
+            if action == "get_live_streams":
+                rows = [{"name": "City News", "stream_id": 1}, {"name": "Duplicate", "stream_id": 1},
+                        {"name": "Missing ID"}, {"name": "Field One", "stream_id": 2}]
+                data = [] if params.get("username") == ["empty"] else rows
+            elif action == "get_live_categories":
+                data = []
+            else:
+                data = {"user_info": {"auth": 1}}
+            body = json.dumps(data).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if url.path in ("/lineup", "/guide-data", "/broken", "/recovering-guide"):
             self.server.guide_hits.append(url.path)
             body = {"/lineup": b'#EXTM3U x-tvg-url="/guide-data"\n#EXTINF:-1 tvg-id="a",One\n/live.ts\n',

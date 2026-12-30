@@ -38,6 +38,53 @@ struct StatusRow: View {
     }
 }
 
+struct XtreamLoadView: View {
+    @ObservedObject var load: XtreamLoad
+
+    private var title: LocalizedStringKey {
+        switch load.step {
+        case .signingIn: "Signing in…"
+        case .groups: "Loading channel groups…"
+        case .channels: "Loading channels…"
+        case .guide: "Loading TV guide…"
+        case .preparing: "Preparing Live TV…"
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ProgressView().accessibilityHidden(true)
+            VStack(spacing: 6) {
+                Text(title).font(.headline)
+                switch load.step {
+                case .guide(let count), .preparing(let count):
+                    if count == 1 {
+                        Text("1 channel found")
+                    } else {
+                        Text("\(count, format: .number) channels found")
+                    }
+                default: EmptyView()
+                }
+            }
+            .accessibilityElement(children: .combine)
+            HStack(spacing: 6) {
+                Text("Elapsed time")
+                Text(load.started, style: .timer).monospacedDigit().fixedSize()
+            }
+            .accessibilityElement(children: .combine)
+            .foregroundStyle(.secondary)
+            .font(.subheadline)
+            Text("Large channel lists and TV guides can take several minutes.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical)
+    }
+}
+
 struct SourcesView: View {
     let firstSetup: Bool
     let renewal: UUID?
@@ -56,6 +103,7 @@ struct SourcesView: View {
     @State private var remember = true
     @State private var message: String?
     @State private var working: Task<Void, Never>?
+    @State private var xtreamLoad: XtreamLoad?
     private enum QuickStep {
         case requesting, waiting(String), signingIn
     }
@@ -67,6 +115,10 @@ struct SourcesView: View {
     @State private var name = ""
     @State private var login = false
     @State private var managing = false
+    private var prominentTitle: Bool {
+        renewal != nil || (firstSetup && selected != nil) || selected == .playlist || selected == .xtream
+    }
+
     private var current: Account? {
         guard let editing else { return nil }
         return library.connections[editing]
@@ -99,6 +151,11 @@ struct SourcesView: View {
             Form {
                 if renewal != nil, current?.source != selected {
                     Text("This connection is no longer available.")
+                } else if let xtreamLoad {
+                    Section {
+                        XtreamLoadView(load: xtreamLoad)
+                        Button("Cancel") { working?.cancel() }.tvFormAction()
+                    }
                 } else if pairing {
                     embySignIn
                 } else if let quickStep {
@@ -121,7 +178,7 @@ struct SourcesView: View {
                         renew(current)
                     } else if let current, !replacing {
                         manage(current)
-                    } else if !adding, !library.list(source).isEmpty {
+                    } else if !adding, !replacing, !library.list(source).isEmpty {
                         picker(source)
                     } else {
                         connection(source)
@@ -192,10 +249,10 @@ struct SourcesView: View {
                 .navigationBarTitleDisplayMode(.inline)
             #endif
             #if os(tvOS)
-                .frame(maxWidth: firstSetup || renewal != nil ? 1120 : nil)
+                .frame(maxWidth: firstSetup || prominentTitle ? 1120 : nil)
             #endif
             .sourceTitle(LocalizedStringKey(quickStep != nil ? "Quick Connect" : (selected?.rawValue ?? "Sources")),
-                         prominent: renewal != nil || (firstSetup && selected != nil))
+                         prominent: prominentTitle)
             .interactiveDismissDisabled(working != nil)
         }
         .onDisappear { working?.cancel() }
@@ -723,7 +780,10 @@ struct SourcesView: View {
         guard working == nil else { return }
         message = nil
         working = Task {
-            defer { working = nil }
+            defer {
+                xtreamLoad = nil
+                working = nil
+            }
             do {
                 if retry {
                     guard let current else { throw PlaybackIssue.missing }
@@ -732,7 +792,8 @@ struct SourcesView: View {
                     let input = try Account(
                         source: source, address: address, guide: guideAddress, username: username, secret: password,
                         profileID: library.profile.scopeID, name: name)
-                    try await library.connect(input, remember: remember, replacing: current)
+                    if source == .xtream { xtreamLoad = XtreamLoad() }
+                    try await library.connect(input, remember: remember, replacing: current, xtreamLoad: xtreamLoad)
                 }
                 password = ""
                 dismiss()
@@ -811,6 +872,15 @@ private struct QuickConnectApproval: View {
 
 /// Available offline, including before the first connection.
 struct PrivacyButton: View {
+    #if os(iOS)
+        // Resolve against the presented sheet, which may differ from its opener.
+        private static let privacyLinkTint = Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 106 / 255, green: 178 / 255, blue: 1, alpha: 1)
+                : UIColor(red: 0, green: 100 / 255, blue: 212 / 255, alpha: 1)
+        })
+    #endif
+
     var title: LocalizedStringKey = "Privacy in Kater"
     @Environment(\.locale) private var privacyLocale
     @State private var showingPrivacy = false
@@ -856,6 +926,19 @@ struct PrivacyButton: View {
         #endif
     }
 
+    @ViewBuilder private func privacyHeading(_ title: Text) -> some View {
+        #if os(iOS)
+            title.foregroundStyle(Color(uiColor: UIColor { traits in
+                if traits.accessibilityContrast == .high { return .label }
+                return traits.userInterfaceStyle == .dark
+                    ? UIColor(red: 176 / 255, green: 176 / 255, blue: 185 / 255, alpha: 1)
+                    : UIColor(red: 99 / 255, green: 99 / 255, blue: 105 / 255, alpha: 1)
+            }))
+        #else
+            title
+        #endif
+    }
+
     @ViewBuilder private var sections: some View {
         Section {
             #if os(tvOS)
@@ -869,13 +952,18 @@ struct PrivacyButton: View {
                 }.privacyReadingRow()
             #else
                 let anchor = privacyLocale.language.languageCode?.identifier == "de" ? "#de" : ""
-                Link("Privacy policy", destination: URL(string: "https://player.kater.cloud/app-privacy.html" + anchor)!)
-                    .accessibilityIdentifier("privacy.policy")
-                Link("Support and source code", destination: URL(string: "https://player.kater.cloud/support.html" + anchor)!)
-                    .accessibilityIdentifier("privacy.source")
+                Group {
+                    Link("Privacy policy", destination: URL(string: "https://player.kater.cloud/app-privacy.html" + anchor)!)
+                        .accessibilityIdentifier("privacy.policy")
+                    Link("Support and source code", destination: URL(string: "https://player.kater.cloud/support.html" + anchor)!)
+                        .accessibilityIdentifier("privacy.source")
+                }
+                #if os(iOS)
+                .tint(Self.privacyLinkTint)
+                #endif
             #endif
         }
-        Section("Your connections") {
+        Section(header: privacyHeading(Text("Your connections"))) {
             Text("Kater connects to the servers you choose. Your provider and the hosts of streams, images and guides can see your IP address and requests. Use trusted sources and HTTPS.")
                 .privacyReadingRow()
             Text("Your server receives sign-in details. Jellyfin and Emby also receive a device identifier, playback progress and changes to your favourites. Its operator controls how long it keeps this data.")
@@ -891,7 +979,7 @@ struct PrivacyButton: View {
             Text("Optional community skip lookups send a series ID and episode numbers to the selected service. TheIntroDB.org also receives the runtime. Opening media links contacts the destination shown.")
                 .privacyReadingRow()
         }
-        Section("Saved on this device") {
+        Section(header: privacyHeading(Text("Saved on this device"))) {
             Text("If you remember a source, Kater stores access details in Keychain and encrypts local listings and pending playback updates. You can also connect for this session only.")
                 .privacyReadingRow()
             #if !os(tvOS)
@@ -904,11 +992,11 @@ struct PrivacyButton: View {
             Text("Remove a source to clear its saved access and cached listings. Your settings stay on the device. Removing a source leaves your account and history on the server.")
                 .privacyReadingRow()
         }
-        Section("Feedback and diagnostics") {
+        Section(header: privacyHeading(Text("Feedback and diagnostics"))) {
             Text("Kater has no tracking or analytics. The playback report stays on this device until you share it. Apple handles TestFlight feedback and crash reports and can share them with the developer.")
                 .privacyReadingRow()
         }
-        Section("Credits") {
+        Section(header: privacyHeading(Text("Credits"))) {
             Text(verbatim: "Kater uses Trakt but is not endorsed or certified by Trakt.")
                 .accessibilityIdentifier("credits.trakt")
                 .privacyReadingRow()
@@ -920,7 +1008,7 @@ struct PrivacyButton: View {
             .accessibilityIdentifier("credits.tmdb")
             .privacyReadingRow()
         }
-        Section("Open-source licenses") {
+        Section(header: privacyHeading(Text("Open-source licenses"))) {
             NavigationLink {
                 LicenseDocument(resource: "LICENSE", title: "Kater · MPL 2.0")
             } label: {

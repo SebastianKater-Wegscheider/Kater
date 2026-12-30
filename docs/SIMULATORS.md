@@ -49,6 +49,19 @@ python3 scripts/check-simulator.py tv --only testQuickConnect
 
 The server test authorizes a second session and checks that signing it out leaves the first one active. The phone test requests a real code, cancels and checks that password sign-in is still available. The iOS simulator debug build accepts `--quick-connect-fixture` to prefill the loopback address without invoking the software keyboard. The TV test checks access to the Jellyfin form with the remote and requires a server address before requesting a code.
 
+## Recover from an interrupted Xtream setup
+
+Run each command separately. The runner starts a temporary loopback provider on an unused port. No Jellyfin server or existing account is needed.
+
+```sh
+python3 scripts/check-simulator.py phone --only testXtreamRecovery
+python3 scripts/check-simulator.py pad --only testXtreamRecovery --skip-build
+```
+
+The iPhone test selects English and the iPad test selects German, each with the opposite language in the app’s system launch preferences. The test dismisses a system password suggestion if one appears and turns off **Remember on this device**. After a failed lineup request it retries, cancels during a delayed guide request and connects again without retyping the details. It checks the error, the form values and the storage choice before opening Live TV and finding Alpine and Field One.
+
+For the separate import checks, including a guide response lasting over a minute, run `python3 scripts/check-xtream-import.py --slow`.
+
 ## Reproduce the handoff
 
 Follow the [first three setup steps](PLAYBACK.md#repeat-the-mac-experiment) to generate media and start the isolated Jellyfin and IPTV servers. Keep both running. Run one command at a time from the repository root. The fixture user must have Jellyfin’s remember-audio and remember-subtitles options enabled. Leave the local provider idle between runs.
@@ -95,7 +108,29 @@ The lineup cases use synthetic channels. The tvOS case moves focus down and up a
 ```sh
 python3 scripts/check-simulator.py pad --only testLiveLineup
 python3 scripts/check-simulator.py tv --only testLiveLineup
+python3 scripts/check-simulator.py tv --only testRemoteGuideGroups
 ```
+
+The [Apple TV guide check](../design/TV-GUIDE-GROUPS.md) switches between two groups in both directions. It checks focus in the guide, Back to the same channel and the empty Favourites guide. The app and system language overrides are opposite in each English and German run. No stream opens. The separate `testRemoteGuide` below plays two synthetic stations and checks the return to the second row.
+
+Run the [timed search checks](../design/SEARCH-CONTINUITY.md) on a fresh phone or pad. Each waits 65 seconds for two guide clock samples. The regular suite skips these waits. Both cases use the synthetic lineup with no server. One expands German Search on an English system. The other checks a group in English Live TV on a German system, then closes the search.
+
+```sh
+python3 scripts/check-simulator.py phone --only testExpandedSearchAcrossGuideMinute
+python3 scripts/check-simulator.py phone --only testLiveSearchAcrossGuideMinute
+python3 scripts/check-simulator.py phone --only testScheduleSearchAcrossGuideMinute
+```
+
+Check the difference between editing and adding a connection with the built-in playlist. Edit Connection should immediately offer Save Changes. Go back, choose Add Connection and confirm the new form is empty. Neither form submits a request.
+
+```sh
+python3 scripts/check-simulator.py phone --only testSavedConnection
+python3 scripts/check-simulator.py pad --only testSavedConnection --skip-build
+python3 scripts/check-simulator.py phone --only testSavedConnection --skip-build --accessibility
+python3 scripts/check-simulator.py tv --only testRemoteSavedConnection
+```
+
+The iPhone check uses English and the iPad check uses German. On Apple TV, use the remote to reach the saved playlist in Settings, open Edit Connection and focus Save Changes. Done returns focus to the playlist. Open Add Connection and check that Connect is disabled and Done returns to the same source.
 
 ## Discovery, playback and scale
 
@@ -142,11 +177,15 @@ Use a new origin for each combined run because the UI tests let the episode play
 
 Run `python3 scripts/check-simulator.py tv --only testRemotePlaybackReport` without a server to open the idle report from Settings in German and English. Check that the title, privacy note, report and Done fit together. Down moves to Done. Try Back and Select separately and check the return focus. See the [report walkthrough](../design/TV-PLAYBACK-REPORT.md) for a failed start and a longer report.
 
+Use `--only testLivePlaybackInfo` on phone or pad with the local IPTV provider running. The check opens More and Playback Info while the clock is moving, repeats while paused and inspects a second station. Leave the menu open past the five-second fade in landscape on the phone and on both playing stations on the tablet. In compact height, scroll past Audio timing to check Player. Closing details must preserve the station and transport state.
+
 Run `python3 scripts/check-simulator.py phone --only testOfflineCredits` or the matching `pad` case on a fresh simulator without a provider. The test opens Privacy before sign-in, checks both link labels without opening them, reads the bundled MPL document and returns to the licence row. It does not need a fixture password.
 
 Use `--only testChannelSurfing` on phone, pad or tv with the local IPTV provider running. The test starts on Field One, steps through Alpine to City News without listings, reverses direction and checks that the guide returns to Alpine. On Apple TV it waits for focus to move to the picture before sending Down. See the [channel switching walkthrough](../design/CHANNEL-SURFING.md) for the delayed stream and failure cases.
 
 On iPhone, run `python3 scripts/check-simulator.py phone --only testPortraitChannels` with the same provider. Tap Alpine and City News without opening the sheet, rotate to landscape and back, step to Alpine and close to its guide row. See the [portrait walkthrough](../design/PORTRAIT-CHANNELS.md).
+
+Use `python3 scripts/check-simulator.py phone --only testPortraitGroups` to [filter the list below the picture](../design/PORTRAIT-GROUPS.md). Pause Field One, choose Travel, enter and exit full screen, clear empty favourites, search and cancel, then switch to Alpine and add it to favourites. Repeat with `--accessibility` on a compact phone.
 
 With the same provider, try an earlier programme on Field One. Use a provider started from this checkout so it serves the separate Catch Up playlist and guide.
 
@@ -155,7 +194,7 @@ python3 scripts/check-simulator.py phone --only testCatchUp
 python3 scripts/check-simulator.py pad --only testCatchUp --skip-build
 ```
 
-The iPhone check uses English and the iPad check uses German. Open Channels, choose **Catch Up**, play *First whistle* and return to the same live station. On iPhone the list below the picture disappears during replay and returns with Field One selected. Closing playback returns to Field One in the guide. The fixture uses the same generated video for both streams.
+The iPhone check uses English and the iPad check uses German. On iPhone choose **More** then **Catch Up** to open the station browser. On iPad open Channels. Choose **Catch Up**, play *First whistle* and return to the same live station. On iPhone the list below the picture disappears during replay and returns with Field One selected. Closing playback returns to Field One in the guide. The fixture uses the same generated video for both streams.
 
 ## Cancel and retry a stalled MKV on Apple TV
 
@@ -206,6 +245,15 @@ The simulator can exercise the playback clock and a missing notification. Verify
 On Apple TV, use the regular inline player and a direct-play pair that triggers Match Content. Confirm that the window's display manager is still switching when leaving the AVPlayer title. Repeat with a direct selection, Back followed by a new selection, two rapid selections and cancellation followed by a retry. Also check a settled display, another AVPlayer title and the return from mpv to AVPlayer.
 
 Back must return control immediately. During an active switch the old AVKit controller stays attached, paused and inert until the display has been quiet for 250 ms, with a nine-second limit on this cleanup. An idle display skips the wait. Verify that only the last selection starts. Record time to advancing video separately from first-frame readiness, then check sustained playback, drop counters, A/V drift, track changes, seeking and resume. Keep library identifiers and raw logs private.
+
+## Check the mobile playback report
+
+Use fresh simulators with isolated pasteboards. The rejected file case in each language opens the report over the dark player, copies a synthetic diagnostic, checks the confirmation, then returns to the same error. See the [contrast comparison](../design/MOBILE-REPORT.md) for the corresponding path from Sources.
+
+```sh
+python3 scripts/check-simulator.py phone --only testRejectedPlayback
+python3 scripts/check-simulator.py pad --only testRejectedPlayback
+```
 
 ## Larger text and contrast
 

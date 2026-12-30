@@ -67,7 +67,7 @@ Start with the [public design guide](design/README.md), [task list](design/FEATU
 
 ## Before opening a pull request
 
-GitHub Actions runs `issue` and `repository`. After reviewing the current PR head against main, a maintainer starts [the two Apple checks in disposable Mac VMs](docs/LOCAL-APPLE-CHECKS.md). A dedicated GitHub App reports `swift` and `archives` to that exact commit. All four checks must pass. When the head or main changes, repeat the review and checks.
+Every PR needs passing `issue` and `repository` checks from GitHub Actions. After reviewing the full diff against current `main`, a maintainer runs the [trusted Apple launcher](docs/LOCAL-APPLE-CHECKS.md#documentation-only-pull-requests) on the exact head. For a documentation-only change such as a README edit with screenshots, the dedicated GitHub App reports both `swift` and `archives` as `skipped`. All other changes require both Apple builds to pass. Repeat the review and checks when the head or `main` changes.
 
 - Keep changes focused. Explain what changed for the viewer and how to reproduce the original problem. Add a regression test when possible.
 - Run `python3 scripts/check-docs.py` and `python3 scripts/check-localizations.py`. Stage new documentation and assets first so the link check can see them. For UI work, follow the [full language and device checks](AGENTS.md#3-verify-the-running-app-before-marking-the-feature-complete).

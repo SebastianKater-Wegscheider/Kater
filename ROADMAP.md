@@ -1,4 +1,4 @@
-# Kater · One library across sources
+# Kater · Watch, Listen and Discover
 
 ## Work board
 
@@ -11,11 +11,36 @@
 Use [issues](CONTRIBUTING.md#from-an-issue-to-a-pull-request) for individual tasks and acceptance criteria. The board tracks implementation. See [release notes](https://github.com/SebastianKater-Wegscheider/Kater/releases) and individual issue updates for availability.
 
 - [0.1.0](https://github.com/SebastianKater-Wegscheider/Kater/milestone/1) includes [checking the shipped builds and publishing the matching sources and notes](https://github.com/SebastianKater-Wegscheider/Kater/issues/2).
-- [0.2.0](https://github.com/SebastianKater-Wegscheider/Kater/milestone/2) is a provisional target for [audiobook series and progress](https://github.com/SebastianKater-Wegscheider/Kater/issues/3) and [the next episode and sleep timer](https://github.com/SebastianKater-Wegscheider/Kater/issues/4). These can ship separately.
+- [0.1.2](https://github.com/SebastianKater-Wegscheider/Kater/milestone/3) tracks the [current candidate](https://github.com/SebastianKater-Wegscheider/Kater/issues/57), including audiobook series, progress and the sleep timer. Verify it independently of the new navigation.
+- [0.2.0](https://github.com/SebastianKater-Wegscheider/Kater/milestone/2) targets [Watch, Listen and Discover](https://github.com/SebastianKater-Wegscheider/Kater/issues/186) on iPhone, iPad, Mac and Apple TV. The plan below describes intended behaviour. Check release notes for availability.
+
+## 0.2.0 · Watch, Listen and Discover
+
+A listener with one music library should be able to play an album on first launch. A household that also watches films and listens to books should be able to switch activities without losing its place. Keep Search within reach in every mode. Start in the current collection and let people expand the search deliberately.
+
+| Checkpoint | Work | Evidence to advance |
+| --- | --- | --- |
+| Foundation | Start the [linked design review](https://github.com/SebastianKater-Wegscheider/Kater/issues/188) and [shared OpenSubsonic client](https://github.com/SebastianKater-Wegscheider/Kater/issues/189) together. Continue the [service review](https://github.com/SebastianKater-Wegscheider/Kater/issues/187) throughout. | Compare current Kater with the proposed journeys before implementing UI. Verify profile isolation and two fictional libraries independently. |
+| Daily listening | Connect DroppedNeedle first, then Navidrome. Build Home, Library, artist and album pages, a persistent mini-player, Now Playing, Playing Next, edition matching, favourites and playlists. | Repeat the [listening test](https://github.com/SebastianKater-Wegscheider/Kater/issues/200) with each provider alone and both together. Edit the queue, lock the phone, change audio route and return to the same song. No request account is needed. |
+| Mixed profiles | Start [navigation](https://github.com/SebastianKater-Wegscheider/Kater/issues/195) once design, library and player are ready. Preserve [Watch shortcuts](https://github.com/SebastianKater-Wegscheider/Kater/issues/196) and add [Discover and Search](https://github.com/SebastianKater-Wegscheider/Kater/issues/198). | Compare Library inside Watch and Listen with a dedicated destination. Keep a favourite channel one action away. Restore each selection after switching modes and keep destinations stable during an outage. |
+| Requests | Share [personal request status](https://github.com/SebastianKater-Wegscheider/Kater/issues/201) across Discover, search and details. Test each service below with fictional data first. | Check cancellation, denial, repeated taps, a lost reply and delayed indexing. A request never interrupts playback. |
+| Integrated candidate | Repeat the listening test in a mixed household and record results in [#186](https://github.com/SebastianKater-Wegscheider/Kater/issues/186). | Resume an episode across devices. Switch from a book to an album to Live TV and back. Recover the book position and queue. Switch profiles, disconnect one server and check the remaining libraries. |
+
+### Optional services for requests
+
+| Request | Service | When to offer Play |
+| --- | --- | --- |
+| One recording or album | [DroppedNeedle](https://github.com/SebastianKater-Wegscheider/Kater/issues/203) with a [separate catalogue session](https://github.com/SebastianKater-Wegscheider/Kater/issues/202) | The selected DroppedNeedle or Navidrome library resolves the requested version. |
+| Film or selected seasons | [Seerr](https://github.com/SebastianKater-Wegscheider/Kater/issues/204) | Jellyfin grants access to the matching film or individual episode. Show partial seasons accurately. |
+| Narrated edition | [ReadMeABook](https://github.com/SebastianKater-Wegscheider/Kater/issues/205) | Audiobookshelf resolves the recording. Ask before changing language, narrator or edition. |
+
+Keep local discovery and Saved for Later available without an external catalogue. Review permissions, privacy and downstream effects per operation in #187 before live integration. Exclude unverified paths from distributed builds. Record any resulting gap against the target. Follow the [release checklist](docs/RELEASING.md) separately.
+
+[Offline music](https://github.com/SebastianKater-Wegscheider/Kater/issues/206) is a stretch goal. [CarPlay audio](https://github.com/SebastianKater-Wegscheider/Kater/issues/207), [Siri and Shortcuts](https://github.com/SebastianKater-Wegscheider/Kater/issues/208) and [lyrics](https://github.com/SebastianKater-Wegscheider/Kater/issues/209) remain independent follow-ups.
 
 ## Delivery and evidence
 
-**Current milestone · 0.1.0 (44).** The first [Alpha 1](ALPHA.md) builds with AVPlayer, mpv and SMB are on TestFlight for iOS, tvOS and macOS. Public invitations are pending. The [build 40 checklist](docs/PRIVATE-BETA.md) records an earlier AVPlayer trial.
+**Earlier baseline · 0.1.0 (44).** The first [Alpha 1](ALPHA.md) builds with AVPlayer, mpv and SMB reached TestFlight for iOS, tvOS and macOS. The [build 40 checklist](docs/PRIVATE-BETA.md) records an earlier AVPlayer trial.
 
 The [GnuTLS 3.8.14 update](docs/PLAYBACK.md#gnutls-update-on-the-build-43-app-sources) passed all eight Mac playback comparisons. The next device checks must use the signed candidate with those libraries.
 

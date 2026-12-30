@@ -12783,6 +12783,17 @@
         }
       }
     },
+    "This connection is no longer available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Verbindung ist nicht mehr verfügbar."
+          }
+        }
+      }
+    },
     "This device · %@": {
       "extractionState": "manual",
       "localizations": {

@@ -5,6 +5,8 @@ import SwiftUI
 @Observable @MainActor
 final class GuideSelection {
     var lastChannel: String?
+    // The full-screen guide and its launching browser share this tab's clock.
+    var now = Date()
     func channels(in library: Library) -> [Channel] {
         library.stations.liveChannels(in: library.live.scope, favourites: library.favouriteIDs, recent: library.live.recentIDs)
     }
@@ -150,9 +152,10 @@ struct Browse: View {
 
     @State private var compact = false
     @FocusState private var focused: String?
-    @State private var now = Date()
+    private var now: Date { selection.now }
     let destination: Destination
     let manage: (Source?) -> Void
+    let renew: (UUID) -> Void
     #if os(macOS)
         var searchRequest: UUID?
         @FocusState private var searching: Bool
@@ -405,7 +408,7 @@ struct Browse: View {
 
     private func updateTime() async {
         while !Task.isCancelled {
-            now = .now
+            selection.now = .now
             try? await Task.sleep(for: .seconds(30))
         }
     }
@@ -475,7 +478,7 @@ struct Browse: View {
                         systemImage: "person.crop.circle.badge.exclamationmark"
                     )
                     .font(.headline)
-                    Button("Sign In Again") { manage(account.source) }
+                    Button("Sign In Again") { renew(account.id) }
                 }
             } else if let issue = library.failures[account.id] {
                 VStack(alignment: .leading, spacing: 6) {

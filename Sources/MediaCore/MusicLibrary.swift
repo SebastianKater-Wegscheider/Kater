@@ -3,71 +3,133 @@ import Foundation
 
 /// A provider ID can be reused by other collections, even on the same account.
 /// Optional metadata such as MusicBrainz IDs never replaces this identity.
-struct MusicID: Hashable, Sendable {
-    enum Kind: Sendable { case artist, album, track, playlist, artwork }
-    let scope: LibraryScope
-    let kind: Kind
-    let value: String
+public struct MusicID: Hashable, Codable, Sendable {
+    public enum Kind: String, Codable, Sendable { case artist, album, track, playlist, artwork }
+    public let scope: LibraryScope
+    public let kind: Kind
+    public let value: String
+
+    public init(scope: LibraryScope, kind: Kind, value: String) {
+        self.scope = scope
+        self.kind = kind
+        self.value = value
+    }
 }
 
-struct MusicArtist: Identifiable, Sendable {
-    let id: MusicID
-    let name: String
-    let artwork: MusicID?
+public struct MusicArtist: Identifiable, Codable, Sendable {
+    public let id: MusicID
+    public let name: String
+    public let artwork: MusicID?
+
+    public init(id: MusicID, name: String, artwork: MusicID? = nil) {
+        self.id = id
+        self.name = name
+        self.artwork = artwork
+    }
 }
 
-struct MusicAlbum: Identifiable, Sendable {
-    let id: MusicID
-    let name: String
-    let artist: String?
-    let year: Int?
-    let artwork: MusicID?
-    let releaseID: UUID?
+public struct MusicAlbum: Identifiable, Codable, Sendable {
+    public let id: MusicID
+    public let name: String
+    public let artist: String?
+    public let year: Int?
+    public let artwork: MusicID?
+    public let releaseID: UUID?
+
+    public init(id: MusicID, name: String, artist: String? = nil, year: Int? = nil,
+                artwork: MusicID? = nil, releaseID: UUID? = nil) {
+        self.id = id
+        self.name = name
+        self.artist = artist
+        self.year = year
+        self.artwork = artwork
+        self.releaseID = releaseID
+    }
 }
 
-struct MusicTrack: Identifiable, Sendable {
-    let id: MusicID
-    let title: String
-    let artist: String?
-    let album: MusicID?
-    let artwork: MusicID?
-    let disc: Int?
-    let number: Int?
-    let seconds: Int?
-    let musicBrainzID: UUID?
+public struct MusicTrack: Identifiable, Codable, Sendable {
+    public let id: MusicID
+    public let title: String
+    public let artist: String?
+    public let album: MusicID?
+    public let artwork: MusicID?
+    public let disc: Int?
+    public let number: Int?
+    public let seconds: Int?
+    public let musicBrainzID: UUID?
+    public let suffix: String?
+    public let size: Int64?
+
+    public init(id: MusicID, title: String, artist: String? = nil, album: MusicID? = nil, artwork: MusicID? = nil,
+                disc: Int? = nil, number: Int? = nil, seconds: Int? = nil, musicBrainzID: UUID? = nil,
+                suffix: String? = nil, size: Int64? = nil) {
+        self.id = id
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.artwork = artwork
+        self.disc = disc
+        self.number = number
+        self.seconds = seconds
+        self.musicBrainzID = musicBrainzID
+        self.suffix = suffix
+        self.size = size
+    }
 }
 
-struct MusicPlaylist: Identifiable, Sendable {
-    let id: MusicID
-    let name: String
-    let reportedCount: Int?
+public struct MusicPlaylist: Identifiable, Codable, Sendable {
+    public let id: MusicID
+    public let name: String
+    public let reportedCount: Int?
+
+    public init(id: MusicID, name: String, reportedCount: Int? = nil) {
+        self.id = id
+        self.name = name
+        self.reportedCount = reportedCount
+    }
 }
 
 /// Index is relative to this read-only snapshot. An incomplete list cannot
 /// identify a server-side position for editing, or a persistent queue entry.
-struct MusicOccurrence: Identifiable, Sendable {
-    struct ID: Hashable, Sendable {
-        let playlist: MusicID
-        let index: Int
+public struct MusicOccurrence: Identifiable, Codable, Sendable {
+    public struct ID: Hashable, Codable, Sendable {
+        public let playlist: MusicID
+        public let index: Int
+
+        public init(playlist: MusicID, index: Int) {
+            self.playlist = playlist
+            self.index = index
+        }
     }
-    let id: ID
-    let track: MusicTrack
+    public let id: ID
+    public let track: MusicTrack
+
+    public init(id: ID, track: MusicTrack) {
+        self.id = id
+        self.track = track
+    }
 }
 
-struct MusicResults: Sendable {
-    let artists: [MusicArtist]
-    let albums: [MusicAlbum]
-    let tracks: [MusicTrack]
+public struct MusicResults: Codable, Sendable {
+    public let artists: [MusicArtist]
+    public let albums: [MusicAlbum]
+    public let tracks: [MusicTrack]
+
+    public init(artists: [MusicArtist], albums: [MusicAlbum], tracks: [MusicTrack]) {
+        self.artists = artists
+        self.albums = albums
+        self.tracks = tracks
+    }
 }
 
-enum MusicLibraryError: Error, Equatable {
+public enum MusicLibraryError: Error, Equatable {
     case invalidRequest, invalidResponse, reauthenticate, forbidden, missing, rateLimited
     case incompatible, server, timeout, offline
 }
 
 /// Reads only. Extension discovery is descriptive and never grants permission
 /// to save, edit, report a play or request media.
-protocol MusicLibraryProvider: Sendable {
+public protocol MusicLibraryProvider: Sendable {
     var scope: LibraryScope { get }
     func ping() async throws
     func artists() async throws -> [MusicArtist]
@@ -77,6 +139,7 @@ protocol MusicLibraryProvider: Sendable {
     func search(_ query: String, offset: Int, limit: Int) async throws -> MusicResults
     func playlists() async throws -> [MusicPlaylist]
     func entries(in playlist: MusicID) async throws -> [MusicOccurrence]
-    func artworkRequest(_ artwork: MusicID) throws -> URLRequest
-    func streamRequest(_ track: MusicID) throws -> URLRequest
+    func artwork(_ id: MusicID) async throws -> Data
+    func stream(_ id: MusicID) async throws -> ListeningStream
+    func cancel()
 }

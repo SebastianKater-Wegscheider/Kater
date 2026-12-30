@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: MPL-2.0
+import CryptoKit
+import Foundation
+import Testing
+@testable import MediaCore
+
+/// Intercepts only the test client's private session. No upstream sockets
+/// or credentials are required. The player reads the real loopback lease.
+private final class MusicFixture: URLProtocol, @unchecked Sendable {
+    static let key = UUID().uuidString + "+&"
+    static let password = UUID().uuidString
+    static let bytes = Data((0..<128).map(UInt8.init))
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let url = request.url!
+        let method = url.deletingPathExtension().lastPathComponent
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems ?? []
+        func field(_ key: String) -> String? { query.first { $0.name == key }?.value }
+        func send(_ status: Int, _ type: String, _ data: Data, headers: [String: String] = [:]) {
+            var fields = headers
+            fields["Content-Type"] = type
+            let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: fields)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        func json(_ data: String) { send(200, "application/json", Data(data.utf8)) }
+        guard url.host() == "music.example", field("p") == nil, !url.absoluteString.contains(Self.password),
+              field("c") == "Kater", request.httpMethod == "GET" else {
+            send(403, "text/plain", Data())
+            return
+        }
+        if method == "getOpenSubsonicExtensions" {
+            guard field("u") == nil, field("apiKey") == nil, field("t") == nil, field("s") == nil else {
+                send(401, "text/plain", Data())
+                return
+            }
+            json(#"{"subsonic-response":{"status":"ok","openSubsonicExtensions":[{"name":"apiKeyAuthentication","versions":[1]}]}}"#)
+            return
+        }
+        if let key = field("apiKey") {
+            guard key == Self.key, field("s") == nil, field("u") == nil, field("t") == nil else {
+                send(401, "text/plain", Data())
+                return
+            }
+        } else {
+            guard let salt = field("s"), salt.count >= 6, field("u") == "Mára + Vale",
+                  field("t") == lowercaseHex(Array(Insecure.MD5.hash(data: Data((Self.password + salt).utf8)))) else {
+                send(401, "text/plain", Data())
+                return
+            }
+        }
+        switch method {
+        case "ping":
+            json(#"{"subsonic-response":{"status":"ok"}}"#)
+        case "getAlbum":
+            json(#"{"subsonic-response":{"status":"ok","album":{"id":"a","name":"Flut","song":[{"id":"7","title":"Fähre","suffix":"mp3","size":128}]}}}"#)
+        case "getCoverArt":
+            switch field("id") {
+            case "cover": send(200, "image/png", Data([137, 80, 78, 71]))
+            case "unauthorised": send(401, "application/json", Data())
+            case "denied": send(403, "image/png", Data())
+            case "busy": send(429, "text/plain", Data())
+            case "expired": json(#"{"subsonic-response":{"status":"failed","error":{"code":44}}}"#)
+            case "redirect": send(302, "text/plain", Data(), headers: ["Location": "https://other.example/"])
+            case "oversize": send(200, "image/png", Data(count: HTTP.artworkLimit + 1))
+            case "timeout":
+                client?.urlProtocol(self, didFailWithError: URLError(.timedOut, userInfo: [NSURLErrorKey: url]))
+            case "pending": break
+            default: send(200, "text/html", Data("Login".utf8))
+            }
+        case "stream":
+            if field("id") == "revoked" {
+                let xml = #"<subsonic-response status="failed"><error code="40"/></subsonic-response>"#
+                send(200, "text/xml", Data(xml.utf8))
+                return
+            }
+            guard field("format") == "raw", let range = request.value(forHTTPHeaderField: "Range"),
+                  range.hasPrefix("bytes=") else {
+                send(403, "text/plain", Data())
+                return
+            }
+            let span = range.dropFirst(6).split(separator: "-").compactMap { Int($0) }
+            guard span.count == 2, span[0] <= span[1], span[1] < Self.bytes.count else {
+                send(416, "text/plain", Data())
+                return
+            }
+            let data = Self.bytes.subdata(in: span[0]..<(span[1] + 1))
+            let start = field("id") == "wrong" ? 1 : span[0]
+            send(206, "audio/mpeg", data, headers: ["Content-Range": "bytes \(start)-\(span[1])/128"])
+        default: send(404, "text/plain", Data())
+        }
+    }
+}
+
+struct MusicTransportTests {
+    private func provider(_ service: MusicService = .navidrome) throws -> OpenSubsonic {
+        let configuration = HTTP.privateConfiguration()
+        configuration.protocolClasses = [MusicFixture.self]
+        let credential: MusicCredential = service == .droppedNeedle
+            ? .password(username: "Mára + Vale", password: MusicFixture.password) : .apiKey(MusicFixture.key)
+        let scope = LibraryScope(connectionID: UUID(), profileID: UUID())
+        let root = try OpenSubsonic.address("https://music.example/vault/", service: service)
+        let transport = try MusicTransport(scope: scope, root: root, credential: credential, configuration: configuration)
+        return OpenSubsonic(scope: scope, root: root, transport: transport)
+    }
+
+    @Test func musicEndpointAndSignInRestrictions() throws {
+        for url in ["https://music.example/vault", "https://music.example/vault/",
+                    "https://music.example/vault/subsonic", "https://music.example/vault/subsonic/"] {
+            #expect(try OpenSubsonic.address(url, service: .droppedNeedle).path == "/vault/subsonic")
+            #expect(try OpenSubsonic.address(url, service: .navidrome).path == URL(string: url)?.path)
+        }
+        for url in ["http://music.example", "https://name@music.example", "https://music.example/a/../b",
+                    "https://music.example/base?query=1", "https://music.example/#fragment"] {
+            #expect(throws: MusicLibraryError.invalidRequest) { try OpenSubsonic.address(url, service: .navidrome) }
+        }
+        for host in ["127.0.0.1", "[::1]"] {
+            #expect(try OpenSubsonic.address("http://" + host + "/base", service: .navidrome).path == "/base")
+        }
+        let scope = LibraryScope(connectionID: UUID())
+        for credential in [MusicCredential.apiKey(""), .password(username: "", password: MusicFixture.password)] {
+            #expect(throws: MusicLibraryError.invalidRequest) {
+                try OpenSubsonic(scope: scope, service: .navidrome, address: "https://music.example", credential: credential)
+            }
+        }
+        #expect(!String(reflecting: MusicCredential.apiKey(MusicFixture.key)).contains(MusicFixture.key))
+    }
+
+    @Test(arguments: MusicService.allCases)
+    func authenticatedReadsStayBehindTheLease(_ service: MusicService) async throws {
+        let provider = try provider(service)
+        defer { provider.cancel() }
+        #expect(try await provider.extensions().first?.name == "apiKeyAuthentication")
+        try await provider.ping()
+        let album = MusicID(scope: provider.scope, kind: .album, value: "a")
+        let track = try #require(await provider.tracks(in: album).first)
+        #expect(track.size == 128 && track.suffix == "mp3")
+        let encoded = try JSONEncoder().encode(track)
+        let text = String(decoding: encoded, as: UTF8.self)
+        #expect(!text.contains(MusicFixture.password) && !text.contains(MusicFixture.key) && !text.contains("music.example"))
+        let decoded = try JSONDecoder().decode(MusicTrack.self, from: encoded)
+        #expect(decoded.id == track.id)
+        let cover = MusicID(scope: provider.scope, kind: .artwork, value: "cover")
+        #expect(try await provider.artwork(cover) == Data([137, 80, 78, 71]))
+        let stream = try await provider.stream(decoded)
+        defer { withExtendedLifetime(stream) {} }
+        #expect(stream.url.host() == "127.0.0.1" && stream.url.query == nil)
+        var range = URLRequest(url: stream.url)
+        range.setValue("bytes=11-21", forHTTPHeaderField: "Range")
+        let (data, response) = try await HTTP.session.data(for: range)
+        #expect((response as? HTTPURLResponse)?.statusCode == 206)
+        #expect(data == MusicFixture.bytes.subdata(in: 11..<22))
+    }
+
+    @Test func refusesFailuresBeforePublishingImagesOrPlayback() async throws {
+        let provider = try provider()
+        defer { provider.cancel() }
+        let cases: [String: MusicLibraryError] = ["redirect": .invalidResponse, "denied": .forbidden,
+            "unauthorised": .reauthenticate, "expired": .reauthenticate, "oversize": .invalidResponse, "timeout": .timeout, "html": .invalidResponse]
+        for (value, expected) in cases {
+            let id = MusicID(scope: provider.scope, kind: .artwork, value: value)
+            await #expect(throws: expected) { try await provider.artwork(id) }
+        }
+        let wrong = MusicID(scope: provider.scope, kind: .track, value: "wrong")
+        await #expect(throws: MusicLibraryError.invalidResponse) { try await provider.stream(wrong) }
+        let expired = MusicID(scope: provider.scope, kind: .track, value: "revoked")
+        await #expect(throws: MusicLibraryError.reauthenticate) { try await provider.stream(expired) }
+        let busy = MusicID(scope: provider.scope, kind: .artwork, value: "busy")
+        await #expect(throws: MusicLibraryError.rateLimited) { try await provider.artwork(busy) }
+        await #expect(throws: MusicLibraryError.rateLimited) { try await provider.ping() }
+        let other = try self.provider()
+        try await other.ping()
+    }
+
+    @Test func artworkLinksCannotBecomePersistentIDs() async throws {
+        let scope = LibraryScope(connectionID: UUID())
+        let provider = try OpenSubsonic(scope: scope, root: URL(string: "https://music.example")!) { _ in
+            let json = #"""
+            {"subsonic-response":{"status":"ok","albumList2":{"album":[
+            {"id":"a","name":"Flut","coverArt":"https://other.example/cover"},
+            {"id":"b","name":"Ebbe","coverArt":"/image?expires=1"},
+            {"id":"c","name":"Abend","coverArt":"https%3A%2F%2Fother.example"}
+            ]}}}
+            """#
+            return .init(status: 200, data: Data(json.utf8))
+        }
+        let albums = try await provider.albums(offset: 0, limit: 3)
+        #expect(albums.count == 3 && albums.allSatisfy { $0.artwork == nil })
+        let id = MusicID(scope: scope, kind: .artwork, value: "//other.example/cover")
+        #expect(throws: MusicLibraryError.invalidRequest) { try provider.artworkRequest(id) }
+    }
+
+    @Test func transportRejectsDifferentOriginsAndServicePaths() async throws {
+        let provider = try provider()
+        let transport = try #require(provider.transport)
+        for address in ["https://other.example/vault/rest/ping.view", "https://music.example/other/rest/ping.view",
+                        "https://music.example/vault/rest/star.view", "http://music.example/vault/rest/ping.view"] {
+            let input = URLRequest(url: try #require(URL(string: address)))
+            await #expect(throws: MusicLibraryError.invalidRequest) { try await transport.metadata(input) }
+        }
+        try await provider.ping()
+    }
+
+    @Test func cancellingOneTaskOrTheWholeAccount() async throws {
+        let provider = try provider()
+        let id = MusicID(scope: provider.scope, kind: .artwork, value: "pending")
+        let first = Task { try await provider.artwork(id) }
+        first.cancel()
+        await #expect(throws: CancellationError.self) { try await first.value }
+        try await provider.ping()
+        let reads = (0..<8).map { _ in Task { try await provider.artwork(id) } }
+        try await Task.sleep(for: .milliseconds(50))
+        provider.cancel()
+        for read in reads {
+            await #expect(throws: CancellationError.self) { try await read.value }
+        }
+        await #expect(throws: CancellationError.self) { try await provider.ping() }
+    }
+}

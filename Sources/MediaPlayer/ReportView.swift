@@ -72,6 +72,9 @@ extension Playback {
 
 #if os(iOS) || os(tvOS)
     struct ReportButton: View {
+        #if os(iOS)
+            @Environment(\.colorScheme) private var appearance
+        #endif
         #if KATER_IOS15
         @EnvironmentObject private var playback: Playback
         #else
@@ -98,7 +101,10 @@ extension Playback {
             #if os(tvOS)
                 .fullScreenCover(item: $displayed) { item in ReportView(report: item.report) }
             #else
-                .sheet(item: $displayed) { item in ReportView(report: item.report) }
+                .sheet(item: $displayed) { item in
+                    // The player can be dark even when the system sheet would be light.
+                    ReportView(report: item.report).preferredColorScheme(appearance)
+                }
             #endif
         }
     }
@@ -110,7 +116,6 @@ extension Playback {
 
         private var privacy: some View {
             Text("These details stay on this device. Nothing is sent automatically.")
-                .foregroundStyle(.secondary)
         }
 
         private var details: some View {
@@ -118,14 +123,18 @@ extension Playback {
                 .font(.callout.monospaced())
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(18)
+                #if os(iOS)
+                .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+                #else
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 16))
+                #endif
         }
 
         private var guidance: some View {
             Text(
                 "When reporting a problem, include what you tried and what happened. Leave out passwords, account names and links."
             )
-            .font(.callout).foregroundStyle(.secondary)
+            .font(.callout)
         }
 
         #if os(tvOS)
@@ -141,7 +150,7 @@ extension Playback {
                     Text("Playback Report").font(.title2.bold())
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("report.title")
-                    privacy.font(.callout).multilineTextAlignment(.center)
+                    privacy.font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         .accessibilityIdentifier("report.privacy")
                     ViewThatFits(in: .vertical) {
                         details.fixedSize(horizontal: false, vertical: true)
@@ -161,7 +170,7 @@ extension Playback {
                         }
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 16))
                     }
-                    guidance.multilineTextAlignment(.center).frame(maxWidth: 1200)
+                    guidance.foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 1200)
                     Button("Done") { dismiss() }.buttonStyle(.glass)
                 }
                 .frame(maxWidth: 1400)
@@ -176,9 +185,9 @@ extension Playback {
                 NavigationStack {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 22) {
-                            privacy
+                            privacy.fixedSize(horizontal: false, vertical: true)
                             details.textSelection(.enabled)
-                            guidance
+                            guidance.fixedSize(horizontal: false, vertical: true)
                             Button {
                                 UIPasteboard.general.setItems(
                                     [["public.utf8-plain-text": report.text]],
@@ -187,12 +196,11 @@ extension Playback {
                             } label: {
                                 Label(
                                     copied ? "Copied" : "Copy Report", systemImage: copied ? "checkmark" : "doc.on.doc")
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .foregroundStyle(Color(uiColor: .systemBackground))
                             }
-                            #if KATER_IOS15
                             .buttonStyle(.borderedProminent)
-                            #else
-                            .buttonStyle(.glassProminent)
-                            #endif
+                            .tint(.primary)
                         }
                         .frame(maxWidth: 1050, alignment: .leading)
                         .padding(24)

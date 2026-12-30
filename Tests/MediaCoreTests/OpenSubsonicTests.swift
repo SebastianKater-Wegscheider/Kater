@@ -180,6 +180,27 @@ struct OpenSubsonicTests {
         }
     }
 
+    @Test func disabledMusicAccessIsDistinctFromBadCredentialsAndServerErrors() async throws {
+        let scope = LibraryScope(connectionID: UUID())
+        let disabled = "The Subsonic API is disabled on this server."
+        let cases: [(String, Int, String, MusicLibraryError)] = [
+            ("DroppedNeedle", 0, disabled, .musicAppsDisabled),
+            ("DroppedNeedle", 0, "Other failure", .server),
+            ("DroppedNeedle", 40, disabled, .reauthenticate),
+            ("Navidrome", 0, disabled, .server)
+        ]
+        for (service, code, message, expected) in cases {
+            let client = try OpenSubsonic(scope: scope, root: Library.droppedNeedle.root) { _ in
+                let json = """
+                {"subsonic-response":{"status":"failed","type":"\(service)",
+                  "error":{"code":\(code),"message":"\(message)"}}}
+                """
+                return .init(status: 200, data: Data(json.utf8))
+            }
+            await #expect(throws: expected) { try await client.ping() }
+        }
+    }
+
     @Test func rejectsInvalidRepliesAndDropsLateResponses() async throws {
         let scope = LibraryScope(connectionID: UUID())
         let id = MusicID(scope: scope, kind: .album, value: "7")

@@ -28,6 +28,7 @@ struct MusicMini: View {
     let music: MusicPlayback
     var body: some View {
         if let track = music.current {
+            let detail = music.issue != nil ? Text("Retry") : track.artist.map { Text(verbatim: $0) }
             HStack(spacing: 10) {
                 Button { music.expanded = true } label: {
                     HStack(spacing: 12) {
@@ -37,17 +38,23 @@ struct MusicMini: View {
                             #else
                                 .frame(width: 40)
                             #endif
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: track.title).font(.headline)
-                            if music.issue != nil {
-                                Text("Retry").font(.caption).foregroundStyle(.secondary)
-                            } else if let artist = track.artist {
-                                Text(verbatim: artist).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }.lineLimit(1)
+                        ViewThatFits(in: .vertical) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: track.title).font(.headline)
+                                if let detail { detail.font(.caption).foregroundStyle(.secondary) }
+                            }.fixedSize(horizontal: false, vertical: true)
+                            Text(verbatim: track.title).font(.caption.bold())
+                        }
+                        .lineLimit(1)
+                        #if os(iOS)
+                            .frame(maxHeight: 44, alignment: .leading)
+                        #endif
                         Spacer(minLength: 0)
                     }.contentShape(Rectangle())
-                }.accessibilityIdentifier("music.mini")
+                }
+                .accessibilityLabel(Text(verbatim: track.title))
+                .accessibilityValue(detail ?? Text(verbatim: ""))
+                .accessibilityIdentifier("music.mini")
                 MusicToggle(music: music)
                 Button { music.next() } label: {
                     Image(systemName: "forward.fill").frame(minWidth: 44, minHeight: 44)

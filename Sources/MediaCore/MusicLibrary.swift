@@ -126,7 +126,7 @@ public struct MusicResults: Codable, Sendable {
 
 public enum MusicLibraryError: Error, Equatable {
     case invalidRequest, invalidResponse, reauthenticate, forbidden, missing, rateLimited
-    case incompatible, server, timeout, offline
+    case incompatible, server, timeout, offline, musicAppsDisabled
 }
 
 /// Reads only. Extension discovery is descriptive and never grants permission

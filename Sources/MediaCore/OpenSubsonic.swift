@@ -125,6 +125,12 @@ public struct OpenSubsonic: MusicLibraryProvider {
         try Task.checkCancellation()
         if response.status == "ok", response.error == nil { return response }
         guard response.status == "failed", let code = response.error?.code else { throw MusicLibraryError.invalidResponse }
+        // Code zero also covers unrelated failures. Recognize only the known
+        // sign-in response and never use arbitrary server text as UI copy.
+        if method == "ping", code == 0, response.type == "DroppedNeedle",
+           response.error?.message == "The Subsonic API is disabled on this server." {
+            throw MusicLibraryError.musicAppsDisabled
+        }
         throw failure(code)
     }
 
@@ -249,7 +255,11 @@ public struct OpenSubsonic: MusicLibraryProvider {
     }
 
     private struct Response: Decodable {
-        struct Failure: Decodable { let code: Int }
+        struct Failure: Decodable {
+            let code: Int
+            let message: String?
+        }
+        let type: String?
         struct Artists: Decodable {
             struct Index: Decodable { let artist: [Artist]? }
             let index: [Index]?

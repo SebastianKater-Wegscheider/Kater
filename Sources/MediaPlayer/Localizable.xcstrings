@@ -13706,6 +13706,17 @@
           }
         }
       }
+    },
+    "OpenSubsonic is off. Ask the server administrator to enable it in DroppedNeedle settings, then save again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenSubsonic ist deaktiviert. Bitte die Serververwaltung, es in den DroppedNeedle-Einstellungen zu aktivieren. Speichere dann erneut."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

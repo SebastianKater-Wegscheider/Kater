@@ -10,6 +10,7 @@ extension MusicLibraryError {
     var explanation: LocalizedStringKey {
         switch self {
         case .invalidRequest: "Enter an HTTPS server address and check the sign-in fields."
+        case .musicAppsDisabled: "OpenSubsonic is off. Ask the server administrator to enable it in DroppedNeedle settings, then save again."
         case .invalidResponse: "Check the server address and enable access for music apps."
         case .reauthenticate: "Check your music credentials and sign in again."
         case .forbidden: "This account cannot access this music."

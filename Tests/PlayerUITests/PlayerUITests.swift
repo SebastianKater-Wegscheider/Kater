@@ -1040,6 +1040,9 @@ final class PlayerUITests: XCTestCase {
             move(to: source, steps: 9)
             remote.press(.select)
             XCTAssertTrue(saved.wait(for: \.hasFocus, toEqual: true, timeout: 8))
+            let heading = app.staticTexts["setup.title"].firstMatch
+            XCTAssertTrue(heading.waitForExistence(timeout: 5))
+            XCTAssertLessThan(heading.frame.maxY, saved.frame.minY)
             remote.press(.select)
             move(to: edit)
             remote.press(.select)

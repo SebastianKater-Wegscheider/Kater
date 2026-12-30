@@ -41,3 +41,15 @@ The mobile and TV test builds used `SWIFT_EMIT_LOC_STRINGS=YES`. The localizatio
 The [separate settings retention issue](https://github.com/SebastianKater-Wegscheider/Kater/issues/107) concerns what happens after saving. A local Swift check confirmed that a password edit for the same provider could discard group pins and station timing. The picker correction alone does not resolve that issue.
 
 Recheck failure, retry, saving and adding a second Xtream connection. Mac interaction, spoken order, keyboard focus, reduced motion, hardware and uncoached participant checks remain open.
+
+## TV return on the integrated branch
+
+Before changing presentation I repeated all 34 transitions and 15 TV frames in the editable study. Start with **TV 00**. Follow the saved account to **04** and return with Done. From **02** open **09**. Even without filling the fields, Done must be reachable and must return to the same source. The TV study gives the form the full height of the screen and keeps Done below the primary action.
+
+The 27.3 TV simulator opened the existing form and restored focus after editing. On the second visit it opened the blank M3U form correctly, but Down stopped at Remember on this device. The sheet exposed Done to accessibility below the disabled Connect button and the explanatory paragraph. Even with time for each focus change, six presses left the remote on the switch. Use the existing full-screen presentation for direct TV playlist and Xtream forms so the available return action stays in the focus path. Preserve the active edit, input fields and disabled Connect state. Keep the general provider picker and other saved services on their existing paths.
+
+The full-height form restored the path to Done for both English M3U and German Xtream Codes. However, the system title was much dimmer than the heading in TV 09. The [first source comparison](TV-FIRST-FORMS.md) records the same discrepancy and the white heading with the header trait. Reuse that existing title and form width for direct Live TV presentation.
+
+The [short sheet](native/saved-form-focus.png) and the [first full-height pass](native/saved-form-dim.png) show the two problems. In the repeated [English M3U](native/saved-form-m3u.png) and [German Xtream](native/saved-form-xtream.png) runs the heading cleared the focused control. Down reached Done on the blank form and Select returned to the original source. The German run used a preloaded fictional Xtream account. The regular regression test uses M3U.
+
+On iPhone and iPad the separate Xtream fixture covered failure, retry, saving and adding a second account. Reopening the original account preserved its identity and settings. The retention fix merged in [#109](https://github.com/SebastianKater-Wegscheider/Kater/pull/109). In a disconnected Mac VM the playlist picker returned to the same saved connection after both Edit and Add in German and English. These checks supersede the corresponding open items above. Keyboard and spoken order, reduced motion, hardware and uncoached use remain unobserved.

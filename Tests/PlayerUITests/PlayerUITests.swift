@@ -1578,6 +1578,125 @@ final class PlayerUITests: XCTestCase {
             XCTAssertTrue(play.waitForExistence(timeout: 10))
         }
 
+        #if targetEnvironment(simulator)
+        func testRemoteGuideGroups() {
+            continueAfterFailure = false
+            let app = XCUIApplication()
+            let remote = XCUIRemote.shared
+            let guide = app.buttons["guide.open"].firstMatch
+            let search = app.buttons["live.search"].firstMatch
+
+            var missingFocus: [String] = []
+            var language = ""
+
+            func openGuide(_ name: String) -> Bool {
+                let channel = app.buttons["channel." + name].firstMatch
+                XCTAssertTrue(channel.waitForExistence(timeout: 45), name)
+                for _ in 0..<4 where !guide.hasFocus {
+                    if channel.hasFocus { remote.press(.up) }
+                    else { remote.press(.right) }
+                    if search.hasFocus { remote.press(.right) }
+                }
+                XCTAssertTrue(guide.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                record(language + " channels – " + name)
+                remote.press(.select)
+                let station = app.buttons["station." + name].firstMatch
+                XCTAssertTrue(station.waitForExistence(timeout: 10), name)
+                let focused = station.wait(for: \.hasFocus, toEqual: true, timeout: 5)
+                record(language + " guide – " + name)
+                if !focused { missingFocus.append(language + " guide – " + name) }
+                remote.press(.menu)
+                let returned = channel.wait(for: \.hasFocus, toEqual: true, timeout: 5)
+                guard app.state == .runningForeground else {
+                    missingFocus.append(language + " Back exited Kater – " + name)
+                    return false
+                }
+                record(language + " guide return – " + name)
+                if !returned { missingFocus.append(language + " guide return – " + name) }
+                return returned
+            }
+
+            func choose(_ group: String, down: Bool) {
+                remote.press(.menu)
+                let row = app.buttons[group].firstMatch
+                for _ in 0..<8 {
+                    if row.exists && row.hasFocus { break }
+                    remote.press(down ? .down : .up)
+                }
+                record(language + " choose " + group)
+                XCTAssertTrue(row.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                remote.press(.select)
+            }
+
+            func launch(german: Bool) {
+                app.launchArguments = [
+                    "--lineup-fixture", "--live-tab", "-AppleLanguages", german ? "(en)" : "(de)",
+                    "-language.interface", german ? "de" : "en",
+                ]
+                app.launch()
+                let first = app.buttons["channel.Field 1 HD"].firstMatch
+                XCTAssertTrue(first.waitForExistence(timeout: 90))
+                for _ in 0..<4 where !first.hasFocus {
+                    remote.press(.right)
+                    if search.hasFocus { remote.press(.down) }
+                }
+                XCTAssertTrue(first.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+            }
+
+            for german in [false, true] {
+                language = german ? "German" : "English"
+                let news = "live.group.DE| News"
+                let league = "live.group.DE| League HD/4K"
+                // Each direction starts with a clean selection. If Back exits
+                // the app, never send a remote command to the Home Screen.
+                for fromNews in [false, true] {
+                    launch(german: german)
+                    if fromNews { choose(news, down: true) }
+                    if openGuide(fromNews ? "Stage 1 HD" : "Field 1 HD") {
+                        choose(fromNews ? league : news, down: !fromNews)
+                        _ = openGuide(fromNews ? "Field 1 HD" : "Stage 1 HD")
+                    }
+                    app.terminate()
+                }
+                launch(german: german)
+                choose("live.shortcut.favourites", down: false)
+                let empty = app.staticTexts[german ? "Noch keine Favoriten" : "No favourites yet"].firstMatch
+                XCTAssertTrue(empty.waitForExistence(timeout: 8))
+                record(language + " empty favourites")
+                for _ in 0..<4 where !guide.hasFocus { remote.press(.right) }
+                XCTAssertTrue(guide.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                remote.press(.select)
+                let noChannels = app.staticTexts[german ? "Keine Sender" : "No channels"].firstMatch
+                XCTAssertTrue(noChannels.waitForExistence(timeout: 8))
+                XCTAssertFalse(app.buttons["playback.close"].exists)
+                let find = app.buttons["guide.search"].firstMatch
+                let canSearch = find.wait(for: \.hasFocus, toEqual: true, timeout: 5)
+                record(language + " empty guide")
+                if canSearch {
+                    XCTAssertTrue(find.isHittable)
+                    remote.press(.select)
+                    let field = app.textFields["guide.query"].firstMatch
+                    XCTAssertTrue(field.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                    record(language + " search empty guide")
+                    remote.press(.up)
+                    XCTAssertTrue(find.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                    remote.press(.select)
+                    XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+                    XCTAssertTrue(find.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                } else {
+                    missingFocus.append(language + " empty guide")
+                }
+                remote.press(.menu)
+                if !empty.waitForExistence(timeout: 5) || !guide.wait(for: \.hasFocus, toEqual: true, timeout: 5) {
+                    missingFocus.append(language + " empty guide return")
+                }
+                if app.state == .runningForeground { record(language + " empty guide return") }
+                app.terminate()
+            }
+            XCTAssertEqual(missingFocus, [])
+        }
+        #endif
+
         func testRemoteGuide() throws {
             let app = try launch(live: true)
             let remote = XCUIRemote.shared
@@ -1606,18 +1725,25 @@ final class PlayerUITests: XCTestCase {
             remote.press(.left)
             record("Remote now")
             XCTAssertTrue(station.hasFocus)
-            remote.press(.select)
-            XCTAssertTrue(app.buttons["playback.close"].waitForExistence(timeout: 35))
-            XCTAssertTrue(app.buttons["playback.close"].wait(for: \.isHittable, toEqual: true, timeout: 10))
-            record("TV playback")
-            remote.press(.menu)
-            XCTAssertTrue(station.waitForExistence(timeout: 10))
-            let restored = station.wait(for: \.hasFocus, toEqual: true, timeout: 5)
-            record("Restored station")
-            XCTAssertTrue(restored)
+            // The first row alone cannot distinguish restoration from
+            // falling back to the start of the current group.
+            for name in ["Field One", "Alpine"] {
+                if name == "Alpine" { remote.press(.down) }
+                let selected = app.buttons["station." + name].firstMatch
+                XCTAssertTrue(selected.wait(for: \.hasFocus, toEqual: true, timeout: 5), name)
+                remote.press(.select)
+                XCTAssertTrue(app.buttons["playback.close"].waitForExistence(timeout: 35))
+                XCTAssertTrue(app.buttons["playback.close"].wait(for: \.isHittable, toEqual: true, timeout: 10))
+                record("TV playback – " + name)
+                remote.press(.menu)
+                XCTAssertTrue(selected.waitForExistence(timeout: 10))
+                let restored = selected.wait(for: \.hasFocus, toEqual: true, timeout: 5)
+                record("Restored station – " + name)
+                XCTAssertTrue(restored, name)
+            }
             remote.press(.menu)
             XCTAssertTrue(guide.waitForExistence(timeout: 8))
-            let channel = app.buttons["channel.Field One"].firstMatch
+            let channel = app.buttons["channel.Alpine"].firstMatch
             XCTAssertTrue(channel.wait(for: \.hasFocus, toEqual: true, timeout: 5))
             record("Back to channels")
         }

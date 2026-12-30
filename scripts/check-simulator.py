@@ -229,6 +229,7 @@ def main():
     synthetic += (profile_check,)
     portrait_cases = ("testPortraitChannels", "testPortraitGroups")
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", *portrait_cases,
+                                           "testRemoteGuideGroups",
                                            "testRemoteGuide", "testRemoteLibrary", "testRemoteMore", "testRemoteEpisodes",
                                            "testRemoteTrackFocus", "testRemoteDirectPlay", "testRemoteGermanDirectPlay",
                                            *tv_navigation, "testRemotePlaybackReport", "testRejectedPlayback",
@@ -242,6 +243,8 @@ def main():
     parser.add_argument("--boot-timeout", type=int, default=300, help="Maximum seconds to wait for Simulator to boot.")
     parser.add_argument("--settle", type=int, default=0, help="Seconds to wait for first-boot migrations after boot.")
     args = parser.parse_args()
+    if args.only == "testRemoteGuideGroups" and (args.device != "tv" or args.playback):
+        parser.error("Use a fresh TV simulator for the guide focus check.")
     direct = args.only in ("testRemoteDirectPlay", "testRemoteGermanDirectPlay")
     if direct and (args.device != "tv" or args.playback):
         parser.error("Use a fresh TV simulator with the direct playback fixture alone.")
@@ -353,7 +356,8 @@ def main():
             check.unlink()
             print("In-place build 35 upgrade retained Application Support", flush=True)
         frames = container / "Library/Caches/local-fixture-frames"
-        if args.only not in tv_navigation and args.only not in synthetic and password.is_file():
+        if (args.only != "testRemoteGuideGroups" and args.only not in tv_navigation
+                and args.only not in synthetic and password.is_file()):
             marker = container / "Library/Caches/local-fixture-password"
             marker.parent.mkdir(parents=True, exist_ok=True)
             with marker.open("xb") as dest, password.open("rb") as source:

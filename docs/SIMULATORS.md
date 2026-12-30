@@ -95,7 +95,10 @@ The lineup cases use synthetic channels. The tvOS case moves focus down and up a
 ```sh
 python3 scripts/check-simulator.py pad --only testLiveLineup
 python3 scripts/check-simulator.py tv --only testLiveLineup
+python3 scripts/check-simulator.py tv --only testRemoteGuideGroups
 ```
+
+The [Apple TV guide check](../design/TV-GUIDE-GROUPS.md) switches between two groups in both directions. It checks focus in the guide, Back to the same channel and the empty Favourites guide. The app and system language overrides are opposite in each English and German run. No stream opens. The separate `testRemoteGuide` below plays two synthetic stations and checks the return to the second row.
 
 ## Discovery, playback and scale
 

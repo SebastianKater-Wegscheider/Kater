@@ -24,7 +24,18 @@ Each command opens a dedicated Kater Preview simulator. It starts with no source
 
 The automated checks below use separate temporary devices.
 
+## Check profile validation
+
+Run `python3 scripts/check-simulator.py phone --only testProfileValidation` on a fresh simulator. The test enters an invalid name, verifies the exact guidance, corrects the name and cancels. It reopens the editor to check that the error is gone and the original profile is still active. Both app languages run with the opposite system language. The check saves no profile and needs no server.
+
 ## Check setup and Quick Connect
+
+Run each Xtream guide check on a fresh simulator. No provider is needed. The English iPhone case enters a password before adding a guide address. The German iPad case enters the guide first. Back returns to the connection form. Neither case submits the form.
+
+```sh
+python3 scripts/check-simulator.py phone --only testXtreamGuide
+python3 scripts/check-simulator.py pad --only testXtreamGuide --skip-build
+```
 
 Run `scripts/test.sh --filter ConfigurationTests` to exercise the first import with local snapshots. The tests supply a shared private matching key for the two snapshots. It lets Kater compare IPTV sources and guides without storing their URLs in the snapshot. Providing this key across devices and transporting credentials are part of the future iCloud work.
 
@@ -37,6 +48,19 @@ python3 scripts/check-simulator.py tv --only testQuickConnect
 ```
 
 The server test authorizes a second session and checks that signing it out leaves the first one active. The phone test requests a real code, cancels and checks that password sign-in is still available. The iOS simulator debug build accepts `--quick-connect-fixture` to prefill the loopback address without invoking the software keyboard. The TV test checks access to the Jellyfin form with the remote and requires a server address before requesting a code.
+
+## Recover from an interrupted Xtream setup
+
+Run each command separately. The runner starts a temporary loopback provider on an unused port. No Jellyfin server or existing account is needed.
+
+```sh
+python3 scripts/check-simulator.py phone --only testXtreamRecovery
+python3 scripts/check-simulator.py pad --only testXtreamRecovery --skip-build
+```
+
+The iPhone test selects English and the iPad test selects German, each with the opposite language in the app’s system launch preferences. The test dismisses a system password suggestion if one appears and turns off **Remember on this device**. After a failed lineup request it retries, cancels during a delayed guide request and connects again without retyping the details. It checks the error, the form values and the storage choice before opening Live TV and finding Alpine and Field One.
+
+For the separate import checks, including a guide response lasting over a minute, run `python3 scripts/check-xtream-import.py --slow`.
 
 ## Reproduce the handoff
 
@@ -84,7 +108,29 @@ The lineup cases use synthetic channels. The tvOS case moves focus down and up a
 ```sh
 python3 scripts/check-simulator.py pad --only testLiveLineup
 python3 scripts/check-simulator.py tv --only testLiveLineup
+python3 scripts/check-simulator.py tv --only testRemoteGuideGroups
 ```
+
+The [Apple TV guide check](../design/TV-GUIDE-GROUPS.md) switches between two groups in both directions. It checks focus in the guide, Back to the same channel and the empty Favourites guide. The app and system language overrides are opposite in each English and German run. No stream opens. The separate `testRemoteGuide` below plays two synthetic stations and checks the return to the second row.
+
+Run the [timed search checks](../design/SEARCH-CONTINUITY.md) on a fresh phone or pad. Each waits 65 seconds for two guide clock samples. The regular suite skips these waits. Both cases use the synthetic lineup with no server. One expands German Search on an English system. The other checks a group in English Live TV on a German system, then closes the search.
+
+```sh
+python3 scripts/check-simulator.py phone --only testExpandedSearchAcrossGuideMinute
+python3 scripts/check-simulator.py phone --only testLiveSearchAcrossGuideMinute
+python3 scripts/check-simulator.py phone --only testScheduleSearchAcrossGuideMinute
+```
+
+Check the difference between editing and adding a connection with the built-in playlist. Edit Connection should immediately offer Save Changes. Go back, choose Add Connection and confirm the new form is empty. Neither form submits a request.
+
+```sh
+python3 scripts/check-simulator.py phone --only testSavedConnection
+python3 scripts/check-simulator.py pad --only testSavedConnection --skip-build
+python3 scripts/check-simulator.py phone --only testSavedConnection --skip-build --accessibility
+python3 scripts/check-simulator.py tv --only testRemoteSavedConnection
+```
+
+The iPhone check uses English and the iPad check uses German. On Apple TV, use the remote to reach the saved playlist in Settings, open Edit Connection and focus Save Changes. Done returns focus to the playlist. Open Add Connection and check that Connect is disabled and Done returns to the same source.
 
 ## Discovery, playback and scale
 
@@ -96,7 +142,10 @@ python3 scripts/check-simulator.py phone --only testGlassPlayer
 python3 scripts/check-simulator.py phone --only testGermanLiveControls
 python3 scripts/check-simulator.py tv --only testRemoteGuide
 python3 scripts/check-simulator.py tv --only testRemoteEpisodes
+python3 scripts/check-simulator.py tv --only testRemoteMore
 ```
+
+Run the [More menu check](../design/TV-MORE-MENU.md) separately with a hybrid build. It uses both North Lake and Field One, pauses playback, opens the menu and checks the name and focus on return in German and English.
 
 On Mac, `scripts/check-scale.sh` generates 10,000 channels and a day of hourly listings. It measures parsing, indexing and lookup without fetching streams. `python3 scripts/check-guide.py` drives the actual offscreen Mac guide, checks wraparound, filters and encrypted favourites, and simulates a failed schedule refresh. `scripts/check-tracks.sh` measures decoded tones in two audio streams against the local Jellyfin fixture.
 
@@ -126,11 +175,17 @@ Use a new origin for each combined run because the UI tests let the episode play
 
 **Interaction.** With `--ui`, XCTest launches the app again and exercises the welcome screen, Continue Watching and live TV. It uses simulated touch or a Siri Remote. For one case, add `--only testLiveTV`, `--only testWelcome` or `--only testEpisode`. Inspect the screenshots under `pictures/` and `shots/` in the printed result folder. Check the focus highlight, caption placement, timeline and actual video. Keep raw logs and result bundles local.
 
+Run `python3 scripts/check-simulator.py tv --only testRemotePlaybackReport` without a server to open the idle report from Settings in German and English. Check that the title, privacy note, report and Done fit together. Down moves to Done. Try Back and Select separately and check the return focus. See the [report walkthrough](../design/TV-PLAYBACK-REPORT.md) for a failed start and a longer report.
+
+Use `--only testLivePlaybackInfo` on phone or pad with the local IPTV provider running. The check opens More and Playback Info while the clock is moving, repeats while paused and inspects a second station. Leave the menu open past the five-second fade in landscape on the phone and on both playing stations on the tablet. In compact height, scroll past Audio timing to check Player. Closing details must preserve the station and transport state.
+
 Run `python3 scripts/check-simulator.py phone --only testOfflineCredits` or the matching `pad` case on a fresh simulator without a provider. The test opens Privacy before sign-in, checks both link labels without opening them, reads the bundled MPL document and returns to the licence row. It does not need a fixture password.
 
 Use `--only testChannelSurfing` on phone, pad or tv with the local IPTV provider running. The test starts on Field One, steps through Alpine to City News without listings, reverses direction and checks that the guide returns to Alpine. On Apple TV it waits for focus to move to the picture before sending Down. See the [channel switching walkthrough](../design/CHANNEL-SURFING.md) for the delayed stream and failure cases.
 
 On iPhone, run `python3 scripts/check-simulator.py phone --only testPortraitChannels` with the same provider. Tap Alpine and City News without opening the sheet, rotate to landscape and back, step to Alpine and close to its guide row. See the [portrait walkthrough](../design/PORTRAIT-CHANNELS.md).
+
+Use `python3 scripts/check-simulator.py phone --only testPortraitGroups` to [filter the list below the picture](../design/PORTRAIT-GROUPS.md). Pause Field One, choose Travel, enter and exit full screen, clear empty favourites, search and cancel, then switch to Alpine and add it to favourites. Repeat with `--accessibility` on a compact phone.
 
 With the same provider, try an earlier programme on Field One. Use a provider started from this checkout so it serves the separate Catch Up playlist and guide.
 
@@ -139,19 +194,26 @@ python3 scripts/check-simulator.py phone --only testCatchUp
 python3 scripts/check-simulator.py pad --only testCatchUp --skip-build
 ```
 
-The iPhone check uses English and the iPad check uses German. Open Channels, choose **Catch Up**, play *First whistle* and return to the same live station. On iPhone the list below the picture disappears during replay and returns with Field One selected. Closing playback returns to Field One in the guide. The fixture uses the same generated video for both streams.
+The iPhone check uses English and the iPad check uses German. On iPhone choose **More** then **Catch Up** to open the station browser. On iPad open Channels. Choose **Catch Up**, play *First whistle* and return to the same live station. On iPhone the list below the picture disappears during replay and returns with Field One selected. Closing playback returns to Field One in the guide. The fixture uses the same generated video for both streams.
 
-## Retry a stalled MKV on Apple TV
+## Cancel and retry a stalled MKV on Apple TV
 
-Run `python3 scripts/check-simulator.py tv --only testRemoteDirectPlay` with FFmpeg installed and loopback port 18792 free. Stop the regular Jellyfin fixture first. This case starts its own [synthetic server](../scripts/direct_play.py) and creates a short H.264 MKV with silent E-AC-3 5.1 audio and an embedded English subtitle.
+With FFmpeg installed, stop the regular Jellyfin fixture and leave loopback port 18792 free. Run the tests separately. Each starts its own [synthetic server](../scripts/direct_play.py) and creates a short H.264 MKV with silent E-AC-3 5.1 audio and an embedded English subtitle.
 
-The test leaves decoder selection on Automatic and requires Direct Play to prevent fallback to HLS. It opens the film from Home. The server sends only the first 128 bytes of each range until the app displays a startup timeout. The test confirms **MPV** and **Direct play** in the Playback Report, then selects **Try Again**.
+```sh
+python3 scripts/check-simulator.py tv --only testRemoteDirectPlay
+python3 scripts/check-simulator.py tv --only testRemoteGermanDirectPlay
+```
 
-On retry the test checks the two-second resume position, subtitle, visible colour bars and advancing playback time, then returns to Home. The server must see range requests for both attempts, no playback reports for the failed session and one Direct Play start and stop for the retry.
+Wait for the first-boot Control Center hint to clear from Home. Press Back immediately after Resume while a simulated delay holds the start before network access. Repeat and hold Back for a quarter of a second to cover the transition as Cancel appears.
+
+The test relaunches without the simulated delay. Decoder selection stays on Automatic and Direct Play is required to prevent fallback to HLS. The server sends only the first 128 bytes of each range. Press Up and check that Cancel keeps focus. Use Back, then repeat with Select. All four cancellations must keep Kater in the foreground with Resume focused. See the [remote focus walkthrough](../design/TV-OPENING.md).
+
+Let the next attempt time out. The test confirms **MPV** and **Direct play** in the Playback Report, then selects **Try Again**. On retry it checks the two-second resume position, subtitle, visible colour bars and advancing playback time, then returns to Home. The server must see range requests for every network attempt, no playback reports before the retry and one Direct Play start and stop for the retry.
 
 In the results directory, `frames.txt` records the successful retry's method, milliseconds to player readiness and media position in seconds. Use the screenshot in `shots/` to confirm that the picture was visible. The readiness signal alone cannot establish when it appeared.
 
-This isolates a stalled response after the first bytes arrive. It does not reproduce a particular server, HTTPS proxy, hardware decoder, audio route or HDMI transition. Check Back during loading separately.
+This isolates a stalled response after the first bytes arrive. It does not reproduce a particular server, HTTPS proxy, hardware decoder, audio route or HDMI transition.
 
 ## Check Apple TV setup and Settings with the remote
 
@@ -184,6 +246,15 @@ On Apple TV, use the regular inline player and a direct-play pair that triggers 
 
 Back must return control immediately. During an active switch the old AVKit controller stays attached, paused and inert until the display has been quiet for 250 ms, with a nine-second limit on this cleanup. An idle display skips the wait. Verify that only the last selection starts. Record time to advancing video separately from first-frame readiness, then check sustained playback, drop counters, A/V drift, track changes, seeking and resume. Keep library identifiers and raw logs private.
 
+## Check the mobile playback report
+
+Use fresh simulators with isolated pasteboards. The rejected file case in each language opens the report over the dark player, copies a synthetic diagnostic, checks the confirmation, then returns to the same error. See the [contrast comparison](../design/MOBILE-REPORT.md) for the corresponding path from Sources.
+
+```sh
+python3 scripts/check-simulator.py phone --only testRejectedPlayback
+python3 scripts/check-simulator.py pad --only testRejectedPlayback
+```
+
 ## Larger text and contrast
 
 On iOS, `--only testLibrary` opens a movie, returns to Library, opens North Lake, switches seasons when available, plays the second episode and returns to the list. A fresh fixture setup includes both seasons. If the local server was created before build 9, restart the fixture script and rescan its Shows library for the second season.
@@ -214,6 +285,8 @@ python3 scripts/check-simulator.py phone --playback origin --continuity --settle
 ```
 
 The same option works on `pad`. This check disables Picture in Picture only for the test. The runner opens Settings on the temporary simulator twice. It leaves the paused episode in the background for six seconds and checks for less than a quarter second of drift. It also checks relative skips and absolute seeking while paused. After switching to live TV it checks that the clock advances at least four seconds during five seconds entirely in the background. The same player item must survive each round trip. Inspect `playingReturned.png` for the first picture and `picture.png` for the follow-up. The runner checks the generated colour bars on the paused return and on the live follow-up. It checks the provider counters across the whole run.
+
+The continuity check requires a nonmixable playback session and a positive Now Playing rate on both mpv transport streams and AVPlayer HLS. It checks enabled remote commands, pauses and resumes through their app handlers without retuning, then verifies the channel title after Next and Previous. The additional return to the first channel makes three transport requests. Timing runs keep their existing sequence. Verify the actual Control Center and Lock Screen on a device separately.
 
 Both iOS playback roles verify Now Playing titles, live status and cleanup. After revoking the isolated Jellyfin login, the test creates real CarPlay list items with audio and video capability inputs. It checks their declared presentation and invokes their handlers to play a starred channel, pause it and resume it without a second tune. After sign-in it checks the Continue Watching time and duration.
 

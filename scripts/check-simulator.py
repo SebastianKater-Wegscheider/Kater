@@ -220,8 +220,9 @@ def main():
                      "testRemoteEnglishSettings", "testRemoteGermanLineup", "testRemoteGuideBoundary")
     preferences = ("testGermanPreferences", "testEnglishPreferences")
     mobile_only = ("testOfflineCredits", *preferences, "testGermanLiveControls", "testCatchUp",
-                   "testConnectedTabs", *library_cases, *listening_cases)
-    synthetic = ("testOfflineCredits", "testLiveLineup", *preferences, "testConnectedTabs", "testRejectedPlayback",
+                   "testConnectedTabs", "testXtreamGuide", *library_cases, *listening_cases)
+    synthetic = ("testOfflineCredits", "testLiveLineup", *preferences, "testConnectedTabs", "testXtreamGuide",
+                 "testRejectedPlayback",
                  "testRemotePlaybackReport", *listening_cases)
     profile_check = "testProfileValidation"
     mobile_only += (profile_check,)
@@ -251,6 +252,8 @@ def main():
         parser.error("Use a fresh TV simulator with the synthetic report alone.")
     if args.only == profile_check and (args.playback or args.clone_preview):
         parser.error("Use a fresh phone or pad simulator for profile validation.")
+    if args.only == "testXtreamGuide" and (args.clone_preview or args.playback):
+        parser.error("The Xtream guide entry check needs a fresh simulator.")
     if args.only == "testOfflineCredits" and (args.playback or args.clone_preview):
         parser.error("Use a fresh phone or pad simulator for offline credits without playback.")
     if args.only == "testConnectedTabs" and (args.playback or args.clone_preview):
@@ -385,7 +388,7 @@ def main():
             time.sleep(20)
             sim("terminate", device, "cloud.kater.player")
         print("Running", args.only or "all cases", flush=True)
-        # The listening checks need their own disposable simulator and HTTP fixture.
+        # Listening needs its own fixture. Guide entry starts with an empty setup.
         if args.only == profile_check:
             selection = [f"-only-testing:{tests}/ProfileLanguageUITests/{args.only}"]
         elif args.only in listening_cases:
@@ -395,7 +398,8 @@ def main():
         elif args.only:
             selection = [f"-only-testing:{tests}/PlayerUITests/{args.only}"]
         else:
-            separate = (("AudiobookUITests", "ConnectedTabUITests", "ProfileLanguageUITests")
+            separate = (("AudiobookUITests", "ConnectedTabUITests", "ProfileLanguageUITests",
+                         "PlayerUITests/testXtreamGuide")
                         if platform == "iOS" else
                         ("PlayerUITests/testRemoteMore", "PlayerUITests/testRemoteTrackFocus"))
             selection = [f"-skip-testing:{tests}/{case}" for case in separate]

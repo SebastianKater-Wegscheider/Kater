@@ -447,6 +447,10 @@ struct SourcesView: View {
                             .font(.subheadline).foregroundStyle(.secondary)
                     } else {
                         TextField("Server URL", text: $address)
+                            #if os(iOS)
+                                .textContentType(source == .xtream ? .URL : nil)
+                                .keyboardType(source == .xtream ? .URL : .default)
+                            #endif
                             .accessibilityIdentifier("source.server")
                     }
                     if source == .jellyfin {
@@ -460,9 +464,21 @@ struct SourcesView: View {
                         }
                     }
                     TextField("Username", text: $username)
+                        #if os(iOS)
+                            .textContentType(source == .xtream ? .username : nil)
+                        #endif
                     SecureField("Password", text: $password)
+                        #if os(iOS)
+                            .textContentType(source == .xtream ? .password : nil)
+                        #endif
                         .accessibilityIdentifier("source.password")
-                    if source == .xtream { SecureField("XMLTV URL (optional)", text: $guide) }
+                    if source == .xtream {
+                        #if os(iOS)
+                            xtreamGuide
+                        #else
+                            SecureField("XMLTV URL (optional)", text: $guide)
+                        #endif
+                    }
                 }
             }
             .autocorrectionDisabled()
@@ -495,6 +511,45 @@ struct SourcesView: View {
         }
     }
 
+    private var guideAddress: String {
+        #if os(iOS)
+            if selected == .xtream { return guide.trimmingCharacters(in: .whitespacesAndNewlines) }
+        #endif
+        return guide
+    }
+
+    #if os(iOS)
+        // A second secure field can make iOS treat the guide as password confirmation.
+        private var xtreamGuide: some View {
+            NavigationLink {
+                Form {
+                    SecureField("XMLTV URL (optional)", text: $guide)
+                        .textContentType(.URL).keyboardType(.URL)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .accessibilityIdentifier("source.guide")
+                    if guideAddress.lowercased().hasPrefix("http:") {
+                        httpWarning
+                    }
+                }
+                .navigationTitle("Guide")
+                .navigationBarTitleDisplayMode(.inline)
+            } label: {
+                HStack {
+                    Text("XMLTV URL (optional)")
+                    if !guideAddress.isEmpty {
+                        Spacer()
+                        Image(systemName: "checkmark")
+                            .foregroundStyle(Color.accentColor)
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+            .accessibilityIdentifier("source.guideLink")
+            .accessibilityValue(guideAddress.isEmpty ? Text(verbatim: "") : Text("Guide address entered"))
+            .disabled(working != nil)
+        }
+    #endif
+
     @ViewBuilder private func storageOptions(_ source: Source) -> some View {
         Toggle("Remember on this device", isOn: $remember)
             .tvFormAction()
@@ -502,7 +557,7 @@ struct SourcesView: View {
             Text("Positions waiting to sync are kept only until you quit.").foregroundStyle(.secondary)
         }
         if address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("http:")
-            || guide.lowercased().hasPrefix("http:")
+            || guideAddress.lowercased().hasPrefix("http:")
         {
             httpWarning
         }
@@ -675,7 +730,7 @@ struct SourcesView: View {
                     try await library.renew(password: password, for: current)
                 } else {
                     let input = try Account(
-                        source: source, address: address, guide: guide, username: username, secret: password,
+                        source: source, address: address, guide: guideAddress, username: username, secret: password,
                         profileID: library.profile.scopeID, name: name)
                     try await library.connect(input, remember: remember, replacing: current)
                 }

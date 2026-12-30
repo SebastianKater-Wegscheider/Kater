@@ -3873,6 +3873,17 @@
         }
       }
     },
+    "Guide address entered": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Programm-Adresse eingegeben"
+          }
+        }
+      }
+    },
     "Guide URL (optional)": {
       "extractionState": "manual",
       "localizations": {

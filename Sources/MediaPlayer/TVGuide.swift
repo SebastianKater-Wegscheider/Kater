@@ -21,14 +21,13 @@
         @State private var now = Date()
         @State private var search = ""
         @State private var matches: [StationIndex.Match] = []
-        @State private var searching = false
         private struct SearchRequest: Equatable {
             let query: String
             let revision: UUID
             let count: Int
             let scope: String
-            let minute: Int
         }
+        @State private var completedSearch: SearchRequest?
         @State private var detail: Listing?
         @State private var pending: Channel?
         @State private var sample: [Channel] = []
@@ -38,6 +37,8 @@
 
         var body: some View {
             let stations = preview ? sample : selection.channels(in: library)
+            let request = SearchRequest(
+                query: query, revision: library.stations.revision, count: stations.count, scope: library.live.scope)
             let end = (preview ? sample.first?.programmes.last?.end : library.stations.end) ?? now
             GeometryReader { bounds in
                 let columns = max(2, min(8, Int((bounds.size.width - gutter - 24) / 88)))
@@ -61,7 +62,7 @@
                     } else if query.isEmpty, !useList {
                         grid(stations, window: window)
                     } else {
-                        agenda(stations, window: window)
+                        agenda(stations, window: window, request: request)
                     }
                 }
             }
@@ -109,21 +110,19 @@
                     .frame(width: 440, height: 440)
                 #endif
             }
-            .task(
-                id: SearchRequest(
-                    query: query, revision: library.stations.revision, count: stations.count, scope: library.live.scope,
-                    minute: Int(now.timeIntervalSince1970 / 60))
-            ) {
-                matches = []
-                searching = !query.isEmpty
-                guard !query.isEmpty else { return }
+            .task(id: SearchRefresh(request, at: request.query.isEmpty ? nil : now)) {
                 do {
-                    try await Task.sleep(for: .milliseconds(170))
+                    if completedSearch != request {
+                        completedSearch = nil
+                        matches = []
+                        guard !request.query.isEmpty else { return }
+                        try await Task.sleep(for: .milliseconds(170))
+                    }
                     let index = preview ? StationIndex(sample) : library.stations
-                    let found = try await index.search(query, in: stations, now: now, includeChannelSchedule: true)
+                    let found = try await index.search(request.query, in: stations, now: now, includeChannelSchedule: true)
                     try Task.checkCancellation()
                     matches = found
-                    searching = false
+                    completedSearch = request
                 } catch {}
             }
             .task {
@@ -287,9 +286,9 @@
             }
         }
 
-        private func agenda(_ stations: [Channel], window: GuideWindow) -> some View {
-            let term = query
-            let snapshot = matches
+        private func agenda(_ stations: [Channel], window: GuideWindow, request: SearchRequest) -> some View {
+            let term = request.query
+            let snapshot = completedSearch == request ? matches : []
             let results = term.isEmpty ? stations : snapshot.map(\.channel)
             return ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
@@ -323,7 +322,7 @@
                 }.padding()
             }.scrollDismissesKeyboard(.immediately)
                 .overlay {
-                    if searching {
+                    if !term.isEmpty && completedSearch != request {
                         ProgressView()
                     } else if results.isEmpty {
                         ContentUnavailableView.search(text: term)

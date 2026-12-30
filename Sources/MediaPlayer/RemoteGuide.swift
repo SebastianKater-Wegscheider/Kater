@@ -65,12 +65,13 @@
             let query: String
             let revision: UUID
             let scope: String
-            let minute: Int
         }
+        @State private var completedSearch: SearchRequest?
 
         var body: some View {
             let options = selection.channels(in: library)
-            let snapshot = matches
+            let request = SearchRequest(query: query, revision: library.stations.revision, scope: library.live.scope)
+            let snapshot = completedSearch == request ? matches : []
             let stations = query.isEmpty ? options : snapshot.map(\.channel)
             let window = GuideWindow(at: now.addingTimeInterval(Double(offset) * 7200), columns: 4)
             let later = (library.stations.end ?? now) > window.end
@@ -148,7 +149,9 @@
                         }.padding(.vertical, 24)
                     }.scrollClipDisabled()
                         .overlay {
-                            if stations.isEmpty {
+                            if !query.isEmpty && completedSearch != request {
+                                ProgressView().accessibilityLabel("Searching…")
+                            } else if stations.isEmpty {
                                 if query.isEmpty { ContentUnavailableView("No channels", systemImage: "tv") }
                                 else { ContentUnavailableView.search(text: query) }
                             }
@@ -173,17 +176,18 @@
                 }
             }
             .padding(.top, 52)
-            .task(
-                id: SearchRequest(
-                    query: query, revision: library.stations.revision, scope: library.live.scope, minute: Int(now.timeIntervalSince1970 / 60))
-            ) {
-                matches = []
-                guard !query.isEmpty else { return }
+            .task(id: SearchRefresh(request, at: request.query.isEmpty ? nil : now)) {
                 do {
-                    try await Task.sleep(for: .milliseconds(150))
-                    let result = try await library.stations.search(query, in: options, now: now)
+                    if completedSearch != request {
+                        completedSearch = nil
+                        matches = []
+                        guard !request.query.isEmpty else { return }
+                        try await Task.sleep(for: .milliseconds(150))
+                    }
+                    let found = try await library.stations.search(request.query, in: options, now: now)
                     try Task.checkCancellation()
-                    matches = result
+                    matches = found
+                    completedSearch = request
                 } catch {}
             }
             .task(id: nextChange) {

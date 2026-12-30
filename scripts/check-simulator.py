@@ -17,6 +17,7 @@ import uuid
 
 from direct_play import direct_play_fixture
 from simulators import destination, output, sim
+from xtream_fixture import xtream_fixture
 
 
 def logrun(log, *args, timeout=600, env=None):
@@ -222,7 +223,7 @@ def main():
     timed_search = ("testExpandedSearchAcrossGuideMinute", "testLiveSearchAcrossGuideMinute",
                     "testScheduleSearchAcrossGuideMinute")
     mobile_only = ("testOfflineCredits", *preferences, "testGermanLiveControls", "testCatchUp", "testLivePlaybackInfo",
-                   "testConnectedTabs", "testXtreamGuide", "testSavedConnection", *library_cases, *listening_cases, *timed_search)
+                   "testConnectedTabs", "testXtreamGuide", "testSavedConnection", "testXtreamRecovery", *library_cases, *listening_cases, *timed_search)
     synthetic = ("testOfflineCredits", "testLiveLineup", *preferences, "testConnectedTabs", "testXtreamGuide",
                  "testRejectedPlayback", "testSavedConnection", "testRemoteSavedConnection",
                  "testRemotePlaybackReport", *listening_cases, *timed_search)
@@ -272,6 +273,9 @@ def main():
         parser.error("Use a fresh iPhone or iPad with scripts/audiobookshelf-fixture.py for the listening tests.")
     if args.only in preferences and args.playback:
         parser.error("Run the preferences checks on an empty profile without playback.")
+    xtream = args.only == "testXtreamRecovery"
+    if xtream and args.playback:
+        parser.error("The Xtream setup check requires a fresh simulator without a connected source.")
     if args.clone_preview and (args.only not in synthetic or args.playback or args.accessibility):
         parser.error("--clone-preview is for the isolated lineup, listening and preferences checks only.")
     if args.accessibility and not (args.playback or args.only or args.ui):
@@ -362,7 +366,7 @@ def main():
             print("In-place build 35 upgrade retained Application Support", flush=True)
         frames = container / "Library/Caches/local-fixture-frames"
         if (args.only != "testRemoteGuideGroups" and args.only not in tv_navigation
-                and args.only not in synthetic and password.is_file()):
+                and args.only not in synthetic and not xtream and password.is_file()):
             marker = container / "Library/Caches/local-fixture-password"
             marker.parent.mkdir(parents=True, exist_ok=True)
             with marker.open("xb") as dest, password.open("rb") as source:
@@ -398,7 +402,7 @@ def main():
             time.sleep(20)
             sim("terminate", device, "cloud.kater.player")
         print("Running", args.only or "all cases", flush=True)
-        # Listening needs its own fixture. Guide entry starts with an empty setup.
+        # Listening and Xtream recovery need their own fixtures. Guide entry starts with an empty setup.
         if args.only == profile_check:
             selection = [f"-only-testing:{tests}/ProfileLanguageUITests/{args.only}"]
         elif args.only in listening_cases:
@@ -409,7 +413,7 @@ def main():
             selection = [f"-only-testing:{tests}/PlayerUITests/{args.only}"]
         else:
             separate = (("AudiobookUITests", "ConnectedTabUITests", "ProfileLanguageUITests",
-                         "PlayerUITests/testXtreamGuide")
+                         "PlayerUITests/testXtreamGuide", "PlayerUITests/testXtreamRecovery")
                         if platform == "iOS" else
                         ("PlayerUITests/testRemoteMore", "PlayerUITests/testRemoteTrackFocus"))
             selection = [f"-skip-testing:{tests}/{case}" for case in separate]
@@ -419,7 +423,9 @@ def main():
         fixture = direct_play_fixture(folder) if direct else nullcontext()
         if args.only == "testRejectedPlayback" and args.device != "tv":
             fixture = rejected_account()
-        with fixture as env:
+        with (xtream_fixture() if xtream else nullcontext()) as port, fixture as env:
+            if port:
+                env = dict(os.environ, TEST_RUNNER_KATER_IMPORT_PORT=str(port))
             logrun(folder / "test.log", "xcodebuild", "test-without-building", "-xctestrun", runfile,
                    "-destination", f"id={device}", "-resultBundlePath", result,
                    "-parallel-testing-enabled", "NO", *selection, timeout=900, env=env)

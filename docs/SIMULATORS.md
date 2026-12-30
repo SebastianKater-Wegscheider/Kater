@@ -24,6 +24,10 @@ Each command opens a dedicated Kater Preview simulator. It starts with no source
 
 The automated checks below use separate temporary devices.
 
+## Check profile validation
+
+Run `python3 scripts/check-simulator.py phone --only testProfileValidation` on a fresh simulator. The test enters an invalid name, verifies the exact guidance, corrects the name and cancels. It reopens the editor to check that the error is gone and the original profile is still active. Both app languages run with the opposite system language. The check saves no profile and needs no server.
+
 ## Check setup and Quick Connect
 
 Run `scripts/test.sh --filter ConfigurationTests` to exercise the first import with local snapshots. The tests supply a shared private matching key for the two snapshots. It lets Kater compare IPTV sources and guides without storing their URLs in the snapshot. Providing this key across devices and transporting credentials are part of the future iCloud work.

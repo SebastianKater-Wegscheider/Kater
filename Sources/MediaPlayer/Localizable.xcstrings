@@ -4137,6 +4137,17 @@
         }
       }
     },
+    "Incorrect PIN.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falsche PIN."
+          }
+        }
+      }
+    },
     "IntroDB.app": {
       "extractionState": "manual",
       "localizations": {
@@ -10187,6 +10198,17 @@
         }
       }
     },
+    "Too many attempts. Try again in a minute.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu viele Versuche. Bitte warte eine Minute."
+          }
+        }
+      }
+    },
     "Top": {
       "extractionState": "manual",
       "localizations": {
@@ -10777,6 +10799,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verwende eine registrierte öffentliche Client-ID und ihre Weiterleitungs-URI. Gib hier nie ein Client-Geheimnis oder Trakt-Passwort ein."
+          }
+        }
+      }
+    },
+    "Use a unique name and an optional PIN of four to eight digits.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwende einen eindeutigen Namen und bei Bedarf eine PIN mit vier bis acht Ziffern."
           }
         }
       }

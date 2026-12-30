@@ -46,6 +46,14 @@ Keep the same dismissal gesture, artwork position and transport order. The draft
 
 On iPad, resize while inside an album and return to it after hiding the sidebar. On Mac, use only the keyboard to reach the player, then return to the selected album. On Apple TV, compare entering the content directly with moving through the top destinations. Reject a layout that adds a detour to resume the current book or tune a favourite channel. Check the smaller secondary labels at viewing distance.
 
+### Keep direct access to audiobooks on TV
+
+| Kater · TV simulator at `5c41c21` | C · Returning to the book in K456 |
+| --- | --- |
+| ![Current book with time left, progress and an adjacent All Audiobooks action](native/tv-listening-card-1.jpg) | ![Home showing the current book above a music shelf with the book focused](previews/modes-home-tv-book.png) |
+
+The [current native row](TV-LISTENING-CARD.md#native-review) gives the cover 184 points, makes time left explicit and puts All Audiobooks one move to the right. [Back restores the previous focus](native/tv-listening-card-4.jpg). K456 resolves the overlap but draws the cover smaller, gives a time without saying what it means and omits the direct library action. Keep the native row’s legibility, time wording and shortcut in the next comparison. Let the shelf below move down to accommodate them. Verify Select to resume, Right to the library, Back to the same selection and Down to the music shelf from both controls.
+
 ## Proposed Home for a mixed household
 
 I recommend C for the next round of testing. Keep Home, Watch, Listen, Discover and Search in that order. Home answers “What can I pick up again?” Watch and Listen open the full collections. Discover is where the person goes for something new or to follow a request. Keep the existing choice of starting destination and saved Home row order. A profile with only music can still open straight into its library.

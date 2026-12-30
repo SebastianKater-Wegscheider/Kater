@@ -2,6 +2,8 @@
 
 > Apple template elements in these previews may only be used within UI mock-ups for eligible Apple platforms. Do not extract, reuse or redistribute individual elements. Keep this restriction with the previews and inform every recipient. See the [Apple Design Resources licence, section 2](https://developer.apple.com/support/downloads/terms/apple-design-resources/Apple-Design-Resources-License-20230621-English.pdf#page=2).
 
+See [Find a title and save it on this device](FIND-AND-SAVE.md) for connected-library search, private saved albums and isolated request status examples.
+
 See [Connect a music library and listen](CONNECT-MUSIC.md) for provider setup, cancellation and recovery, account removal, album selection and queue return.
 
 See the [Watch, Listen and Discover study](WATCH-LISTEN-DISCOVER.md) for a shared Home page, two Library layouts, returning to a queue and requesting a missing audiobook volume. The design review remains open.

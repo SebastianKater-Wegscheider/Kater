@@ -52,7 +52,23 @@ On iPad, resize while inside an album and return to it after hiding the sidebar.
 | --- | --- |
 | ![Current book with time left, progress and an adjacent All Audiobooks action](native/tv-listening-card-1.jpg) | ![Home showing the current book above a music shelf with the book focused](previews/modes-home-tv-book.png) |
 
-The [current native row](TV-LISTENING-CARD.md#native-review) gives the cover 184 points, makes time left explicit and puts All Audiobooks one move to the right. [Back restores the previous focus](native/tv-listening-card-4.jpg). K456 resolves the overlap but draws the cover smaller, gives a time without saying what it means and omits the direct library action. Keep the native row’s legibility, time wording and shortcut in the next comparison. Let the shelf below move down to accommodate them. Verify Select to resume, Right to the library, Back to the same selection and Down to the music shelf from both controls.
+The [current native row](TV-LISTENING-CARD.md#native-review) gives the cover 184 points, makes time left explicit and puts All Audiobooks one move to the right. [Back restores the previous focus](native/tv-listening-card-4.jpg). The earlier draft shrank the cover, showed an unexplained time and omitted the collection action. K456 now keeps a 184-point square, a prominent title and **44 min left** for an example at 18:42 with 43:38 remaining. The complete card resumes the book. Its neighbour opens the library without starting playback.
+
+| Focus on All Audiobooks | Audiobook shelf | Compact equivalent |
+| --- | --- | --- |
+| ![German TV shortcut with focus](previews/modes-home-tv-all.png) | ![TV book library with a separate resume action](previews/modes-home-tv-books.png) | ![iPhone collection reached from All](previews/modes-home-books.png) |
+
+In Present, choose Continue Listening to simulate moving focus to the TV book. Select the card and collapse the player. Open **All Audiobooks** or **Alle Hörbücher**, then Back. Focus should return to that shortcut. Choose the heading above the music shelf from either control to illustrate moving down. On iPhone the short **All** or **Alle** action sits beside Continue Listening. Check that VoiceOver announces the complete destination. Verify the TV directional transitions with a real remote.
+
+### Continue Watching in widescreen
+
+| First episode | Another episode on the same shelf |
+| --- | --- |
+| <img src="previews/modes-home.png" width="300" alt="Blue Line in a widescreen card on iPhone"> | <img src="previews/modes-home-video.png" width="300" alt="Silver Bay at the other end of the shelf"> |
+
+The original fixed-height posters cropped the landscape too tightly in wide windows. In C each episode uses a **16:9** frame. The first card measures 320 × 180 on iPhone, 416 × 234 on iPad, 336 × 189 on Mac and 672 × 378 on TV. Choose the exposed edge to move to *Silver Bay*, resume and return. The second episode stays in view. Choose the previous edge to go back to *Blue Line*. The artwork is clipped by the shelf viewport at its edges. Keep the ratio as the window changes and let portrait posters use their own proportions elsewhere.
+
+The first active-player render covered a favourite on iPad and the album captions on Mac. Compare the [iPad with playback](previews/modes-home-pad-playing.png) and [Mac with playback](previews/modes-home-mac-playing.png). These frames simulate a shorter toolbar and another vertical position. The iPad also illustrates a narrower 352 × 198 card. In the app prefer scrolling to resizing cards just because the player appeared. Test that selecting a new episode never starts audio underneath it.
 
 ## Proposed Home for a mixed household
 
@@ -117,13 +133,11 @@ Counts exclude scrolling, focus moves, loading and player setup. Watch, Listen, 
 | iPhone | K280 / K307 | Resume the episode and return. Choose the space below the music captions to simulate scrolling down. Tune North TV, return and choose Home to go back to the top. |
 | iPad | K334 / K361 | Compare [Home with a sidebar](previews/modes-home-pad.png) and the existing [iPad Home](native/ipad-entry-home.png). Open Watch, then Library. Go back to Watch and choose Home. Repeat with Listen. |
 | Mac | K388 / K415 | In the [wide window](previews/modes-home-mac.png), the episode and channel share the first row. Open Discover and Search in turn. Use Home to return each time. Check keyboard movement between the sidebar, shelf and player in both directions in a native build. |
-| Apple TV | K442 / K469 | Enter content on *Blue Line*. After tuning North TV, check [focus on the channel](previews/modes-home-tv.png). Choose the visible covers to simulate moving down. Compare [return to the book](previews/modes-home-tv-book.png) with [return to the artist](previews/modes-home-tv-focus.png). Choose Home to simulate moving back up. |
+| Apple TV | K442 / K469 | Enter content on *Blue Line*. After tuning North TV, check [focus on the channel](previews/modes-home-tv.png). Choose Recently Played to simulate moving down. Compare [return to the book](previews/modes-home-tv-book.png) with [return to the artist](previews/modes-home-tv-focus.png). Choose Home to simulate moving back up. |
 
 On all four layouts, choose the exposed artwork at either edge to simulate moving between two horizontal positions. In the native app, use horizontal scrolling on touch devices and a trackpad. Try Left and Right on the keyboard or remote, then Select and Back. Verify that focus follows the same collection, the page stays at the same vertical position and the player never hides the labels. Keep destination selection distinct from item focus.
 
-The first TV draft crowded the progress line against the book metadata. The 1920 × 1080 revision drops the redundant Home heading and separates video and music into two scroll positions. A pixel check across all 42 English and German TV Home renders measured 33 pixels from book metadata to progress and 87 from progress to the next heading. In K456, 66 clear pixels remain below the book focus ring. The artist ring in K667 starts 39 pixels below the music heading. Check viewing distance and the focus animation on hardware.
-
-In the other 114 Home exports, the clear gap between the book details and progress measured 27 pixels on iPhone, 28 on iPad and 25 on Mac. These are measurements of the drawings. Native layouts need to adapt to the actual text size.
+The first TV draft crowded progress against the book metadata. The 1920 × 1080 layout drops the redundant Home heading and separates video and music into two scroll positions. In K456, 44 clear pixels separate the heading and book card, with another 64 between the card and the next heading. The artist ring in K667 starts 39 pixels below the music heading. These are measurements of the drawings. Verify native type sizes, focus animation, viewing distance and the last row with the player visible.
 
 The links model collection choices before playback and returning to the same horizontal position. They do not model free scrolling, choosing every background cover, starting another collection while playing or retaining every vertical offset. The lower iPhone position also appears on return with an active player. Some destinations use a fixed example session. Test real streaming, switching sources, empty and restricted profiles, offline recovery and restoring focus before choosing a default.
 
@@ -149,7 +163,7 @@ Open the local `design/Watch Listen Discover.figcraft` in FigCraft 0.21.0, selec
 
 For A, B and the music-only study, the first automated FigCraft Present pass exercised 616 links across 248 frames. The revised pass exercised 688 links across 280 frames, including 48 scripted paths and individual actions. The desktop harness checked the destination after each simulated click. The audiobook path was repeated after correcting the second volume’s artwork.
 
-For the revised C, the local file includes 420 frames and 1,630 links in English and German across four layouts. Together the studies contain 700 frames and 2,318 links. In FigCraft Present, the 68 scripted paths for C visited all 420 frames in 876 simulated activations using 728 distinct links. A second Present run exercised the remaining 902 links individually. All 1,630 linked actions in C reached their intended frames. The harness verifies destinations. Scrolling, focus and time are scripted states. Native navigation, accessibility and remote behaviour remain open.
+The current **Watch Listen Discover** document contains 850 frames and 3,616 links. For C, 122 scripted FigCraft Present paths visited all 570 frames in English and German across four layouts. The 1,260 simulated activations covered 1,006 distinct links. The 1,922 additional actions are outside those paths and their separate verification is in progress. A geometry check found 192 full episode cards at 16:9 and 76 TV book cards with 184-point covers. Scrolling, focus and time are scripted states. Native navigation, accessibility and remote behaviour remain open.
 
 The first draft lost the edited queue on re-entry. The initial walkthrough also exposed a missing Library action on return to Listen. The revision keeps Library visible, carries the changed order through a book and a channel and explicitly labels the paused queue. In A, Play and the first track both open Now Playing. Shuffle, Audio, More, transport controls, background rows and Search are static references. Design the native audio route picker, Stop, album menus and shuffle behaviour in the next pass. The TV highlight illustrates a focus target. None of these frames tests real playback, remote focus or accessibility.
 

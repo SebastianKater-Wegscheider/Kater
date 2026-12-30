@@ -53,6 +53,12 @@ struct EpisodeOptions: View {
 /// A menu picker can truncate its own selected value even when there is
 /// vertical space. Build the visible value and the menu from the same choices.
 private struct PlaybackPicker<Value: Hashable>: View {
+    #if os(iOS)
+        @Environment(\.colorSchemeContrast) private var contrast
+        private var detailColor: Color {
+            .primary.opacity(contrast == .increased ? 0.88 : 0.72)
+        }
+    #endif
     let title: LocalizedStringKey
     @Binding var selection: Value
     let choices: [(Value, Text)]
@@ -82,10 +88,10 @@ private struct PlaybackPicker<Value: Hashable>: View {
                             Image(systemName: "chevron.up.chevron.down")
                                 .font(.footnote.weight(.semibold))
                                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                                .foregroundStyle(Color.secondary)
+                                .foregroundStyle(detailColor)
                                 .accessibilityHidden(true)
                         }
-                        value.foregroundStyle(Color.secondary)
+                        value.foregroundStyle(detailColor)
                     }
                     .multilineTextAlignment(.leading)
                     .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
@@ -118,7 +124,9 @@ private struct AutoplaySettings: View {
             PlaybackPicker("Still Watching?", selection: $checkIn,
                            choices: [(0, Text("Off"))] + (2...5).map { ($0, Text("After \($0) items")) })
         } header: {
-            Text("Autoplay")
+            #if !os(iOS)
+                Text("Autoplay")
+            #endif
         } footer: {
             Text("The limit includes the current movie or episode. After unattended playback, confirmation is required to continue.")
         }

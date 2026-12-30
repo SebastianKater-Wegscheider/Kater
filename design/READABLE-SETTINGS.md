@@ -14,6 +14,10 @@ On the third-generation iPhone SE simulator at the largest accessibility text si
 
 The study shows representative choices, including Cancel for tapping outside the native menu. It does not change player defaults, language codes or playback behaviour. A two-line label with a wrapping value is preferable to a middle ellipsis. Keep native menus, selection marks and accessibility actions. Name the control and expose its value separately. Keep the report and privacy headings inline beside Done. Selection and dismissal are local, with no background operation, connection requirement or destructive step. Mac and Apple TV retain their native pickers. CarPlay has no corresponding page.
 
+## Second review after the first native pass
+
+The light appearance audit reported low contrast on selected values. The first native Automatic sample was 3.44 to 1 on white. In the reviewed R11 player frame it was 5.92 to 1. Use the same adaptive detail color as the iPhone guide for the value and indicator. R03 and R21 have one Autoplay heading. The native form repeated that same heading below the navigation bar and broke it into three lines at the largest size. Keep only the navigation title on iOS. Mac and Apple TV keep their section headers. The original Present routes and menus cover both adjustments.
+
 ## Native comparison
 
 | Task | FigCraft | Simulator |

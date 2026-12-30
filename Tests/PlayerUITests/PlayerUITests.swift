@@ -1644,14 +1644,14 @@ final class PlayerUITests: XCTestCase {
                 }
                 XCTAssertTrue(element.wait(for: forTap ? \.isHittable : \.exists, toEqual: true, timeout: 5))
             }
-            func open(_ title: String, from link: String? = nil) {
+            func open(_ title: String, from link: String? = nil, capture: Bool = true) {
                 let name = link ?? title
                 let button = app.buttons[name].firstMatch
                 reveal(button)
                 button.tap()
                 XCTAssertTrue(app.navigationBars[title].firstMatch.waitForExistence(timeout: 10), title)
                 // A dotted identifier becomes a file extension and bypasses the PNG export filter.
-                record(name.contains(".") ? title : name)
+                if capture { record(name.contains(".") ? title : name) }
             }
             func back(_ title: String, to parent: String) {
                 app.navigationBars[title].buttons.firstMatch.tap()
@@ -1708,7 +1708,13 @@ final class PlayerUITests: XCTestCase {
                     choice.tap()
                     XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 5))
                     XCTAssertEqual(row.value as? String, expected)
-                    if expected == option.2 { record(title + " selection") }
+                    if expected == option.2 {
+                        record(title + " selection")
+                        back(title, to: playback)
+                        open(title, capture: false)
+                        reveal(row)
+                        XCTAssertEqual(row.value as? String, expected)
+                    }
                 }
                 back(title, to: playback)
             }

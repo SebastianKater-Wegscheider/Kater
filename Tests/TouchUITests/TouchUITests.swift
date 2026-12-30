@@ -186,8 +186,13 @@ final class TouchUITests: TouchTestCase {
         let pause = app.buttons["Pause"].firstMatch
         XCTAssertTrue(pause.waitForExistence(timeout: 45))
         capture("Player")
+        // Refreshing the presented menu on each tick made XCTest wait out
+        // a 60-second animation timeout even when the action eventually ran.
+        let clock = ContinuousClock()
+        let start = clock.now
         openMenu("touch.options")
         press("Lock Controls")
+        XCTAssertLessThan(clock.now - start, .seconds(45), "The live menu did not settle")
         press("Unlock Controls")
         openMenu("touch.options")
         press("Playback Info")

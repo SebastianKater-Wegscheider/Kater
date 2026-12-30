@@ -1622,6 +1622,96 @@ final class PlayerUITests: XCTestCase {
     #endif
 
     #if os(iOS) && targetEnvironment(simulator)
+        func testXtreamGuide() {
+            continueAfterFailure = false
+            let german = UIDevice.current.userInterfaceIdiom == .pad
+            let app = XCUIApplication()
+            app.launchArguments = [
+                "-setup.hasConnectedSource", "NO", "-AppleLanguages", german ? "(en)" : "(de)",
+                "-language.interface", german ? "de" : "en",
+            ]
+            app.launch()
+            // On a compact phone at large text sizes, both the first source
+            // and rows inside the sign-in form can start outside the viewport.
+            func reveal(_ element: XCUIElement) {
+                for _ in 0..<6 {
+                    if element.exists && element.isHittable { return }
+                    if element.exists && element.frame.midY < app.frame.midY { app.swipeDown() }
+                    else { app.swipeUp() }
+                }
+                XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            }
+            let live = app.buttons["welcome.live"].firstMatch
+            XCTAssertTrue(live.waitForExistence(timeout: 45))
+            reveal(live)
+            live.tap()
+            app.buttons["Xtream Codes"].firstMatch.tap()
+
+            let address = app.textFields["source.server"].firstMatch
+            let username = app.textFields[german ? "Benutzername" : "Username"].firstMatch
+            let password = app.secureTextFields["source.password"].firstMatch
+            let link = app.buttons["source.guideLink"].firstMatch
+            let guide = app.secureTextFields["source.guide"].firstMatch
+            let confirmation = german ? "Programm-Adresse eingegeben" : "Guide address entered"
+            func deferPasswordSaving(timeout: TimeInterval) {
+                // iOS may ask to save the fictional sign-in when the guide covers the form.
+                let prompts = UIDevice.current.userInterfaceIdiom == .pad ? app.alerts : app.sheets
+                let prompt = prompts.matching(NSPredicate(format: "label IN %@",
+                    ["Save Password?", "Passwort sichern?"])).firstMatch
+                if prompt.waitForExistence(timeout: timeout) {
+                    let later = prompt.buttons.matching(NSPredicate(format: "label IN %@",
+                        ["Not Now", "Later", "Später"])).firstMatch
+                    XCTAssertTrue(later.wait(for: \.isHittable, toEqual: true, timeout: 5))
+                    later.tap()
+                    XCTAssertTrue(prompt.waitForNonExistence(timeout: 5))
+                }
+            }
+            func enterGuide(_ text: String, expectedValue: String, afterPassword: Bool = false) {
+                reveal(link)
+                XCTAssertTrue((link.value as? String ?? "").isEmpty)
+                link.tap()
+                XCTAssertTrue(guide.waitForExistence(timeout: 10))
+                if afterPassword { deferPasswordSaving(timeout: 10) }
+                XCTAssertTrue(guide.wait(for: \.isHittable, toEqual: true, timeout: 8))
+                XCTAssertFalse(password.exists)
+                guide.tap()
+                XCTAssertFalse(app.buttons["GenerateStrongPasswordButton"].firstMatch.waitForExistence(timeout: 3))
+                guide.typeText(text + "\n")
+                record(expectedValue.isEmpty ? "Blank optional guide" : "Optional guide")
+                app.navigationBars[german ? "Programm" : "Guide"].buttons.firstMatch.tap()
+                deferPasswordSaving(timeout: 3)
+                XCTAssertTrue(link.waitForExistence(timeout: 8))
+                XCTAssertEqual(link.value as? String ?? "", expectedValue)
+            }
+
+            // Exercise both orders without sending a request to a provider.
+            let example = "https://example.invalid/guide.xml"
+            if german {
+                enterGuide(example, expectedValue: confirmation)
+            } else {
+                enterGuide(" ", expectedValue: "")
+                record("Provider guide")
+            }
+            reveal(address)
+            address.tap()
+            address.typeText("https://example.invalid")
+            reveal(username)
+            username.tap()
+            username.typeText("viewer")
+            XCTAssertEqual(app.secureTextFields.count, 1)
+            reveal(password)
+            password.tap()
+            XCTAssertFalse(app.buttons["GenerateStrongPasswordButton"].firstMatch.waitForExistence(timeout: 4))
+            password.typeText("demo\n")
+            if !german { enterGuide(example, expectedValue: confirmation, afterPassword: true) }
+            XCTAssertEqual(link.value as? String, confirmation)
+            XCTAssertEqual(username.value as? String, "viewer")
+            let connect = app.buttons[german ? "Verbinden" : "Connect"].firstMatch
+            reveal(connect)
+            XCTAssertTrue(connect.isEnabled)
+            record("Guide and existing sign-in")
+        }
+
         func testEntryScreens() throws {
             try checkEntries(german: true)
         }

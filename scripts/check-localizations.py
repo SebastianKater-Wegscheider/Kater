@@ -25,7 +25,7 @@ def required_keys():
         for line in body.splitlines():
             if line.strip().startswith("case "):
                 yield from re.findall(r'=\s*"([^"]+)"', line)
-    for name in ["Downloads", "Media", "QuickConnect", "OpenSubtitles", "Trakt"]:
+    for name in ["Downloads", "Media", "QuickConnect", "OpenSubtitles", "Trakt", "Vault"]:
         body = (CORE / f"{name}.swift").read_text().split("var errorDescription:", 1)[1].split("\n    }", 1)[0]
         yield from (key for key in re.findall(r'"([^"\n]+)"', body) if "\\(" not in key)
     for name in ["TraktSession", "SubtitleSession"]:

@@ -218,6 +218,7 @@ struct SourcesView: View {
                         connection(source)
                     }
                 } else {
+                    MusicSourceLinks { dismiss() }
                     Section("Media Libraries") {
                         providers(media: true)
                         NavigationLink {

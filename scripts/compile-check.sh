@@ -21,7 +21,7 @@ fi
 # Small playback probes compile a subset of the app. Include the model
 # dependencies once, also when the caller supplied all app sources.
 if [[ " $* " == *" Sources/MediaPlayer/Library.swift "* ]]; then
-    for dependency in Sources/MediaPlayer/{CloudSession,Listening,SystemPlayback,Languages}.swift; do
+    for dependency in Sources/MediaPlayer/{CloudSession,Listening,SystemPlayback,Languages,MusicAccounts,MusicPlayback}.swift; do
         if [[ " $* " != *" $dependency "* ]]; then set -- "$dependency" "$@"; fi
     done
 fi

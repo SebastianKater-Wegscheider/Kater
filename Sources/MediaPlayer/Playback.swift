@@ -850,6 +850,9 @@ final class Playback {
         requestedAt: ContinuousClock.Instant = .now, continuing: Bool = false,
         openAfter: ContinuousClock.Instant? = nil
     ) {
+        #if !KATER_IOS15
+            library?.music.relinquish()
+        #endif
         library?.listening.stop()
         holdForDoubleSpeed(false)
         let replaced: Film?

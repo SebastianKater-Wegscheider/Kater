@@ -7,6 +7,9 @@ enum Destination: String, CaseIterable, Identifiable {
     case library = "Library"
     case live = "Live TV"
     case search = "Search"
+    case watch = "Watch"
+    case listen = "Listen"
+    case discover = "Discover"
     #if os(tvOS)
         case watchlist = "Watchlist"
         case settings = "Settings"
@@ -24,6 +27,9 @@ enum Destination: String, CaseIterable, Identifiable {
     #endif
     var symbol: String {
         switch self {
+        case .watch: "tv"
+        case .listen: "headphones"
+        case .discover: "sparkles"
         case .home: "house"
         case .library: "books.vertical"
         case .live: "tv"
@@ -224,7 +230,7 @@ struct Root: View {
     @State private var dropped: URL?
     @AppStorage("setup.hasConnectedSource") private var hasConnectedSource = false
     private var firstSetup: Bool {
-        library.restored && !hasConnectedSource && library.accounts.isEmpty && library.issues.isEmpty && !library.hasListening
+        library.restored && !hasConnectedSource && library.accounts.isEmpty && library.issues.isEmpty && !library.hasListening && !library.hasMusic
     }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var entered = false
@@ -290,6 +296,14 @@ struct Root: View {
         .onChange(of: library.accounts.isEmpty, initial: true) { _, empty in
             if !empty { hasConnectedSource = true }
         }
+        .onChange(of: destinations, initial: true) { _, available in
+            if library.hasMusic { hasConnectedSource = true }
+            #if os(macOS)
+                if !available.contains(mac.destination) { mac.open(.home) }
+            #else
+                if !available.contains(destination) { destination = .home }
+            #endif
+        }
         .onChange(of: playback.choice != nil) { _, active in
             if !active { entered = false }
         }
@@ -307,7 +321,7 @@ struct Root: View {
         .onChange(of: library.restored && library.hasListening, initial: true) { _, enabled in
             guard enabled else { return }
             hasConnectedSource = true
-            if library.accounts.isEmpty {
+            if library.accounts.isEmpty && !library.hasMusic {
                 #if os(macOS)
                     mac.open(.library)
                 #else
@@ -479,20 +493,29 @@ struct Root: View {
         }
     #endif
 
+    private var destinations: [Destination] {
+        let legacy = Destination.allCases.filter { $0 != .watch && $0 != .listen && $0 != .discover }
+        guard library.hasMusic else { return legacy }
+        if library.accounts.isEmpty {
+            return [.home, .discover, .library, .search]
+        }
+        return [.home, .watch, .listen, .discover, .search]
+    }
+
     @ViewBuilder private var navigation: some View {
         #if os(macOS)
             @Bindable var mac = mac
             NavigationSplitView {
                 List(selection: $mac.destination) {
                     Section("Browse") {
-                        ForEach(Destination.allCases) { tab in Label(LocalizedStringKey(tab.rawValue), systemImage: tab.symbol).tag(tab) }
+                        ForEach(destinations) { tab in Label(LocalizedStringKey(tab.rawValue), systemImage: tab.symbol).tag(tab) }
                     }
-                    if !library.folders.isEmpty {
+                    if !library.folders.isEmpty && !library.hasMusic {
                         Section("Libraries", isExpanded: $librariesOpen) {
                             ForEach(library.folders) { libraryShortcut($0, symbol: "folder") }
                         }
                     }
-                    if !library.boxSets.isEmpty {
+                    if !library.boxSets.isEmpty && !library.hasMusic {
                         Section("Collections", isExpanded: $setsOpen) {
                             ForEach(library.boxSets) { libraryShortcut($0, symbol: "square.stack") }
                         }
@@ -538,13 +561,13 @@ struct Root: View {
             }
             .modifier(ListeningAccessory(audio: library.listening))
         #else
-            if library.accounts.isEmpty && library.issues.isEmpty && !library.hasListening {
+            if library.accounts.isEmpty && library.issues.isEmpty && !library.hasListening && !library.hasMusic {
                 // All tabs would otherwise present identical setup screens. Give
                 // the source choices the full area, including on compact phones.
                 Browse(destination: .home, manage: manage, renew: renew)
             } else {
                 TabView(selection: $destination) {
-                    ForEach(Destination.allCases) { tab in
+                    ForEach(destinations) { tab in
                         Tab(
                             LocalizedStringKey(tab.rawValue), systemImage: tab.symbol, value: tab,
                             role: tab.role
@@ -565,7 +588,7 @@ struct Root: View {
                 .tabViewStyle(.sidebarAdaptable)
                 #if os(iOS)
                     // Only the tab strip uses the bottom placement. Each stack keeps its real window width.
-                    .environment(\.horizontalSizeClass, .compact)
+                    .environment(\.horizontalSizeClass, library.hasMusic ? windowWidth : .compact)
                     .modifier(ListeningAccessory(audio: library.listening))
                 #elseif os(tvOS)
                     .preferredColorScheme(.dark)
@@ -583,6 +606,7 @@ struct Root: View {
 private struct PhoneFirstSetup: View {
     @Environment(Library.self) private var library
     @Environment(\.verticalSizeClass) private var height
+    @State private var addingMusic: MusicService?
     @State private var addingAudiobookshelf = false
     let manage: (Source?) -> Void
 
@@ -629,6 +653,14 @@ private struct PhoneFirstSetup: View {
                 }
             }
         }
+        .sheet(item: $addingMusic) { service in
+            NavigationStack {
+                MusicEditor(service: service, account: nil) { addingMusic = nil }
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { addingMusic = nil } }
+                    }
+            }
+        }
         .sheet(isPresented: $addingAudiobookshelf) {
             NavigationStack {
                 ListeningConnection(audio: library.listening, standalone: true) {
@@ -650,6 +682,15 @@ private struct PhoneFirstSetup: View {
                 row("Media Server", detail: "Jellyfin, Emby, Plex and more", symbol: "server.rack")
             }
             .accessibilityIdentifier("welcome.media")
+            Divider().padding(.leading, 56)
+            Menu {
+                ForEach(MusicService.allCases) { service in
+                    Button { addingMusic = service } label: { Text(verbatim: service.title) }
+                }
+            } label: {
+                row("Music", detail: "DroppedNeedle or Navidrome", symbol: "music.note")
+            }
+            .accessibilityIdentifier("welcome.music")
             Divider().padding(.leading, 56)
             Menu {
                 Button("M3U playlist") { manage(.playlist) }
@@ -731,7 +772,7 @@ private struct FirstSetup: View {
             ScrollView {
                 VStack(spacing: 0) {
                     Spacer(minLength: 32)
-                    Text("One library for your films, series and live TV.\nStart watching on the go and pick up where you left off at home.")
+                    Text("One library for films, series, live TV, music and audiobooks.")
                         .font(.body)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -759,6 +800,7 @@ private struct FirstSetup: View {
                         Button("Connect Plex") { manage(.plex) }
                             .accessibilityIdentifier("welcome.Plex")
                         ListeningSourceButton()
+                        MusicSourceButton()
                         Menu {
                             Button("M3U playlist") { manage(.playlist) }
                             Button("Xtream Codes") { manage(.xtream) }
@@ -815,7 +857,7 @@ private struct FirstSetup: View {
                     }
                 }
             }
-            .onChange(of: playback.choice != nil) { _, active in
+        .onChange(of: playback.choice != nil) { _, active in
                 if !active { mac.dock() }
             }
             .onChange(of: playback.choice?.title, initial: true) { _, title in

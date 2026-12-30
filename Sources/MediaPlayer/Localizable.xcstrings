@@ -5798,6 +5798,17 @@
         }
       }
     },
+    "No sources connected": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Quellen verbunden"
+          }
+        }
+      }
+    },
     "No subtitles found in this language. Try a different title or language.": {
       "extractionState": "manual",
       "localizations": {

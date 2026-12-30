@@ -230,6 +230,9 @@ def main():
     synthetic = ("testOfflineCredits", "testLiveLineup", *preferences, "testConnectedTabs", "testXtreamGuide",
                  "testRejectedPlayback", "testSavedConnection", "testRemoteSavedConnection",
                  "testRemotePlaybackReport", *listening_cases, *timed_search, *setup_cases)
+    empty_case = "testEmptyLibrary"
+    mobile_only += (empty_case,)
+    synthetic += (empty_case,)
     profile_check = "testProfileValidation"
     mobile_only += (profile_check,)
     synthetic += (profile_check,)
@@ -279,6 +282,8 @@ def main():
     xtream = args.only == "testXtreamRecovery"
     if xtream and args.playback:
         parser.error("The Xtream setup check requires a fresh simulator without a connected source.")
+    if args.only == empty_case and (args.playback or args.clone_preview):
+        parser.error("Use a fresh phone or pad simulator for the empty library.")
     if args.only in setup_cases and (args.playback or args.clone_preview):
         parser.error("First source checks need a fresh simulator without playback.")
     if args.clone_preview and (args.only not in synthetic or args.playback or args.accessibility):
@@ -408,7 +413,9 @@ def main():
             sim("terminate", device, "cloud.kater.player")
         print("Running", args.only or "all cases", flush=True)
         # Listening and Xtream recovery need their own fixtures. Guide entry starts with an empty setup.
-        if args.only in setup_cases:
+        if args.only == empty_case:
+            selection = [f"-only-testing:{tests}/EmptyLibraryUITests/{args.only}"]
+        elif args.only in setup_cases:
             selection = [f"-only-testing:{tests}/FirstSourceUITests/{args.only}"]
         elif args.only == profile_check:
             selection = [f"-only-testing:{tests}/ProfileLanguageUITests/{args.only}"]
@@ -419,7 +426,8 @@ def main():
         elif args.only:
             selection = [f"-only-testing:{tests}/PlayerUITests/{args.only}"]
         else:
-            separate = (("AudiobookUITests", "ConnectedTabUITests", "ProfileLanguageUITests", "FirstSourceUITests",
+            separate = (("AudiobookUITests", "ConnectedTabUITests", "ProfileLanguageUITests",
+                         "FirstSourceUITests", "EmptyLibraryUITests",
                          "PlayerUITests/testXtreamGuide", "PlayerUITests/testXtreamRecovery")
                         if platform == "iOS" else
                         ("PlayerUITests/testRemoteMore", "PlayerUITests/testRemoteTrackFocus"))

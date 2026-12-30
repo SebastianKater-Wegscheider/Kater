@@ -1069,6 +1069,11 @@ final class PlayerUITests: XCTestCase {
                         // Wait for the opening transition to finish and give the system
                         // player focus before pausing with Select.
                         XCTAssertTrue(tracks.waitForNonExistence(timeout: 12))
+                        // Close can hold the initial focus. Check that the entire
+                        // transport has gone away before sending Select to AVKit.
+                        let close = app.buttons["playback.close"].firstMatch
+                        XCTAssertTrue(close.waitForNonExistence(timeout: 3))
+                        record("Before system Select \(language)")
                         remote.press(.select)
                         record("System Select \(language)")
                     } else {

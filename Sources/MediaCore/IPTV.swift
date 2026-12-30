@@ -8,7 +8,12 @@ public struct IPTV: Sendable {
     // A provider can return the entire lineup in a single M3U or JSON body.
     private static let lineupLimit = 96 * 1024 * 1024
 
-    public func load() async throws -> Shelf {
+    public enum XtreamStep: Sendable, Equatable {
+        case signingIn, groups, channels
+        case guide(channels: Int), preparing(channels: Int)
+    }
+
+    public func load(onXtreamStep: @Sendable (XtreamStep) async -> Void = { _ in }) async throws -> Shelf {
         var shelf = Shelf()
         var guide = account.guide
         switch account.source {
@@ -19,7 +24,7 @@ public struct IPTV: Sendable {
             if guide == nil { shelf.playlistGuide = playlist.guide }
             guide = guide ?? playlist.guide
         case .xtream:
-            let result = try await xtream()
+            let result = try await xtream(onStep: onXtreamStep)
             shelf.channels = result
             if guide == nil { guide = try endpoint("xmltv.php") }
         case .jellyfin, .emby, .plex: throw PlaybackIssue.invalidData
@@ -28,6 +33,10 @@ public struct IPTV: Sendable {
         shelf.channels = shelf.channels.filter { seen.insert($0.id).inserted }
         guard !shelf.channels.isEmpty else { throw PlaybackIssue.invalidData }
         if let guide {
+            if account.source == .xtream {
+                try Task.checkCancellation()
+                await onXtreamStep(.guide(channels: shelf.channels.count))
+            }
             do {
                 let schedule = try await schedule(guide, channels: shelf.channels)
                 if schedule.programmes.isEmpty {
@@ -43,6 +52,10 @@ public struct IPTV: Sendable {
                 try Task.checkCancellation()
                 shelf.recordGuideFailure(now: .now)
             }
+        }
+        if account.source == .xtream {
+            try Task.checkCancellation()
+            await onXtreamStep(.preparing(channels: shelf.channels.count))
         }
         return shelf
     }
@@ -273,10 +286,13 @@ public struct IPTV: Sendable {
         return formats.contains("m3u8") ? "m3u8" : "ts"
     }
 
-    private func xtream() async throws -> [Channel] {
+    private func xtream(onStep: @Sendable (XtreamStep) async -> Void) async throws -> [Channel] {
+        try Task.checkCancellation()
+        await onStep(.signingIn)
         let user = try await info()
         let formats = user["allowed_output_formats"] as? [String] ?? []
         let ext = Self.streamExtension(formats: formats, limit: Int("\(user["max_connections"] ?? 0)"))
+        await onStep(.groups)
         var names: [String: String] = [:]
         if let data = try? await api("get_live_categories"),
             let groups = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
@@ -285,6 +301,8 @@ public struct IPTV: Sendable {
                 names["\(group["category_id"] ?? "")"] = group["category_name"] as? String
             }
         }
+        try Task.checkCancellation()
+        await onStep(.channels)
         let data = try await api("get_live_streams")
         guard let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
             throw PlaybackIssue.invalidData

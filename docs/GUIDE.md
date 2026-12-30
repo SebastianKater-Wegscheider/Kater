@@ -169,7 +169,7 @@ Open **More (…) → Playback Settings** in the player, **Sources → Playback*
 
 The regular episode order crosses seasons and ends after the final regular episode. Playing specials separately stays within specials.
 
-On Apple TV, press **Select** on **Skip Recap** or **Skip Intro** to jump to the end of that section. **Next Episode** appears when the final credits start, even with autoplay off. A queued item takes priority. If a scene follows the credits, **Skip Credits** takes you to that scene. Without a credits marker, open the controls during the last 30 seconds to see the manual action.
+On Apple TV, press **Select** on **Skip Recap** or **Skip Intro** to jump to the end of that section. **Next Episode** appears when the final credits start, even with autoplay off. A queued item takes priority. With no successor, **Skip Credits** lets you finish the episode. If a scene follows the credits, **Skip Credits** takes you to that scene. Without a credits marker, open the controls during the last 30 seconds to see the manual action.
 
 Press **Back** to dismiss the prompt and keep watching. During final credits this also cancels autoplay for this transition. Open the controls to bring the action back. If the next episode fails to load, choose **Try Again** or **Back** to return to the previous position.
 
@@ -177,7 +177,7 @@ Press **Back** to dismiss the prompt and keep watching. During final credits thi
 
 Each has its own **Off**, **Manual** and **Automatic** setting. Manual is the default. An existing automatic intro preference carries over. Manual skip buttons stay available when the other controls fade. Automatic skipping runs once per marker and allows a rewind without another jump.
 
-Kater uses [Jellyfin media segments](https://jellyfin.org/docs/general/server/metadata/media-segments/) first. [Intro Skipper](https://github.com/intro-skipper/intro-skipper/wiki/Installation) analyzes your files on the server. [TheIntroDB](https://github.com/TheIntroDB/jellyfin-plugin) looks up community timings. Run Jellyfin’s media segment scan after analysis and try Manual first to check the timing against your edition. If intro markers are missing, a chapter named **Intro** or **Opening Credits** can supply the start time and the following chapter supplies the end. Without a reliable end time, playback continues normally.
+Kater uses [Jellyfin media segments](https://jellyfin.org/docs/general/server/metadata/media-segments/) first. [Intro Skipper](https://github.com/intro-skipper/intro-skipper/wiki/Installation) analyzes your files on the server. [TheIntroDB](https://github.com/TheIntroDB/jellyfin-plugin) looks up community timings. Run Jellyfin’s media segment scan after analysis and try Manual first to check the timing against your edition. If intro markers are missing, a chapter named **Intro**, **Opening Credits** or **Vorspann** can supply the start time and the following chapter supplies the end. A final chapter named **Abspann** or **Outro** can also identify the credits. On Apple TV, Kater checks the connected Jellyfin server for missing [Intro Skipper timestamps](https://github.com/intro-skipper/intro-skipper/blob/10.11/IntroSkipper/Controllers/SkipIntroController.cs) before optional community lookups. Without a reliable end time, playback continues normally.
 
 | Skip Credits | Countdown with autoplay enabled |
 | --- | --- |

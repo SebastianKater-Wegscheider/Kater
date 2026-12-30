@@ -5,6 +5,16 @@ import SwiftUI
     import UserNotifications
 #endif
 
+@MainActor
+final class XtreamLoad: ObservableObject {
+    let started = Date()
+    @Published var step = IPTV.XtreamStep.signingIn
+
+    func update(_ step: IPTV.XtreamStep) {
+        self.step = step
+    }
+}
+
 #if !KATER_IOS15
 @Observable
 #endif
@@ -129,6 +139,7 @@ final class Library {
         actionError = nil
         failures = [:]
         busy = []
+        xtreamLoads = [:]
         saving = []
         resolvingIDs = []
         updatingHome = []
@@ -340,7 +351,7 @@ final class Library {
     #endif
     private(set) var fileLibraries = [FileLibrary]()
     private var fileWrites: Task<Void, Never>?
-    private var fileRevision = UUID()
+    private(set) var fileRevision = UUID()
 
     func tmdbToken() async throws -> String? { try await vault.tmdbToken() }
     func rememberTMDB(_ token: String?) async throws { try await vault.saveTMDBToken(token) }
@@ -409,6 +420,13 @@ final class Library {
     @Published
     #endif
     private(set) var busy = Set<UUID>()
+    private var xtreamLoads: [UUID: XtreamLoad] = [:]
+    var initialXtreamLoad: XtreamLoad? {
+        for account in list(.xtream) {
+            if let request = revision[account.id], let progress = xtreamLoads[request] { return progress }
+        }
+        return nil
+    }
     private(set) var journals: [UUID: ProgressJournal] = [:]
     private var images: [UUID: ArtworkStore] = [:]
     private var temporary = Set<UUID>()
@@ -561,8 +579,6 @@ final class Library {
         guard next != live else { return }
         let rebuild = next.original != live.original || next.organisation != live.organisation
         live = next
-        let saved = Set(connections.values.filter { !$0.source.isMediaServer && !isTemporary($0.id) }.map(\.id))
-        let snapshot = saved.isEmpty ? LivePreferences() : next.restricted(to: saved)
         if rebuild {
             refreshLineup?.cancel()
             refreshLineup = Task { [profileID = profile.id] in
@@ -570,6 +586,12 @@ final class Library {
                 if profile.id == profileID, !switching { await reindex(.playlist) }
             }
         }
+        persistLivePreferences()
+    }
+
+    private func persistLivePreferences() {
+        let saved = Set(connections.values.filter { !$0.source.isMediaServer && !isTemporary($0.id) }.map(\.id))
+        let snapshot = saved.isEmpty ? LivePreferences() : live.restricted(to: saved)
         guard snapshot != persistedLive else { return }
         persistedLive = snapshot
         let previous = liveWrite
@@ -685,6 +707,36 @@ final class Library {
         return ids.filter { seen.insert($0).inserted }.compactMap { lookup[$0] }.filter { !isDismissed($0) }
     }
 
+    #if DEBUG && targetEnvironment(simulator)
+        func installRejectedPlayback(_ playback: Playback, scenario: String) async throws {
+            let source = Source(rawValue: scenario) ?? .jellyfin
+            let other = try Account(source: source, address: "https://first.invalid", username: "Alex", name: "Cliffs")
+            let port = ProcessInfo.processInfo.environment["KATER_RENEW_PORT"].flatMap(UInt16.init)
+            let address = port.map { "http://127.0.0.1:\($0)" } ?? "https://second.invalid"
+            let account = try Account(source: source, address: address, username: "Robin", name: "Valley")
+            for item in [other, account] where item != account || scenario != "Removed" {
+                connections[item.id] = item
+                libraries[item.id] = Shelf()
+                temporary.insert(item.id)
+            }
+            restored = true
+            // Present the rejected choice from the browsing scene. At launch
+            // the tvOS focus engine is still assigning focus to the sidebar.
+            #if os(tvOS)
+                try await Task.sleep(for: .seconds(2))
+            #endif
+            if scenario == "File" || scenario == "Network" {
+                playback.rejectFixture(.file(.deniedPreview(network: scenario == "Network")))
+            } else {
+                let film = try JSONDecoder().decode(Film.self, from: JSONSerialization.data(withJSONObject: [
+                    "id": account.mediaID("1"), "itemID": "1", "title": "Hill", "overview": "", "position": 42, "duration": 600,
+                ]))
+                requestLogin(for: account)
+                playback.rejectFixture(.film(film, account))
+            }
+        }
+    #endif
+
     func restore() async {
         guard !restored, !restoring else { return }
         restoring = true
@@ -694,7 +746,8 @@ final class Library {
                 let input = try? Account(source: .playlist, address: "https://example.invalid/fixture.m3u") {
                 temporary.insert(input.id)
                 connections[input.id] = input
-                let sample = await Task.detached { GuidePreview.largeLineup(input) }.value
+                let boundary = ProcessInfo.processInfo.arguments.contains("--guide-boundary") ? Date.now.addingTimeInterval(38) : nil
+                let sample = await Task.detached { GuidePreview.largeLineup(input, changeAt: boundary) }.value
                 libraries[input.id] = sample
                 await reindex(.playlist)
                 if let group = stations.visibleGroups.first {
@@ -720,7 +773,9 @@ final class Library {
                 }
                 if !ProcessInfo.processInfo.arguments.contains("--jellyfin-only") {
                     do {
-                        let input = try Account(source: .playlist, address: "http://127.0.0.1:18791/channels.m3u")
+                        let playlist = ProcessInfo.processInfo.arguments.contains("--catch-up-fixture")
+                            ? "catch-up.m3u" : "channels.m3u"
+                        let input = try Account(source: .playlist, address: "http://127.0.0.1:18791/\(playlist)")
                         try await connect(input, remember: false)
                     } catch { initialErrors[.playlist] = error as? PlaybackIssue ?? .invalidData }
                 }
@@ -1091,8 +1146,9 @@ final class Library {
         try await connect(input, remember: !temporary.contains(old.id), renewing: old)
     }
 
-    func connect(_ input: Account, remember: Bool, renewing old: Account? = nil, replacing previous: Account? = nil) async throws {
-        try await connect(remember: remember, replacing: old ?? previous, requireSame: old != nil) {
+    func connect(_ input: Account, remember: Bool, renewing old: Account? = nil, replacing previous: Account? = nil,
+        xtreamLoad: XtreamLoad? = nil) async throws {
+        try await connect(remember: remember, replacing: old ?? previous, requireSame: old != nil, xtreamLoad: xtreamLoad) {
             input.source.isMediaServer ? try await Jellyfin(input).login() : input
         }
     }
@@ -1126,7 +1182,8 @@ final class Library {
     }
 
     private func connect(
-        remember: Bool, replacing old: Account?, requireSame: Bool, authenticate: () async throws -> Account
+        remember: Bool, replacing old: Account?, requireSame: Bool,
+        xtreamLoad: XtreamLoad? = nil, authenticate: () async throws -> Account
     ) async throws {
         guard !switching, !selectingProfile else { throw PlaybackIssue.busy }
         let request = UUID()
@@ -1137,15 +1194,18 @@ final class Library {
         revision[slot] = request
         busy.insert(slot)
         defer { if revision[slot] == request { busy.remove(slot); revision[slot] = nil } }
-        let account = try await authenticate()
+        let input = try await authenticate()
+        let account = try input.retainingLiveIdentity(of: old)
         let id = account.id
         let source = account.source
         do {
             try Task.checkCancellation()
-            guard account.profileID == profile.scopeID, connections[id] == nil || old?.id == id else { throw PlaybackIssue.rejected }
+            guard account.profileID == profile.scopeID, connections[input.id] == nil || old?.id == input.id else {
+                throw PlaybackIssue.rejected
+            }
             let same = old?.canRenew(with: account) == true
             guard !requireSame || same, old == nil || source == old?.source else { throw PlaybackIssue.rejected }
-            var shelf = try await load(account)
+            var shelf = try await load(account, xtreamLoad: xtreamLoad)
             try Task.checkCancellation()
             guard revision[slot] == request, connections[slot] == old else { throw CancellationError() }
             if same, let previous = libraries[slot] { shelf.inheritChoices(from: previous, account: account) }
@@ -1171,7 +1231,11 @@ final class Library {
             jellyfinUpdates.removeValue(forKey: id)?.stop()
             connections[id] = account
             libraries[id] = shelf
-            if !source.isMediaServer, let old, old.id != id { pruneLive() }
+            if !source.isMediaServer, let old {
+                // Remembering the same account can change without altering any live setting.
+                if old.id == id { persistLivePreferences() }
+                else { pruneLive() }
+            }
             initialErrors[source] = nil
             failures[id] = nil
             await reindex(source)
@@ -1188,7 +1252,10 @@ final class Library {
         }
     }
 
-    private func load(_ account: Account) async throws -> Shelf {
+    private func load(_ account: Account, xtreamLoad: XtreamLoad?) async throws -> Shelf {
+        if let xtreamLoad, account.source == .xtream {
+            return try await IPTV(account).load { step in await xtreamLoad.update(step) }
+        }
         if account.source == .plex { return try await PlexServer(account).library() }
         let provider: any CatalogueProvider = account.source.isMediaServer
             ? Jellyfin(account, metadataLanguage: presentation.language) : IPTV(account)
@@ -1264,7 +1331,10 @@ final class Library {
         let request = UUID()
         revision[id] = request
         busy.insert(id)
-        defer { if revision[id] == request { busy.remove(id) } }
+        defer {
+            if source == .xtream { xtreamLoads[request] = nil }
+            if revision[id] == request { busy.remove(id) }
+        }
         do {
             if source.isMediaServer {
                 try await journals[id]?.retryPending()
@@ -1324,7 +1394,12 @@ final class Library {
                 }
                 shelf = current
             } else {
-                shelf = try await CatalogueReads.refresh(account, whileCurrent: canRetry) { try await load(account) }
+                // Keep cached stations usable during normal background refreshes.
+                let progress = source == .xtream && libraries[id]?.channels.isEmpty != false ? XtreamLoad() : nil
+                if let progress { xtreamLoads[request] = progress }
+                shelf = try await CatalogueReads.refresh(account, whileCurrent: canRetry) {
+                    try await load(account, xtreamLoad: progress)
+                }
                 if source == .plex, revision[id] == request, let old = libraries[id] {
                     shelf.keepPlexProgress(from: old, protecting: journals[id]?.protectedItems ?? [])
                 }
@@ -1663,10 +1738,10 @@ extension Library {
 }
 
 extension Library {
-    func applyCloudFiles(_ plan: CloudPlan, snapshot: CloudSnapshot) async throws {
+    func applyCloudFiles(_ plan: CloudPlan, snapshot: CloudSnapshot, revision: UUID) async throws {
         guard !snapshot.folders.isEmpty else { return }
+        guard fileRevision == revision else { throw CloudFailure.changed }
         let owner = profile.id
-        let revision = fileRevision
         var next = fileLibraries
         var changed = false
         for index in next.indices {

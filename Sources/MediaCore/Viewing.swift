@@ -28,7 +28,7 @@ public enum TVEpisodeAction: Equatable, Sendable {
         guard duration.isFinite, position >= 0, position < duration else { return nil }
         if let marker, marker.contains(position, duration: duration) {
             if marker.isFinalCredits(duration: duration) {
-                return hasNext ? .next(marker) : nil
+                return hasNext ? .next(marker) : .skip(marker)
             }
             if marker.kind == "Outro", marker.end >= duration { return nil }
             return .skip(marker)

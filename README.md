@@ -2,11 +2,11 @@
 
 **Kater is a free, open-source media client for Jellyfin, Audiobookshelf, live TV and your own files.**
 
-**[Download Kater on the App Store](https://apps.apple.com/app/id6850197414)** for iPhone and iPad. Requires iOS 26 or iPadOS 26 or later.
+**[Download Kater on the App Store](https://apps.apple.com/app/id6850197414)** for iPhone, iPad and Apple TV. Requires iOS 26, iPadOS 26 or tvOS 26 or later.
 
 Resume a Jellyfin episode, listen to an audiobook or check what’s on live TV. Kater connects directly to your sources, with no ads, in-app analytics or Kater account.
 
-For Mac and Apple TV, [build Kater from source](#building-and-testing). The screenshots below include these development builds.
+[Build the native Mac app from source](#building-and-testing). Some screenshots below show development builds.
 
 Connect your own files or a lawful source that permits third-party players. Kater supplies no movies, playable TV channels, subscriptions or credentials. The guide preview uses fictional listings.
 

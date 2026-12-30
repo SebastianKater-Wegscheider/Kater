@@ -469,7 +469,7 @@ struct FilesBrowser: View {
 
 #if !os(tvOS)
 struct DownloadsView: View {
-    @State private var selectedBook: String?
+    @State private var selectedBook: UUID?
     @Environment(Library.self) private var library
 
     var body: some View {
@@ -512,11 +512,7 @@ struct DownloadsView: View {
         }
         .navigationTitle("Downloads")
         .navigationDestination(item: $selectedBook) { id in
-            if let book = audio.books.first(where: { $0.id == id }) {
-                BookDetail(audio: audio, book: book)
-            } else {
-                ContentUnavailableView("Title unavailable", systemImage: "headphones")
-            }
+            SavedBookDetail(audio: audio, id: id)
         }
         .task { await library.checkDownloads() }
     }
@@ -524,8 +520,7 @@ struct DownloadsView: View {
     private func recordings(_ copies: [BookDownload]) -> some View {
         let audio = library.listening
         return ForEach(copies) { copy in
-            let book = audio.books.first { $0.id == copy.book.id } ?? copy.book
-            BookDownloadControls(audio: audio, book: book, showBook: { selectedBook = book.id })
+            BookDownloadControls(audio: audio, book: audio.savedBook(copy), showBook: { selectedBook = copy.id })
                 .padding(.vertical, 6)
         }
     }

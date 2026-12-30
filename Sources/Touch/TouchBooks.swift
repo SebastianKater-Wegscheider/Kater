@@ -68,10 +68,11 @@ struct TouchSeriesLink: View {
 
 struct TouchBookLink: View {
     let book: Audiobook
+    var downloadID: UUID?
 
     var body: some View {
         NavigationLink {
-            TouchBookDetail(book: book)
+            TouchBookDetail(book: book, downloadID: downloadID)
         } label: {
             HStack(spacing: 12) {
                 TouchCover(book: book)
@@ -94,7 +95,8 @@ private struct TouchCover: View {
             else { Image(systemName: "headphones") }
         }
         .frame(width: 56, height: 56).cornerRadius(7).accessibilityHidden(true)
-        .task(id: book.id) {
+        .task(id: book.recording) {
+            cover = nil
             let image = await audio.cover(book)
             if !Task.isCancelled { cover = image }
         }
@@ -103,26 +105,58 @@ private struct TouchCover: View {
 
 private struct TouchBookDetail: View {
     @EnvironmentObject private var audio: Listening
+    @Environment(\.dismiss) private var dismiss
     let book: Audiobook
+    var downloadID: UUID?
+
+    var body: some View {
+        if let downloadID {
+            let copy = audio.downloads[book.id]
+            Group {
+                if let copy, copy.id == downloadID, audio.catalogueIssue != .rejected,
+                   audio.books.contains(where: { $0.id == book.id }) {
+                    TouchRecording(book: audio.savedBook(copy), saved: true)
+                } else {
+                    Text("Unavailable on this device")
+                }
+            }
+            .onChange(of: copy?.id) { if $0 != downloadID { dismiss() } }
+        } else if let current = audio.books.first(where: { $0.id == book.id }) {
+            TouchRecording(book: current, saved: false).id(current.recording)
+        } else {
+            Text("Unavailable on this device")
+        }
+    }
+}
+
+private struct TouchRecording: View {
+    @EnvironmentObject private var audio: Listening
+    let book: Audiobook
+    let saved: Bool
     @State private var chapters: [ListeningSession.Chapter]?
     @State private var chapterIssue: String?
 
     var body: some View {
+        let separate = saved && !audio.listed(book)
+        let playable = !separate || audio.copy(for: book)?.finished == true
         List {
             Section {
                 HStack {
                     TouchCover(book: book)
                     TouchRow(title: book.title, detail: book.author ?? "")
                 }
-                Button { audio.start(book) } label: {
-                    Label((book.progress?.resume ?? 0) > 0 ? "Resume" : "Play", systemImage: "play.fill")
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .modifier(TouchPlaybackLabel())
-                }.buttonStyle(.borderedProminent)
+                if playable {
+                    Button { audio.start(book) } label: {
+                        Label((book.progress?.resume ?? 0) > 0 ? "Resume" : "Play", systemImage: "play.fill")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .modifier(TouchPlaybackLabel())
+                    }.buttonStyle(.borderedProminent)
+                }
                 TouchBookDownload(book: book).id(audio.downloads[book.id]?.id)
             }
             Section("Chapters") {
-                if let chapters {
+                if !playable { Text("This download is incomplete.") }
+                else if let chapters {
                     ForEach(chapters) { chapter in
                         Button { audio.start(book, at: chapter) } label: {
                             TouchRow(title: chapter.title ?? touchTime(chapter.start), detail: touchTime(chapter.start))
@@ -132,8 +166,9 @@ private struct TouchBookDetail: View {
                 else { ProgressView() }
             }
         }
-        .navigationTitle("Audiobooks")
-        .task(id: book.id) {
+        .navigationTitle(separate ? "Saved Edition" : "Audiobooks")
+        .task(id: book.recording) {
+            guard playable else { return }
             do { chapters = try await audio.chapters(for: book) }
             catch { chapterIssue = touchMessage(error) }
         }
@@ -158,7 +193,13 @@ private struct TouchBookDownload: View {
     var body: some View {
         let copy = audio.downloads[book.id]
         let active = audio.transfers[book.id] != nil
-        if let copy {
+        if let copy, !copy.matches(book) {
+            NavigationLink("View Saved Edition") {
+                TouchBookDetail(book: audio.savedBook(copy), downloadID: copy.id)
+            }
+            Text("To download this edition, first remove the saved one.")
+                .font(.subheadline).foregroundStyle(.secondary)
+        } else if let copy {
             if audio.catalogueIssue == .rejected {
                 Text("Unavailable on this device")
             } else if copy.finished {
@@ -179,18 +220,22 @@ private struct TouchBookDownload: View {
                 }
                 if active {
                     Button("Pause Download") { audio.pauseDownload(book.id) }
-                } else {
+                } else if audio.listed(book) {
                     Button("Resume Download") { audio.download(copy) }
                 }
             }
             Button("Remove Download", role: .destructive) { removing = true }
-                .disabled(audio.current?.id == book.id)
+                .disabled(audio.current?.recording.matches(book.recording) == true)
                 .confirmationDialog("Remove this download from the device?", isPresented: $removing,
                                     titleVisibility: .visible) {
-                    Button("Remove Download", role: .destructive) { Task { await audio.removeDownload(book.id) } }
+                    Button("Remove Download", role: .destructive) { Task { await audio.removeDownload(copy) } }
                     Button("Cancel", role: .cancel) {}
                 } message: {
-                    Text("The audiobook stays on the server. Your listening position is kept.")
+                    if audio.listed(copy.savedBook) {
+                        Text("The audiobook stays on the server. Your listening position is kept.")
+                    } else {
+                        Text("You may not be able to download this edition again. Your listening position is kept.")
+                    }
                 }
         } else if active {
             ProgressView("Preparing download…")
@@ -228,7 +273,7 @@ private struct TouchBookDownload: View {
                     } catch { if !Task.isCancelled { unavailable = true } }
                 }
         }
-        if let message = audio.downloadIssues[book.id] { Text(verbatim: locale.label(message)) }
+        if let message = audio.downloadIssues[book.id], copy?.matches(book) != false { Text(verbatim: locale.label(message)) }
     }
 }
 

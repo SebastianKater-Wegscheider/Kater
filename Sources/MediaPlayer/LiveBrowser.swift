@@ -14,6 +14,8 @@ struct LiveBrowser: View {
     let now: Date
     #if os(tvOS)
         @Environment(TVGuideRoute.self) private var route
+        @FocusState private var guideFocused: Bool
+        @State private var openedGuide = false
         private var guide: Bool { route.selection != nil }
     #else
         @State private var guide = false
@@ -40,7 +42,6 @@ struct LiveBrowser: View {
         let revision: UUID
         let stars: Set<String>?
         let recent: [String]?
-        let minute: Int
     }
 
     private var scope: String { library.live.scope }
@@ -49,8 +50,7 @@ struct LiveBrowser: View {
         let key = term.isEmpty || !everywhere ? scope : ""
         return Lookup(term: term, scope: key, revision: library.stations.revision,
             stars: key == LivePreferences.favourites || !term.isEmpty ? library.favouriteIDs : nil,
-            recent: key == LivePreferences.recent ? library.live.recentIDs : nil,
-            minute: term.isEmpty ? 0 : Int(now.timeIntervalSince1970 / 60))
+            recent: key == LivePreferences.recent ? library.live.recentIDs : nil)
     }
 
     private var title: String {
@@ -225,6 +225,7 @@ struct LiveBrowser: View {
                     Button {
                         if !guide { remember() }
                         #if os(tvOS)
+                            openedGuide = true
                             route.group = title
                             route.selection = selection
                         #else
@@ -239,6 +240,9 @@ struct LiveBrowser: View {
                             .frame(minHeight: 32)
                     }.buttonStyle(.glass)
                         .accessibilityIdentifier(guide ? "guide.close" : "guide.open")
+                        #if os(tvOS)
+                            .focused($guideFocused)
+                        #endif
                 }.layoutPriority(1)
             }
             #if os(iOS)
@@ -307,8 +311,11 @@ struct LiveBrowser: View {
                     }
                 }.scrollTargetLayout()
             }
-            .scrollPosition(id: $top, anchor: .top)
-            .onScrollPhaseChange { _, phase in if phase == .idle { remember() } }
+            // Results can share station IDs with the underlying group. Keep
+            // their scroll offset separate while preserving it across updates.
+            .scrollPosition(id: request.term.isEmpty ? $top : .constant(nil), anchor: .top)
+            .onScrollPhaseChange { _, phase in if request.term.isEmpty && phase == .idle { remember() } }
+            .id(request.term.isEmpty)
             #if os(iOS)
                 .scrollDismissesKeyboard(.immediately)
             #endif
@@ -332,7 +339,7 @@ struct LiveBrowser: View {
                     } else { ContentUnavailableView.search(text: request.term) }
                 }
             }
-            .task(id: request) {
+            .task(id: SearchRefresh(request, at: request.term.isEmpty ? nil : now)) {
                 let changed = showingScope != scope
                 showingScope = scope
                 if request.term.isEmpty {
@@ -351,13 +358,15 @@ struct LiveBrowser: View {
                     }
                 } else {
                     do {
-                        try await Task.sleep(for: .milliseconds(140))
+                        let refreshing = complete == request
+                        if !refreshing { try await Task.sleep(for: .milliseconds(140)) }
                         let index = library.stations
                         let found = try await index.liveSearch(request.term, scope: request.scope,
                             preferences: library.live, favourites: request.stars ?? [], now: now)
                         try Task.checkCancellation()
                         matches = found
                         complete = request
+                        guard !refreshing else { return }
                         await Task.yield()
                         if !Task.isCancelled {
                             if !found.groups.isEmpty { reader.scrollTo("live.matchingGroups", anchor: .top) }
@@ -368,13 +377,19 @@ struct LiveBrowser: View {
             }
             #if os(tvOS)
                 .task(id: guide || playback.choice != nil) {
-                    guard playback.choice == nil, !guide, let last = selection.lastChannel else { return }
-                    let id = playback.selectedChannelID ?? last
-                    guard channels.contains(where: { $0.id == id }) else { return }
-                    reader.scrollTo(id, anchor: .center)
-                    selection.lastChannel = id
+                    guard playback.choice == nil, !guide else { return }
+                    let returning = openedGuide
+                    openedGuide = false
+                    let id = selection.stationToRestore(in: channels, playback: playback)
+                    if let id {
+                        reader.scrollTo(id, anchor: .center)
+                        selection.lastChannel = id
+                    } else if !returning || !channels.isEmpty { return }
+                    // Both the channel rows and the Guide button are disabled under the guide.
                     try? await Task.sleep(for: .milliseconds(260))
-                    if !Task.isCancelled, !guide, playback.choice == nil { focused = id }
+                    guard !Task.isCancelled, !guide, playback.choice == nil else { return }
+                    if let id { focused = id }
+                    else if !searching { guideFocused = true }
                 }
             #else
                 .onChange(of: playback.choice != nil) { _, playing in

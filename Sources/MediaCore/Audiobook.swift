@@ -2,8 +2,7 @@
 import AVFoundation
 import Foundation
 
-/// A provider item is a recording, not a title match. Each connection owns
-/// its identifiers and has a separate, profile-scoped set of checkpoints.
+/// A provider can reuse a catalogue ID for a different recording.
 public struct Audiobook: Codable, Identifiable, Equatable, Sendable {
     public let id: String
     public let title: String
@@ -13,6 +12,41 @@ public struct Audiobook: Codable, Identifiable, Equatable, Sendable {
     public let hasCover: Bool
     public var progress: ListeningPosition?
     public var series: AudiobookSeries.Membership?
+    var fileCount: Int?
+    var files: Recording.Files?
+
+    /// Downloads and their retained checkpoints need expanded file metadata.
+    /// Older catalogues have neither the ordered manifest nor a track count.
+    public struct Recording: Codable, Hashable, Sendable {
+        enum Files: Codable, Hashable, Sendable {
+            case verified([BookDownload.Part])
+            case unavailable
+        }
+
+        public let id: String
+        let title: String
+        let author: String?
+        let narrator: String?
+        let duration: Double
+        let count: Int?
+        let files: Files?
+
+        public func matches(_ other: Self) -> Bool {
+            guard id == other.id, title == other.title, author == other.author, narrator == other.narrator,
+                  abs(duration - other.duration) < 2 else { return false }
+            if let count, let second = other.count, count != second { return false }
+            if files == .unavailable || other.files == .unavailable { return files == other.files }
+            guard let files, let second = other.files else { return true }
+            return files == second
+        }
+    }
+
+    public var recording: Recording {
+        Recording(id: id, title: title, author: author, narrator: narrator, duration: duration,
+                  count: fileCount, files: files)
+    }
+
+    public var needsFileCheck: Bool { files == .unavailable }
 
     /// Only remove a redundant prefix when it agrees with the provider's metadata.
     public var episodeTitle: String {
@@ -74,7 +108,7 @@ public struct AudiobookSeries: Identifiable, Sendable {
 
     public func after(_ book: Audiobook) -> Audiobook? {
         guard book.series?.id == id,
-              let index = episodes.firstIndex(where: { $0.id == book.id }),
+              let index = episodes.firstIndex(where: { $0.recording.matches(book.recording) }),
               episodes.indices.contains(index + 1) else { return nil }
         return episodes[index + 1]
     }
@@ -127,12 +161,13 @@ public struct ListeningPosition: Codable, Equatable, Sendable {
     public var resume: Double { finished ? 0 : seconds }
 }
 
-public struct ListeningCheckpoint: Codable, Sendable {
+public struct ListeningCheckpoint: Codable, Equatable, Sendable {
     public var position: ListeningPosition
     public var baseline: ListeningPosition?
     public let duration: Double
     public var pending: Bool
     public var fromDownload: Bool?
+    public var recording: Audiobook.Recording?
 
     public init(position: ListeningPosition, baseline: ListeningPosition?, duration: Double, pending: Bool) {
         self.position = position
@@ -143,9 +178,35 @@ public struct ListeningCheckpoint: Codable, Sendable {
 
     public enum Choice: Equatable, Sendable { case local, server, ask }
 
+    private func fits(duration current: Double) -> Bool {
+        duration.isFinite && duration > 0 && current.isFinite && current > 0 &&
+            abs(current - duration) < 2 && position.seconds.isFinite &&
+            position.seconds >= 0 && position.seconds <= min(duration, current)
+    }
+
+    /// An item ID can be reused for a different recording. Keep the download's
+    /// checkpoint pending until a compatible edition is in the catalogue again.
+    public func downloadTarget(for id: String, in catalogue: [Audiobook]) -> Audiobook? {
+        guard pending, fromDownload == true, let book = catalogue.first(where: { $0.id == id }),
+              recording?.matches(book.recording) != false, fits(duration: book.duration) else { return nil }
+        return book
+    }
+
+    /// A later seek on this download still needs uploading, now against the
+    /// confirmed baseline. Never transfer an acknowledgement to another session.
+    public mutating func acknowledgeDownload(_ sent: Self, at confirmed: ListeningPosition,
+                                             for id: String, in catalogue: [Audiobook]) -> Bool {
+        guard pending, fromDownload == true, duration == sent.duration, baseline == sent.baseline, recording == sent.recording,
+              let current = sent.downloadTarget(for: id, in: catalogue), fits(duration: current.duration)
+        else { return false }
+        pending = position != sent.position
+        baseline = confirmed
+        return true
+    }
+
     /// A rewind is a valid edit. Never use max(local, remote).
     public func choice(remote: ListeningPosition?, duration current: Double) -> Choice {
-        guard abs(current - duration) < 2, position.seconds <= current else { return .server }
+        guard fits(duration: current) else { return .server }
         guard let remote else { return .local }
         if remote.finished == position.finished && abs(remote.seconds - position.seconds) < 1 { return .server }
         if pending {
@@ -178,7 +239,13 @@ public struct ListeningSession: Sendable {
     public let duration: Double
     public let tracks: [Track]
     public let chapters: [Chapter]
-    public let progress: ListeningPosition?
+    public private(set) var progress: ListeningPosition?
+
+    public func withProgress(_ position: ListeningPosition) -> Self {
+        var updated = self
+        updated.progress = position
+        return updated
+    }
 
     init(id: String, tracks: [Track], chapters: [Chapter], progress: ListeningPosition?) throws {
         var cursor = 0.0

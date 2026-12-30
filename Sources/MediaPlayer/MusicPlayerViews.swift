@@ -152,6 +152,8 @@ struct MusicPlayerView: View {
         #if os(tvOS)
             .onPlayPauseCommand { music.perform(.toggle) }
             .onExitCommand { if queue { queue = false } else { music.expanded = false } }
+        #elseif os(iOS)
+            .presentationSizing(.page)
         #elseif os(macOS)
             .frame(minWidth: 430, idealWidth: 500, minHeight: 500, idealHeight: 740)
         #endif

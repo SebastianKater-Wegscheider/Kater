@@ -122,6 +122,8 @@ struct XtreamLoadView: View {
 struct SourcesView: View {
     let firstSetup: Bool
     let renewal: UUID?
+    let opensSettings: Bool
+    @State private var expandedSources = false
     @State private var enteredServer = false
     @State private var pairing = false
     @State private var embyCode: String?
@@ -162,9 +164,10 @@ struct SourcesView: View {
         guard selected?.isMediaServer == true, !replacing, let editing else { return false }
         return login || (!managing && library.failures[editing] == .rejected)
     }
-    init(initial: Source?, firstSetup: Bool = false, renewal: UUID? = nil) {
+    init(initial: Source?, firstSetup: Bool = false, renewal: UUID? = nil, opensSettings: Bool = false) {
         self.firstSetup = firstSetup
         self.renewal = renewal
+        self.opensSettings = opensSettings
         _editing = State(initialValue: renewal)
         _login = State(initialValue: renewal != nil)
         _selected = State(initialValue: initial)
@@ -218,37 +221,23 @@ struct SourcesView: View {
                         connection(source)
                     }
                 } else {
-                    Section("Media Libraries") {
-                        providers(media: true)
-                        NavigationLink {
-                            ListeningConnection(audio: library.listening) { dismiss() }
-                        } label: {
-                            ListeningSourceLabel(audio: library.listening)
-                        }.accessibilityIdentifier("source.provider.Audiobookshelf")
-                    }
-                    Section("Live TV") {
-                        providers(media: false)
-                    }
-                    Section("Settings") {
-                        NavigationLink { HouseholdView() } label: {
-                            Label("Profiles", systemImage: "person.2")
-                        }.disabled(playback.choice != nil)
-                        if library.cloud.enabled { CloudSettingsLink() }
-                        NavigationLink { PlaybackSettings() } label: {
-                            Label("Playback", systemImage: "play.rectangle")
+                    #if os(iOS)
+                        if opensSettings {
+                            Section { preferenceRows }
+                            Section { ReportButton() }
+                            Section {
+                                DisclosureGroup(isExpanded: $expandedSources) {
+                                    libraryRows
+                                    providers(media: false)
+                                } label: {
+                                    Label("Sources", systemImage: "externaldrive.connected.to.line.below")
+                                }
+                            }
+                        } else {
+                            sourceSections
                         }
-                        NavigationLink { LanguageSettings() } label: {
-                            Label("Language", systemImage: "globe")
-                        }
-                        NavigationLink { BrowseSettings() } label: {
-                            Label("Home & Search", systemImage: "slider.horizontal.3")
-                        }
-                        NavigationLink { ServicesSettings() } label: {
-                            Label("Services & Privacy", systemImage: "hand.raised")
-                        }
-                    }
-                    #if !os(macOS)
-                        Section { ReportButton() }
+                    #else
+                        sourceSections
                     #endif
                     if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
                         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
@@ -285,7 +274,7 @@ struct SourcesView: View {
             #if os(tvOS)
                 .frame(maxWidth: firstSetup || prominentTitle ? 1120 : nil)
             #endif
-            .sourceTitle(LocalizedStringKey(quickStep != nil ? "Quick Connect" : (selected?.rawValue ?? "Sources")),
+            .sourceTitle(LocalizedStringKey(quickStep != nil ? "Quick Connect" : (selected?.rawValue ?? (opensSettings ? "Settings" : "Sources"))),
                          prominent: prominentTitle)
             .interactiveDismissDisabled(working != nil)
         }
@@ -309,6 +298,43 @@ struct SourcesView: View {
                 Text("Only this connection and its saved data will be removed.")
             }
         }
+    }
+
+    @ViewBuilder private var libraryRows: some View {
+        providers(media: true)
+        NavigationLink {
+            ListeningConnection(audio: library.listening) { dismiss() }
+        } label: {
+            ListeningSourceLabel(audio: library.listening)
+        }.accessibilityIdentifier("source.provider.Audiobookshelf")
+    }
+
+    @ViewBuilder private var preferenceRows: some View {
+        NavigationLink { HouseholdView() } label: {
+            Label("Profiles", systemImage: "person.2")
+        }.disabled(playback.choice != nil)
+        if library.cloud.enabled { CloudSettingsLink() }
+        NavigationLink { PlaybackSettings() } label: {
+            Label("Playback", systemImage: "play.rectangle")
+        }
+        NavigationLink { LanguageSettings() } label: {
+            Label("Language", systemImage: "globe")
+        }
+        NavigationLink { BrowseSettings() } label: {
+            Label("Home & Search", systemImage: "slider.horizontal.3")
+        }
+        NavigationLink { ServicesSettings() } label: {
+            Label("Services & Privacy", systemImage: "hand.raised")
+        }
+    }
+
+    @ViewBuilder private var sourceSections: some View {
+        Section("Media Libraries") { libraryRows }
+        Section("Live TV") { providers(media: false) }
+        Section("Settings") { preferenceRows }
+        #if !os(macOS)
+            Section { ReportButton() }
+        #endif
     }
 
     private func providers(media: Bool) -> some View {
@@ -346,7 +372,7 @@ struct SourcesView: View {
             username = ""
         } else if let selected, adding || editing != nil {
             select(selected)
-        } else if firstSetup || selected == nil {
+        } else if selected == nil || (firstSetup && !opensSettings) {
             dismiss()
         } else {
             select(nil)

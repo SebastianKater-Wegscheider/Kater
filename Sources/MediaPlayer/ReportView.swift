@@ -198,6 +198,7 @@ extension Playback {
                         .padding(24)
                     }
                     .navigationTitle("Playback Report")
+                    .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                     }

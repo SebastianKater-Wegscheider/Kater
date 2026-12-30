@@ -22,11 +22,17 @@ The light appearance audit reported low contrast on selected values. The first n
 
 | Task | FigCraft | Simulator |
 | --- | --- | --- |
+| Read the countdown without a duplicate heading | [R03](previews/selected-countdown.jpg) | [Initial pass](native/selected-initial.jpg) · [Final](native/selected-countdown.jpg) |
+| Read the selected player in English | [R47](previews/selected-player.jpg) | [Light appearance](native/selected-player.jpg) |
 | Read the selected subtitle on iPhone SE | [R25](previews/selected-phone.jpg) | [Before](native/selected-before.jpg) · [After](native/selected-phone.jpg) |
 | Read the same value at 390 points on iPad | [R97](previews/selected-narrow.jpg) | [German](native/selected-narrow.jpg) |
 | Use the standard iPad sheet | [R205](previews/selected-wide.jpg) | [English](native/selected-wide.jpg) |
 
 The two-line menu label lets the value wrap without shrinking the text. In a narrow iPad sheet, Jellyfin-Standard breaks at the hyphen and both words remain readable. The [report](native/selected-report.jpg) and [privacy](native/selected-privacy.jpg) headings fit beside Done.
+
+On the light iPhone SE at the default size, the solid glyphs in the German countdown, [subtitle default](native/selected-light.jpg) and English player value went from RGB (138, 138, 142) to (71, 71, 71) on white. Relative luminance contrast rose from 3.44 to 9.29 to 1 in the original PNGs. The repeated audit no longer flagged these selected values. The native iOS menu remains responsible for the choices and checkmark. The visible text and the accessibility value come from the same item.
+
+An accessibility audit also warned about Done in both sheets. The original German screenshots measured 19.70 to 1 in Privacy and 20.65 to 1 in Playback Report, including solid black title pixels. The separate Copy Report button measured only 3.57 to 1. [#174](https://github.com/SebastianKater-Wegscheider/Kater/issues/174) tracks that control and the explanatory copy. The audit also flagged secondary section text and potential clipping at larger sizes. These checks do not certify every item in Settings.
 
 The preference tests changed and restored the countdown, subtitles and player, checked their accessibility values and dismissed both sheets. German passed on the compact iPhone and in an iPad test harness with the sheet content constrained to 390 points. English passed on iPhone 17 Pro and the standard iPad Pro sheet. The compact German and standard iPad English runs used the largest accessibility text size, dark appearance and increased contrast. All runs used the opposite system language.
 

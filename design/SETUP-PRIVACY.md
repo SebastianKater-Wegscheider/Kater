@@ -47,4 +47,27 @@ The follow-up at `2a158eb` selected the Services button by its identifier and lo
 
 The [English Services sheet](native/privacy-services-en.png) and [German Services sheet](native/privacy-services-de.png) match the text and action colours of the revised setup sheet. The nested sheet starts slightly lower. Using the same measurement method, the body (30, 339, 332, 423), policy link (30, 188, 200, 211) and Done (22, 86, 68, 109) measured 21.00∶1, 3.52∶1 and 19.70∶1 respectively. The link still needs a contrast review on both routes. The catalogue check covered 1,174 entries, 136 dynamic keys and 879 compiler keys.
 
-Larger text, increased contrast, dark appearance, spoken VoiceOver, reduced motion, hardware and an uncoached walkthrough remain open on iPhone. The checks never followed either online link.
+At this stage larger text, increased contrast, dark appearance, spoken VoiceOver, reduced motion, hardware and an uncoached walkthrough remained open on iPhone. The checks never followed either online link.
+
+## Link contrast review
+
+The second native comparison exposed a gap between the study and the system link tint. Before adjusting the two links, I repeated the Present walkthrough of `Setup Privacy.figcraft`. All 54 links passed. F03 and F06 use `#0064D4` on the light card. F12 and F15 use `#6AB2FF` on the dark card. F21 and F24 keep the same contrast at larger sizes. The iPad uses the same Links section in a sheet. The [iPad study](https://github.com/SebastianKater-Wegscheider/Kater/pull/140) follows I00 to I24 and back. Its chooser remains a separate change.
+
+Use those colours on the two native links on iPhone and iPad. Keep the system treatment of Done and the surrounding text, the localized destinations and the existing accessibility identifiers. Leave other platforms unchanged. Check the link labels in the sheet, open only the bundled licence and verify that the viewer can get back to the original screen.
+
+### Section labels
+
+The second contrast pass measured 5.57 to 1 for both links on white. The system section header “Your connections” still measured 3.29 to 1 on the grouped background from both entry points. The existing study uses a stronger neutral for these labels. F03 and F04 show the same treatment at the top and the licence section. F12, F13, F21 and F22 cover the dark and enlarged versions. Apply that treatment to the five section titles in this sheet. Preserve native section semantics, font, spacing and wrapping. Let increased contrast use the system label colour.
+
+### Final simulator comparison
+
+The repeat used synthetic sources, opposite app and launch languages and iOS 27.3. The phone opened Privacy first from setup and then from Services. The iPad checked the shared sheet from Services. The larger phone and iPad opened the bundled licence, returned to the scrolled section, used Done and returned to the chooser. The compact phone scrolled from the links into the first paragraph, then used Done. Both links were located by their accessibility identifiers. The checks stayed inside the app.
+
+| Capture | Time for the run | Result |
+| --- | --- | --- |
+| [German setup](native/privacy-contrast-phone-de.png) | 56.5 seconds | Both links measured 5.57 to 1 on white. The first section title measured 5.35 to 1. |
+| [English Services](native/privacy-contrast-services-en.png) | 54.2 seconds | Both routes passed, including returning from the licence. |
+| [iPhone SE, German](native/privacy-contrast-large-de.png) | 47.3 seconds | The two links wrapped at the largest text size. Dark appearance with increased contrast measured 5.41 to 1 for the links and 15.49 to 1 for the section title. |
+| [iPad Pro 11-inch, English](native/privacy-contrast-pad-en.png) | 35.7 seconds | The policy link measured 5.57 to 1 and the section title measured 5.35 to 1. |
+
+The audit no longer raised contrast warnings for the two links or the first section title. It flagged Done, parts of paragraphs near the scroll boundary and possible clipping in the German header and Plex paragraph. The light German capture showed the end of the paragraph, both words of the header and a Done label measuring 19.70 to 1. The compact capture shows the heading on two lines. These are samples of the rendered controls. Spoken order, reduced motion, uncoached use and hardware remain unverified.

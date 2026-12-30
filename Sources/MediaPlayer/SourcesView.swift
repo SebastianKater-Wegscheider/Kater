@@ -756,6 +756,15 @@ private struct QuickConnectApproval: View {
 
 /// Available offline, including before the first connection.
 struct PrivacyButton: View {
+    #if os(iOS)
+        // Resolve against the presented sheet, which may differ from its opener.
+        private static let privacyLinkTint = Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 106 / 255, green: 178 / 255, blue: 1, alpha: 1)
+                : UIColor(red: 0, green: 100 / 255, blue: 212 / 255, alpha: 1)
+        })
+    #endif
+
     var title: LocalizedStringKey = "Privacy in Kater"
     @Environment(\.locale) private var privacyLocale
     @State private var showingPrivacy = false
@@ -801,6 +810,19 @@ struct PrivacyButton: View {
         #endif
     }
 
+    @ViewBuilder private func privacyHeading(_ title: Text) -> some View {
+        #if os(iOS)
+            title.foregroundStyle(Color(uiColor: UIColor { traits in
+                if traits.accessibilityContrast == .high { return .label }
+                return traits.userInterfaceStyle == .dark
+                    ? UIColor(red: 176 / 255, green: 176 / 255, blue: 185 / 255, alpha: 1)
+                    : UIColor(red: 99 / 255, green: 99 / 255, blue: 105 / 255, alpha: 1)
+            }))
+        #else
+            title
+        #endif
+    }
+
     @ViewBuilder private var sections: some View {
         Section {
             #if os(tvOS)
@@ -814,13 +836,18 @@ struct PrivacyButton: View {
                 }.privacyReadingRow()
             #else
                 let anchor = privacyLocale.language.languageCode?.identifier == "de" ? "#de" : ""
-                Link("Privacy policy", destination: URL(string: "https://player.kater.cloud/app-privacy.html" + anchor)!)
-                    .accessibilityIdentifier("privacy.policy")
-                Link("Support and source code", destination: URL(string: "https://player.kater.cloud/support.html" + anchor)!)
-                    .accessibilityIdentifier("privacy.source")
+                Group {
+                    Link("Privacy policy", destination: URL(string: "https://player.kater.cloud/app-privacy.html" + anchor)!)
+                        .accessibilityIdentifier("privacy.policy")
+                    Link("Support and source code", destination: URL(string: "https://player.kater.cloud/support.html" + anchor)!)
+                        .accessibilityIdentifier("privacy.source")
+                }
+                #if os(iOS)
+                .tint(Self.privacyLinkTint)
+                #endif
             #endif
         }
-        Section("Your connections") {
+        Section(header: privacyHeading(Text("Your connections"))) {
             Text("Kater connects to the servers you choose. Your provider and the hosts of streams, images and guides can see your IP address and requests. Use trusted sources and HTTPS.")
                 .privacyReadingRow()
             Text("Your server receives sign-in details. Jellyfin and Emby also receive a device identifier, playback progress and changes to your favourites. Its operator controls how long it keeps this data.")
@@ -836,7 +863,7 @@ struct PrivacyButton: View {
             Text("Optional community skip lookups send a series ID and episode numbers to the selected service. TheIntroDB.org also receives the runtime. Opening media links contacts the destination shown.")
                 .privacyReadingRow()
         }
-        Section("Saved on this device") {
+        Section(header: privacyHeading(Text("Saved on this device"))) {
             Text("If you remember a source, Kater stores access details in Keychain and encrypts local listings and pending playback updates. You can also connect for this session only.")
                 .privacyReadingRow()
             #if !os(tvOS)
@@ -849,11 +876,11 @@ struct PrivacyButton: View {
             Text("Remove a source to clear its saved access and cached listings. Your settings stay on the device. Removing a source leaves your account and history on the server.")
                 .privacyReadingRow()
         }
-        Section("Feedback and diagnostics") {
+        Section(header: privacyHeading(Text("Feedback and diagnostics"))) {
             Text("Kater has no tracking or analytics. The playback report stays on this device until you share it. Apple handles TestFlight feedback and crash reports and can share them with the developer.")
                 .privacyReadingRow()
         }
-        Section("Credits") {
+        Section(header: privacyHeading(Text("Credits"))) {
             Text(verbatim: "Kater uses Trakt but is not endorsed or certified by Trakt.")
                 .accessibilityIdentifier("credits.trakt")
                 .privacyReadingRow()
@@ -865,7 +892,7 @@ struct PrivacyButton: View {
             .accessibilityIdentifier("credits.tmdb")
             .privacyReadingRow()
         }
-        Section("Open-source licenses") {
+        Section(header: privacyHeading(Text("Open-source licenses"))) {
             NavigationLink {
                 LicenseDocument(resource: "LICENSE", title: "Kater · MPL 2.0")
             } label: {

@@ -1,12 +1,18 @@
-# One player for personal media and live TV
+# Watch, Listen and Discover
 
-A film started on an iPhone should be ready to resume on Apple TV with the same soundtrack and subtitles. A favourite channel should still work when the server holding the film goes offline.
+A film started on an iPhone should be ready to resume on Apple TV with the same soundtrack and subtitles. A favourite channel should still work when the server holding the film goes offline. Someone who only plays music should feel at home in Kater from the first album.
 
-These two requirements shaped Kater’s [first designs](design/README.md). The [simulator tests](docs/SIMULATORS.md) now check playback continuity in both directions. The [alpha plan](ALPHA.md) defines the next milestone for Jellyfin and live TV on iPhone, iPad, Mac and Apple TV. The principles below also guide future support for Emby, Plex and CarPlay.
+These are the principles behind our [designs](design/README.md) and [roadmap](ROADMAP.md).
+
+**Watch** should open close to the next episode, the live match or the film saved for the train. Keep a favourite channel one action away and make the guide easy to find.
+
+**Listen** should give music and audiobooks equal care. Browse an artist’s releases, play the live edition and put a song next. Collapse the player to keep browsing. Start a book at the saved chapter and come back to the same music queue. The lock screen should always control what is playing.
+
+**Discover** should start with the libraries a person already has. Make it easy to find an unheard album or the next book in a series. Search should work from anywhere. Keep the query and selection when someone comes back.
 
 ## One library, many sources
 
-A single source should feel complete. Adding another should preserve one search, one set of favourites and one place to continue watching.
+A single source should feel complete. Adding another should preserve one search, one way to reach favourites and a clear way to resume each activity. Show the destinations that make sense for the profile. A temporary outage should never rearrange them.
 
 If two servers carry the same film, show it once when the match is reliable. Let people choose the edition, quality or source. If a server goes offline, keep the rest of the library usable.
 
@@ -14,18 +20,25 @@ Live TV deserves equal care. Add an M3U playlist or Xtream Codes account directl
 
 ## Each device gets its own design
 
-Share the playback engine, source integrations and viewing state. Design the controls around the person holding them.
+Keep the native feel of Kater as it grows. Share playback and library state across the app. Use each platform’s navigation, typography, controls and materials. Let artwork carry the character of an album or film.
+
+Compare new designs with the same task in today’s app. Can someone still reach a channel, dismiss the player and get back to the same row by feel? Explain any extra step or custom control and test it with the people who will use it.
 
 Apply product and design changes across all supported devices by default. Check each affected screen on every platform and document any exceptions. For example, show film and series titles in the system typeface on Home and detail pages. Keep the whole featured image in view and adapt the layout to the screen.
 
 - **Apple TV** should work by feel. Focus moves predictably, Back returns to the previous screen, and playback controls fade away cleanly.
-- **iPhone and iPad** should make it easy to browse by touch, take a download on a trip and keep watching in Picture in Picture.
+- **iPhone** should keep familiar tabs, toolbar actions and the back gesture. Keep the mini-player within reach and let video continue in Picture in Picture.
+- **iPad** should make room for a sidebar and the collection beside it. Keep the selection when a window narrows or rotates.
 - **Mac** should feel at home alongside other Mac apps, with real windows, menus, keyboard shortcuts and a player that stays light on the battery.
 - **CarPlay** should keep playback going in every CarPlay vehicle. Watch a match on a supported display while parked. Pull away and the commentary continues without a break. Park again and the picture returns automatically, in sync with the sound, as soon as the car allows it. In cars without video support, keep audio, playback controls and voice commands available from the start.
 
 VoiceOver, readable captions, sensible contrast and reduced motion belong in the first designs.
 
 ## The viewer decides
+
+Connecting a library should be enough to play what is there. Ask before sending a search to a wider catalogue. Keep Saved for Later private and local. Marking a favourite or editing a playlist must never request missing media.
+
+A request should say exactly what will be sent and where. Ask for one song, selected seasons or a particular narration. Show personal progress in Discover and on the original item. Offer Play only when the library can open the right version for this profile. Let the listener decide when to start it.
 
 Follow the device language by default. Let people choose the interface language, the language of titles and descriptions, and whether to show original titles. Keep the library text when a translation is missing. Remember audio and subtitle choices independently.
 
@@ -35,7 +48,7 @@ The player should open quickly, seek accurately and get out of the picture. Pref
 
 ## Free to use, free to build
 
-Kater adds no advertising. No subscriptions, in-app purchases, locked codecs or paid device tiers. No tracking or mandatory Kater account. People bring their own media and provider access. Viewing history stays on their devices and chosen servers unless they explicitly enable additional sync.
+Kater adds no advertising. No subscriptions, in-app purchases, locked codecs or paid device tiers. No tracking or mandatory Kater account. People bring their own media and provider access. Viewing and listening history stays on their devices and chosen servers unless they explicitly enable additional sync.
 
 Kater’s [own code](NOTICE.md) uses the [Mozilla Public License 2.0](LICENSE). If someone improves how the player remembers a subtitle choice and shares a build with that change, the people using it should be able to see how it works.
 
@@ -43,10 +56,10 @@ With every release, publish the matching source and instructions that work from 
 
 Keep the name and icon recognisable across platforms. Installation from the App Store should be straightforward for anyone, including people who have never used a code repository.
 
-## The first milestone
+## How we judge the experience
 
-Prove the experience with Jellyfin and direct IPTV first. On a real iPhone, Mac and Apple TV, play an episode, change the subtitle track, switch devices, resume in the right place and tune into a favourite channel. Repeat with one source offline. Measure startup time, channel changes and resume accuracy.
+Repeat the [original handoff](docs/SIMULATORS.md) with a real iPhone, Mac and Apple TV. Change subtitles, resume on another device and tune a favourite channel. Repeat with one source offline. Measure startup time, channel changes and resume accuracy.
 
-Bring Emby and Plex through the same test. Explore YouTube and other services later, where their integrations can respect the same commitments to privacy, control and reliable playback.
+Then play an album, rearrange two songs, continue a book and return to the album. Check what happens when the same song appears twice, a different narrator becomes available or someone else picks up the remote.
 
-**The measure of success is how easily playback can resume on another device.**
+**People should be able to change what they watch or listen to without losing their place.**

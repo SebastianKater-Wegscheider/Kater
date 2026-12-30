@@ -65,7 +65,7 @@ extension View {
         case favourites
         case audiobooks
         case downloads
-        case book(String)
+        case book(UUID)
 
         @MainActor func link(_ title: LocalizedStringKey) -> some View {
             NavigationLink(value: self) {
@@ -213,11 +213,7 @@ struct Browse: View {
                 case .downloads:
                     DownloadsView()
                 case .book(let id):
-                    if let book = library.listening.availableBooks.first(where: { $0.id == id }) {
-                        BookDetail(audio: library.listening, book: book)
-                    } else {
-                        ContentUnavailableView("Title unavailable", systemImage: "headphones")
-                    }
+                    SavedBookDetail(audio: library.listening, id: id)
                 case .favourites:
                     allFavourites
                 case .audiobooks:
@@ -1521,9 +1517,11 @@ private struct GuideNotice: View {
                 ForEach(items.prefix(6)) { item in
                     switch item {
                     case .book(let book):
-                        row(item, name: book.title, detail: book.author ?? locale.label("Audiobook"),
-                            route: HomeCollection.book(book.id), action: { library.listening.start(book) }) {
-                            BookCover(audio: library.listening, book: book, size: 60)
+                        if let copy = library.listening.copy(for: book) {
+                            row(item, name: book.title, detail: book.author ?? locale.label("Audiobook"),
+                                route: HomeCollection.book(copy.id), action: { library.listening.start(book) }) {
+                                BookCover(audio: library.listening, book: book, size: 60)
+                            }
                         }
                     case .video(let film):
                         row(item, name: film.name, detail: film.subtitle, route: TitleRoute(id: library.catalogue.title(for: film)?.id ?? film.id),

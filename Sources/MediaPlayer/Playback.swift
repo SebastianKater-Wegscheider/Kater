@@ -152,6 +152,27 @@ final class Playback {
     @Published
     #endif
     private(set) var liveWindow: ClosedRange<Double>?
+
+    // Rebuilding an open menu on every clock tick can keep its presentation
+    // animation running. Publish only changes to the available actions.
+    struct LiveSeekActions: Equatable {
+        var restart = false
+        var back = false
+        var live = false
+    }
+
+    private(set) var liveSeekActions = LiveSeekActions()
+
+    private func updateLiveSeekActions() {
+        var actions = LiveSeekActions()
+        if let range = liveWindow {
+            actions.restart = programmeStart != nil
+            actions.back = position - range.lowerBound >= 10
+            actions.live = range.upperBound - position > 5 || paused
+        }
+        if actions != liveSeekActions { liveSeekActions = actions }
+    }
+
     #if KATER_IOS15
     @Published
     #endif
@@ -546,6 +567,11 @@ final class Playback {
         var showsTimeline = false
     #endif
     #if DEBUG && targetEnvironment(simulator)
+        func rejectFixture(_ item: Choice) {
+            choice = item
+            issue = .rejected
+        }
+
         var displayedFrame: ContinuousClock.Instant?
         #if os(iOS)
             weak var displayLayer: AVPlayerLayer?
@@ -1193,6 +1219,7 @@ final class Playback {
                         report(.progress)
                         lastSync = .now
                     }
+                    if selection.isLive { updateLiveSeekActions() }
                 }
             } catch {
                 guard !Task.isCancelled, generation == id else { return }
@@ -1789,6 +1816,7 @@ final class Playback {
         tuneRequest = nil
         pendingChannel = nil
         liveWindow = nil
+        liveSeekActions = LiveSeekActions()
         sceneRequest?.cancel()
         sceneRequest = nil
         scenes = nil

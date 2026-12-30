@@ -65,7 +65,7 @@ enum Destination: String, CaseIterable, Identifiable {
                 detached = true
                 window.contentView = NSHostingView(
                     rootView:
-                        DetachedPlayer().environment(self).environment(library).environment(playback))
+                        DetachedPlayer().modifier(LanguageContext()).environment(self).environment(library).environment(playback))
                 window.center()
             }
             guard let window = videoWindow else { return }
@@ -112,6 +112,7 @@ enum Destination: String, CaseIterable, Identifiable {
         var destination: Destination = .home
         var searchRequest = UUID()
         var managing = false
+        var signInRequest: UUID?
 
         func open(_ destination: Destination, folder: String = "") {
             // A sidebar shortcut opens the grid. The grid's own picker keeps its filters and stack.
@@ -184,12 +185,24 @@ struct Root: View {
         let id = UUID()
         let source: Source?
         let firstSetup: Bool
+        var renewal: UUID?
     }
     @State private var sheet: SourceSheet?
     @State private var incoming: CatalogueLink?
     @State private var pendingLink: CatalogueLink?
     #if os(tvOS)
         @State private var pendingShelf: HomeShelf.Link?
+
+        private func sourcePresentation(fullScreen: Bool) -> Binding<SourceSheet?> {
+            func matches(_ item: SourceSheet) -> Bool {
+                (item.renewal != nil || (item.firstSetup && item.source != nil)) == fullScreen
+            }
+            return Binding(
+                get: { sheet.flatMap { matches($0) ? $0 : nil } },
+                set: { value in
+                    if let sheet, matches(sheet) { self.sheet = value }
+                })
+        }
 
         private func openShelf(_ link: HomeShelf.Link) {
             guard playback.choice == nil, !library.selectingProfile, !library.switching, sheet == nil,
@@ -254,15 +267,17 @@ struct Root: View {
                 .disabled(inline)
                 .accessibilityHidden(inline)
                 .opacity(!inline || opening ? 1 : 0)
-            InlinePlayer(inline: inline, opening: opening) {
-                let issue = playback.issue
+            InlinePlayer(inline: inline, opening: opening) { connection in
                 playback.stop()
+                if let connection {
+                    renew(connection)
+                    return
+                }
                 #if os(macOS)
                     mac.open(.home)
                 #elseif os(iOS)
                     destination = .home
                 #endif
-                if issue == .rejected { manage(.jellyfin) }
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: entered)
@@ -396,19 +411,33 @@ struct Root: View {
                 destination = .home
             #endif
         }
-        .sheet(item: $sheet) { selected in
-            SourcesView(initial: selected.source, firstSetup: selected.firstSetup)
+        #if os(tvOS)
+            .fullScreenCover(item: sourcePresentation(fullScreen: true)) { selected in
+                SourcesView(initial: selected.source, firstSetup: selected.firstSetup, renewal: selected.renewal)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.black.ignoresSafeArea())
+                    .preferredColorScheme(.dark)
+            }
+        #endif
+        .sheet(item: sourceSheet) { selected in
+            SourcesView(initial: selected.source, firstSetup: selected.firstSetup, renewal: selected.renewal)
                 #if os(iOS)
                     .preferredColorScheme(selected.firstSetup && UIDevice.current.userInterfaceIdiom != .phone ? .dark : nil)
                 #else
                     .preferredColorScheme(selected.firstSetup ? .dark : nil)
                 #endif
                 #if os(macOS)
+                    .environment(\.locale, locale)
                     .frame(width: 520, height: 570)
                 #endif
         }
         #if os(macOS)
             .background { if inline { PlaybackToolbar() } }
+            .onChange(of: mac.signInRequest) { _, connection in
+                guard let connection else { return }
+                mac.signInRequest = nil
+                renew(connection)
+            }
             .onChange(of: sheet != nil) { _, open in mac.managing = open }
             .onDisappear {
                 mac.managing = false
@@ -417,8 +446,21 @@ struct Root: View {
         #endif
     }
 
+    private var sourceSheet: Binding<SourceSheet?> {
+        #if os(tvOS)
+            sourcePresentation(fullScreen: false)
+        #else
+            $sheet
+        #endif
+    }
+
     private func manage(_ value: Source? = nil) {
         sheet = SourceSheet(source: value, firstSetup: firstSetup)
+    }
+
+    private func renew(_ id: UUID) {
+        guard let account = library.connections[id], account.source.isMediaServer else { return }
+        sheet = SourceSheet(source: account.source, firstSetup: false, renewal: id)
     }
 
     #if os(macOS)
@@ -482,7 +524,7 @@ struct Root: View {
             } detail: {
                 NavigationStack {
                     Browse(
-                        destination: mac.destination, manage: manage,
+                        destination: mac.destination, manage: manage, renew: renew,
                         searchRequest: mac.searchRequest
                     )
                     .navigationTitle(inline ? playback.choice?.title ?? "Kater" : locale.label(mac.destination.rawValue))
@@ -493,7 +535,7 @@ struct Root: View {
             if library.accounts.isEmpty && library.issues.isEmpty && !library.hasListening {
                 // All tabs would otherwise present identical setup screens. Give
                 // the source choices the full area, including on compact phones.
-                Browse(destination: .home, manage: manage)
+                Browse(destination: .home, manage: manage, renew: renew)
             } else {
                 TabView(selection: $destination) {
                     ForEach(Destination.allCases) { tab in
@@ -502,7 +544,7 @@ struct Root: View {
                             role: tab.role
                         ) {
                             NavigationStack {
-                                Browse(destination: tab, manage: manage)
+                                Browse(destination: tab, manage: manage, renew: renew)
                                     #if !os(tvOS)
                                         .navigationTitle(LocalizedStringKey(tab.rawValue))
                                     #endif
@@ -564,9 +606,6 @@ private struct PhoneFirstSetup: View {
                         CloudSetupButton().padding(.top, 16)
                         Spacer(minLength: 24)
                         PrivacyButton(title: "Privacy")
-                            .font(.footnote)
-                            .buttonStyle(.plain)
-                            .foregroundStyle(.secondary)
                             .padding(.bottom, 12)
                     }
                     .frame(maxWidth: 480, minHeight: space.size.height)
@@ -760,9 +799,10 @@ private struct FirstSetup: View {
                 if let next = playback.nextEpisode {
                     NextEpisodeView(film: next).id(next.id)
                 } else if playback.choice != nil {
-                    NowPlaying {
+                    NowPlaying { connection in
                         playback.stop()
-                        mac.open(.home)
+                        if let connection { mac.signInRequest = connection }
+                        else { mac.open(.home) }
                     }
                     if playback.issue == nil && !playback.ready && playback.choice?.isLive != true {
                         OpeningIndicator()
@@ -782,7 +822,7 @@ private struct FirstSetup: View {
 struct InlinePlayer: View {
     let inline: Bool
     let opening: Bool
-    let recover: () -> Void
+    let recover: (UUID?) -> Void
     @Environment(Playback.self) private var playback
 
     var body: some View {
@@ -807,20 +847,50 @@ struct InlinePlayer: View {
 private struct OpeningIndicator: View {
     @Environment(Playback.self) private var playback
     @State private var visible = false
+    #if os(tvOS)
+        @FocusState private var waiting: Bool
+        @FocusState private var cancelFocused: Bool
+    #endif
 
     var body: some View {
         ZStack {
+            #if os(tvOS)
+                // Keep the waiting target mounted while Cancel takes focus.
+                // Removing it can lose a Back press that spans the transition.
+                Color.clear.contentShape(Rectangle())
+                    .focusable(!cancelFocused)
+                    .focusEffectDisabled()
+                    .focused($waiting)
+                    .onAppear { waiting = true }
+                    .accessibilityHidden(true)
+            #endif
             if visible {
                 HStack(spacing: 14) {
                     ProgressView().controlSize(.small)
                     Text(playback.reconnecting ? "Reconnecting…" : "Opening…").font(.callout.weight(.medium))
-                    Button {
-                        playback.stop()
-                    } label: {
-                        Label("Cancel", systemImage: "xmark").labelStyle(.iconOnly)
-                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityIdentifier("playback.cancel")
-                }.padding(.leading, 22).padding(.trailing, 4).padding(.vertical, 5)
+                    #if os(tvOS)
+                        Button("Cancel") { playback.stop() }
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.capsule)
+                            .fixedSize()
+                            .focused($cancelFocused)
+                            .onAppear { cancelFocused = true }
+                            .accessibilityIdentifier("playback.cancel")
+                    #else
+                        Button {
+                            playback.stop()
+                        } label: {
+                            Label("Cancel", systemImage: "xmark").labelStyle(.iconOnly)
+                                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityIdentifier("playback.cancel")
+                    #endif
+                }
+                    #if os(tvOS)
+                        .fixedSize()
+                        .padding(.leading, 28).padding(.trailing, 16).padding(.vertical, 16)
+                    #else
+                        .padding(.leading, 22).padding(.trailing, 4).padding(.vertical, 5)
+                    #endif
                     .glassEffect(.regular, in: Capsule())
                     .shadow(color: .black.opacity(0.15), radius: 12, y: 6)
                     .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 80)

@@ -3873,6 +3873,17 @@
         }
       }
     },
+    "Guide address entered": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Programm-Adresse eingegeben"
+          }
+        }
+      }
+    },
     "Guide URL (optional)": {
       "extractionState": "manual",
       "localizations": {
@@ -4133,6 +4144,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erkannte lokale Dateien einbeziehen"
+          }
+        }
+      }
+    },
+    "Incorrect PIN.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falsche PIN."
           }
         }
       }
@@ -8240,6 +8262,17 @@
         }
       }
     },
+    "Saved Edition": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Ausgabe"
+          }
+        }
+      }
+    },
     "Saved on this device": {
       "extractionState": "manual",
       "localizations": {
@@ -9934,6 +9967,17 @@
         }
       }
     },
+    "This download is incomplete.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Download ist unvollständig."
+          }
+        }
+      }
+    },
     "This file cannot play directly. Allow lossless repackaging or choose another version.": {
       "extractionState": "manual",
       "localizations": {
@@ -10143,6 +10187,17 @@
         }
       }
     },
+    "To download this edition, first remove the saved one.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entferne zuerst die gespeicherte Ausgabe, um diese zu laden."
+          }
+        }
+      }
+    },
     "Tonight at %@": {
       "extractionState": "manual",
       "localizations": {
@@ -10150,6 +10205,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Heute Abend um %@"
+          }
+        }
+      }
+    },
+    "Too many attempts. Try again in a minute.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu viele Versuche. Bitte warte eine Minute."
           }
         }
       }
@@ -10748,6 +10814,17 @@
         }
       }
     },
+    "Use a unique name and an optional PIN of four to eight digits.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwende einen eindeutigen Namen und bei Bedarf eine PIN mit vier bis acht Ziffern."
+          }
+        }
+      }
+    },
     "Use an unencrypted connection?": {
       "extractionState": "manual",
       "localizations": {
@@ -10865,6 +10942,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Videodecoder"
+          }
+        }
+      }
+    },
+    "View Saved Edition": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Ausgabe ansehen"
           }
         }
       }
@@ -11195,6 +11283,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sender bleiben verfügbar."
+          }
+        }
+      }
+    },
+    "You may not be able to download this edition again. Your listening position is kept.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Ausgabe lässt sich vielleicht nicht erneut laden. Deine Hörposition bleibt erhalten."
           }
         }
       }
@@ -12724,6 +12823,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ein"
+          }
+        }
+      }
+    },
+    "This connection is no longer available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Verbindung ist nicht mehr verfügbar."
           }
         }
       }

@@ -105,6 +105,7 @@ Run the [timed search checks](../design/SEARCH-CONTINUITY.md) on a fresh phone o
 ```sh
 python3 scripts/check-simulator.py phone --only testExpandedSearchAcrossGuideMinute
 python3 scripts/check-simulator.py phone --only testLiveSearchAcrossGuideMinute
+python3 scripts/check-simulator.py phone --only testScheduleSearchAcrossGuideMinute
 ```
 
 Check the difference between editing and adding a connection with the built-in playlist. Edit Connection should immediately offer Save Changes. Go back, choose Add Connection and confirm the new form is empty. Neither form submits a request.

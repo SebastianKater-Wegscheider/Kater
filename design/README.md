@@ -10,6 +10,8 @@ See [filtering channels below the picture on iPhone](PORTRAIT-GROUPS.md) for the
 
 See [four-inch iPod touch](IPOD-TOUCH.md) for compact playback, onboarding and the open native checks.
 
+See [searching inside the schedule](GUIDE-SEARCH.md) for a programme change while reading the timetable.
+
 See [entering an existing Xtream password](XTREAM-SIGN-IN.md) for iPhone and iPad sign-in and the optional guide address.
 
 See [taking media on a trip](DOWNLOADS.md) for downloaded playback and source availability, including [switching apps during a download](BACKGROUND-DOWNLOADS.md).

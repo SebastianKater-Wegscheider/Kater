@@ -245,7 +245,7 @@ public struct OpenSubsonic: MusicLibraryProvider {
         try MusicTrack(id: id(item.id, .track), title: item.title, artist: item.artist,
                        album: item.albumId.map { try id($0, .album) }, artwork: cover(item.coverArt),
                        disc: item.discNumber, number: item.track, seconds: item.duration.flatMap { $0 > 0 ? $0 : nil },
-                       musicBrainzID: item.musicBrainzId.flatMap(UUID.init(uuidString:)),
+                       musicBrainzID: item.mediaType == "song" ? item.musicBrainzId.flatMap(UUID.init(uuidString:)) : nil,
                        suffix: item.suffix, size: item.size)
     }
 
@@ -298,7 +298,7 @@ public struct OpenSubsonic: MusicLibraryProvider {
 
     private struct Song: Decodable {
         let id, title: String
-        let artist, albumId, coverArt, musicBrainzId: String?
+        let artist, albumId, coverArt, musicBrainzId, mediaType: String?
         let discNumber, track, duration: Int?
         let suffix: String?
         let size: Int64?

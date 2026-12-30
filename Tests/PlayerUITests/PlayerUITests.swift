@@ -1201,8 +1201,19 @@ final class PlayerUITests: XCTestCase {
                 "-language.interface", german ? "de" : "en",
             ]
             app.launch()
+            // On a compact phone at large text sizes, both the first source
+            // and rows inside the sign-in form can start outside the viewport.
+            func reveal(_ element: XCUIElement) {
+                for _ in 0..<6 {
+                    if element.exists && element.isHittable { return }
+                    if element.exists && element.frame.midY < app.frame.midY { app.swipeDown() }
+                    else { app.swipeUp() }
+                }
+                XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            }
             let live = app.buttons["welcome.live"].firstMatch
-            XCTAssertTrue(live.wait(for: \.isHittable, toEqual: true, timeout: 45))
+            XCTAssertTrue(live.waitForExistence(timeout: 45))
+            reveal(live)
             live.tap()
             app.buttons["Xtream Codes"].firstMatch.tap()
 
@@ -1226,7 +1237,7 @@ final class PlayerUITests: XCTestCase {
                 }
             }
             func enterGuide(_ text: String, expectedValue: String, afterPassword: Bool = false) {
-                XCTAssertTrue(link.wait(for: \.isHittable, toEqual: true, timeout: 8))
+                reveal(link)
                 XCTAssertTrue((link.value as? String ?? "").isEmpty)
                 link.tap()
                 XCTAssertTrue(guide.waitForExistence(timeout: 10))
@@ -1251,19 +1262,23 @@ final class PlayerUITests: XCTestCase {
                 enterGuide(" ", expectedValue: "")
                 record("Provider guide")
             }
-            XCTAssertTrue(address.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            reveal(address)
             address.tap()
             address.typeText("https://example.invalid")
+            reveal(username)
             username.tap()
             username.typeText("viewer")
             XCTAssertEqual(app.secureTextFields.count, 1)
+            reveal(password)
             password.tap()
             XCTAssertFalse(app.buttons["GenerateStrongPasswordButton"].firstMatch.waitForExistence(timeout: 4))
             password.typeText("demo\n")
             if !german { enterGuide(example, expectedValue: confirmation, afterPassword: true) }
             XCTAssertEqual(link.value as? String, confirmation)
             XCTAssertEqual(username.value as? String, "viewer")
-            XCTAssertTrue(app.buttons[german ? "Verbinden" : "Connect"].firstMatch.isEnabled)
+            let connect = app.buttons[german ? "Verbinden" : "Connect"].firstMatch
+            reveal(connect)
+            XCTAssertTrue(connect.isEnabled)
             record("Guide and existing sign-in")
         }
 

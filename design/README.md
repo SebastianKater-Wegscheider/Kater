@@ -15,6 +15,7 @@ See [finding More in the Apple TV player](TV-MORE-MENU.md) for the name and focu
 See [steady episode controls on iPhone and iPad](MOBILE-EPISODE-BUTTONS.md) for the skip button transitions and [iPhone volume alignment](MOBILE-EPISODE-BUTTONS.md#iphone-volume-alignment) for the speaker and slider comparison.
 
 See [resuming with Select after changing tracks](TV-TRACK-FOCUS.md) for the paused Apple TV player.
+See [reaching the track picker from a movie](TV-MOVIE-TRACKS.md) for the AVPlayer timeline without Episodes.
 
 See [episode controls on Apple TV](TV-EPISODE-ACTIONS.md) for the original controls, both FigCraft options and the implementation review of the single-button design.
 

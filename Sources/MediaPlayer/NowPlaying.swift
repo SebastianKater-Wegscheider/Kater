@@ -47,6 +47,17 @@ struct NowPlaying: View {
             dismissedAction = action
         }
 
+        private func focusUpperControls() {
+            if playback.canStep || playback.ticket?.item.isEpisode == true {
+                browserFocused = true
+            } else if playback.mpv == nil, playback.ticket != nil, playback.paused, playback.ready,
+                !voiceOver, !languages, !info, panel == nil {
+                // Movies have no Episodes button. Give Up from AVKit's
+                // timeline a destination in the app's track controls.
+                transportFocus = .tracks
+            }
+        }
+
         private var remoteCanStep: Bool {
             playback.canStep && !showingControls && (quickChange || !playback.showsTimeline) && !opening
                 && playback.issue == nil && !timing && !browsing && !info && !languages && panel == nil
@@ -564,9 +575,7 @@ struct NowPlaying: View {
                     if direction == .right { playback.seek(10) }
                 }
                 showControls()
-                if direction == .up && (playback.canStep || playback.ticket?.item.isEpisode == true) {
-                    browserFocused = true
-                }
+                if direction == .up { focusUpperControls() }
             }
         #endif
         #if !os(iOS)

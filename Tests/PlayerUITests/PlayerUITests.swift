@@ -1033,14 +1033,15 @@ final class PlayerUITests: XCTestCase {
             #endif
         }
 
-        /// North Lake S1 E1 from the loopback Jellyfin fixture has two audio tracks and a subtitle.
+        /// Use the multilingual sample as North Lake S1 E1 or as a standalone movie.
         func testRemoteTrackFocus() throws {
             #if targetEnvironment(simulator)
                 continueAfterFailure = false
+                let movie = ProcessInfo.processInfo.environment["KATER_TRACK_MOVIE"] == "1"
                 let remote = XCUIRemote.shared
                 let app = XCUIApplication()
                 for native in [true, false] {
-                    let german = !native
+                    let german = movie ? native : !native
                     let language = german ? "de" : "en"
                     app.launchArguments = [
                         "--local-fixtures", "--muted", "--jellyfin-only",
@@ -1062,10 +1063,17 @@ final class PlayerUITests: XCTestCase {
                     let forward = app.buttons[german ? "10 Sekunden vor" : "Forward 10 seconds"].firstMatch
                     let elapsed = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[0-9]+:[0-9]{2}")).firstMatch
                     XCTAssertTrue(tracks.waitForExistence(timeout: 45))
+                    let episodes = app.buttons["playback.browse"].firstMatch
+                    XCTAssertEqual(episodes.exists, !movie)
                     if native {
                         // Wait for the opening transition to finish and give the system
                         // player focus before pausing with Select.
                         XCTAssertTrue(tracks.waitForNonExistence(timeout: 12))
+                        // Close can hold the initial focus. Check that the entire
+                        // transport has gone away before sending Select to AVKit.
+                        let close = app.buttons["playback.close"].firstMatch
+                        XCTAssertTrue(close.waitForNonExistence(timeout: 3))
+                        record("Before system Select \(language)")
                         remote.press(.select)
                         record("System Select \(language)")
                     } else {
@@ -1076,7 +1084,7 @@ final class PlayerUITests: XCTestCase {
                         if !toggle.hasFocus {
                             XCTAssertTrue(close.wait(for: \.hasFocus, toEqual: true, timeout: 3))
                             remote.press(.right)
-                            XCTAssertTrue(app.buttons["playback.browse"].firstMatch.hasFocus)
+                            if !movie { XCTAssertTrue(episodes.hasFocus) }
                             remote.press(.down)
                             if back.hasFocus { remote.press(.right) }
                             if forward.hasFocus { remote.press(.left) }
@@ -1095,6 +1103,11 @@ final class PlayerUITests: XCTestCase {
                     func focusTracks() {
                         if !tracks.hasFocus {
                             remote.press(.up)
+                            // AVKit can first focus its own track row above the timeline.
+                            if movie && native && !tracks.hasFocus {
+                                record("Up from movie \(language)")
+                                remote.press(.up)
+                            }
                             for _ in 0..<7 where !tracks.hasFocus { remote.press(.right) }
                         }
                         XCTAssertTrue(tracks.wait(for: \.hasFocus, toEqual: true, timeout: 4))

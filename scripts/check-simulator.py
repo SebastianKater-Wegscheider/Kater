@@ -219,14 +219,17 @@ def main():
     tv_navigation = ("testFirstConnectionChoices", "testFirstConnectionFocus", "testRemoteHomeSettings",
                      "testRemoteEnglishSettings", "testRemoteGermanLineup", "testRemoteGuideBoundary")
     preferences = ("testGermanPreferences", "testEnglishPreferences")
-    mobile_only = ("testOfflineCredits", *preferences, "testGermanLiveControls", "testCatchUp",
-                   "testConnectedTabs", *library_cases, *listening_cases)
-    synthetic = ("testOfflineCredits", "testLiveLineup", *preferences, "testConnectedTabs", "testRejectedPlayback",
+    mobile_only = ("testOfflineCredits", *preferences, "testGermanLiveControls", "testCatchUp", "testLivePlaybackInfo",
+                   "testConnectedTabs", "testXtreamGuide", *library_cases, *listening_cases)
+    synthetic = ("testOfflineCredits", "testLiveLineup", *preferences, "testConnectedTabs", "testXtreamGuide",
+                 "testRejectedPlayback",
                  "testRemotePlaybackReport", *listening_cases)
     profile_check = "testProfileValidation"
     mobile_only += (profile_check,)
     synthetic += (profile_check,)
-    parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
+    portrait_cases = ("testPortraitChannels", "testPortraitGroups")
+    parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", *portrait_cases,
+                                           "testRemoteGuideGroups",
                                            "testRemoteGuide", "testRemoteLibrary", "testRemoteMore", "testRemoteEpisodes",
                                            "testRemoteTrackFocus", "testRemoteDirectPlay", "testRemoteGermanDirectPlay",
                                            *tv_navigation, "testRemotePlaybackReport", "testRejectedPlayback",
@@ -240,17 +243,21 @@ def main():
     parser.add_argument("--boot-timeout", type=int, default=300, help="Maximum seconds to wait for Simulator to boot.")
     parser.add_argument("--settle", type=int, default=0, help="Seconds to wait for first-boot migrations after boot.")
     args = parser.parse_args()
+    if args.only == "testRemoteGuideGroups" and (args.device != "tv" or args.playback):
+        parser.error("Use a fresh TV simulator for the guide focus check.")
     direct = args.only in ("testRemoteDirectPlay", "testRemoteGermanDirectPlay")
     if direct and (args.device != "tv" or args.playback):
         parser.error("Use a fresh TV simulator with the direct playback fixture alone.")
     if args.only in tv_navigation and (args.device != "tv" or args.playback):
         parser.error("Run this navigation check alone on a fresh TV simulator.")
-    if args.only == "testPortraitChannels" and args.device != "phone":
+    if args.only in portrait_cases and args.device != "phone":
         parser.error("The portrait channel list requires an iPhone.")
     if args.only == "testRemotePlaybackReport" and (args.device != "tv" or args.playback or args.clone_preview):
         parser.error("Use a fresh TV simulator with the synthetic report alone.")
     if args.only == profile_check and (args.playback or args.clone_preview):
         parser.error("Use a fresh phone or pad simulator for profile validation.")
+    if args.only == "testXtreamGuide" and (args.clone_preview or args.playback):
+        parser.error("The Xtream guide entry check needs a fresh simulator.")
     if args.only == "testOfflineCredits" and (args.playback or args.clone_preview):
         parser.error("Use a fresh phone or pad simulator for offline credits without playback.")
     if args.only == "testConnectedTabs" and (args.playback or args.clone_preview):
@@ -349,7 +356,8 @@ def main():
             check.unlink()
             print("In-place build 35 upgrade retained Application Support", flush=True)
         frames = container / "Library/Caches/local-fixture-frames"
-        if args.only not in tv_navigation and args.only not in synthetic and password.is_file():
+        if (args.only != "testRemoteGuideGroups" and args.only not in tv_navigation
+                and args.only not in synthetic and password.is_file()):
             marker = container / "Library/Caches/local-fixture-password"
             marker.parent.mkdir(parents=True, exist_ok=True)
             with marker.open("xb") as dest, password.open("rb") as source:
@@ -385,7 +393,7 @@ def main():
             time.sleep(20)
             sim("terminate", device, "cloud.kater.player")
         print("Running", args.only or "all cases", flush=True)
-        # The listening checks need their own disposable simulator and HTTP fixture.
+        # Listening needs its own fixture. Guide entry starts with an empty setup.
         if args.only == profile_check:
             selection = [f"-only-testing:{tests}/ProfileLanguageUITests/{args.only}"]
         elif args.only in listening_cases:
@@ -395,7 +403,8 @@ def main():
         elif args.only:
             selection = [f"-only-testing:{tests}/PlayerUITests/{args.only}"]
         else:
-            separate = (("AudiobookUITests", "ConnectedTabUITests", "ProfileLanguageUITests")
+            separate = (("AudiobookUITests", "ConnectedTabUITests", "ProfileLanguageUITests",
+                         "PlayerUITests/testXtreamGuide")
                         if platform == "iOS" else
                         ("PlayerUITests/testRemoteMore", "PlayerUITests/testRemoteTrackFocus"))
             selection = [f"-skip-testing:{tests}/{case}" for case in separate]

@@ -214,6 +214,15 @@ On Apple TV, use the regular inline player and a direct-play pair that triggers 
 
 Back must return control immediately. During an active switch the old AVKit controller stays attached, paused and inert until the display has been quiet for 250 ms, with a nine-second limit on this cleanup. An idle display skips the wait. Verify that only the last selection starts. Record time to advancing video separately from first-frame readiness, then check sustained playback, drop counters, A/V drift, track changes, seeking and resume. Keep library identifiers and raw logs private.
 
+## Check the mobile playback report
+
+Use fresh simulators with isolated pasteboards. The rejected file case in each language opens the report over the dark player, copies a synthetic diagnostic, checks the confirmation, then returns to the same error. See the [contrast comparison](../design/MOBILE-REPORT.md) for the corresponding path from Sources.
+
+```sh
+python3 scripts/check-simulator.py phone --only testRejectedPlayback
+python3 scripts/check-simulator.py pad --only testRejectedPlayback
+```
+
 ## Larger text and contrast
 
 On iOS, `--only testLibrary` opens a movie, returns to Library, opens North Lake, switches seasons when available, plays the second episode and returns to the list. A fresh fixture setup includes both seasons. If the local server was created before build 9, restart the fixture script and rescan its Shows library for the second season.

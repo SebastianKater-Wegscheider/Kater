@@ -71,6 +71,27 @@ final class PlayerUITests: XCTestCase {
                         let text = file ? (german ? "Zugriff verweigert" : "Access denied")
                             : (german ? "Verbindung ist nicht mehr verfügbar" : "connection is no longer available")
                         XCTAssertTrue(contains(text).exists)
+                        #if os(iOS)
+                            if source == "File" {
+                                // The dark player can present over a light system appearance.
+                                let title = german ? "Wiedergabebericht" : "Playback Report"
+                                let report = app.buttons[title].firstMatch
+                                let bar = app.navigationBars[title].firstMatch
+                                report.tap()
+                                XCTAssertTrue(bar.waitForExistence(timeout: 8))
+                                record(name + " report")
+                                let copy = app.buttons[german ? "Bericht kopieren" : "Copy Report"].firstMatch
+                                for _ in 0..<8 where !copy.isHittable { app.swipeUp() }
+                                XCTAssertTrue(copy.isHittable)
+                                copy.tap()
+                                XCTAssertTrue(app.buttons[german ? "Kopiert" : "Copied"].firstMatch.waitForExistence(timeout: 5))
+                                record(name + " copied")
+                                bar.buttons[german ? "Fertig" : "Done"].firstMatch.tap()
+                                XCTAssertTrue(bar.waitForNonExistence(timeout: 8))
+                                XCTAssertTrue(report.wait(for: \.isHittable, toEqual: true, timeout: 5))
+                                XCTAssertTrue(contains(text).exists)
+                            }
+                        #endif
                     } else {
                         XCTAssertTrue(signIn.exists)
                         XCTAssertEqual(signIn.label, signInTitle)

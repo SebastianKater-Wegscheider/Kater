@@ -223,6 +223,9 @@ def main():
                    "testConnectedTabs", *library_cases, *listening_cases)
     synthetic = ("testOfflineCredits", "testLiveLineup", *preferences, "testConnectedTabs", "testRejectedPlayback",
                  "testRemotePlaybackReport", *listening_cases)
+    profile_check = "testProfileValidation"
+    mobile_only += (profile_check,)
+    synthetic += (profile_check,)
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
                                            "testRemoteGuide", "testRemoteLibrary", "testRemoteMore", "testRemoteEpisodes",
                                            "testRemoteTrackFocus", "testRemoteDirectPlay", "testRemoteGermanDirectPlay",
@@ -246,6 +249,8 @@ def main():
         parser.error("The portrait channel list requires an iPhone.")
     if args.only == "testRemotePlaybackReport" and (args.device != "tv" or args.playback or args.clone_preview):
         parser.error("Use a fresh TV simulator with the synthetic report alone.")
+    if args.only == profile_check and (args.playback or args.clone_preview):
+        parser.error("Use a fresh phone or pad simulator for profile validation.")
     if args.only == "testOfflineCredits" and (args.playback or args.clone_preview):
         parser.error("Use a fresh phone or pad simulator for offline credits without playback.")
     if args.only == "testConnectedTabs" and (args.playback or args.clone_preview):
@@ -381,14 +386,17 @@ def main():
             sim("terminate", device, "cloud.kater.player")
         print("Running", args.only or "all cases", flush=True)
         # The listening checks need their own disposable simulator and HTTP fixture.
-        if args.only in listening_cases:
+        if args.only == profile_check:
+            selection = [f"-only-testing:{tests}/ProfileLanguageUITests/{args.only}"]
+        elif args.only in listening_cases:
             selection = [f"-only-testing:{tests}/AudiobookUITests/{args.only}"]
         elif args.only == "testConnectedTabs":
             selection = [f"-only-testing:{tests}/ConnectedTabUITests/{args.only}"]
         elif args.only:
             selection = [f"-only-testing:{tests}/PlayerUITests/{args.only}"]
         else:
-            separate = (("AudiobookUITests", "ConnectedTabUITests") if platform == "iOS" else
+            separate = (("AudiobookUITests", "ConnectedTabUITests", "ProfileLanguageUITests")
+                        if platform == "iOS" else
                         ("PlayerUITests/testRemoteMore", "PlayerUITests/testRemoteTrackFocus"))
             selection = [f"-skip-testing:{tests}/{case}" for case in separate]
         fixture = direct_play_fixture(folder) if direct else nullcontext()

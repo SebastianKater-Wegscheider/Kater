@@ -28,6 +28,10 @@ The automated checks below use separate temporary devices.
 
 Run `python3 scripts/check-simulator.py phone --only testProfileValidation` on a fresh simulator. The test enters an invalid name, verifies the exact guidance, corrects the name and cancels. It reopens the editor to check that the error is gone and the original profile is still active. Both app languages run with the opposite system language. The check saves no profile and needs no server.
 
+## Return to an empty profile
+
+Use `python3 scripts/check-simulator.py phone --only testEmptyLibrary` or replace `phone` with `pad`. The two launches set the previous connection flag on a fresh simulator. Check the source menu, provider cancellation, Files and Profiles & Settings in English and German. No server is needed. Add `--accessibility` to test scrolling with larger text.
+
 ## Check setup and Quick Connect
 
 Run each Xtream guide check on a fresh simulator. No provider is needed. The English iPhone case enters a password before adding a guide address. The German iPad case enters the guide first. Back returns to the connection form. Neither case submits the form.
@@ -38,6 +42,13 @@ python3 scripts/check-simulator.py pad --only testXtreamGuide --skip-build
 ```
 
 Run `scripts/test.sh --filter ConfigurationTests` to exercise the first import with local snapshots. The tests supply a shared private matching key for the two snapshots. It lets Kater compare IPTV sources and guides without storing their URLs in the snapshot. Providing this key across devices and transporting credentials are part of the future iCloud work.
+
+Check the first source chooser on a fresh simulator without a server. Run each command separately. The German and English cases choose the opposite system language. Both check Language before sign-in, invalid input, the six provider forms, Files, Privacy and the return paths. On iPad they rotate the window before opening a form. Add `--accessibility` to check scrolling at the largest text size and increased contrast.
+
+```sh
+python3 scripts/check-simulator.py pad --only testFirstSource
+python3 scripts/check-simulator.py phone --only testEnglishFirstSource --skip-build
+```
 
 With the isolated Jellyfin fixture below running and Quick Connect enabled, run each check separately.
 

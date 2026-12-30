@@ -216,20 +216,45 @@ struct TouchMovie: View {
             TouchIcon(name: "chevron.down", label: "Close") { playback.leavePlayer() }
             Text(verbatim: playback.displayedChannel?.name ?? playback.choice?.title ?? "")
                 .font(.headline).lineLimit(1).frame(maxWidth: .infinity)
+            PlayerMenu(
+                panel: $panel, locked: $locked, playback: playback, library: library, picture: picture,
+                ready: playback.ready, live: playback.choice?.isLive == true,
+                hasPrevious: playback.previousChannelID != nil, hasTicket: playback.ticket != nil,
+                episode: playback.ticket?.item.isEpisode == true,
+                canStartPiP: playback.mpv?.canStartPiP ?? picture.possible)
+        }.padding(.horizontal, 6)
+    }
+
+    // The compact player publishes progress frequently. Only the available
+    // actions need to refresh an open menu, not every playback tick.
+    private struct PlayerMenu: View {
+        @Binding var panel: TouchPanel?
+        @Binding var locked: Bool
+        let playback: Playback
+        let library: Library
+        let picture: MobilePicture
+        let ready: Bool
+        let live: Bool
+        let hasPrevious: Bool
+        let hasTicket: Bool
+        let episode: Bool
+        let canStartPiP: Bool
+
+        var body: some View {
             Menu {
                 Button("Playback") { panel = .settings }
                 Button("Lock Controls") { locked = true }
                 Button("Playback Info") { panel = .info }
-                if playback.choice?.isLive == true {
+                if live {
                     Button("Channels") { panel = .browse }
-                    if playback.previousChannelID != nil {
+                    if hasPrevious {
                         Button("Last Channel") { playback.returnToPrevious(in: library) }
                     }
-                } else if let ticket = playback.ticket {
-                    if ticket.item.isEpisode { Button("Episodes") { panel = .browse } }
+                } else if hasTicket {
+                    if episode { Button("Episodes") { panel = .browse } }
                     Button("Play Queue") { panel = .queue }
                 }
-                if playback.mpv?.canStartPiP ?? picture.possible {
+                if canStartPiP {
                     Button("Picture in Picture") {
                         if let mpv = playback.mpv { mpv.startPiP() } else { picture.begin() }
                     }
@@ -237,8 +262,8 @@ struct TouchMovie: View {
             } label: {
                 Label("More", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
                     .font(.title2).frame(width: 44, height: 44).contentShape(Rectangle())
-            }.accessibilityIdentifier("touch.options").disabled(!playback.ready)
-        }.padding(.horizontal, 6)
+            }.accessibilityIdentifier("touch.options").disabled(!ready)
+        }
     }
 
     @ViewBuilder private var controls: some View {

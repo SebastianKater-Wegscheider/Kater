@@ -43,9 +43,9 @@ Under **Sources → Language**, choose the language for Kater and, separately, t
 
 If a playing live channel loses its connection, Kater closes the old stream and tries once to reconnect. Close the player to stop that attempt. If the provider is busy, refuses access or no longer has the channel, Kater waits for a new selection. Switching channels closes the previous stream first.
 
-Before connecting a source on iPhone or iPad, open **Profiles & Settings** when available to choose a profile or change playback and language preferences. Expand **Sources** there to see the available services. In a connected library, **Sources** still opens with the provider list.
+Before connecting a source on iPhone or iPad, open **Profiles & Settings** to choose a profile or change playback and language preferences. Expand **Sources** there to see the available services. In a connected library, **Sources** still opens with the provider list.
 
-On iPhone and iPad, start with any supported source. A Jellyfin connection alone also allows access to the [sample guide](#live-tv-and-the-programme-guide).
+On iPhone and iPad, choose **Media Server**, **Live TV** or **Files & Folders**. A Jellyfin connection alone also allows access to the [sample guide](#live-tv-and-the-programme-guide).
 
 <p align="center">
   <a href="images/iphone-welcome.jpg"><img src="images/iphone-welcome.jpg" width="30%" alt="Choose Jellyfin, Emby, Plex, Live TV or Files &amp; Folders on the first launch"></a>
@@ -60,7 +60,7 @@ Matching provider IDs can combine entries from different libraries. On the title
 
 ## Audiobookshelf
 
-The source build includes experimental listening on iPhone, iPad, Mac and Apple TV. Connect Audiobookshelf separately on each device in the profile you use for listening. Choose **Audiobookshelf** on the welcome screen or under **Sources**. On a new iPhone, open **Media Server** first. On Apple TV, existing profiles can find **Sources** in **Settings**. Enter the complete server URL, username and password. Prefer HTTPS. A server behind a reverse proxy may need a base path. Check the number of books, then choose **Show Audiobooks**. Cancel to leave the library unchanged.
+The source build includes experimental listening on iPhone, iPad, Mac and Apple TV. Connect Audiobookshelf separately on each device in the profile you use for listening. Choose **Audiobookshelf** on the welcome screen or under **Sources**. On a new iPhone or iPad, open **Media Server** first. On Apple TV, existing profiles can find **Sources** in **Settings**. Enter the complete server URL, username and password. Prefer HTTPS. A server behind a reverse proxy may need a base path. Check the number of books, then choose **Show Audiobooks**. Cancel to leave the library unchanged.
 
 Choose **Continue Listening** on Home to resume the last unfinished book. The link next to it opens the collection. Move the row under **Home & Search → Row Order**. On Apple TV, listening history stays out of the system Top Shelf.
 
@@ -143,7 +143,7 @@ For **Use Emby Connect**, open [Emby PIN](https://emby.media/pin) on another dev
 
 ## Jellyfin Quick Connect
 
-On the new device, choose **Jellyfin** or **Connect Jellyfin**, enter the server URL including any base path, choose **Continue**, set **Remember on this device** and select **Use Quick Connect**. Leave the six-digit code on screen.
+On iPhone or iPad, choose **Media Server → Jellyfin**. On Mac or Apple TV, choose **Connect Jellyfin** or **Jellyfin**. Enter the server URL including any base path, choose **Continue**, set **Remember on this device** and select **Use Quick Connect**. Leave the six-digit code on screen.
 
 On a device already signed in to that server, open **Manage Sources → Jellyfin → Authorize Another Device**. Check the account, enter the displayed code and choose **Authorize Device**. Only approve a sign-in initiated on the intended device. Another option is [Quick Connect in another Jellyfin client](https://jellyfin.org/docs/general/server/quick-connect/).
 

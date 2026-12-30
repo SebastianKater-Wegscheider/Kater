@@ -5798,6 +5798,17 @@
         }
       }
     },
+    "No sources connected": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Quellen verbunden"
+          }
+        }
+      }
+    },
     "No subtitles found in this language. Try a different title or language.": {
       "extractionState": "manual",
       "localizations": {
@@ -5981,6 +5992,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Auf dem Server"
+          }
+        }
+      }
+    },
+    "On this iPad or on the network": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf dem iPad oder im Netzwerk"
           }
         }
       }

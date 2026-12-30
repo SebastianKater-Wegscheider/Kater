@@ -1009,7 +1009,8 @@ final class PlayerUITests: XCTestCase {
     #endif
 
     func testWelcome() throws {
-        let app = try launch(fixtures: false)
+        // This journey asserts English validation messages and button titles.
+        let app = try launch(fixtures: false, english: true)
         XCTAssertTrue(app.staticTexts["welcome.introduction"].waitForExistence(timeout: 15))
         record("First launch")
         #if os(iOS)

@@ -47,6 +47,8 @@ See [reading a playback report on Apple TV](TV-PLAYBACK-REPORT.md) for the error
 
 See [Mac commands and the playback report](MAC-REPORT-LANGUAGE.md) for the language used by the app when it differs from the system.
 
+See [choosing a first source on iPad](IPAD-FIRST-SOURCE.md) for the responsive welcome screen and access to Settings before connecting.
+
 See [recognising Kater Test and adding the first source on iPhone](IPHONE-FIRST-SOURCE.md) for the Home Screen icons, welcome screen and provider choices.
 
 See [editing a saved connection](SAVED-CONNECTION.md) for correcting an existing provider and adding a separate account.
@@ -82,6 +84,8 @@ See [finding a connected audiobook library](AUDIOBOOK-SOURCE.md) for source stat
 See [a shorter Home](COMPACT-HOME.md) for the three-channel preview, the full favourites list and continuing an audiobook on iPhone.
 
 See [favourite channels on Home](HOME-FAVOURITES.md) for the live highlight, row and last-star behaviour.
+
+See [returning to an empty mobile library](EMPTY-LIBRARY.md) for access to sources, local files and settings after removing the last source.
 
 See [choosing a first connection on Apple TV](TV-FIRST-RUN.md) for the tvOS setup screen, source choices and remote focus.
 

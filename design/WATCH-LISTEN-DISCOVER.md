@@ -170,4 +170,16 @@ The first draft lost the edited queue on re-entry. The initial walkthrough also 
 - Review [the linked music setup walkthrough](CONNECT-MUSIC.md) for adding a source, loading, cancellation, no permission, removing the last source with confirmation and changing profiles. Exercise music and books together and existing video-only and book-only routes. Keep Files, Sources, profiles and Settings reachable. Check that artwork and activity never cross profiles.
 - Compare [the connected-library Search study](FIND-AND-SAVE.md) with the navigation bar, keep the query and filter on return and show no duplicate recordings. Keep the song, album, film, season and book status examples isolated under [#187](https://github.com/SebastianKater-Wegscheider/Kater/issues/187).
 - Repeat all three variants at compact and wide widths with long labels, opposing app and device languages, large type, light and dark appearance, contrast, reduced motion and spoken VoiceOver. Try sidebar collapse, Mac keyboard navigation and remote focus and Back in both directions. CarPlay has a [separate audio study](https://github.com/SebastianKater-Wegscheider/Kater/issues/207).
-- No viewer, hardware or new native interface was tested. Record the first uncoached wrong turn and compare the selected design with each running platform before closing the review.
+- The first design pass used scripted navigation. No uncoached viewer or hardware evidence is available. Record the first uncoached wrong turn and compare the selected design with each running platform before closing the review.
+
+## Native comparison after the first implementation
+
+The [simulator walkthrough in #221](https://github.com/SebastianKater-Wegscheider/Kater/blob/2d15e2244fabbb316826279f1cf4de5b3dd67e2d/design/MUSIC-CANDIDATE.md) covers a subset of C with fictional libraries. The test deliberately included missing artwork. Compare the card bounds, time remaining and focus, allowing for the native accessory and system sidebar.
+
+| FigCraft | Running Kater in Simulator |
+| --- | --- |
+| [Mixed iPhone Home](previews/modes-home.png) | [Continue Watching and Continue Listening](https://github.com/SebastianKater-Wegscheider/Kater/blob/2d15e2244fabbb316826279f1cf4de5b3dd67e2d/design/native/music-iphone-home.png) |
+| [TV book focus](previews/modes-home-tv-book.png) | [184-point cover with a separate progress line](https://github.com/SebastianKater-Wegscheider/Kater/blob/2d15e2244fabbb316826279f1cf4de5b3dd67e2d/design/native/music-tv-book.png) |
+| [All Audiobooks](previews/modes-home-tv-all.png) | [Back restored focus to the shortcut](https://github.com/SebastianKater-Wegscheider/Kater/blob/2d15e2244fabbb316826279f1cf4de5b3dd67e2d/design/native/music-tv-back.png) |
+
+The remote exposed a problem the scripted path missed. A player outside the active destination could receive focus and make Back leave Kater. Keep the accessory in the current TV destination. Give Play or Pause initial focus in the expanded player. The next comparison needs an uncoached viewer, a real remote and a library containing several recent albums, playlists and artists.

@@ -37,15 +37,15 @@ After you remove the last connection, choose **Profiles & Settings** below the l
 
 In **Search**, choose a category and, with multiple connections, a source. Choosing a source that cannot contain the current category clears the category. Choosing an incompatible category clears the source. **Reset Filters** keeps your search text and leaves your saved default unchanged.
 
-On Apple TV, use **Settings** for profiles, playback, language, Home and Search, services and privacy.
+On Apple TV, open **Settings**. **Playback & Display** includes language, playback, Home and search. **Profiles & Sources** includes profiles, optional iCloud and the **Sources** list for media servers, live TV, books and network folders. **Privacy & Support** includes services, privacy and the playback report.
 
 Under **Sources → Language**, choose the language for Kater and, separately, the language to request for library titles and descriptions. Provider names and programme listings keep their supplied text. Audio and subtitle preferences are independent.
 
 If a playing live channel loses its connection, Kater closes the old stream and tries once to reconnect. Close the player to stop that attempt. If the provider is busy, refuses access or no longer has the channel, Kater waits for a new selection. Switching channels closes the previous stream first.
 
-Before connecting a source on iPhone or iPad, open **Profiles & Settings** when available to choose a profile or change playback and language preferences. Expand **Sources** there to see the available services. In a connected library, **Sources** still opens with the provider list.
+Before connecting a source on iPhone or iPad, open **Profiles & Settings** to choose a profile or change playback and language preferences. Expand **Sources** there to see the available services. In a connected library, **Sources** still opens with the provider list.
 
-On iPhone and iPad, start with any supported source. A Jellyfin connection alone also allows access to the [sample guide](#live-tv-and-the-programme-guide).
+On iPhone and iPad, choose **Media Server**, **Live TV** or **Files & Folders**. A Jellyfin connection alone also allows access to the [sample guide](#live-tv-and-the-programme-guide).
 
 <p align="center">
   <a href="images/iphone-welcome.jpg"><img src="images/iphone-welcome.jpg" width="30%" alt="Choose Jellyfin, Emby, Plex, Live TV or Files &amp; Folders on the first launch"></a>
@@ -60,11 +60,11 @@ Matching provider IDs can combine entries from different libraries. On the title
 
 ## Audiobookshelf
 
-The source build includes experimental listening on iPhone, iPad, Mac and Apple TV. Connect Audiobookshelf separately on each device in the profile you use for listening. Choose **Audiobookshelf** on the welcome screen or under **Sources**. On a new iPhone, open **Media Server** first. On Apple TV, existing profiles can find **Sources** in **Settings**. Enter the complete server URL, username and password. Prefer HTTPS. A server behind a reverse proxy may need a base path. Check the number of books, then choose **Show Audiobooks**. Cancel to leave the library unchanged.
+The source build includes experimental listening on iPhone, iPad, Mac and Apple TV. Connect Audiobookshelf separately on each device in the profile you use for listening. Choose **Audiobookshelf** on the welcome screen or under **Sources**. On a new iPhone or iPad, open **Media Server** first. On Apple TV, existing profiles can find **Sources** in **Settings**. Enter the complete server URL, username and password. Prefer HTTPS. A server behind a reverse proxy may need a base path. Check the number of books, then choose **Show Audiobooks**. Cancel to leave the library unchanged.
 
 Choose **Continue Listening** on Home to resume the last unfinished book. The link next to it opens the collection. Move the row under **Home & Search → Row Order**. On Apple TV, listening history stays out of the system Top Shelf.
 
-Open **Library → Audiobooks**, or go straight to the books when there are no films or episodes. Choose **Continue Listening** or open a book and tap **Listen**. Search finds titles, authors and narrators with filters cleared. The player shows a chapter timeline when tags are available. The iPhone and iPad lock screen uses the whole book. Use the timer to pause after a number of minutes or at the end of the chapter. On iPhone, iPad and Mac, minimise to browse or close the small player to stop listening. On Apple TV, press Play/Pause to pause or continue and Back to save your position and stop. Starting video ends listening.
+Open **Library → Audiobooks**, or go straight to the books when there are no films or episodes. Choose **Continue Listening** or open a book and tap **Listen**. Search finds titles, authors and narrators with filters cleared. The player shows a chapter timeline when tags are available. The iPhone and iPad lock screen uses the whole book. Use the timer to pause after a number of minutes or at the end of the chapter. On iPhone, iPad and Mac, minimise to browse or close the small player to stop listening. On Apple TV, press Back to browse while listening. Use the player at the bottom to reopen the book, pause, resume or stop. Play/Pause also works with the remote. Starting video ends listening.
 
 Use the same Audiobookshelf account on each device to share progress. A new session checks the server position. If the last local change could not be sent and the server also changed, choose the position to keep. Open **Sources → Audiobookshelf** to refresh the list or sign in again. Turning **Show Audiobooks** off keeps the connection and local progress. **Remove Source** deletes both from this profile, including any unsent positions.
 
@@ -143,7 +143,7 @@ For **Use Emby Connect**, open [Emby PIN](https://emby.media/pin) on another dev
 
 ## Jellyfin Quick Connect
 
-On the new device, choose **Jellyfin** or **Connect Jellyfin**, enter the server URL including any base path, choose **Continue**, set **Remember on this device** and select **Use Quick Connect**. Leave the six-digit code on screen.
+On iPhone or iPad, choose **Media Server → Jellyfin**. On Mac or Apple TV, choose **Connect Jellyfin** or **Jellyfin**. Enter the server URL including any base path, choose **Continue**, set **Remember on this device** and select **Use Quick Connect**. Leave the six-digit code on screen.
 
 On a device already signed in to that server, open **Manage Sources → Jellyfin → Authorize Another Device**. Check the account, enter the displayed code and choose **Authorize Device**. Only approve a sign-in initiated on the intended device. Another option is [Quick Connect in another Jellyfin client](https://jellyfin.org/docs/general/server/quick-connect/).
 
@@ -328,13 +328,13 @@ The [iOS playback checks](SIMULATORS.md#background-playback-and-carplay) cover t
 
 ## Watching on Apple TV
 
-To see **Continue Watching** and **For You** before opening the app, put Kater in the top row of the Apple TV Home Screen. In Kater, open **Settings → Home & Search** and enable **Show titles on the Home Screen**. Highlight Kater and move up to a title. Select resumes an in-progress item or opens the details of a suggestion. The Play button starts playback.
+To see **Continue Watching** and **For You** before opening the app, put Kater in the top row of the Apple TV Home Screen. In Kater, open **Settings → Home & Search** and enable **Show Movies & Series on the Home Screen**. Check the message below the switch. Kater can use movies and series from your saved library even without viewing history or recent additions. Highlight Kater and move up to a title. Select resumes an in-progress item or opens the details of a suggestion. The Play button starts playback.
 
 This option starts off. Everyone using the TV can see these titles when it is on. Only saved media servers in a single profile without a PIN are eligible. Multiple profiles, a locked profile or no eligible titles leave the static artwork. The extension reads local copies of the artwork, labels, progress and opaque links, with a 24-hour expiry. It cannot sign in to a server. Turning the option off removes the shared preview and requests a system refresh. tvOS controls when the Home Screen updates.
 
-The player has a subtitle toggle, **Chapters** when available and a **Scrub** control for compatible content. Preview the position, then choose **Seek Here** to commit. Physical Siri Remote wheel behaviour and focus recovery remain unverified.
+While watching a video, press **Select** to reveal the controls with **Play/Pause** in focus. Select the left or right button to jump ten seconds. **Audio & Subtitles** is beside **More (…)**. Open **More** for the subtitle toggle, **Chapters** when available and **Scrub** for compatible content. In **Scrub**, preview the position, then choose **Seek Here** to commit. Enable **More → Show Finish Time** to see when the video will end. Physical Siri Remote wheel behaviour and focus recovery remain unverified.
 
-Open **Live TV → Guide**. The guide opens for the selected group. Select the magnifying glass to search. Move up and down to select a channel. Move left or right to shift the timeline by two hours. Select plays the live channel. Press Back to return to the guide. During an episode, use the list button to browse seasons and episodes.
+Open **Live TV → Guide**. The guide opens for the selected group. Select the magnifying glass to search. Move up and down to select a channel. Move left or right to shift the timeline by two hours. Select plays the live channel. Press Back to return to the guide. During an episode, choose **More (…) → Episodes** to browse the series.
 
 ## Mac keyboard controls
 

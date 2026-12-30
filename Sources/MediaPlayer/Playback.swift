@@ -919,10 +919,15 @@ final class Playback {
                 // teardown count towards the quiet interval before opening another URL.
                 if let openAfter { try await Self.wait(until: openAfter) }
                 #if DEBUG && targetEnvironment(simulator)
-                    if ProcessInfo.processInfo.arguments.contains("--local-fixtures"),
-                        ProcessInfo.processInfo.arguments.contains("--slow-open")
-                    {
-                        try await Task.sleep(for: .seconds(30))
+                    let arguments = ProcessInfo.processInfo.arguments
+                    if arguments.contains("--local-fixtures") {
+                        if arguments.contains("--slow-open") { try await Task.sleep(for: .seconds(30)) }
+                        #if os(tvOS)
+                            // Fail only the new episode. Retry and Back must still open real fixture media.
+                            if arguments.contains("--fail-episode-switch"), switchingEpisode, !sameTitle {
+                                throw PlaybackIssue.offline
+                            }
+                        #endif
                     }
                 #endif
                 if afterInterruption { try await Task.sleep(for: .milliseconds(700)) }
@@ -1930,7 +1935,16 @@ final class Playback {
             title.id == catalogue.title(for: next)?.id, current.id != next.id,
             next.id.hasPrefix(account.id.uuidString + "/"), nextEpisode == nil
         else { return }
-        // play() captures and reports the previous position synchronously.
+        #if os(tvOS)
+            // Back during a failed or cancelled switch restores the playing
+            // episode. Choosing another row never completes the outgoing one.
+            if let choice, let ticket, ready {
+                beginHandoff(from: choice, ticket: ticket, complete: false)
+                run = ViewingRun()
+                play(.film(next, account), continuing: true)
+                return
+            }
+        #endif
         play(.film(next, account))
     }
 

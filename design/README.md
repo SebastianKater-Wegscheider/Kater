@@ -34,6 +34,10 @@ See [finding More in the Apple TV player](TV-MORE-MENU.md) for the name and focu
 
 See [opening Playback Info](PLAYBACK-INFO.md) for the live player menu and the return to a playing or paused station.
 
+See [Apple TV playback controls](TV-TRANSPORT.md) for the remote walkthrough and comparison, including the [Sleep Timer accessibility review](TV-TRANSPORT.md#sleep-timer-in-more).
+
+See [resuming after choosing tracks on Apple TV](TV-TRACK-RETURN.md) for returning to Play with Down and Select in the proposed transport.
+
 See [steady episode controls on iPhone and iPad](MOBILE-EPISODE-BUTTONS.md) for the skip button transitions and [iPhone volume alignment](MOBILE-EPISODE-BUTTONS.md#iphone-volume-alignment) for the speaker and slider comparison.
 
 See [Intro and credits on Apple TV](TV-MARKERS.md) for the remote walkthrough and comparison.
@@ -59,6 +63,8 @@ See [reading a playback report on Apple TV](TV-PLAYBACK-REPORT.md) for the error
 
 See [Mac commands and the playback report](MAC-REPORT-LANGUAGE.md) for the language used by the app when it differs from the system.
 
+See [choosing a first source on iPad](IPAD-FIRST-SOURCE.md) for the responsive welcome screen and access to Settings before connecting.
+
 See [recognising Kater Test and adding the first source on iPhone](IPHONE-FIRST-SOURCE.md) for the Home Screen icons, welcome screen and provider choices.
 
 See [editing a saved connection](SAVED-CONNECTION.md) for correcting an existing provider and adding a separate account.
@@ -76,6 +82,8 @@ See [Listening on Apple TV Home](TV-LISTENING-CARD.md) for the remote walkthroug
 See [opening mobile Settings](MOBILE-SETTINGS-ENTRY.md) for the path to preferences before a connection.
 
 See [listening on iPad, Mac and Apple TV](LISTENING-PLATFORMS.md) for connecting Audiobookshelf, continuing from Home and returning from playback.
+
+See [Background listening on Apple TV](TV-AUDIO.md) for the walkthrough and simulator comparison.
 
 See [optional audiobooks](AUDIOBOOKS.md) for the selected iPhone design, the [comparison with the running app](AUDIOBOOKS.md#iphone-simulator-comparison), the [live Audiobookshelf test on iPhone 16](AUDIOBOOKS.md#iphone-16-and-a-live-audiobookshelf-server) and [listening with a locked iPhone](AUDIOBOOKS.md#listening-with-a-locked-iphone). The note also covers the proposed Jellyfin handoff. The review remains open.
 
@@ -95,6 +103,8 @@ See [a shorter Home](COMPACT-HOME.md) for the three-channel preview, the full fa
 
 See [favourite channels on Home](HOME-FAVOURITES.md) for the live highlight, row and last-star behaviour.
 
+See [returning to an empty mobile library](EMPTY-LIBRARY.md) for access to sources, local files and settings after removing the last source.
+
 See [choosing a first connection on Apple TV](TV-FIRST-RUN.md) for the tvOS setup screen, source choices and remote focus.
 
 See [Opening a first connection on Apple TV](TV-FIRST-FORMS.md) for the six full-screen forms and the return to the selected source.
@@ -103,11 +113,15 @@ See [reading settings on Apple TV](TV-SETTINGS-EXPLANATIONS.md) for the playback
 
 See [connecting a large Xtream lineup](XTREAM-LOADING.md) for channel counts, elapsed time and cancellation.
 
+See [Settings on Apple TV](TV-SETTINGS.md) for the walkthrough and simulator comparison.
+
 See [Live TV when the guide cannot refresh](GUIDE-NOTICE.md) for saved listings, retry and empty favourites.
 
 See [signing back into the playback account](PLAYBACK-ACCOUNT.md) for the rejected title, file access and return path.
 
 See [returning to Live TV on Apple TV](GUIDE-RETURN.md) for the programme boundary, focus, elapsed bar and the next listing.
+
+See [Apple TV launch focus](TV-START.md) for the remote walkthrough and comparison.
 
 See [opening Kater](STARTUP.md) for the launch animation and handoff to the library.
 
@@ -117,9 +131,13 @@ See [keeping a search in view](SEARCH-CONTINUITY.md) for expanded results and Li
 
 See [switching tabs on iPhone and iPad](IOS-ENTRY.md) for the shared layout of Home, Library and Live TV.
 
+See [Apple TV episode sidebar](TV-EPISODE-SIDEBAR.md) for the remote walkthrough and comparison.
+
 See [the Apple TV review](TV-43.md) for the Home Screen, focus and viewing distance.
 
 See [guide focus after switching groups](TV-GUIDE-GROUPS.md) for the Apple TV remote, missing listings and Back.
+
+See [Movie and series previews on Apple TV](TV-PREVIEWS.md) for the walkthrough and simulator comparison.
 
 See [large live offsets](LIVE-STEPS.md) for the build 42 controls and [live TV audio timing](LIVE-TIMING.md) for the original design and diagnostics.
 

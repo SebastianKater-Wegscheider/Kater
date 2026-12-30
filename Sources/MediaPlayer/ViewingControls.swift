@@ -206,13 +206,23 @@ struct ViewingMenu: View {
             }
         } label: {
             Label("Sleep Timer", systemImage: playback.sleepAtEnd || playback.sleepDeadline != nil ? "moon.fill" : "moon")
-        }.accessibilityIdentifier("playback.sleep")
+        }
+        #if os(tvOS)
+            // The native menu otherwise exposes its title only on a child.
+            .accessibilityLabel("Sleep Timer")
+        #endif
+        .accessibilityIdentifier("playback.sleep")
         Button { panel = .settings } label: { Label("Playback Settings", systemImage: "slider.horizontal.3") }
             .accessibilityIdentifier("playback.settings")
     }
 }
 
 struct FinishTime: View {
+    #if os(tvOS)
+        @AppStorage("tv.showFinishTime") private var showFinishTime = false
+    #else
+        private let showFinishTime = true
+    #endif
     @Environment(\.locale) private var locale
     #if KATER_IOS15
     @EnvironmentObject private var playback: Playback
@@ -222,7 +232,7 @@ struct FinishTime: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if let item = playback.ticket?.item,
+            if showFinishTime, let item = playback.ticket?.item,
                 let left = ViewingRun.secondsLeft(duration: item.duration, position: playback.position, rate: playback.speed)
             {
                 let time = Date.now.addingTimeInterval(left).formatted(.dateTime.hour().minute().locale(locale))

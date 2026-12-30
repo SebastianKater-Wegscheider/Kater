@@ -158,7 +158,7 @@ struct ListeningConnection: View {
                 }
             #endif
         }
-        .sourceTitle("Audiobookshelf", firstSetup: standalone && audio.connection == nil)
+        .sourceTitle("Audiobookshelf", prominent: standalone && audio.connection == nil)
         #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
         #elseif os(macOS)

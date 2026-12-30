@@ -40,6 +40,7 @@ struct StatusRow: View {
 
 struct SourcesView: View {
     let firstSetup: Bool
+    let renewal: UUID?
     @State private var enteredServer = false
     @State private var pairing = false
     @State private var embyCode: String?
@@ -75,8 +76,11 @@ struct SourcesView: View {
         guard selected?.isMediaServer == true, !replacing, let editing else { return false }
         return login || (!managing && library.failures[editing] == .rejected)
     }
-    init(initial: Source?, firstSetup: Bool = false) {
+    init(initial: Source?, firstSetup: Bool = false, renewal: UUID? = nil) {
         self.firstSetup = firstSetup
+        self.renewal = renewal
+        _editing = State(initialValue: renewal)
+        _login = State(initialValue: renewal != nil)
         _selected = State(initialValue: initial)
         #if DEBUG && os(tvOS) && targetEnvironment(simulator)
             if firstSetup, initial == .jellyfin, ProcessInfo.processInfo.arguments.contains("--invalid-setup-address") {
@@ -93,7 +97,9 @@ struct SourcesView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if pairing {
+                if renewal != nil, current?.source != selected {
+                    Text("This connection is no longer available.")
+                } else if pairing {
                     embySignIn
                 } else if let quickStep {
                     quickSignIn(quickStep)
@@ -186,10 +192,10 @@ struct SourcesView: View {
                 .navigationBarTitleDisplayMode(.inline)
             #endif
             #if os(tvOS)
-                .frame(maxWidth: firstSetup ? 1120 : nil)
+                .frame(maxWidth: firstSetup || renewal != nil ? 1120 : nil)
             #endif
             .sourceTitle(LocalizedStringKey(quickStep != nil ? "Quick Connect" : (selected?.rawValue ?? "Sources")),
-                         firstSetup: firstSetup && selected != nil)
+                         prominent: renewal != nil || (firstSetup && selected != nil))
             .interactiveDismissDisabled(working != nil)
         }
         .onDisappear { working?.cancel() }
@@ -199,7 +205,9 @@ struct SourcesView: View {
                 working = Task {
                     defer { working = nil }
                     await library.disconnect(connection: current.id)
-                    if library.connections[current.id] == nil { select(current.source) }
+                    if library.connections[current.id] == nil {
+                        if renewal != nil { dismiss() } else { select(current.source) }
+                    }
                     else { message = PlaybackIssue.keychain.localizedDescription }
                 }
             }
@@ -238,7 +246,9 @@ struct SourcesView: View {
     }
 
     private func goBack() {
-        if firstSetup && enteredServer {
+        if renewal != nil {
+            dismiss()
+        } else if firstSetup && enteredServer {
             enteredServer = false
             message = nil
             password = ""
@@ -305,7 +315,9 @@ struct SourcesView: View {
     @ViewBuilder private func renew(_ account: Account) -> some View {
         Section("Sign in again") {
             LabeledContent("Server", value: account.label)
+                .accessibilityIdentifier("renewal.server")
             LabeledContent("Username", value: account.username)
+                .accessibilityIdentifier("renewal.username")
             if account.address.scheme?.lowercased() == "http" {
                 httpWarning
             }
@@ -880,9 +892,9 @@ struct PrivacyButton: View {
 }
 
 extension View {
-    @ViewBuilder func sourceTitle(_ title: LocalizedStringKey, firstSetup: Bool) -> some View {
+    @ViewBuilder func sourceTitle(_ title: LocalizedStringKey, prominent: Bool) -> some View {
         #if os(tvOS)
-            if firstSetup {
+            if prominent {
                 VStack(spacing: 24) {
                     Text(title).font(.title2.bold()).foregroundStyle(.white)
                         .accessibilityAddTraits(.isHeader)

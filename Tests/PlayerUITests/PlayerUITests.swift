@@ -36,6 +36,113 @@ final class PlayerUITests: XCTestCase {
         add(shot)
     }
 
+    func testRejectedPlayback() throws {
+        #if !targetEnvironment(simulator)
+            throw XCTSkip("Use an isolated simulator.")
+        #else
+            continueAfterFailure = false
+            let app = XCUIApplication()
+            func contains(_ label: String) -> XCUIElement {
+                app.descendants(matching: .any).matching(
+                    NSPredicate(format: "label CONTAINS[c] %@ OR value == %@", label, label)).firstMatch
+            }
+            for german in [false, true] {
+                for source in ["Emby", "Plex", "Jellyfin", "Removed", "File", "Network"] {
+                    let name = (german ? "DE " : "EN ") + source
+                    app.launchArguments = ["--rejected-playback", source, "-AppleLanguages", german ? "(en)" : "(de)",
+                                           "-language.interface", german ? "de" : "en"]
+                    let port = ProcessInfo.processInfo.environment["KATER_RENEW_PORT"]
+                    let retry = source == "Emby" && !german && port != nil
+                    app.launchEnvironment["KATER_RENEW_PORT"] = retry ? port : nil
+                    app.launch()
+                    let signIn = app.buttons["playback.signIn"].firstMatch
+                    let signInTitle = german ? "Erneut anmelden" : "Sign In Again"
+                    let back = app.buttons[german ? "Zurück" : "Back"].firstMatch
+                    XCTAssertTrue(back.waitForExistence(timeout: 38))
+                    record(name + " rejection")
+                    let file = source == "File" || source == "Network"
+                    if file || source == "Removed" {
+                        XCTAssertFalse(signIn.exists)
+                        if file {
+                            let retry = app.buttons[german ? "Erneut versuchen" : "Try Again"].firstMatch
+                            XCTAssertTrue(retry.wait(for: \.isHittable, toEqual: true, timeout: 5))
+                        }
+                        let text = file ? (german ? "Zugriff verweigert" : "Access denied")
+                            : (german ? "Verbindung ist nicht mehr verfügbar" : "connection is no longer available")
+                        XCTAssertTrue(contains(text).exists)
+                    } else {
+                        XCTAssertTrue(signIn.exists)
+                        XCTAssertEqual(signIn.label, signInTitle)
+                        #if os(tvOS)
+                            if !signIn.hasFocus { XCUIRemote.shared.press(.right) }
+                            record(name + " focus")
+                            XCTAssertTrue(signIn.wait(for: \.hasFocus, toEqual: true, timeout: 4))
+                            XCUIRemote.shared.press(.select)
+                        #else
+                            signIn.tap()
+                        #endif
+                        XCTAssertTrue(contains("Robin").waitForExistence(timeout: 12))
+                        if source == "Plex" {
+                            XCTAssertTrue(contains("Valley").exists)
+                        } else {
+                            for (id, value) in [("renewal.server", "Valley"), ("renewal.username", "Robin")] {
+                                let row = app.descendants(matching: .any).matching(identifier: id).allElementsBoundByIndex
+                                let values = row.map { $0.label + " " + ($0.value as? String ?? "") }
+                                XCTAssertTrue(values.contains { $0.contains(value) }, "\(id) \(values)")
+                            }
+                        }
+                        let action = switch source {
+                        case "Plex": german ? "Plex-Code abrufen" : "Get Plex Code"
+                        case "Emby": german ? "Emby Connect verwenden" : "Use Emby Connect"
+                        default: german ? "Quick Connect verwenden" : "Use Quick Connect"
+                        }
+                        XCTAssertTrue(app.buttons[action].firstMatch.exists)
+                        #if os(tvOS)
+                            let heading = app.staticTexts["setup.title"].firstMatch
+                            XCTAssertEqual(heading.label, source)
+                            XCTAssertTrue(app.frame.contains(heading.frame))
+                        #endif
+                        record(name + " destination")
+                        #if os(iOS)
+                            if retry {
+                                let submit = app.buttons["Sign In"].firstMatch
+                                submit.tap()
+                                let cancel = app.buttons["Cancel"].firstMatch
+                                XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+                                cancel.tap()
+                                XCTAssertTrue(submit.waitForExistence(timeout: 6))
+                                submit.tap()
+                                XCTAssertTrue(contains("check your account with the provider").waitForExistence(timeout: 8))
+                                XCTAssertTrue(contains("Valley").exists)
+                                record("Emby retry")
+                            }
+                        #endif
+                    }
+                    #if os(tvOS)
+                        XCUIRemote.shared.press(.menu)
+                    #else
+                        back.tap()
+                    #endif
+                    XCTAssertTrue(back.waitForNonExistence(timeout: 10))
+                    record(name + " return")
+                    XCTAssertFalse(contains("Robin").exists)
+                    if !file && source != "Removed" {
+                        let notice = german ? "Erneut bei Valley anmelden" : "Sign in again to Valley"
+                        XCTAssertTrue(contains(notice).waitForExistence(timeout: 10))
+                        XCTAssertFalse(contains(german ? "Erneut bei Cliffs anmelden" : "Sign in again to Cliffs").exists)
+                        #if os(iOS)
+                            app.buttons[signInTitle].firstMatch.tap()
+                            XCTAssertTrue(contains("Robin").waitForExistence(timeout: 10))
+                            back.tap()
+                            XCTAssertTrue(back.waitForNonExistence(timeout: 8))
+                        #endif
+                    }
+                    app.terminate()
+                }
+            }
+        #endif
+    }
+
     #if os(tvOS)
         func testFirstConnectionFocus() throws {
             #if !targetEnvironment(simulator)

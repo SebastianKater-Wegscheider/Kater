@@ -228,6 +228,9 @@ struct PlaybackSettings: View {
                 Text(
                     "Manual credits count down near the end. Automatic starts at the final credits marker. Off waits until playback ends."
                 )
+                    #if os(tvOS)
+                        .foregroundStyle(.white.opacity(0.90)).font(.callout)
+                    #endif
             }
             Section {
                 destination("Autoplay", symbol: "play.rectangle.on.rectangle") {

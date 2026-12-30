@@ -5,6 +5,8 @@ import SwiftUI
 @Observable @MainActor
 final class GuideSelection {
     var lastChannel: String?
+    // The full-screen guide and its launching browser share this tab's clock.
+    var now = Date()
     func channels(in library: Library) -> [Channel] {
         library.stations.liveChannels(in: library.live.scope, favourites: library.favouriteIDs, recent: library.live.recentIDs)
     }
@@ -65,7 +67,7 @@ extension View {
         case favourites
         case audiobooks
         case downloads
-        case book(String)
+        case book(UUID)
 
         @MainActor func link(_ title: LocalizedStringKey) -> some View {
             NavigationLink(value: self) {
@@ -165,9 +167,10 @@ struct Browse: View {
 
     @State private var compact = false
     @FocusState private var focused: String?
-    @State private var now = Date()
+    private var now: Date { selection.now }
     let destination: Destination
     let manage: (Source?) -> Void
+    let renew: (UUID) -> Void
     #if os(macOS)
         var searchRequest: UUID?
         @FocusState private var searching: Bool
@@ -230,11 +233,7 @@ struct Browse: View {
                 case .downloads:
                     DownloadsView()
                 case .book(let id):
-                    if let book = library.listening.availableBooks.first(where: { $0.id == id }) {
-                        BookDetail(audio: library.listening, book: book)
-                    } else {
-                        ContentUnavailableView("Title unavailable", systemImage: "headphones")
-                    }
+                    SavedBookDetail(audio: library.listening, id: id)
                 case .favourites:
                     allFavourites
                 case .audiobooks:
@@ -423,7 +422,7 @@ struct Browse: View {
 
     private func updateTime() async {
         while !Task.isCancelled {
-            now = .now
+            selection.now = .now
             try? await Task.sleep(for: .seconds(30))
         }
     }
@@ -493,7 +492,7 @@ struct Browse: View {
                         systemImage: "person.crop.circle.badge.exclamationmark"
                     )
                     .font(.headline)
-                    Button("Sign In Again") { manage(account.source) }
+                    Button("Sign In Again") { renew(account.id) }
                 }
             } else if let issue = library.failures[account.id] {
                 VStack(alignment: .leading, spacing: 6) {
@@ -1536,9 +1535,11 @@ private struct GuideNotice: View {
                 ForEach(items.prefix(6)) { item in
                     switch item {
                     case .book(let book):
-                        row(item, name: book.title, detail: book.author ?? locale.label("Audiobook"),
-                            route: HomeCollection.book(book.id), action: { library.listening.start(book) }) {
-                            BookCover(audio: library.listening, book: book, size: 60)
+                        if let copy = library.listening.copy(for: book) {
+                            row(item, name: book.title, detail: book.author ?? locale.label("Audiobook"),
+                                route: HomeCollection.book(copy.id), action: { library.listening.start(book) }) {
+                                BookCover(audio: library.listening, book: book, size: 60)
+                            }
                         }
                     case .video(let film):
                         row(item, name: film.name, detail: film.subtitle, route: TitleRoute(id: library.catalogue.title(for: film)?.id ?? film.id),

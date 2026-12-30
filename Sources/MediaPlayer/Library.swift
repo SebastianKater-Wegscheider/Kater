@@ -689,6 +689,36 @@ final class Library {
         return ids.filter { seen.insert($0).inserted }.compactMap { lookup[$0] }.filter { !isDismissed($0) }
     }
 
+    #if DEBUG && targetEnvironment(simulator)
+        func installRejectedPlayback(_ playback: Playback, scenario: String) async throws {
+            let source = Source(rawValue: scenario) ?? .jellyfin
+            let other = try Account(source: source, address: "https://first.invalid", username: "Alex", name: "Cliffs")
+            let port = ProcessInfo.processInfo.environment["KATER_RENEW_PORT"].flatMap(UInt16.init)
+            let address = port.map { "http://127.0.0.1:\($0)" } ?? "https://second.invalid"
+            let account = try Account(source: source, address: address, username: "Robin", name: "Valley")
+            for item in [other, account] where item != account || scenario != "Removed" {
+                connections[item.id] = item
+                libraries[item.id] = Shelf()
+                temporary.insert(item.id)
+            }
+            restored = true
+            // Present the rejected choice from the browsing scene. At launch
+            // the tvOS focus engine is still assigning focus to the sidebar.
+            #if os(tvOS)
+                try await Task.sleep(for: .seconds(2))
+            #endif
+            if scenario == "File" || scenario == "Network" {
+                playback.rejectFixture(.file(.deniedPreview(network: scenario == "Network")))
+            } else {
+                let film = try JSONDecoder().decode(Film.self, from: JSONSerialization.data(withJSONObject: [
+                    "id": account.mediaID("1"), "itemID": "1", "title": "Hill", "overview": "", "position": 42, "duration": 600,
+                ]))
+                requestLogin(for: account)
+                playback.rejectFixture(.film(film, account))
+            }
+        }
+    #endif
+
     func restore() async {
         guard !restored, !restoring else { return }
         restoring = true
@@ -698,7 +728,8 @@ final class Library {
                 let input = try? Account(source: .playlist, address: "https://example.invalid/fixture.m3u") {
                 temporary.insert(input.id)
                 connections[input.id] = input
-                let sample = await Task.detached { GuidePreview.largeLineup(input) }.value
+                let boundary = ProcessInfo.processInfo.arguments.contains("--guide-boundary") ? Date.now.addingTimeInterval(38) : nil
+                let sample = await Task.detached { GuidePreview.largeLineup(input, changeAt: boundary) }.value
                 libraries[input.id] = sample
                 await reindex(.playlist)
                 if let group = stations.visibleGroups.first {

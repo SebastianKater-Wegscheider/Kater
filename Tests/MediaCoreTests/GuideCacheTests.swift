@@ -109,6 +109,24 @@ private func shelf(_ source: Account, key: String = "fresh") throws -> Shelf {
     #expect(order.ordered(in: [preview[0], preview[1]]) == [preview[0]])
 }
 
+@Test func programmeClockAtTheGuideBoundary() throws {
+    var station = try #require(GuidePreview.channels(at: instant).first)
+    station.programmes = [listing("Match Day", -1800, 0), listing("Extra Time", 0, 5400),
+                          listing("Trackside", 5400, 7200)]
+    let before = instant.addingTimeInterval(-1)
+    #expect(station.current(at: before)?.title == "Match Day")
+    #expect(station.next(at: before)?.title == "Extra Time")
+    let current = try #require(station.current(at: instant))
+    #expect(current.title == "Extra Time")
+    #expect(current.fraction(at: instant) == 0)
+    #expect(station.next(at: instant)?.title == "Trackside")
+    station.programmes.remove(at: 1)
+    #expect(station.current(at: instant) == nil)
+    #expect(station.next(at: instant)?.title == "Trackside")
+    station.programmes = []
+    #expect(station.current(at: instant) == nil && station.next(at: instant) == nil)
+}
+
 @Test func guideMetadataAndLogos() throws {
     let source = try Account(source: .playlist, address: "https://example.org/tv/list.m3u")
     let playlist = try IPTV(source).parse(
@@ -359,4 +377,40 @@ func guideRefreshLoopback() async throws {
     #expect(recovered.shelf.channels.first?.programmes.first?.title == "Fiction")
     #expect(recovered.shelf.favourites == [station.id])
     #expect(recovered.shelf.guideLastUpdated == due)
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["KATER_FILE_PORT"] != nil))
+func catalogueXtreamLoopback() async throws {
+    actor Recorder {
+        var steps: [IPTV.XtreamStep] = []
+        func record(_ step: IPTV.XtreamStep) { steps.append(step) }
+    }
+    let port = try #require(ProcessInfo.processInfo.environment["KATER_FILE_PORT"])
+    let base = "http://127.0.0.1:\(port)"
+    func provider(_ username: String) throws -> IPTV {
+        IPTV(try Account(source: .xtream, address: base, guide: base + "/guide", username: username))
+    }
+
+    let progress = Recorder()
+    let shelf = try await provider("sample").load { await progress.record($0) }
+    #expect(shelf.channels.map(\.name) == ["City News", "Field One"])
+    #expect(shelf.guideFailed)
+    let lineup: [IPTV.XtreamStep] = [.signingIn, .groups, .channels]
+    #expect(await progress.steps == lineup + [.guide(channels: 2), .preparing(channels: 2)])
+
+    let empty = Recorder()
+    await #expect(throws: PlaybackIssue.invalidData) {
+        try await provider("empty").load { await empty.record($0) }
+    }
+    #expect(await empty.steps == lineup)
+
+    let cancelled = Recorder()
+    let task = Task {
+        try await provider("sample").load { step in
+            await cancelled.record(step)
+            if step == .groups { withUnsafeCurrentTask { $0?.cancel() } }
+        }
+    }
+    await #expect(throws: CancellationError.self) { try await task.value }
+    #expect(await cancelled.steps == [.signingIn, .groups])
 }

@@ -4,7 +4,7 @@ import Foundation
 /// A download is an ordered set of provider files. Chapters use the book
 /// clock and can cross any number of file boundaries.
 public struct BookDownload: Codable, Sendable, Identifiable {
-    struct Part: Codable, Equatable, Sendable {
+    struct Part: Codable, Hashable, Sendable {
         let ino: String
         let ext: String
         let bytes: Int64
@@ -19,6 +19,18 @@ public struct BookDownload: Codable, Sendable, Identifiable {
     var verified: [Data] = []
     public var bytes: Int64 { parts.reduce(0) { $0 + $1.bytes } }
     public var finished: Bool { parts.count == verified.count && !parts.isEmpty }
+
+    /// Recover the same identity from downloads made before catalogue file checks.
+    public var savedBook: Audiobook {
+        var saved = book
+        saved.fileCount = saved.fileCount ?? parts.count
+        saved.files = .verified(parts)
+        return saved
+    }
+
+    public func matches(_ candidate: Audiobook) -> Bool {
+        savedBook.recording.matches(candidate.recording)
+    }
 
     static func plan(_ data: Data, book: Audiobook) throws -> Self {
         struct Item: Decodable {

@@ -25,8 +25,12 @@ struct PlayerApp: App {
         }
         @State private var reportSheet: ReportSheet?
         @State private var navigation = MacNavigation()
+        @AppStorage(Languages.interfaceKey) private var interface = ""
         @AppStorage("mac.shortcuts") private var shortcuts = ""
         @AppStorage("mac.above") private var above = false
+        // Help and commands sit outside the screen's LanguageContext. Resolve the
+        // language inside each command group so a menu can be rebuilt separately.
+        private var locale: Locale { Languages.locale(Languages.interface(interface)) }
         private var canBrowse: Bool {
             (playback.choice == nil || navigation.detached) && reportSheet == nil && !navigation.managing
                 && (!library.accounts.isEmpty || library.hasListening) && !library.listening.expanded
@@ -49,56 +53,59 @@ struct PlayerApp: App {
         #if os(macOS)
             Window("Kater", id: "player") {
                 screen.environment(navigation).frame(minWidth: 680, minHeight: 470)
-                    .sheet(item: $reportSheet) { item in ReportView(report: item.snapshot) }
+                    .sheet(item: $reportSheet) { item in
+                        ReportView(report: item.snapshot).environment(\.locale, locale)
+                    }
             }
             .defaultSize(width: 1120, height: 760)
             .commands {
                 CommandGroup(replacing: .help) {
-                    Button("Playback Report…") {
+                    Button(locale.label("Playback Report…")) {
                         reportSheet = ReportSheet(snapshot: playback.reportSnapshot(library: library))
-                    }.disabled(reportSheet != nil || NSApp?.keyWindow?.sheetParent != nil)
+                    }
+                    .disabled(reportSheet != nil || NSApp?.keyWindow?.sheetParent != nil)
                 }
-                CommandMenu("Go") {
-                    Button("Home") { navigation.open(.home) }
+                CommandMenu(locale.label("Go")) {
+                    Button(locale.label("Home")) { navigation.open(.home) }
                         .keyboardShortcut("1").disabled(!canBrowse)
-                    Button("Library") { navigation.open(.library) }
+                    Button(locale.label("Library")) { navigation.open(.library) }
                         .keyboardShortcut("2").disabled(!canBrowse)
-                    Button("Live TV") { navigation.open(.live) }
+                    Button(locale.label("Live TV")) { navigation.open(.live) }
                         .keyboardShortcut("3").disabled(!canBrowse)
                     Divider()
-                    Button("Search") { navigation.open(.search) }
+                    Button(locale.label("Search")) { navigation.open(.search) }
                         .keyboardShortcut("f").disabled(!canBrowse)
                 }
-                CommandMenu("Playback") {
-                    Button(navigation.detached ? "Return to Main Window" : "Open in Separate Window") {
+                CommandMenu(locale.label("Playback")) {
+                    Button(navigation.detached ? locale.label("Return to Main Window") : locale.label("Open in Separate Window")) {
                         if navigation.detached {
                             navigation.dock()
                         } else {
                             navigation.present(playback, library: library, compact: false)
                         }
                     }.keyboardShortcut("p", modifiers: [.command, .shift]).disabled(playback.choice == nil)
-                    Button(navigation.mini ? "Expand Player" : "Mini Player") {
+                    Button(navigation.mini ? locale.label("Expand Player") : locale.label("Mini Player")) {
                         navigation.present(playback, library: library, compact: !navigation.mini)
                     }.keyboardShortcut("m", modifiers: [.command, .shift]).disabled(playback.choice == nil)
                     Divider()
                     let inactive = navigation.detached && !navigation.videoKey
-                    Button(playback.paused ? "Play" : "Pause") { playback.toggle() }
+                    Button(playback.paused ? locale.label("Play") : locale.label("Pause")) { playback.toggle() }
                         .keyboardShortcut(MacAction.play.key(shortcuts), modifiers: []).disabled(inactive || !playback.ready)
-                    Button("Back 10 Seconds") { playback.seek(-10) }
+                    Button(locale.label("Back 10 Seconds")) { playback.seek(-10) }
                         .keyboardShortcut(MacAction.back.key(shortcuts), modifiers: []).disabled(inactive || playback.ticket == nil)
-                    Button("Forward 10 Seconds") { playback.seek(10) }
+                    Button(locale.label("Forward 10 Seconds")) { playback.seek(10) }
                         .keyboardShortcut(MacAction.forward.key(shortcuts), modifiers: []).disabled(inactive || playback.ticket == nil)
-                    Button("Previous Channel") { playback.step(forward: false, in: library) }
+                    Button(locale.label("Previous Channel")) { playback.step(forward: false, in: library) }
                         .keyboardShortcut(MacAction.previous.key(shortcuts), modifiers: []).disabled(inactive || !playback.canStep)
-                    Button("Next Channel") { playback.step(forward: true, in: library) }
+                    Button(locale.label("Next Channel")) { playback.step(forward: true, in: library) }
                         .keyboardShortcut(MacAction.next.key(shortcuts), modifiers: []).disabled(inactive || !playback.canStep)
-                    Button("Last Channel") { playback.returnToPrevious(in: library) }
+                    Button(locale.label("Last Channel")) { playback.returnToPrevious(in: library) }
                         .keyboardShortcut(MacAction.last.key(shortcuts), modifiers: [])
                         .disabled(inactive || playback.choice?.isLive != true || playback.previousChannelID == nil)
-                    Toggle("Keep Player on Top", isOn: $above)
-                    Button("Full Screen") { NSApp.keyWindow?.toggleFullScreen(nil) }
+                    Toggle(locale.label("Keep Player on Top"), isOn: $above)
+                    Button(locale.label("Full Screen")) { NSApp.keyWindow?.toggleFullScreen(nil) }
                         .keyboardShortcut(MacAction.full.key(shortcuts), modifiers: []).disabled(inactive || !playback.ready)
-                    Button("Close Player") { playback.stop() }
+                    Button(locale.label("Close Player")) { playback.stop() }
                         .keyboardShortcut(.escape, modifiers: []).disabled(inactive || playback.choice == nil)
                 }
             }
@@ -192,6 +199,13 @@ struct PlayerApp: App {
                         playback.player.isMuted = true
                     }
                 #endif
+                #if DEBUG && targetEnvironment(simulator)
+                    let options = ProcessInfo.processInfo.arguments
+                    if let index = options.firstIndex(of: "--rejected-playback"), index + 1 < options.count {
+                        try? await library.installRejectedPlayback(playback, scenario: options[index + 1])
+                        return
+                    }
+                #endif
                 #if os(iOS)
                     await MobileSession.shared.restore()
                 #else
@@ -250,6 +264,11 @@ struct PlayerApp: App {
         }
         if state == .active { library.setServerForeground(true) }
         if active, library.restored {
+            #if DEBUG && targetEnvironment(simulator)
+                // The recovery fixture has no server credentials. An activation
+                // refresh would reject the deliberately unaffected peer too.
+                if ProcessInfo.processInfo.arguments.contains("--rejected-playback") { return }
+            #endif
             library.refreshOnReturn(resumeOtherServers: playback.choice == nil)
             if library.hasListening, library.listening.current == nil {
                 Task { await library.listening.refresh(force: true) }

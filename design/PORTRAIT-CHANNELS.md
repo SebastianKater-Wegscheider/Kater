@@ -79,6 +79,14 @@ In **01 Match**, XCTest repeatedly found the combined programme announcement ext
 
 The [portrait walkthrough](../docs/SIMULATORS.md#measure-startup-and-try-the-controls), channel swipes and German live controls also passed under XCTest. These runs covered a missing schedule, pause, both full screen actions, simulated device rotation and returning to the selected guide row.
 
+### Simulator review of denied rotation
+
+The revised D path on 01 used the app’s actual rotation request and refusal handler on an iPhone 17 Pro simulator with iOS 27.3. A separate local build allowed portrait only in its application property list. The app sources matched the combined player and filter build. No rotation setting in the shipping project changed.
+
+The simulator declined the request while playing and again while paused in both app languages. The system launch language was reversed each time. The [German alert](native/portrait-check-denied-de.png) and [English alert](native/portrait-check-denied-en.png) offered OK. All four dismissals kept Field One selected, its prior play or pause state, the [portrait controls](native/portrait-check-recovered.png) and a usable Full Screen action. Closing returned to Field One in the guide. The four checks took 44.7 seconds.
+
+With the normal orientation settings the list test passed in 29.0 seconds. A paused station without listings entered landscape on request and returned paused. Ordinary simulated rotation still worked. After another channel change and Close, [Alpine was selected in the guide](native/portrait-check-back.png). The portrait-only test exercises a refusal from the system. The physical orientation lock remains untested.
+
 ### Remaining checks
 
-Check cancellation and a denied rotation request. Verify long labels inside the player, retry button contrast, VoiceOver order and Reduce Motion. Test system orientation lock on hardware. No uncoached viewer has tried this path yet. Record the first wrong turn during the alpha walkthrough.
+Check cancellation. Verify long labels inside the player, retry button contrast, VoiceOver order and Reduce Motion. Test system orientation lock on hardware. No uncoached viewer has tried this path yet. Record the first wrong turn during the alpha walkthrough.

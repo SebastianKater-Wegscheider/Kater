@@ -21,6 +21,8 @@ See [episode controls on Apple TV](TV-EPISODE-ACTIONS.md) for the original contr
 
 See [selected tracks on Apple TV](TV-TRACK-MARK.md) for checkmark contrast and labels when moving focus in Audio & Subtitles.
 
+See [cancelling while a film opens on Apple TV](TV-OPENING.md) for early Back, Cancel and retry.
+
 See [choosing Kater Test on each device](KATER-TEST.md) for the development install.
 
 See [reading selected playback preferences](READABLE-SETTINGS.md) for menu values and sheet headings at larger text sizes on iPhone and iPad.

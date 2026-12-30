@@ -328,7 +328,7 @@ public final class ListeningStream: Sendable {
     public let url: URL
     private let relay: FileRelay
 
-    fileprivate init(url: URL, relay: FileRelay) { self.url = url; self.relay = relay }
+    init(url: URL, relay: FileRelay) { self.url = url; self.relay = relay }
     deinit { Task { [relay] in await relay.stop() } }
 }
 

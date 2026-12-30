@@ -219,7 +219,8 @@ def main():
     tv_navigation = ("testFirstConnectionChoices", "testFirstConnectionFocus", "testRemoteHomeSettings",
                      "testRemoteEnglishSettings", "testRemoteGermanLineup", "testRemoteGuideBoundary")
     preferences = ("testGermanPreferences", "testEnglishPreferences")
-    timed_search = ("testExpandedSearchAcrossGuideMinute", "testLiveSearchAcrossGuideMinute")
+    timed_search = ("testExpandedSearchAcrossGuideMinute", "testLiveSearchAcrossGuideMinute",
+                    "testScheduleSearchAcrossGuideMinute")
     mobile_only = ("testOfflineCredits", *preferences, "testGermanLiveControls", "testCatchUp", "testLivePlaybackInfo",
                    "testConnectedTabs", "testXtreamGuide", *library_cases, *listening_cases, *timed_search)
     synthetic = ("testOfflineCredits", "testLiveLineup", *preferences, "testConnectedTabs", "testXtreamGuide",

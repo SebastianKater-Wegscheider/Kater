@@ -105,6 +105,7 @@ Run the [timed search checks](../design/SEARCH-CONTINUITY.md) on a fresh phone o
 ```sh
 python3 scripts/check-simulator.py phone --only testExpandedSearchAcrossGuideMinute
 python3 scripts/check-simulator.py phone --only testLiveSearchAcrossGuideMinute
+python3 scripts/check-simulator.py phone --only testScheduleSearchAcrossGuideMinute
 ```
 
 ## Discovery, playback and scale

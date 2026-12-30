@@ -21,7 +21,7 @@
         @State private var now = Date()
         @State private var search = ""
         @State private var matches: [StationIndex.Match] = []
-        private struct SearchRequest: Equatable {
+        private struct SearchRequest: Hashable {
             let query: String
             let revision: UUID
             let count: Int
@@ -63,6 +63,7 @@
                         grid(stations, window: window)
                     } else {
                         agenda(stations, window: window, request: request)
+                            .id(request)
                     }
                 }
             }

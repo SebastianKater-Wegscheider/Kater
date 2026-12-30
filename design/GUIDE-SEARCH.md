@@ -16,3 +16,15 @@ The unchanged schedules cleared their result arrays on every minute change. Both
 - The Apple TV fixture started the guide with the Field search already entered. The first script tried to read the first row after it was offscreen. With a fixed expected identifier the simulated remote [focused Field 12 4K](native/guide-search-tv-list.png). After 53 seconds of waiting, focus [returned to the query](native/guide-search-tv-reset.png) and the list began with Field 1 HD again.
 
 The revised implementation keys completed results by the term, station revision and scope. The schedule also checks the station count. The current minute triggers an update only during search. A new search can show progress. An update of the same search keeps the current rows and replaces them together after cancellation checks. The model test covers the channel schedule and programme-only matching at the exact end time, with a different station order from the library.
+
+### Deliberate query change
+
+After the clock fix the English iPhone test held Field 3 4K for the full 65 seconds. Extending the term to “Field 2 HD” then left the correct schedule scrolled into the next day's programmes. The station name and Watch action were above the viewport. In the linked recovery path from R07 back to R02 and R03, the first match and its action should be visible. Give the agenda its own scroll identity for each actual request. Do not include the minute in that identity. Keep the search field outside the list.
+
+### Native comparisons
+
+- The revised English [iPhone guide](native/guide-search-phone-held.png) and German [iPad guide](native/guide-search-pad-held.png) kept Field 3 4K visible for 65 seconds. Both changed the query to “Field 2 HD”, showed [the heading and Watch action](native/guide-search-phone-query.png) and returned to the group with the first station visible. These local runs took 99.9 and 99.6 seconds with opposite system languages. The same task is available as `testScheduleSearchAcrossGuideMinute` in the [simulator runner](../docs/SIMULATORS.md).
+- With the same prefilled term as in the original TV check, [Field 12 4K remained focused](native/guide-search-tv-held.png) across 65 seconds. Up followed by Down returned to the same station. Back left the guide. The German tvOS 27.3 run over English took 76.7 seconds.
+- A disconnected Mac VM displayed the actual schedule in both language directions, using a local harness with a prefilled query and accelerated guide clock. After a 70-second jump, the first listing for Field 1 changed from [Match Day](native/guide-search-mac-before.png) to [Extra Time](native/guide-search-mac-after.png). Later repeats of Match Day are valid. The final check compared the first programme and then waited for the new station heading in the body, excluding the query field. [Field 2 and its Watch button](native/guide-search-mac-query.png) appeared with the missing-listings message.
+
+The Mac harness changed the query programmatically. Physical keyboard and remote operation, spoken VoiceOver, larger text, increased contrast, reduced motion and uncoached use remain unobserved in this study. No personal providers were used.

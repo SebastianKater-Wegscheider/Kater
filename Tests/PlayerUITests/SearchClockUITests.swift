@@ -70,6 +70,39 @@ import XCTest
             recordSearch("Back to later station")
         }
 
+        func testScheduleSearchAcrossGuideMinute() {
+            continueAfterFailure = false
+            let app = XCUIApplication()
+            let german = UIDevice.current.userInterfaceIdiom == .pad
+            app.launchArguments = [
+                "--lineup-fixture", "--live-tab", "-AppleLanguages", german ? "(en)" : "(de)",
+                "-language.interface", german ? "de" : "en",
+            ]
+            app.launch()
+            let first = app.buttons["channel.Field 1 HD"].firstMatch
+            XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 90))
+            app.buttons["guide.open"].firstMatch.tap()
+            let search = app.searchFields.firstMatch
+            XCTAssertTrue(search.waitForExistence(timeout: 12))
+            search.tap()
+            search.typeText("Field\n")
+            let row = app.staticTexts["Field 3 4K"].firstMatch
+            for _ in 0..<18 {
+                if row.exists && row.isHittable { break }
+                app.swipeUp(velocity: .slow)
+            }
+            checkMinute(row, in: search)
+            // A narrower query should show the station and its Watch action,
+            // even if the remaining programme list is several screens tall.
+            search.tap()
+            search.typeText(" 2 HD\n")
+            XCTAssertTrue(app.staticTexts["Field 2 HD"].firstMatch.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            XCTAssertTrue(row.waitForNonExistence(timeout: 8))
+            recordSearch("Guide query changed")
+            app.buttons["guide.close"].firstMatch.tap()
+            XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        }
+
         func testExpandedSearchAcrossGuideMinute() {
             continueAfterFailure = false
             let app = XCUIApplication()

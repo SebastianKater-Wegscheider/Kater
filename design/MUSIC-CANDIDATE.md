@@ -46,3 +46,9 @@ The iPad simulator reached the queue in English. Its default sheet left the lowe
 | Request providers | The separate state study in [#201](https://github.com/SebastianKater-Wegscheider/Kater/issues/201) is independent of playback. | Live actions, membership writes, automatic transfers, service permissions and review under #187 |
 
 The storage-enabled Swift run reported 318 tests in the main group, including 27 fixture skips, and 13 display tests. No failures. Device playback, performance, service compatibility and distribution review remain open under [#200](https://github.com/SebastianKater-Wegscheider/Kater/issues/200). The private Kater Test build is a separate development check. No personal installation, upload or release is implied.
+
+### Additional regression checks
+
+A fresh iPhone simulator used the fictional Navidrome fixture alone. Enable player API key sign-in, enter the library root with a proxy subpath and save. Choose Harbour Lights, save the album, play and open the queue via the compact player. The [expanded player](native/music-iphone-navidrome.png) showed advancing time. This covers the client's extension negotiation and sign-in against the synthetic service. Actual deployment versions remain untested.
+
+The standalone audiobook check now records whether starting a book asks the previous music session to relinquish playback. It also checked a rewind during a save, an upload failure, cancellation of conflicting offline progress, a stalled server, a replacement recording and selecting a chapter after completion. These use silent players and an isolated fixture. They cannot establish the timing of a hardware route change.

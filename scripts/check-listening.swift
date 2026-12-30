@@ -3,6 +3,12 @@ import Foundation
 import MediaCore
 import Security
 
+// The isolated audiobook probe has no library or live music session.
+@MainActor final class MusicPlayback {
+    private(set) var handoffs = 0
+    func relinquish() { handoffs += 1 }
+}
+
 // Keep the test's silent players out of the system media controls.
 @MainActor final class SystemPlayback {
     enum Action { case play, pause, toggle, stop, next, previous, skip, back, scrub }
@@ -66,8 +72,11 @@ struct CheckListening {
             return abs(time - value) < 1
         }
 
+        let music = MusicPlayback()
+        first.music = music
         first.start(book)
         try await ready(first, at: 97)
+        guard music.handoffs == 1 else { throw Failure.playback }
         first.seek(180)
         try await ready(first, at: 180)
         try await fixture("hold")

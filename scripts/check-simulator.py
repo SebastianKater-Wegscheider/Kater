@@ -224,7 +224,7 @@ def main():
     synthetic = ("testOfflineCredits", "testLiveLineup", *preferences, "testConnectedTabs", "testRejectedPlayback",
                  "testRemotePlaybackReport", *listening_cases)
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
-                                           "testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes",
+                                           "testRemoteGuide", "testRemoteLibrary", "testRemoteMore", "testRemoteEpisodes",
                                            "testRemoteTrackFocus", "testRemoteDirectPlay",
                                            *tv_navigation, "testRemotePlaybackReport", "testRejectedPlayback",
                                            "testWelcome", "testQuickConnect", "testEpisode", *mobile_only])
@@ -262,7 +262,7 @@ def main():
         args.only = "testAccessibleBrowsing"
     if (args.accessibility or args.only in mobile_only) and args.device == "tv":
         parser.error("This browsing case requires a phone or pad.")
-    if args.only in ("testRemoteGuide", "testRemoteLibrary", "testRemoteEpisodes", "testRemoteTrackFocus") and args.device != "tv":
+    if args.only in ("testRemoteGuide", "testRemoteLibrary", "testRemoteMore", "testRemoteEpisodes", "testRemoteTrackFocus") and args.device != "tv":
         parser.error("Remote checks require tvOS.")
     if args.continuity and (args.device == "tv" or not args.playback):
         parser.error("--continuity needs --playback on phone or pad.")
@@ -294,7 +294,7 @@ def main():
         password = root / ".local/jf/test-password"
     print("Test results", folder, flush=True)
     if (args.playback or args.only in (
-            None, "testEpisode", "testRemoteLibrary", "testRemoteTrackFocus", *library_cases)) and not password.is_file():
+            None, "testEpisode", "testRemoteLibrary", "testRemoteMore", "testRemoteTrackFocus", *library_cases)) and not password.is_file():
         raise SystemExit("Set up the isolated Jellyfin fixture before testing an episode.")
     runtime, model = destination(args.device, platform, args.accessibility)
     print("Testing", model["name"], runtime["name"], flush=True)
@@ -389,7 +389,7 @@ def main():
             selection = [f"-only-testing:{tests}/PlayerUITests/{args.only}"]
         else:
             separate = (("AudiobookUITests", "ConnectedTabUITests") if platform == "iOS" else
-                        ("PlayerUITests/testRemoteTrackFocus",))
+                        ("PlayerUITests/testRemoteMore", "PlayerUITests/testRemoteTrackFocus"))
             selection = [f"-skip-testing:{tests}/{case}" for case in separate]
         fixture = direct_play_fixture(folder) if direct else nullcontext()
         if args.only == "testRejectedPlayback" and args.device != "tv":

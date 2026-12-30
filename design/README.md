@@ -10,6 +10,8 @@ See [taking media on a trip](DOWNLOADS.md) for downloaded playback and source av
 
 See the [optional iCloud sync proposal](ICLOUD-SYNC.md) for a new device, an existing profile and recovery after an interruption.
 
+See [finding More in the Apple TV player](TV-MORE-MENU.md) for the name and focus path of the playback menu.
+
 See [steady episode controls on iPhone and iPad](MOBILE-EPISODE-BUTTONS.md) for the skip button transitions and [iPhone volume alignment](MOBILE-EPISODE-BUTTONS.md#iphone-volume-alignment) for the speaker and slider comparison.
 
 See [resuming with Select after changing tracks](TV-TRACK-FOCUS.md) for the paused Apple TV player.

@@ -358,6 +358,9 @@ struct NowPlaying: View {
                                     Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
                                 }.accessibilityIdentifier("playback.options").disabled(tuning)
                                 #if os(tvOS)
+                                    .accessibilityLabel("More")
+                                #endif
+                                #if os(tvOS)
                                     if let ticket = playback.ticket {
                                         TVTransportButtons(ticket: ticket, focus: $transportFocus)
                                     }

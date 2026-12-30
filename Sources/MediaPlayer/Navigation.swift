@@ -192,6 +192,7 @@ struct Root: View {
         let source: Source?
         let firstSetup: Bool
         var renewal: UUID?
+        let opensSettings: Bool
     }
     @State private var sheet: SourceSheet?
     @State private var incoming: CatalogueLink?
@@ -437,7 +438,8 @@ struct Root: View {
             }
         #endif
         .sheet(item: sourceSheet) { selected in
-            SourcesView(initial: selected.source, firstSetup: selected.firstSetup, renewal: selected.renewal)
+            SourcesView(initial: selected.source, firstSetup: selected.firstSetup,
+                renewal: selected.renewal, opensSettings: selected.opensSettings)
                 #if os(iOS)
                     .preferredColorScheme(selected.firstSetup && UIDevice.current.userInterfaceIdiom != .phone ? .dark : nil)
                 #else
@@ -472,12 +474,18 @@ struct Root: View {
     }
 
     private func manage(_ value: Source? = nil) {
-        sheet = SourceSheet(source: value, firstSetup: firstSetup)
+        // Preserve the entry point even if the last connection changes while the sheet is open.
+        #if os(iOS)
+            let settings = value == nil && library.accounts.isEmpty && library.issues.isEmpty && !library.hasListening
+        #else
+            let settings = false
+        #endif
+        sheet = SourceSheet(source: value, firstSetup: firstSetup, opensSettings: settings)
     }
 
     private func renew(_ id: UUID) {
         guard let account = library.connections[id], account.source.isMediaServer else { return }
-        sheet = SourceSheet(source: account.source, firstSetup: false, renewal: id)
+        sheet = SourceSheet(source: account.source, firstSetup: false, renewal: id, opensSettings: false)
     }
 
     #if os(macOS)

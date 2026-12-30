@@ -39,7 +39,7 @@ struct MusicSourceButton: View {
 
     var sources: some View {
         NavigationStack {
-            List { MusicSourceLinks { showing = false } }
+            List { Section("Music") { MusicSourceLinks { showing = false } } }
                 .navigationTitle("Music")
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showing = false } } }
         }
@@ -54,22 +54,20 @@ struct MusicSourceLinks: View {
     @Environment(Library.self) private var library
     let finish: () -> Void
     var body: some View {
-        Section("Music") {
-            ForEach(library.music.accounts.connections) { account in
-                NavigationLink {
-                    MusicEditor(service: account.service, account: account, finish: finish)
-                } label: {
-                    Label { Text(verbatim: account.name) } icon: { Image(systemName: "music.note.list") }
-                }
+        ForEach(library.music.accounts.connections) { account in
+            NavigationLink {
+                MusicEditor(service: account.service, account: account, finish: finish)
+            } label: {
+                Label { Text(verbatim: account.name) } icon: { Image(systemName: "music.note.list") }
             }
-            ForEach(MusicService.allCases) { service in
-                NavigationLink {
-                    MusicEditor(service: service, account: nil, finish: finish)
-                } label: {
-                    Label { Text(verbatim: service.title) } icon: { Image(systemName: "plus.circle") }
-                }
-                .accessibilityIdentifier("music.add." + service.rawValue)
+        }
+        ForEach(MusicService.allCases) { service in
+            NavigationLink {
+                MusicEditor(service: service, account: nil, finish: finish)
+            } label: {
+                Label { Text(verbatim: service.title) } icon: { Image(systemName: "plus.circle") }
             }
+            .accessibilityIdentifier("music.add." + service.rawValue)
         }
     }
 }

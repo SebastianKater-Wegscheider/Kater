@@ -22,6 +22,10 @@ See [finding More in the Apple TV player](TV-MORE-MENU.md) for the name and focu
 
 See [opening Playback Info](PLAYBACK-INFO.md) for the live player menu and the return to a playing or paused station.
 
+See [Apple TV playback controls](TV-TRANSPORT.md) for the remote walkthrough and comparison, including the [Sleep Timer accessibility review](TV-TRANSPORT.md#sleep-timer-in-more).
+
+See [resuming after choosing tracks on Apple TV](TV-TRACK-RETURN.md) for returning to Play with Down and Select in the proposed transport.
+
 See [steady episode controls on iPhone and iPad](MOBILE-EPISODE-BUTTONS.md) for the skip button transitions and [iPhone volume alignment](MOBILE-EPISODE-BUTTONS.md#iphone-volume-alignment) for the speaker and slider comparison.
 
 See [Intro and credits on Apple TV](TV-MARKERS.md) for the remote walkthrough and comparison.

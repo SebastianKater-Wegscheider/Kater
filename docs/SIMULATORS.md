@@ -150,6 +150,8 @@ Use `--only testChannelSurfing` on phone, pad or tv with the local IPTV provider
 
 On iPhone, run `python3 scripts/check-simulator.py phone --only testPortraitChannels` with the same provider. Tap Alpine and City News without opening the sheet, rotate to landscape and back, step to Alpine and close to its guide row. See the [portrait walkthrough](../design/PORTRAIT-CHANNELS.md).
 
+Use `python3 scripts/check-simulator.py phone --only testPortraitGroups` to [filter the list below the picture](../design/PORTRAIT-GROUPS.md). Pause Field One, choose Travel, enter and exit full screen, clear empty favourites, search and cancel, then switch to Alpine and add it to favourites. Repeat with `--accessibility` on a compact phone.
+
 With the same provider, try an earlier programme on Field One. Use a provider started from this checkout so it serves the separate Catch Up playlist and guide.
 
 ```sh
@@ -157,7 +159,7 @@ python3 scripts/check-simulator.py phone --only testCatchUp
 python3 scripts/check-simulator.py pad --only testCatchUp --skip-build
 ```
 
-The iPhone check uses English and the iPad check uses German. Open Channels, choose **Catch Up**, play *First whistle* and return to the same live station. On iPhone the list below the picture disappears during replay and returns with Field One selected. Closing playback returns to Field One in the guide. The fixture uses the same generated video for both streams.
+The iPhone check uses English and the iPad check uses German. On iPhone choose **More** then **Catch Up** to open the station browser. On iPad open Channels. Choose **Catch Up**, play *First whistle* and return to the same live station. On iPhone the list below the picture disappears during replay and returns with Field One selected. Closing playback returns to Field One in the guide. The fixture uses the same generated video for both streams.
 
 ## Cancel and retry a stalled MKV on Apple TV
 

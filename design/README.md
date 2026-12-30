@@ -6,6 +6,8 @@ See [profile validation](PROFILE-VALIDATION.md) for missing names, incorrect PIN
 
 See [finding Kater in the App Store](APP-STORE.md) for the website and README download links.
 
+See [filtering channels below the picture on iPhone](PORTRAIT-GROUPS.md) for the group menu and full-screen controls.
+
 See [four-inch iPod touch](IPOD-TOUCH.md) for compact playback, onboarding and the open native checks.
 
 See [entering an existing Xtream password](XTREAM-SIGN-IN.md) for iPhone and iPad sign-in and the optional guide address.

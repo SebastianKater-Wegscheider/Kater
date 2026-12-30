@@ -18,6 +18,7 @@
         let presented: Bool
         @Binding var browsing: Bool
         @Binding var panel: ViewingPanel?
+        @Binding var stationFilter: PortraitChannelFilter
         @AppStorage("caption.position") private var captionPosition = "bottom"
         @State private var picture = MobilePicture()
         @State private var fill = false
@@ -125,16 +126,26 @@
 
         private func layout(in available: CGSize) -> some View {
             let showChannels = portrait && playback.canBrowsePortraitChannels
+            // Leave room for a result and a visible picture above the software keyboard.
+            let compactSearch = showChannels && stationFilter.showingSearch && available.height < 550
             // Keep the picture and list still when a channel changes aspect ratio.
             let videoHeight = showChannels
-                ? min(available.width * 9 / 16, max(0, available.height - 420))
+                ? min(available.width * 9 / 16, max(0, available.height - (compactSearch ? 300 : 420)))
                 : portraitHeight(in: available)
             let remaining: CGFloat = available.height - videoHeight
-            let headerHeight: CGFloat = showChannels ? 150 : min(210, max(120, remaining * 0.41))
+            let headerHeight: CGFloat = showChannels ? (compactSearch ? 64 : 150) : min(210, max(120, remaining * 0.41))
             return VStack(spacing: 0) {
                 if portrait {
-                    portraitHeader.frame(height: headerHeight)
-                        .allowsHitTesting(!timing).accessibilityHidden(timing)
+                    Group {
+                        if compactSearch {
+                            if locked { unlockButton }
+                            else if presented { top.padding(.horizontal, 20) }
+                        } else {
+                            portraitHeader
+                        }
+                    }
+                    .frame(height: headerHeight)
+                    .allowsHitTesting(!timing).accessibilityHidden(timing)
                 }
                 pictureAndGestures
                     .frame(height: portrait ? videoHeight : nil)
@@ -148,10 +159,10 @@
                     } else if showChannels && !locked {
                         VStack(spacing: 0) {
                             if playback.fallback != nil || playback.reportFailed { footer }
-                            portraitTransport
+                            if compactSearch && showTransport { transport } else { portraitTransport }
                         }
                         .padding(.horizontal, 22).padding(.top, 8)
-                        PortraitChannelList()
+                        PortraitChannelList(filter: $stationFilter)
                     } else {
                         portraitControls
                     }
@@ -314,7 +325,7 @@
                 if playback.ready {
                     HStack(spacing: 0) {
                         if playback.choice?.isLive == true {
-                            browse("Channels")
+                            if !portrait || !playback.canBrowsePortraitChannels { browse("Channels") }
                         } else if case .film(let film, _) = playback.choice, film.isEpisode {
                             browse("Episodes")
                         }
@@ -351,7 +362,7 @@
                     rotationDenied = true
                 }
             } label: {
-                Image(systemName: portrait ? "arrow.up.right.and.arrow.down.left" : "arrow.down.left.and.arrow.up.right")
+                Image(systemName: portrait ? "arrow.down.left.and.arrow.up.right" : "arrow.up.right.and.arrow.down.left")
                     .frame(width: 48, height: 48).contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -372,7 +383,8 @@
         private var options: some View {
             PlaybackOptions(
                 timing: $timing, info: $info, panel: $panel, locked: $locked, fill: $fill,
-                picture: picture, visible: $visible, interaction: $interaction)
+                picture: picture, visible: $visible, interaction: $interaction,
+                portrait: portrait, browsing: $browsing)
         }
 
         // Keep the menu independent of frequent updates to the video and transport.
@@ -387,6 +399,8 @@
             let picture: MobilePicture
             @Binding var visible: Bool
             @Binding var interaction: Int
+            let portrait: Bool
+            @Binding var browsing: Bool
 
             private func reveal() {
                 interaction += 1
@@ -395,6 +409,10 @@
 
             var body: some View {
                 Menu {
+                    if portrait, playback.canBrowsePortraitChannels, let channel = playback.displayedChannel,
+                        library.stations[channel.id]?.catchUp != nil {
+                        Button("Catch Up") { browsing = true }
+                    }
                     LiveTimingAction(presented: $timing)
                     Button { info = true } label: { Label("Playback Info", systemImage: "info.circle") }
                         .accessibilityIdentifier("playback.info")

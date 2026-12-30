@@ -227,7 +227,8 @@ def main():
     profile_check = "testProfileValidation"
     mobile_only += (profile_check,)
     synthetic += (profile_check,)
-    parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", "testPortraitChannels",
+    portrait_cases = ("testPortraitChannels", "testPortraitGroups")
+    parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", *portrait_cases,
                                            "testRemoteGuide", "testRemoteLibrary", "testRemoteMore", "testRemoteEpisodes",
                                            "testRemoteTrackFocus", "testRemoteDirectPlay", "testRemoteGermanDirectPlay",
                                            *tv_navigation, "testRemotePlaybackReport", "testRejectedPlayback",
@@ -246,7 +247,7 @@ def main():
         parser.error("Use a fresh TV simulator with the direct playback fixture alone.")
     if args.only in tv_navigation and (args.device != "tv" or args.playback):
         parser.error("Run this navigation check alone on a fresh TV simulator.")
-    if args.only == "testPortraitChannels" and args.device != "phone":
+    if args.only in portrait_cases and args.device != "phone":
         parser.error("The portrait channel list requires an iPhone.")
     if args.only == "testRemotePlaybackReport" and (args.device != "tv" or args.playback or args.clone_preview):
         parser.error("Use a fresh TV simulator with the synthetic report alone.")

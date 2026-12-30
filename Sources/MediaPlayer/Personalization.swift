@@ -36,6 +36,22 @@ enum ShelfRow: String, CaseIterable, Identifiable {
 struct BrowseSettings: View {
     #if os(tvOS)
         @AppStorage("browse.topShelf") private var showShelf = false
+        @Environment(\.tvShelfStatus) private var shelfStatus
+
+        private var shelfHint: LocalizedStringKey {
+            if library.profiles.count != 1 || library.profile.protected {
+                return "Home Screen previews require one profile without a PIN."
+            }
+            guard showShelf else {
+                return "Place Kater in the top row. Anyone can see your progress and suggestions. Requires a single profile without a PIN."
+            }
+            switch shelfStatus {
+            case .preparing: return "Preparing Home Screen previews…"
+            case .ready: return "Previews saved. Highlight Kater in the top row of the Apple TV Home Screen. Anyone can see these titles."
+            case .empty: return "No movies or series available for preview. Check your saved media servers."
+            case .unavailable: return "Could not save previews in shared storage. Try turning previews off and on again."
+            }
+        }
     #endif
     #if KATER_IOS15
     @EnvironmentObject private var library: Library
@@ -51,13 +67,13 @@ struct BrowseSettings: View {
         Form {
             #if os(tvOS)
                 Section {
-                    Toggle("Show titles on the Home Screen", isOn: $showShelf)
+                    Toggle("Show Movies & Series on the Home Screen", isOn: $showShelf)
                         .accessibilityIdentifier("settings.topShelf")
                         .disabled(!showShelf && (library.profiles.count != 1 || library.profile.protected))
                 } header: {
                     Text("Apple TV")
                 } footer: {
-                    Text("Place Kater in the top row. Anyone can see your progress and suggestions. Requires a single profile without a PIN.")
+                    Text(shelfHint)
                         .foregroundStyle(.white.opacity(0.90)).font(.callout)
                 }
             #endif

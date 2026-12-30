@@ -5,6 +5,7 @@ import json
 import plistlib
 from pathlib import Path
 import runpy
+import shutil
 import sys
 import tempfile
 import unittest
@@ -16,6 +17,7 @@ import native_rust
 import rebuild_support
 import touch_hybrid
 import touch_native
+import touch_player
 
 
 class TouchBuildTests(unittest.TestCase):
@@ -84,6 +86,18 @@ class TouchBuildTests(unittest.TestCase):
                     self.assertEqual(touch_hybrid.checked_dovi(base), archive)
                     check.assert_called_once_with(record, base)
 
+    def test_picture_in_picture_shutdown_uses_the_compact_clock(self):
+        source = Path(__file__).resolve().parents[1] / "Sources/MPVPlayback"
+        with tempfile.TemporaryDirectory() as work:
+            player = Path(work) / "Sources/MPVPlayback"
+            shutil.copytree(source, player)
+            touch_player.apply_patch(Path(work), "touch-session.patch")
+            session = (player / "MPVSession.swift").read_text()
+        shutdown = session.split("func waitForClose()", 1)[1].split("func stop()", 1)[0]
+        self.assertIn("MediaCore.ContinuousClock.now + .seconds(3)", shutdown)
+        self.assertIn("MediaCore.ContinuousClock.now < deadline", shutdown)
+        self.assertIn("Task.sleep(for: MediaCore.Duration.milliseconds(50))", shutdown)
+
     def test_group_failure_preserves_current_device_targets(self):
         before = native_build.TARGETS, rebuild_support.TARGETS
         with tempfile.TemporaryDirectory() as work:
@@ -133,6 +147,20 @@ class TouchBuildTests(unittest.TestCase):
                     check(invalid)
             with self.assertRaises(SystemExit):
                 check(legacy + modern, "x86_64")
+
+    def test_live_session_patch_applies_to_current_player(self):
+        source = Path(__file__).resolve().parents[1] / "Sources/MPVPlayback"
+        with tempfile.TemporaryDirectory() as work:
+            player = Path(work) / "Sources/MPVPlayback"
+            shutil.copytree(source, player)
+            touch_player.apply_patch(Path(work), "touch-session.patch")
+            live = (player / "LiveInput.swift").read_text()
+            session = (player / "MPVSession.swift").read_text()
+        self.assertNotIn("import Synchronization", live)
+        self.assertNotIn("Mutex", live)
+        self.assertIn("StreamLock(TransportStart())", live)
+        self.assertIn("MediaCore.ContinuousClock.now + .seconds(12)", session)
+        self.assertIn("input.independentStart", session)
 
 
 if __name__ == "__main__":

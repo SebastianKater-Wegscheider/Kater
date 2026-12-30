@@ -152,6 +152,27 @@ final class Playback {
     @Published
     #endif
     private(set) var liveWindow: ClosedRange<Double>?
+
+    // Rebuilding an open menu on every clock tick can keep its presentation
+    // animation running. Publish only changes to the available actions.
+    struct LiveSeekActions: Equatable {
+        var restart = false
+        var back = false
+        var live = false
+    }
+
+    private(set) var liveSeekActions = LiveSeekActions()
+
+    private func updateLiveSeekActions() {
+        var actions = LiveSeekActions()
+        if let range = liveWindow {
+            actions.restart = programmeStart != nil
+            actions.back = position - range.lowerBound >= 10
+            actions.live = range.upperBound - position > 5 || paused
+        }
+        if actions != liveSeekActions { liveSeekActions = actions }
+    }
+
     #if KATER_IOS15
     @Published
     #endif
@@ -546,6 +567,11 @@ final class Playback {
         var showsTimeline = false
     #endif
     #if DEBUG && targetEnvironment(simulator)
+        func rejectFixture(_ item: Choice) {
+            choice = item
+            issue = .rejected
+        }
+
         var displayedFrame: ContinuousClock.Instant?
         #if os(iOS)
             weak var displayLayer: AVPlayerLayer?
@@ -893,10 +919,15 @@ final class Playback {
                 // teardown count towards the quiet interval before opening another URL.
                 if let openAfter { try await Self.wait(until: openAfter) }
                 #if DEBUG && targetEnvironment(simulator)
-                    if ProcessInfo.processInfo.arguments.contains("--local-fixtures"),
-                        ProcessInfo.processInfo.arguments.contains("--slow-open")
-                    {
-                        try await Task.sleep(for: .seconds(30))
+                    let arguments = ProcessInfo.processInfo.arguments
+                    if arguments.contains("--local-fixtures") {
+                        if arguments.contains("--slow-open") { try await Task.sleep(for: .seconds(30)) }
+                        #if os(tvOS)
+                            // Fail only the new episode. Retry and Back must still open real fixture media.
+                            if arguments.contains("--fail-episode-switch"), switchingEpisode, !sameTitle {
+                                throw PlaybackIssue.offline
+                            }
+                        #endif
                     }
                 #endif
                 if afterInterruption { try await Task.sleep(for: .milliseconds(700)) }
@@ -907,13 +938,12 @@ final class Playback {
                 let url: URL
                 switch selection {
                 case .file(let file):
-                    var result = try await file.ticket(enableMPV: ViewingPreferences.enableMPV)
+                    var result = try await file.ticket(enableMPV: ViewingPreferences.enableMPV, preferMPV: preferMPV)
                     if file.download != nil {
                         guard let journal = history?(file.item) else { throw PlaybackIssue.rejected }
                         currentHistory = journal
                         result = result.selecting(audio: audio ?? result.audioIndex, captions: captions ?? result.captionIndex)
                     }
-                    if preferMPV && result.supportsMPV { result = try result.usingMPV() }
                     ticket = result
                     position = seconds ?? file.item.position
                     url = result.url
@@ -1030,9 +1060,11 @@ final class Playback {
                 }
                 try Task.checkCancellation()
                 let item = player.currentItem
-                if case .file(let file) = selection {
-                    if file.download == nil { self.captions = file.captions }
-                    if let duration = mpv?.duration { ticket = ticket?.withFileDuration(duration) }
+                let selectedFile: FilePlayback? = if case .file(let file) = selection { file } else { nil }
+                if let file = selectedFile, file.download == nil { self.captions = file.captions }
+                // A library film may also have opened its downloaded original.
+                if selectedFile != nil || localOriginal != nil, let duration = mpv?.duration {
+                    ticket = ticket?.withFileDuration(duration)
                 }
                 #if os(tvOS)
                     finishHandoff(started: true)
@@ -1085,12 +1117,22 @@ final class Playback {
                             guard active.item.isEpisode else { return }
                             await chapterRequest?.value
                             guard !Task.isCancelled, let owner, owner.generation == id else { return }
-                            let local = MediaSegment.playbackMarkers(valid, scenes: owner.scenes, duration: duration)
+                            var local = MediaSegment.playbackMarkers(valid, scenes: owner.scenes, duration: duration)
                             owner.segments = local
                             let intro = UserDefaults.standard.bool(forKey: "playback.lookup.introDB")
                             let other = UserDefaults.standard.bool(forKey: "playback.lookup.theIntroDB")
-                            let kinds = Set(["Intro", "Outro"].filter { SkipMode.mode(for: $0) != .off })
-                                .subtracting(local.map(\.kind))
+                            let enabled = Set(["Intro", "Outro"].filter { SkipMode.mode(for: $0) != .off })
+                            #if os(tvOS)
+                                let missing = enabled.subtracting(local.map(\.kind))
+                                if !missing.isEmpty, client.account.source == .jellyfin,
+                                    let merged = try? await client.introSkipperMarkers(for: active, missing: missing, existing: local) {
+                                    guard !Task.isCancelled, owner.generation == id else { return }
+                                    local = merged
+                                    owner.segments = local
+                                }
+                            #endif
+                            guard !Task.isCancelled, owner.generation == id else { return }
+                            let kinds = enabled.subtracting(local.map(\.kind))
                             guard intro || other, !kinds.isEmpty, let ids = owner.markerIDs?(active.item),
                                 let lookup = CommunityMarkers(ticket: active, ids: ids, kinds: kinds) else { return }
                             let supplemented = await lookup.supplement(local, introDB: intro, theIntroDB: other)
@@ -1108,7 +1150,7 @@ final class Playback {
                     if let relay, let issue = await relay.issue { throw issue }
                     try Task.checkCancellation()
                     // EOF on a truncated relay response is not a completed film.
-                    if case .file(let file) = selection, file.usesRelay,
+                    if let file = selectedFile, file.usesRelay,
                        item?.status == .failed || mpv?.failed == true || mpv?.ended == true,
                        let failure = await file.relayFailure {
                         throw failure
@@ -1184,14 +1226,20 @@ final class Playback {
                     } else if lastMovement.duration(to: .now) > .seconds(20) {
                         throw PlaybackIssue.offline
                     }
-                    if paused != stopped || lastSync.duration(to: .now) >= .seconds(10) {
-                        paused = stopped
-                        #if os(iOS)
+                    let sync = paused != stopped || lastSync.duration(to: .now) >= .seconds(10)
+                    #if os(iOS)
+                        // A live player can acknowledge play after the first Now Playing
+                        // update, even when the requested pause state never changes.
+                        if sync || (selection.isLive && controls.videoRate != Float(rate)) {
                             controls.update(self)
-                        #endif
+                        }
+                    #endif
+                    if sync {
+                        paused = stopped
                         report(.progress)
                         lastSync = .now
                     }
+                    if selection.isLive { updateLiveSeekActions() }
                 }
             } catch {
                 guard !Task.isCancelled, generation == id else { return }
@@ -1788,6 +1836,7 @@ final class Playback {
         tuneRequest = nil
         pendingChannel = nil
         liveWindow = nil
+        liveSeekActions = LiveSeekActions()
         sceneRequest?.cancel()
         sceneRequest = nil
         scenes = nil
@@ -1886,7 +1935,16 @@ final class Playback {
             title.id == catalogue.title(for: next)?.id, current.id != next.id,
             next.id.hasPrefix(account.id.uuidString + "/"), nextEpisode == nil
         else { return }
-        // play() captures and reports the previous position synchronously.
+        #if os(tvOS)
+            // Back during a failed or cancelled switch restores the playing
+            // episode. Choosing another row never completes the outgoing one.
+            if let choice, let ticket, ready {
+                beginHandoff(from: choice, ticket: ticket, complete: false)
+                run = ViewingRun()
+                play(.film(next, account), continuing: true)
+                return
+            }
+        #endif
         play(.film(next, account))
     }
 

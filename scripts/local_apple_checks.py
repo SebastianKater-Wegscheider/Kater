@@ -85,11 +85,43 @@ def validate_pr(pr, sha, base):
             "Expected an open Kater topic PR at the reviewed head and current main")
 
 
-def git(cwd, *args):
+def git(cwd, *args, raw=False):
     env = dict(PATH="/usr/bin:/bin", HOME=str(cwd), GIT_CONFIG_GLOBAL="/dev/null",
                GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0", LC_ALL="C")
-    return subprocess.check_output(["/usr/bin/git", "-c", "core.logAllRefUpdates=false", *args],
-                                   cwd=cwd, env=env, timeout=300, text=True).strip()
+    output = subprocess.check_output(["/usr/bin/git", "-c", "core.logAllRefUpdates=false", *args],
+                                     cwd=cwd, env=env, timeout=300)
+    return output if raw else output.decode().strip()
+
+
+# Only ordinary documentation and its previews qualify. Keep source companion
+# inputs (scripts/source_pack.py) on the archive path even when they are Markdown.
+ROOT_DOCS = {b"AGENTS.md", b"ALPHA.md", b"CONTRIBUTING.md", b"MANIFESTO.md",
+             b"README.md", b"ROADMAP.md", b"SECURITY.md", b".github/PULL_REQUEST_TEMPLATE.md"}
+PACKAGED_DOCS = {b"docs/LGPL-BUILD.md", b"docs/HYBRID-TESTFLIGHT.md",
+                 b"docs/NATIVE-FROM-SOURCE.md", b"docs/RELINKING.md"}
+
+
+def documentation_only(source, base, sha):
+    # Treat a move as a deletion and an addition so both paths and modes count.
+    diff = git(source, "diff-tree", "-r", "--raw", "--no-commit-id", "--no-renames",
+               "--ignore-submodules=none", "-z", base, sha, "--", raw=True)
+    if not diff:
+        return False
+    fields = diff.split(b"\0")
+    require(fields.pop() == b"" and len(fields) % 2 == 0, "Incomplete Git diff")
+    for header, path in zip(fields[::2], fields[1::2]):
+        old, new, _, _, status = header.split()
+        if (old, new, status) not in {(b":000000", b"100644", b"A"),
+                                      (b":100644", b"100644", b"M"),
+                                      (b":100644", b"000000", b"D")}:
+            return False
+        if path in ROOT_DOCS:
+            continue
+        if path in PACKAGED_DOCS or not re.fullmatch(
+                rb"(docs|design)/([A-Za-z0-9_-][A-Za-z0-9_. -]*/)*"
+                rb"[A-Za-z0-9_-][A-Za-z0-9_. -]*\.(md|png|jpe?g|gif|svg)", path):
+            return False
+    return True
 
 
 def snapshot(folder, number, sha):
@@ -244,8 +276,21 @@ def check_current(folder, number, sha, base):
         validate_pr(public(f"pulls/{number}"), sha, base)
 
 
+@contextlib.contextmanager
+def vm_lock():
+    with (ROOT / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
 def check(folder, number, sha, publish):
     base = snapshot(folder, number, sha)
+    skip = bool(number) and documentation_only(folder / "source", base, sha)
+    with contextlib.nullcontext() if skip else vm_lock():
+        report_jobs(folder, number, sha, base, publish, skip)
+
+
+def report_jobs(folder, number, sha, base, publish, skip):
     reporter = None
     if publish:
         require(number and Path(__file__).resolve().parent == ROOT,
@@ -258,13 +303,16 @@ def check(folder, number, sha, publish):
         run_id = reporter.start(name) if reporter else None
         result = "cancelled"
         try:
-            try:
-                run_job(folder, name, sha)
-            except (subprocess.SubprocessError, RuntimeError, OSError) as exc:
-                print(f"{name} failed ({type(exc).__name__})", flush=True)
-                failed.append(name)
+            if not skip:
+                try:
+                    run_job(folder, name, sha)
+                except (subprocess.SubprocessError, RuntimeError, OSError) as exc:
+                    print(f"{name} failed ({type(exc).__name__})", flush=True)
+                    failed.append(name)
             check_current(folder, number, sha, base)
-            result = "failure" if name in failed else "success"
+            result = "skipped" if skip else "success"
+            if name in failed:
+                result = "failure"
         finally:
             if reporter:
                 reporter.finish(name, run_id, result)
@@ -294,8 +342,7 @@ def main():
     os.chdir(ROOT)
     os.environ.update(TART_HOME=str(ROOT / "tart-data"), TART_NO_AUTO_PRUNE="1", TART_NO_TELEMETRY="1")
     signal.signal(signal.SIGTERM, interrupted)
-    with (ROOT / "lock").open("a") as lock, tempfile.TemporaryDirectory(dir=ROOT) as temp:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with tempfile.TemporaryDirectory(dir=ROOT) as temp:
         folder = Path(temp) / "input"
         folder.mkdir()
         check(folder, args.pr, args.head, args.publish)

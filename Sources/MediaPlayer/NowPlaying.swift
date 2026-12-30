@@ -4,10 +4,17 @@ import SwiftUI
 
 struct NowPlaying: View {
     var opening = false
-    let recover: () -> Void
+    let recover: (UUID?) -> Void
     @Environment(Playback.self) private var playback
     @Environment(Library.self) private var library
     @Environment(\.locale) private var locale
+    // Revocation hides the film from normal library lookup. Only the exact
+    // connection that started this playback can be offered for renewal.
+    private var rejectedAccount: UUID? {
+        guard case .film(let film, let account) = playback.choice, account.source.isMediaServer,
+              account.owns(film.id), library.connections[account.id] == account else { return nil }
+        return account.id
+    }
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var solid
@@ -21,15 +28,29 @@ struct NowPlaying: View {
     @State private var timing = false
     @State private var browsing = false
     #if os(tvOS)
-        @FocusState private var transportFocus: TVTransportFocus?
-        @State private var trackReturnItem: Film.ID?
         @FocusState private var browserFocused: Bool
+        @FocusState private var liveFocus: TVTransportFocus?
+        @FocusState private var videoFocus: TVVideoFocus?
+        @State private var more = false
+        @State private var returnFocus: TVVideoFocus = .toggle
+        @State private var trackReturnItem: Film.ID?
+
+        private var initialVideoFocus: TVVideoFocus {
+            if let item = trackReturnItem, playback.ticket?.item.id == item, playback.paused { return .tracks }
+            return .toggle
+        }
+        @State private var lastTrack: Int?
+        @State private var scrubbing = false
+
+        private var videoPanelOpen: Bool {
+            more || browsing || languages || info || scrubbing || panel != nil
+        }
         @FocusState private var pictureFocused: Bool
         @State private var quickChange = false
         @State private var dismissedAction: TVEpisodeAction?
 
         private var episodeAction: TVEpisodeAction? {
-            guard !opening, !timing, panel == nil, !browsing, !languages, !info,
+            guard !opening, !timing, !videoPanelOpen,
                 let action = playback.episodeAction(controls: showingControls || playback.showsTimeline)
             else { return nil }
             return dismissedAction == action ? nil : action
@@ -94,6 +115,7 @@ struct NowPlaying: View {
 
     #if os(iOS)
         @Environment(\.verticalSizeClass) private var height
+        @State private var stationFilter = PortraitChannelFilter()
         private var portraitControls: Bool { MobilePlayer.usesPortraitControls(height) }
     #else
         private var portraitControls: Bool { false }
@@ -132,21 +154,22 @@ struct NowPlaying: View {
         #endif
     }
 
-    var body: some View {
+    private var player: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             #if os(iOS)
                 if playback.issue == nil {
-                    MobilePlayer(presented: !opening, browsing: $browsing, panel: $panel).sheet(isPresented: $browsing) {
-                        PlayerBrowser()
-                            .preferredColorScheme(.dark)
-                            .presentationBackground(Color(uiColor: .secondarySystemBackground))
-                            .presentationDetents(largeText ? [.large] : [.medium, .large])
-                            .presentationDragIndicator(.visible)
-                    }
-                    .onChange(of: playback.nextEpisode?.id) { _, next in
-                        if next != nil { browsing = false }
-                    }
+                    MobilePlayer(presented: !opening, browsing: $browsing, panel: $panel, stationFilter: $stationFilter)
+                        .sheet(isPresented: $browsing) {
+                            PlayerBrowser()
+                                .preferredColorScheme(.dark)
+                                .presentationBackground(Color(uiColor: .secondarySystemBackground))
+                                .presentationDetents(largeText ? [.large] : [.medium, .large])
+                                .presentationDragIndicator(.visible)
+                        }
+                        .onChange(of: playback.nextEpisode?.id) { _, next in
+                            if next != nil { browsing = false }
+                        }
                 }
             #else
                 if playback.issue == nil, let mpv = playback.mpv {
@@ -157,7 +180,7 @@ struct NowPlaying: View {
                             .onContinuousHover { event in if case .active = event { showControls() } }
                             .onTapGesture { playback.toggle(); showControls() }
                         #else
-                            .focusable(!showingControls && !timing && !remoteCanStep)
+                            .focusable(playback.ticket == nil && !showingControls && !timing && !remoteCanStep)
                             .onTapGesture { showControls() }
                         #endif
                 } else if playback.retainsVideoSurface || (playback.issue == nil && attachSurface) {
@@ -173,14 +196,22 @@ struct NowPlaying: View {
                         #if os(macOS)
                             .onContinuousHover { event in if case .active = event { showControls() } }
                         #elseif os(tvOS)
-                            // AVKit's full-screen focus region can consume Down from
-                            // either track control even with the timeline hidden.
-                            .disabled(remoteCanStep || playback.retainsVideoSurface
-                                || (transportFocus?.isTrackControl == true && playback.paused && !voiceOver))
+                            .disabled(playback.ticket != nil || remoteCanStep || playback.retainsVideoSurface)
                         #endif
                 }
                 #if os(tvOS)
-                    if remoteCanStep {
+                    if playback.ticket != nil, playback.ready, !showingControls, !videoPanelOpen,
+                        episodeAction == nil, !opening {
+                        // Select reveals controls without also pausing the AVKit surface.
+                        Color.clear.contentShape(Rectangle()).focusable()
+                            .focusEffectDisabled()
+                            .focused($pictureFocused)
+                            .onAppear { pictureFocused = true }
+                            .transition(.identity)
+                            .onTapGesture { showControls() }
+                            .accessibilityLabel("Show Controls")
+                            .accessibilityIdentifier("playback.picture")
+                    } else if remoteCanStep {
                         // Keep directional input on the picture across AVKit and mpv
                         // surface changes. Select hands focus back to the controls.
                         Color.clear.contentShape(Rectangle()).focusable()
@@ -214,6 +245,10 @@ struct NowPlaying: View {
                         Group {
                             if playback.audioChoice != nil {
                                 Text("The selected audio needs conversion. Choose another track to keep server transcoding off.")
+                            } else if error == .rejected, case .file = playback.choice {
+                                Text("Access denied. Check the account and read permissions.")
+                            } else if error == .rejected, case .film = playback.choice, rejectedAccount == nil {
+                                Text("This connection is no longer available.")
                             } else if playback.choice?.isLive == true, error == .missing || error == .unsupported {
                                 // AVKit can report an unavailable playlist as an unsupported format.
                                 Text("This channel is unavailable.")
@@ -235,9 +270,15 @@ struct NowPlaying: View {
                                     }
                                 }.buttonStyle(.glassProminent)
                             } else if error == .progressConflict {
-                                Button("Choose Position", action: recover).buttonStyle(.glassProminent)
-                            } else if error == .rejected, playback.choice?.isLive == false {
-                                Button("Sign In Again", action: recover).buttonStyle(.glassProminent)
+                                Button("Choose Position") { recover(nil) }.buttonStyle(.glassProminent)
+                            } else if error == .rejected, case .film = playback.choice {
+                                if let connection = rejectedAccount {
+                                    Button("Sign In Again") {
+                                        guard rejectedAccount == connection else { return }
+                                        recover(connection)
+                                    }.buttonStyle(.glassProminent)
+                                        .accessibilityIdentifier("playback.signIn")
+                                }
                             } else {
                                 Button("Try Again") { playback.retry() }.buttonStyle(.glassProminent)
                                 if playback.canStep {
@@ -257,7 +298,9 @@ struct NowPlaying: View {
                 VStack(spacing: 12) {
                     ProgressView()
                     if playback.reconnecting { Text("Reconnecting…") }
-                    #if !os(iOS)
+                    #if os(tvOS)
+                        if !opening { Button("Cancel") { playback.leavePlayer() } }
+                    #elseif !os(iOS)
                         Button("Cancel") { playback.leavePlayer() }
                     #endif
                 }
@@ -290,6 +333,14 @@ struct NowPlaying: View {
                         .frame(maxHeight: .infinity, alignment: .bottom)
                 } else if showingControls {
                     if !solid { controlShade.transition(.opacity) }
+                    #if os(tvOS)
+                        if playback.ticket != nil, !more, !browsing {
+                            LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .top, endPoint: .bottom)
+                                .frame(height: 290)
+                                .frame(maxHeight: .infinity, alignment: .bottom)
+                                .ignoresSafeArea().allowsHitTesting(false)
+                        }
+                    #endif
                     VStack {
                         HStack {
                             Button {
@@ -324,6 +375,12 @@ struct NowPlaying: View {
                                     }.labelStyle(.iconOnly).accessibilityIdentifier("live.previous")
                                         .disabled(tuning)
                                 }
+                                #if os(tvOS)
+                                    if playback.ticket == nil {
+                                        browserButton("Channels").labelStyle(.iconOnly)
+                                        optionsMenu
+                                    }
+                                #else
                                 if playback.choice?.isLive == true {
                                     browserButton("Channels").labelStyle(.iconOnly)
                                 } else if case .film(let film, _) = playback.choice, film.isEpisode,
@@ -331,24 +388,13 @@ struct NowPlaying: View {
                                 {
                                     browserButton("Episodes").labelStyle(.iconOnly)
                                 }
-                                Menu {
-                                    LiveTimingAction(presented: $timing)
-                                    Button { info = true } label: { Label("Playback Info", systemImage: "info.circle") }
-                                    LiveSeekButtons()
-                                    ViewingMenu(panel: $panel)
-                                    if playback.ticket?.item.isEpisode == true { EpisodeOptions() }
-                                } label: {
-                                    Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
-                                }.accessibilityIdentifier("playback.options").disabled(tuning)
-                                #if os(tvOS)
-                                    if let ticket = playback.ticket {
-                                        TVTransportButtons(ticket: ticket, focus: $transportFocus)
-                                    }
+                                optionsMenu
                                 #endif
                                 if playback.ticket != nil {
                                     Button {
                                         #if os(tvOS)
                                             trackReturnItem = playback.paused && !voiceOver ? playback.ticket?.item.id : nil
+                                            returnFocus = .tracks
                                         #endif
                                         languages = true
                                     } label: {
@@ -360,7 +406,15 @@ struct NowPlaying: View {
                                         }
                                     }.accessibilityIdentifier("playback.tracks")
                                     #if os(tvOS)
-                                        .focused($transportFocus, equals: .tracks)
+                                            .focused($videoFocus, equals: .tracks)
+                                    #endif
+                                    #if os(tvOS)
+                                        Button { returnFocus = .more; more = true } label: {
+                                            Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
+                                        }
+                                        .focused($videoFocus, equals: .more)
+                                        .accessibilityIdentifier("playback.options")
+                                        .accessibilityLabel("More")
                                     #endif
                                 } else if playback.channelOrder.canStep {
                                     Button {
@@ -399,27 +453,36 @@ struct NowPlaying: View {
                             Text("Progress hasn’t synced.").padding().background(.black.opacity(0.8))
                         }
                         Spacer()
-                        if playback.mpv != nil && playback.ready {
-                            #if os(tvOS)
-                                FileTransport(focus: $transportFocus) { showControls() }
-                            #else
-                                FileTransport { showControls() }
-                            #endif
-                        }
-                    }.padding(18).transition(.opacity)
-                    #if os(tvOS)
-                        // AVKit can dismiss its timeline while the track sheet is up.
-                        // Leave an on-screen way to resume without a Play/Pause key.
-                        if playback.mpv == nil, playback.ticket != nil, playback.ready, playback.paused {
-                            Button { playback.toggle(); showControls() } label: {
-                                Label("Play", systemImage: "play.fill").labelStyle(.iconOnly)
+                        #if os(tvOS)
+                            if let ticket = playback.ticket, playback.ready {
+                                TVVideoTimeline(duration: ticket.item.duration)
+                            } else if playback.ticket == nil, playback.mpv != nil, playback.ready {
+                                FileTransport(focus: $liveFocus) { showControls() }
                             }
-                            .buttonStyle(.glass)
-                            .controlSize(.large)
-                            .focused($transportFocus, equals: .toggle)
-                            .accessibilityIdentifier("playback.toggle")
-                            .frame(maxWidth: .infinity)
-                            .focusSection()
+                        #else
+                            if playback.mpv != nil && playback.ready {
+                                FileTransport { showControls() }
+                            }
+                        #endif
+                    }
+                    .padding(18)
+                    .transition(.opacity)
+                    #if os(tvOS)
+                        .disabled(videoPanelOpen)
+                        .accessibilityHidden(videoPanelOpen)
+                        .opacity(more || browsing ? 0 : 1)
+                    #endif
+                    #if os(tvOS)
+                        if let ticket = playback.ticket, playback.ready {
+                            TVVideoTransport(focus: $videoFocus, initialFocus: initialVideoFocus, interact: showControls)
+                                .disabled(videoPanelOpen)
+                                .accessibilityHidden(videoPanelOpen)
+                                .opacity(more || browsing ? 0 : 1)
+                            if more {
+                                TVPlaybackOptions(ticket: ticket, lastTrack: $lastTrack, browsing: $browsing, info: $info,
+                                    scrubbing: $scrubbing, panel: $panel)
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                            }
                         }
                     #endif
                 }
@@ -442,6 +505,10 @@ struct NowPlaying: View {
                     .padding(.bottom, countdownInset)
             }
         }
+    }
+
+    private var presentedPlayer: some View {
+        player
         .sheet(item: $panel) { ViewingSheet(panel: $0) }
         .environment(\.colorScheme, .dark)
         .onChange(of: playback.issue) { _, issue in
@@ -463,16 +530,13 @@ struct NowPlaying: View {
                 }
             }
             .onChange(of: playback.displayedChannel?.id) { _, _ in restartTimer() }
-            .sheet(isPresented: $browsing) {
-                PlayerBrowser()
-                    #if os(tvOS)
-                        .presentationBackground(Color(white: 0.08))
-                        .preferredColorScheme(.dark)
-                    #endif
-                    #if os(macOS)
-                        .frame(minWidth: 470, minHeight: 440)
-                    #endif
-            }
+            #if os(tvOS)
+                .modifier(TVBrowserPresentation(presented: $browsing))
+            #else
+                .sheet(isPresented: $browsing) {
+                    PlayerBrowser().frame(minWidth: 470, minHeight: 440)
+                }
+            #endif
             .onChange(of: browsing) { _, open in
                 if open { timer?.cancel() } else { showControls() }
             }
@@ -489,7 +553,34 @@ struct NowPlaying: View {
                 }
             }
         #endif
+    }
+
+    var body: some View {
+        presentedPlayer
         #if os(tvOS)
+            .sheet(isPresented: $scrubbing) {
+                if let ticket = playback.ticket {
+                    RemoteScrubber(duration: ticket.item.duration, time: playback.position, paused: playback.paused)
+                }
+            }
+            .onChange(of: playback.choice?.filmID) { _, _ in lastTrack = nil }
+            .onChange(of: videoPanelOpen) { _, open in
+                if open { timer?.cancel() }
+                else { showControls() }
+            }
+            .onChange(of: browsing) { _, open in
+                if open { more = false }
+            }
+            .defaultFocus($videoFocus, returnFocus)
+            .onChange(of: showingControls) { _, shown in
+                if !shown { returnFocus = .toggle }
+                else if playback.ticket != nil, !voiceOver, !videoPanelOpen { videoFocus = initialVideoFocus }
+            }
+            .onChange(of: playback.startedAt) { _, _ in
+                returnFocus = .toggle
+                more = false
+                scrubbing = false
+            }
             .onChange(of: playback.episodeAction(controls: true)) { _, action in
                 if action != dismissedAction { dismissedAction = nil }
             }
@@ -503,16 +594,18 @@ struct NowPlaying: View {
                 }
             }
             .onChange(of: playback.ready && !languages) { _, available in
-                // Changing audio can replace the AVPlayer item and remove the entire
-                // transport. Wait for both the new controls and the sheet dismissal.
-                guard available, let item = trackReturnItem else { return }
-                trackReturnItem = nil
-                if playback.ticket?.item.id == item, playback.paused, !voiceOver {
-                    transportFocus = .tracks
+                // Switching audio may replace the entire AVPlayer transport.
+                // Wait for the new controls and dismissal of the track sheet.
+                guard available, trackReturnItem != nil else { return }
+                if !voiceOver, initialVideoFocus == .tracks {
+                    returnFocus = .tracks
+                    videoFocus = .tracks
                 }
+                trackReturnItem = nil
             }
             .onExitCommand {
-                if timing { timing = false }
+                if more { more = false }
+                else if timing { timing = false }
                 else if let action = episodeAction { dismissEpisodeAction(action) }
                 else { playback.leavePlayer() }
             }
@@ -520,34 +613,14 @@ struct NowPlaying: View {
                 playback.toggle()
                 showControls()
             }
-            .onChange(of: transportFocus) { from, to in
+            .onChange(of: videoFocus) { from, to in
                 // A spatial move can reach the nearest skip button without
                 // delivering a directional command to the player.
-                if from?.isTrackControl == true, to == .forward || to == .backward, playback.paused, !voiceOver {
-                    transportFocus = .toggle
+                if from == .tracks || from == .more, to == .forward || to == .backward, playback.paused, !voiceOver {
+                    videoFocus = .toggle
                 }
             }
-            .onMoveCommand { direction in
-                guard !timing else { return }
-                if direction == .down, transportFocus?.isTrackControl == true, playback.paused, !languages, !voiceOver {
-                    transportFocus = .toggle
-                    return
-                }
-                if remoteCanStep, direction == .up || direction == .down {
-                    quickChange = true
-                    playback.step(forward: direction == .down, in: library)
-                    restartTimer()
-                    return
-                }
-                if playback.mpv != nil, !showingControls {
-                    if direction == .left { playback.seek(-10) }
-                    if direction == .right { playback.seek(10) }
-                }
-                showControls()
-                if direction == .up && (playback.canStep || playback.ticket?.item.isEpisode == true) {
-                    browserFocused = true
-                }
-            }
+            .onMoveCommand(perform: moveVideo)
         #endif
         #if !os(iOS)
             .onChange(of: playback.paused) { _, _ in showControls() }
@@ -623,6 +696,53 @@ struct NowPlaying: View {
         }
     }
 
+    #if os(tvOS)
+        private func moveVideo(_ direction: MoveCommandDirection) {
+            guard !timing, !videoPanelOpen else { return }
+            // Neither upper button sits directly above the centred transport.
+            if direction == .down, videoFocus == .tracks || videoFocus == .more,
+                playback.paused, playback.ready, !voiceOver
+            {
+                videoFocus = .toggle
+                return
+            }
+            if remoteCanStep, direction == .up || direction == .down {
+                quickChange = true
+                playback.step(forward: direction == .down, in: library)
+                restartTimer()
+                return
+            }
+            if playback.mpv != nil, !showingControls {
+                if direction == .left { playback.seek(-10) }
+                if direction == .right { playback.seek(10) }
+            }
+            showControls()
+            if direction == .up {
+                if playback.canStep {
+                    browserFocused = true
+                } else if playback.ticket != nil, playback.paused, playback.ready, !voiceOver,
+                    videoFocus != .tracks, videoFocus != .more {
+                    videoFocus = .tracks
+                }
+            }
+        }
+    #endif
+
+    private var optionsMenu: some View {
+        Menu {
+            LiveTimingAction(presented: $timing)
+            Button { info = true } label: { Label("Playback Info", systemImage: "info.circle") }
+            LiveSeekButtons()
+            ViewingMenu(panel: $panel)
+            if playback.ticket?.item.isEpisode == true { EpisodeOptions() }
+        } label: {
+            Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
+        }.accessibilityIdentifier("playback.options").disabled(tuning)
+        #if os(tvOS)
+            .accessibilityLabel("More")
+        #endif
+    }
+
     private func browserButton(_ name: String) -> some View {
         Button {
             browsing = true
@@ -665,7 +785,7 @@ struct NowPlaying: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .defaultScrollAnchor(.center, for: .alignment)
                 if portraitControls && playback.canBrowsePortraitChannels {
-                    PortraitChannelList().frame(maxHeight: 260)
+                    PortraitChannelList(filter: $stationFilter).frame(maxHeight: 260)
                 }
             }
         #else
@@ -684,9 +804,15 @@ struct NowPlaying: View {
         timer?.cancel()
         visible = true
         guard playback.ready else { return }
+        #if os(tvOS)
+            guard !videoPanelOpen else { return }
+        #endif
         timer = Task {
             try? await Task.sleep(for: .seconds(4))
             if !Task.isCancelled {
+                #if os(tvOS)
+                    guard !videoPanelOpen else { return }
+                #endif
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
                     visible = false
                     #if os(tvOS)
@@ -760,6 +886,12 @@ struct LiveTitle: View {
 }
 
 struct LanguageSheet: View {
+    #if os(tvOS)
+        @Environment(\.locale) private var locale
+        private var subtitleOff: String { locale.label("Off") }
+    #else
+        private let subtitleOff = "Off"
+    #endif
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
     @Environment(Playback.self) private var playback
@@ -786,7 +918,7 @@ struct LanguageSheet: View {
                             session.enableSaved()
                         }
                     }
-                    row("Off", selected: !playback.usingDownloadedSubtitles && ticket.captionIndex < 0) {
+                    row(subtitleOff, selected: !playback.usingDownloadedSubtitles && ticket.captionIndex < 0) {
                         playback.changeTracks(audio: ticket.audioIndex, captions: -1)
                     }
                     ForEach(ticket.captions) { track in
@@ -799,7 +931,11 @@ struct LanguageSheet: View {
                     Button("Done") { dismiss() }
                 #endif
             }
-            .navigationTitle(typeSize.isAccessibilitySize ? "Tracks" : "Audio & Subtitles")
+            #if os(tvOS)
+                .navigationTitle("Tracks")
+            #else
+                .navigationTitle(typeSize.isAccessibilitySize ? "Tracks" : "Audio & Subtitles")
+            #endif
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -818,7 +954,10 @@ struct LanguageSheet: View {
                 Text(label).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
                 if selected {
-                    Image(systemName: "checkmark").foregroundStyle(.tint)
+                    Image(systemName: "checkmark")
+                        #if !os(tvOS)
+                            .foregroundStyle(.tint)
+                        #endif
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge).accessibilityHidden(true)
                 }
             }
@@ -924,6 +1063,7 @@ struct LanguageSheet: View {
                     }
                 }
             #endif
+            view.showsPlaybackControls = playback.ticket == nil
             view.player = player
             view.allowsPictureInPicturePlayback = true
             return view
@@ -931,6 +1071,7 @@ struct LanguageSheet: View {
         func updateUIViewController(_ view: AVPlayerViewController, context: Context) {
             // A new AVKit controller can otherwise take focus from the live
             // picture mid-switch, consuming the next directional press.
+            view.showsPlaybackControls = playback.ticket == nil
             view.view.isUserInteractionEnabled = context.environment.isEnabled
             if view.player !== player { view.player = player }
         }
@@ -981,22 +1122,113 @@ struct LanguageSheet: View {
 #if os(tvOS)
     import GameController
 
-    private struct TVTransportButtons: View {
+    private enum TVVideoFocus { case backward, toggle, forward, tracks, more }
+
+    private struct TVVideoTransport: View {
         @Environment(Playback.self) private var playback
-        let ticket: Ticket
-        @FocusState.Binding var focus: TVTransportFocus?
-        @State private var lastTrack: Int?
-        @State private var scrubbing = false
+        @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+        @FocusState.Binding var focus: TVVideoFocus?
+        let initialFocus: TVVideoFocus
+        let interact: () -> Void
 
         var body: some View {
+            HStack(spacing: 44) {
+                Button { playback.seek(-10); interact() } label: {
+                    Label("Back 10 seconds", systemImage: "gobackward.10").frame(width: 56, height: 56)
+                }.focused($focus, equals: .backward)
+                Button { playback.toggle(); interact() } label: {
+                    Label(playback.paused ? "Play" : "Pause", systemImage: playback.paused ? "play.fill" : "pause.fill")
+                        .font(.title2.bold()).frame(width: 76, height: 76)
+                }
+                .focused($focus, equals: .toggle)
+                .accessibilityIdentifier("playback.toggle")
+                Button { playback.seek(10); interact() } label: {
+                    Label("Forward 10 seconds", systemImage: "goforward.10").frame(width: 56, height: 56)
+                }.focused($focus, equals: .forward)
+            }
+            .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+            .focusSection()
+            .onAppear { if !voiceOver { focus = initialFocus } }
+            .onChange(of: focus) { _, value in if value != nil { interact() } }
+        }
+    }
+
+    // Isolate clock updates from the focused menu and its option labels.
+    private struct TVVideoTimeline: View {
+        @Environment(Playback.self) private var playback
+        let duration: Double
+
+        var body: some View {
+            if duration > 0 {
+                let time = max(0, min(playback.seekPreview ?? playback.position, duration))
+                VStack(spacing: 12) {
+                    ProgressView(value: time, total: duration).tint(.white)
+                        .accessibilityLabel("Playback position")
+                    HStack {
+                        Text(time.timestamp)
+                        Spacer()
+                        Text("−" + (duration - time).timestamp)
+                    }.font(.callout.monospacedDigit())
+                }
+                .foregroundStyle(.white).shadow(color: .black, radius: 4)
+            }
+        }
+    }
+
+    private struct TVPlaybackOptions: View {
+        @Environment(Playback.self) private var playback
+        let ticket: Ticket
+        @FocusState private var episodeFocused: Bool
+        @FocusState private var infoFocused: Bool
+        private var canBrowse: Bool {
+            ticket.item.isEpisode && library.catalogue.title(for: ticket.item) != nil
+        }
+        @Binding var lastTrack: Int?
+        @Environment(Library.self) private var library
+        @Binding var browsing: Bool
+        @Binding var info: Bool
+        @Binding var scrubbing: Bool
+        @Binding var panel: ViewingPanel?
+        @AppStorage("tv.showFinishTime") private var showFinishTime = false
+
+        var body: some View {
+            VStack(alignment: .leading) {
+                Text("More").font(.title2.bold()).padding(.horizontal, 34)
+                List {
+                    if canBrowse {
+                        Button { browsing = true } label: {
+                            Label("Episodes", systemImage: "list.bullet.rectangle")
+                        }
+                        .focused($episodeFocused)
+                        .accessibilityIdentifier("playback.browse")
+                        .onAppear { episodeFocused = true }
+                    }
+                    mediaOptions
+                    Toggle("Show Finish Time", isOn: $showFinishTime)
+                        .accessibilityIdentifier("playback.showFinishTime")
+                    Button { info = true } label: { Label("Playback Info", systemImage: "info.circle") }
+                        .focused($infoFocused)
+                        .onAppear { if !canBrowse { infoFocused = true } }
+                    ViewingMenu(panel: $panel)
+                }
+                .listStyle(.plain)
+                .labelStyle(.titleOnly)
+                .padding(.horizontal, 28)
+            }
+            .padding(.vertical, 36)
+            .frame(width: 740)
+            .background(Color(white: 0.095), in: RoundedRectangle(cornerRadius: 38))
+            .focusSection()
+        }
+
+        @ViewBuilder private var mediaOptions: some View {
             if let session = playback.subtitles, session.saved != nil, session.active != nil || ticket.captions.isEmpty {
                 Button {
                     if session.active != nil { session.useBuiltIn() } else { session.enableSaved() }
                 } label: {
                     Label(session.active == nil ? "Enable Downloaded Subtitles" : "Return to Original Subtitles",
                         systemImage: session.active == nil ? "captions.bubble" : "captions.bubble.fill")
-                }.labelStyle(.iconOnly).accessibilityIdentifier("playback.toggleCaptions")
-                    .focused($focus, equals: .captions)
+                }.accessibilityIdentifier("playback.toggleCaptions")
             } else if let first = ticket.captions.first {
                 Button {
                     if ticket.captionIndex >= 0 {
@@ -1009,9 +1241,7 @@ struct LanguageSheet: View {
                 } label: {
                     Label(ticket.captionIndex < 0 ? "Enable Subtitles" : "Disable Subtitles",
                         systemImage: ticket.captionIndex < 0 ? "captions.bubble" : "captions.bubble.fill")
-                }.labelStyle(.iconOnly).accessibilityIdentifier("playback.toggleCaptions")
-                    .focused($focus, equals: .captions)
-                    .onChange(of: ticket.item.id) { _, _ in lastTrack = nil }
+                }.accessibilityIdentifier("playback.toggleCaptions")
             }
             if let chapters = playback.scenes?.chapters, !chapters.isEmpty {
                 Menu {
@@ -1020,15 +1250,12 @@ struct LanguageSheet: View {
                             playback.seek(to: chapter.seconds)
                         }
                     }
-                } label: { Label("Chapters", systemImage: "list.bullet.rectangle").labelStyle(.iconOnly) }
+                } label: { Label("Chapters", systemImage: "list.bullet.rectangle") }
                 .accessibilityIdentifier("playback.chapters")
             }
             if ticket.item.duration > 0 {
-                Button { scrubbing = true } label: { Label("Scrub", systemImage: "dial.medium").labelStyle(.iconOnly) }
+                Button { scrubbing = true } label: { Label("Scrub", systemImage: "dial.medium") }
                     .accessibilityIdentifier("playback.scrub")
-                    .sheet(isPresented: $scrubbing) {
-                        RemoteScrubber(duration: ticket.item.duration, time: playback.position, paused: playback.paused)
-                    }
             }
         }
     }

@@ -65,7 +65,7 @@ enum Destination: String, CaseIterable, Identifiable {
                 detached = true
                 window.contentView = NSHostingView(
                     rootView:
-                        DetachedPlayer().environment(self).environment(library).environment(playback))
+                        DetachedPlayer().modifier(LanguageContext()).environment(self).environment(library).environment(playback))
                 window.center()
             }
             guard let window = videoWindow else { return }
@@ -112,6 +112,7 @@ enum Destination: String, CaseIterable, Identifiable {
         var destination: Destination = .home
         var searchRequest = UUID()
         var managing = false
+        var signInRequest: UUID?
 
         func open(_ destination: Destination, folder: String = "") {
             // A sidebar shortcut opens the grid. The grid's own picker keeps its filters and stack.
@@ -184,12 +185,30 @@ struct Root: View {
         let id = UUID()
         let source: Source?
         let firstSetup: Bool
+        var renewal: UUID?
+        let opensSettings: Bool
     }
     @State private var sheet: SourceSheet?
     @State private var incoming: CatalogueLink?
     @State private var pendingLink: CatalogueLink?
     #if os(tvOS)
+        @State private var revealSidebar = false
+        @FocusState private var navigationFocused: Bool
         @State private var pendingShelf: HomeShelf.Link?
+
+        private func sourcePresentation(fullScreen: Bool) -> Binding<SourceSheet?> {
+            func matches(_ item: SourceSheet) -> Bool {
+                // The short sheet can strand focus above a disabled Connect row
+                // when adding another playlist or Xtream account.
+                let liveSource = item.source == .playlist || item.source == .xtream
+                return (item.renewal != nil || (item.firstSetup && item.source != nil) || liveSource) == fullScreen
+            }
+            return Binding(
+                get: { sheet.flatMap { matches($0) ? $0 : nil } },
+                set: { value in
+                    if let sheet, matches(sheet) { self.sheet = value }
+                })
+        }
 
         private func openShelf(_ link: HomeShelf.Link) {
             guard playback.choice == nil, !library.selectingProfile, !library.switching, sheet == nil,
@@ -254,15 +273,17 @@ struct Root: View {
                 .disabled(inline)
                 .accessibilityHidden(inline)
                 .opacity(!inline || opening ? 1 : 0)
-            InlinePlayer(inline: inline, opening: opening) {
-                let issue = playback.issue
+            InlinePlayer(inline: inline, opening: opening) { connection in
                 playback.stop()
+                if let connection {
+                    renew(connection)
+                    return
+                }
                 #if os(macOS)
                     mac.open(.home)
                 #elseif os(iOS)
                     destination = .home
                 #endif
-                if issue == .rejected { manage(.jellyfin) }
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: entered)
@@ -292,7 +313,7 @@ struct Root: View {
             if library.accounts.isEmpty {
                 #if os(macOS)
                     mac.open(.library)
-                #else
+                #elseif os(iOS)
                     destination = .library
                 #endif
             }
@@ -396,19 +417,32 @@ struct Root: View {
                 destination = .home
             #endif
         }
-        .sheet(item: $sheet) { selected in
-            SourcesView(initial: selected.source, firstSetup: selected.firstSetup)
-                #if os(iOS)
-                    .preferredColorScheme(selected.firstSetup && UIDevice.current.userInterfaceIdiom != .phone ? .dark : nil)
-                #else
+        #if os(tvOS)
+            .fullScreenCover(item: sourcePresentation(fullScreen: true)) { selected in
+                SourcesView(initial: selected.source, firstSetup: selected.firstSetup, renewal: selected.renewal)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.black.ignoresSafeArea())
+                    .preferredColorScheme(.dark)
+            }
+        #endif
+        .sheet(item: sourceSheet) { selected in
+            SourcesView(initial: selected.source, firstSetup: selected.firstSetup,
+                renewal: selected.renewal, opensSettings: selected.opensSettings)
+                #if !os(iOS)
                     .preferredColorScheme(selected.firstSetup ? .dark : nil)
                 #endif
                 #if os(macOS)
+                    .environment(\.locale, locale)
                     .frame(width: 520, height: 570)
                 #endif
         }
         #if os(macOS)
             .background { if inline { PlaybackToolbar() } }
+            .onChange(of: mac.signInRequest) { _, connection in
+                guard let connection else { return }
+                mac.signInRequest = nil
+                renew(connection)
+            }
             .onChange(of: sheet != nil) { _, open in mac.managing = open }
             .onDisappear {
                 mac.managing = false
@@ -417,8 +451,27 @@ struct Root: View {
         #endif
     }
 
+    private var sourceSheet: Binding<SourceSheet?> {
+        #if os(tvOS)
+            sourcePresentation(fullScreen: false)
+        #else
+            $sheet
+        #endif
+    }
+
     private func manage(_ value: Source? = nil) {
-        sheet = SourceSheet(source: value, firstSetup: firstSetup)
+        // Preserve the entry point even if the last connection changes while the sheet is open.
+        #if os(iOS)
+            let settings = value == nil && library.accounts.isEmpty && library.issues.isEmpty && !library.hasListening
+        #else
+            let settings = false
+        #endif
+        sheet = SourceSheet(source: value, firstSetup: firstSetup, opensSettings: settings)
+    }
+
+    private func renew(_ id: UUID) {
+        guard let account = library.connections[id], account.source.isMediaServer else { return }
+        sheet = SourceSheet(source: account.source, firstSetup: false, renewal: id, opensSettings: false)
     }
 
     #if os(macOS)
@@ -462,6 +515,9 @@ struct Root: View {
                                 }.buttonStyle(.plain)
                             }
                         }
+                        if library.hasListening {
+                            ListeningSourceButton(identifier: "sidebar.listeningSource").buttonStyle(.plain)
+                        }
                         Button {
                             manage()
                         } label: {
@@ -482,7 +538,7 @@ struct Root: View {
             } detail: {
                 NavigationStack {
                     Browse(
-                        destination: mac.destination, manage: manage,
+                        destination: mac.destination, manage: manage, renew: renew,
                         searchRequest: mac.searchRequest
                     )
                     .navigationTitle(inline ? playback.choice?.title ?? "Kater" : locale.label(mac.destination.rawValue))
@@ -493,88 +549,98 @@ struct Root: View {
             if library.accounts.isEmpty && library.issues.isEmpty && !library.hasListening {
                 // All tabs would otherwise present identical setup screens. Give
                 // the source choices the full area, including on compact phones.
-                Browse(destination: .home, manage: manage)
+                Browse(destination: .home, manage: manage, renew: renew)
             } else {
-                TabView(selection: $destination) {
-                    ForEach(Destination.allCases) { tab in
-                        Tab(
-                            LocalizedStringKey(tab.rawValue), systemImage: tab.symbol, value: tab,
-                            role: tab.role
-                        ) {
-                            NavigationStack {
-                                Browse(destination: tab, manage: manage)
-                                    #if !os(tvOS)
-                                        .navigationTitle(LocalizedStringKey(tab.rawValue))
-                                    #endif
-                            }
-                            #if os(iOS)
-                                .environment(\.horizontalSizeClass, windowWidth)
-                                .padding(.top, windowWidth == .regular && tab != .search ? 14 : 0)
-                            #endif
+                #if os(tvOS)
+                    // The system TabView takes sidebar focus as soon as it
+                    // appears. Mount it on the first Back from the Home root.
+                    if destination == .home && !revealSidebar {
+                        NavigationStack {
+                            Browse(destination: .home, manage: manage, renew: renew)
+                                .safeAreaInset(edge: .bottom) {
+                                    // Back requires a focus target even before the first
+                                    // favourite or when an empty source cannot refresh.
+                                    if library.films.isEmpty, library.favourites.isEmpty,
+                                        !library.hasListening, playback.queue.items.isEmpty {
+                                        VStack(spacing: 28) {
+                                            if library.channels.isEmpty, library.failures.isEmpty, library.busy.isEmpty {
+                                                Text("No films or episodes yet")
+                                            }
+                                            Button { revealSidebar = true } label: {
+                                                Label("Navigation", systemImage: "sidebar.left")
+                                            }
+                                            .focused($navigationFocused)
+                                            .onAppear { navigationFocused = true }
+                                            .accessibilityIdentifier("home.navigation")
+                                        }
+                                        .padding(.bottom, 60)
+                                    }
+                                }
+                                .onExitCommand { revealSidebar = true }
                         }
+                        .preferredColorScheme(.dark)
+                        .modifier(ListeningAccessory(audio: library.listening))
+                    } else {
+                        tabs
                     }
-                }
-                .tabViewStyle(.sidebarAdaptable)
-                #if os(iOS)
-                    // Only the tab strip uses the bottom placement. Each stack keeps its real window width.
-                    .environment(\.horizontalSizeClass, .compact)
-                    .modifier(ListeningAccessory(audio: library.listening))
-                #elseif os(tvOS)
-                    .preferredColorScheme(.dark)
-                    .modifier(ListeningAccessory(audio: library.listening))
-                    .modifier(TVSidebar())
-                    .modifier(TVGuideLayer())
+                #else
+                    tabs
                 #endif
             }
         #endif
     }
+
+    #if !os(macOS)
+        private var tabs: some View {
+            TabView(selection: $destination) {
+                ForEach(Destination.allCases) { tab in
+                    Tab(
+                        LocalizedStringKey(tab.rawValue), systemImage: tab.symbol, value: tab,
+                        role: tab.role
+                    ) {
+                        NavigationStack {
+                            Browse(destination: tab, manage: manage, renew: renew)
+                                #if !os(tvOS)
+                                    .navigationTitle(LocalizedStringKey(tab.rawValue))
+                                #endif
+                        }
+                        #if os(iOS)
+                            .environment(\.horizontalSizeClass, windowWidth)
+                            .padding(.top, windowWidth == .regular && tab != .search ? 14 : 0)
+                        #endif
+                    }
+                }
+            }
+            .tabViewStyle(.sidebarAdaptable)
+            #if os(iOS)
+                // Only the tab strip uses the bottom placement. Each stack keeps its real window width.
+                .environment(\.horizontalSizeClass, .compact)
+                .modifier(ListeningAccessory(audio: library.listening))
+            #elseif os(tvOS)
+                .preferredColorScheme(.dark)
+                .modifier(ListeningAccessory(audio: library.listening))
+                .modifier(TVSidebar())
+                .modifier(TVGuideLayer())
+            #endif
+        }
+    #endif
 }
 
 #if os(iOS)
 /// The first decision is where to look. Show individual providers on demand.
-private struct PhoneFirstSetup: View {
+private struct MobileFirstSetup: View {
     @Environment(Library.self) private var library
     @Environment(\.verticalSizeClass) private var height
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var addingAudiobookshelf = false
     let manage: (Source?) -> Void
 
+    private var pad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
     var body: some View {
         NavigationStack {
-            GeometryReader { space in
-                ScrollView {
-                    VStack(spacing: 0) {
-                        Spacer(minLength: 16)
-                        if height != .compact {
-                            Image("KaterMark")
-                                .resizable().scaledToFit()
-                                .frame(width: 122, height: 122)
-                                .frame(height: 84)
-                                .padding(.bottom, 14)
-                                .accessibilityHidden(true)
-                        }
-                        Text("Kater")
-                            .font(.largeTitle.bold())
-                            .accessibilityAddTraits(.isHeader)
-                        Text("Choose your first source.")
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.top, 6)
-                            .accessibilityIdentifier("welcome.introduction")
-                        choices.padding(.top, height == .compact ? 20 : 36)
-                        CloudSetupButton().padding(.top, 16)
-                        Spacer(minLength: 24)
-                        PrivacyButton(title: "Privacy")
-                            .font(.footnote)
-                            .buttonStyle(.plain)
-                            .foregroundStyle(.secondary)
-                            .padding(.bottom, 12)
-                    }
-                    .frame(maxWidth: 480, minHeight: space.size.height)
-                    .padding(.horizontal, 24)
-                    .frame(maxWidth: .infinity)
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+            Group {
+                if pad { padLayout } else { phoneLayout }
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -593,6 +659,102 @@ private struct PhoneFirstSetup: View {
         }
     }
 
+    private var padLayout: some View {
+        GeometryReader { space in
+            let size = space.size
+            if size.width >= 880 && size.width > size.height {
+                let width = size.width * 0.48
+                HStack(spacing: 0) {
+                    brandPanel(width: width, height: size.height)
+                    ScrollView {
+                        sourcePicker.frame(minHeight: size.height)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                }
+            } else {
+                let banner = max(220, min(size.width * 0.58, size.height * 0.38))
+                ScrollView {
+                    VStack(spacing: 0) {
+                        brandPanel(width: size.width, height: banner)
+                        sourcePicker.frame(minHeight: max(0, size.height - banner))
+                    }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            }
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .ignoresSafeArea(.container, edges: .vertical)
+    }
+
+    private func brandPanel(width: CGFloat, height: CGFloat) -> some View {
+        let side = min(216, width * 0.48, height * 0.56)
+        return Image("KaterMark")
+            .resizable().scaledToFit()
+            .foregroundStyle(.white)
+            .frame(width: side, height: side)
+            .accessibilityLabel("Kater")
+            .accessibilityIdentifier("welcome.mark")
+            .frame(width: width, height: height)
+            .background(.black)
+    }
+
+    private var sourcePicker: some View {
+        VStack(spacing: 24) {
+            Text("Choose your first source.")
+                .font(.largeTitle.bold())
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("welcome.introduction")
+            choices
+            CloudSetupButton().tint(.primary)
+            PrivacyButton(title: "Privacy", labelTint: .primary)
+        }
+        .frame(maxWidth: 480)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 56)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var phoneLayout: some View {
+        GeometryReader { space in
+            ScrollView {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 16)
+                    if height != .compact {
+                        Image("KaterMark")
+                            .resizable().scaledToFit()
+                            .frame(width: 122, height: 122)
+                            .frame(height: 84)
+                            .padding(.bottom, 14)
+                            .accessibilityHidden(true)
+                    }
+                    Text("Kater")
+                        .font(.largeTitle.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Choose your first source.")
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 6)
+                        .accessibilityIdentifier("welcome.introduction")
+                    choices.padding(.top, height == .compact ? 20 : 36)
+                    CloudSetupButton().padding(.top, 16)
+                    Spacer(minLength: 24)
+                    PrivacyButton(title: "Privacy")
+                        .font(.footnote)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .padding(.bottom, 12)
+                }
+                .frame(maxWidth: 480, minHeight: space.size.height)
+                .padding(.horizontal, 24)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+        }
+    }
+
     private var choices: some View {
         VStack(spacing: 0) {
             Menu {
@@ -605,7 +767,7 @@ private struct PhoneFirstSetup: View {
                 row("Media Server", detail: "Jellyfin, Emby, Plex and more", symbol: "server.rack")
             }
             .accessibilityIdentifier("welcome.media")
-            Divider().padding(.leading, 56)
+            Divider().padding(.leading, pad ? 64 : 56)
             Menu {
                 Button("M3U playlist") { manage(.playlist) }
                 Button("Xtream Codes") { manage(.xtream) }
@@ -613,9 +775,10 @@ private struct PhoneFirstSetup: View {
                 row("Live TV", detail: "M3U playlist or Xtream Codes", symbol: "tv")
             }
             .accessibilityIdentifier("welcome.live")
-            Divider().padding(.leading, 56)
+            Divider().padding(.leading, pad ? 64 : 56)
             Button { library.showFiles = true } label: {
-                row("Files & Folders", detail: "On this iPhone or on the network", symbol: "folder", menu: false)
+                row("Files & Folders", detail: pad ? "On this iPad or on the network" : "On this iPhone or on the network",
+                    symbol: "folder", menu: false)
             }
             .accessibilityIdentifier("welcome.files")
         }
@@ -626,16 +789,21 @@ private struct PhoneFirstSetup: View {
                     in: RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
+    private var padDetail: Color {
+        .primary.opacity(contrast == .increased ? 1 : 0.65)
+    }
+
     private func row(_ title: LocalizedStringKey, detail: LocalizedStringKey, symbol: String, menu: Bool = true) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
-                .font(.title3)
+                .font(pad ? .title2 : .title3)
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                .frame(width: 26)
+                .frame(width: pad ? 34 : 26)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline)
-                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                Text(title).font(pad ? .title3.weight(.semibold) : .headline)
+                Text(detail).font(pad ? .callout : .subheadline)
+                    .foregroundStyle(pad ? AnyShapeStyle(padDetail) : AnyShapeStyle(.secondary))
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -643,13 +811,13 @@ private struct PhoneFirstSetup: View {
             Image(systemName: menu ? "chevron.up.chevron.down" : "chevron.forward")
                 .font(.footnote.weight(.semibold))
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(pad ? AnyShapeStyle(padDetail) : AnyShapeStyle(.tertiary))
                 .accessibilityHidden(true)
         }
         .foregroundStyle(.primary)
         .padding(.horizontal, 18)
         .padding(.vertical, 14)
-        .frame(minHeight: 74)
+        .frame(minHeight: pad ? 86 : 74)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -660,7 +828,7 @@ private struct PhoneFirstSetup: View {
 private struct FirstSetup: View {
     @Environment(Library.self) private var library
     let manage: (Source?) -> Void
-    #if !os(tvOS)
+    #if os(macOS)
         private let width: CGFloat = 320
     #endif
 
@@ -670,17 +838,13 @@ private struct FirstSetup: View {
                 .preferredColorScheme(.dark)
                 .background(Color.black.ignoresSafeArea())
         #elseif os(iOS)
-            if UIDevice.current.userInterfaceIdiom == .phone {
-                PhoneFirstSetup(manage: manage)
-            } else {
-                standardSetup
-            }
+            MobileFirstSetup(manage: manage)
         #else
             standardSetup
         #endif
     }
 
-    #if !os(tvOS)
+    #if os(macOS)
     private var standardSetup: some View {
         GeometryReader { space in
             ScrollView {
@@ -760,9 +924,10 @@ private struct FirstSetup: View {
                 if let next = playback.nextEpisode {
                     NextEpisodeView(film: next).id(next.id)
                 } else if playback.choice != nil {
-                    NowPlaying {
+                    NowPlaying { connection in
                         playback.stop()
-                        mac.open(.home)
+                        if let connection { mac.signInRequest = connection }
+                        else { mac.open(.home) }
                     }
                     if playback.issue == nil && !playback.ready && playback.choice?.isLive != true {
                         OpeningIndicator()
@@ -782,7 +947,7 @@ private struct FirstSetup: View {
 struct InlinePlayer: View {
     let inline: Bool
     let opening: Bool
-    let recover: () -> Void
+    let recover: (UUID?) -> Void
     @Environment(Playback.self) private var playback
 
     var body: some View {
@@ -807,20 +972,50 @@ struct InlinePlayer: View {
 private struct OpeningIndicator: View {
     @Environment(Playback.self) private var playback
     @State private var visible = false
+    #if os(tvOS)
+        @FocusState private var waiting: Bool
+        @FocusState private var cancelFocused: Bool
+    #endif
 
     var body: some View {
         ZStack {
+            #if os(tvOS)
+                // Keep the waiting target mounted while Cancel takes focus.
+                // Removing it can lose a Back press that spans the transition.
+                Color.clear.contentShape(Rectangle())
+                    .focusable(!cancelFocused)
+                    .focusEffectDisabled()
+                    .focused($waiting)
+                    .onAppear { waiting = true }
+                    .accessibilityHidden(true)
+            #endif
             if visible {
                 HStack(spacing: 14) {
                     ProgressView().controlSize(.small)
                     Text(playback.reconnecting ? "Reconnecting…" : "Opening…").font(.callout.weight(.medium))
-                    Button {
-                        playback.stop()
-                    } label: {
-                        Label("Cancel", systemImage: "xmark").labelStyle(.iconOnly)
-                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityIdentifier("playback.cancel")
-                }.padding(.leading, 22).padding(.trailing, 4).padding(.vertical, 5)
+                    #if os(tvOS)
+                        Button("Cancel") { playback.stop() }
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.capsule)
+                            .fixedSize()
+                            .focused($cancelFocused)
+                            .onAppear { cancelFocused = true }
+                            .accessibilityIdentifier("playback.cancel")
+                    #else
+                        Button {
+                            playback.stop()
+                        } label: {
+                            Label("Cancel", systemImage: "xmark").labelStyle(.iconOnly)
+                                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityIdentifier("playback.cancel")
+                    #endif
+                }
+                    #if os(tvOS)
+                        .fixedSize()
+                        .padding(.leading, 28).padding(.trailing, 16).padding(.vertical, 16)
+                    #else
+                        .padding(.leading, 22).padding(.trailing, 4).padding(.vertical, 5)
+                    #endif
                     .glassEffect(.regular, in: Capsule())
                     .shadow(color: .black.opacity(0.15), radius: 12, y: 6)
                     .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 80)

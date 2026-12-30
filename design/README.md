@@ -43,6 +43,8 @@ See [Mac commands and the playback report](MAC-REPORT-LANGUAGE.md) for the langu
 
 See [recognising Kater Test and adding the first source on iPhone](IPHONE-FIRST-SOURCE.md) for the Home Screen icons, welcome screen and provider choices.
 
+See [editing a saved connection](SAVED-CONNECTION.md) for correcting an existing provider and adding a separate account.
+
 See [reading Privacy before connecting on iPhone](SETUP-PRIVACY.md) for the setup and Services routes.
 
 See [chapters on the audiobook page](AUDIOBOOK-CHAPTERS.md) for browsing, playing and returning to a chapter.

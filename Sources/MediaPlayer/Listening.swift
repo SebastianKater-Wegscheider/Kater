@@ -64,12 +64,22 @@ final class Listening {
     private var localPlayback = false
     private var remotePositions: [String: ListeningPosition] = [:]
     private var syncing = Set<String>()
+    private var pausedDownload = false
     private var checkpoints: [String: ListeningCheckpoint] = [:]
     private var provider: (any AudiobookProvider)? { connection?.client }
     private var vault: Vault?
     private var defaults: UserDefaults?
     private var refreshed: Date?
-    private var revision = UUID()
+    private var retrySync: Task<Void, Never>?
+    private var retryDelay = 5
+    private var revision = UUID() {
+        didSet {
+            retrySync?.cancel()
+            retrySync = nil
+            retryDelay = 5
+            syncing.removeAll()
+        }
+    }
     private var writes: Task<Void, Never>?
     private var journal: Task<Void, Never>?
 
@@ -84,6 +94,7 @@ final class Listening {
             checkpoints = connection?.checkpoints ?? [:]
             await restoreDownloads()
             apply(connection?.books ?? [], cached: true)
+            resumePendingSync()
         } catch { catalogueIssue = .keychain }
     }
 
@@ -120,6 +131,7 @@ final class Listening {
         catalogueIssue = nil
         await restoreDownloads()
         apply(connection.books, cached: true)
+        resumePendingSync()
     }
 
     func setVisible(_ active: Bool) async throws {
@@ -339,6 +351,42 @@ final class Listening {
         start(current, at: requestedChapter)
     }
 
+    // A verified file list keeps a reused provider ID from moving the saved
+    // edition. Bound the wait so a stalled connection still permits local play.
+    private func downloadProgress(_ copy: BookDownload, client: Audiobookshelf) async -> ListeningPosition? {
+        let book = copy.savedBook
+        let request = generation
+        let previous = checkpoint(for: book)
+        do {
+            let progress = try await withThrowingTaskGroup(of: ListeningPosition?.self) { group in
+                group.addTask {
+                    let latest = try await client.downloadInfo(book)
+                    guard copy.matches(latest.savedBook) else { throw DownloadError.changed }
+                    try Task.checkCancellation()
+                    return try await client.remotePosition(book.id)
+                }
+                group.addTask {
+                    try await Task.sleep(for: .seconds(2))
+                    throw PlaybackIssue.offline
+                }
+                defer { group.cancelAll() }
+                return try await group.next() ?? nil
+            }
+            guard request == generation, !Task.isCancelled, listed(book) else { return nil }
+            // A concurrent upload can finish between the server read and
+            // this continuation. Keep its confirmation over an older reply.
+            if let local = checkpoint(for: book), previous != local, !local.pending {
+                return local.baseline ?? local.position
+            }
+            remotePositions[book.id] = progress
+            return progress
+        } catch DownloadError.changed {
+            return checkpoint(for: book) == nil ? book.progress : nil
+        } catch {
+            return listed(book) ? remotePositions[book.id] : nil
+        }
+    }
+
     func start(_ book: Audiobook, at chapter: ListeningSession.Chapter? = nil) {
         guard enabled, catalogueIssue != .rejected, books.contains(where: { $0.id == book.id }),
             let provider else { return }
@@ -381,7 +429,8 @@ final class Listening {
                         // our checkpoint, then the position saved with the files.
                         let progress = separate
                             ? (checkpoint(for: book) == nil ? copy.book.progress : nil)
-                            : remotePositions[book.id]
+                            : await downloadProgress(copy, client: client)
+                        guard request == generation else { return }
                         opened = try await client.downloadedSession(copy, progress: progress)
                     } catch {
                         await restoreDownloads()
@@ -405,22 +454,34 @@ final class Listening {
                     begin(at: requestedChapter.start)
                     return
                 }
-                let choice = local?.choice(remote: opened.progress, duration: opened.duration) ?? .server
-                if choice == .ask {
-                    conflict = local
-                    loading = false
-                } else {
-                    begin(at: choice == .local ? local?.position.resume : opened.progress?.resume)
-                }
+                resume(local, remote: opened.progress)
             } catch {
                 if request == generation { fail(error) }
             }
         }
     }
 
+    private func resume(_ local: ListeningCheckpoint?, remote: ListeningPosition?) {
+        switch local?.choice(remote: remote, duration: duration) ?? .server {
+        case .local: begin(at: local?.position.resume)
+        case .server: begin(at: remote?.resume)
+        case .ask:
+            if let remote { session = session?.withProgress(remote) }
+            started = false
+            loading = false
+            conflict = local
+        }
+    }
+
     func begin(at seconds: Double?) {
         guard let session else { return }
         conflict = nil
+        let value = seconds ?? 0
+        if queue != nil {
+            playing = true
+            seek(value < session.duration ? value : 0)
+            return
+        }
         #if !os(macOS)
             let audio = AVAudioSession.sharedInstance()
             do {
@@ -433,7 +494,6 @@ final class Listening {
         if #available(iOS 16, *) { player?.defaultRate = speed }
         controls.startListening(self)
         playing = true
-        let value = seconds ?? 0
         seek(value < session.duration ? value : 0)
     }
 
@@ -457,6 +517,7 @@ final class Listening {
 
     func seek(_ seconds: Double) {
         guard let session, let queue, issue == nil, seconds.isFinite else { return }
+        pausedDownload = false
         let target = min(max(seconds, 0), session.duration)
         if let chapterEnd, session.chapter(at: target)?.end != chapterEnd { cancelTimer() }
         position = target
@@ -547,11 +608,32 @@ final class Listening {
     }
 
     func play() {
-        guard let player, issue == nil else { return }
+        guard let player, issue == nil, conflict == nil else { return }
         #if !os(macOS)
             do { try AVAudioSession.sharedInstance().setActive(true) }
             catch { fail(error); return }
         #endif
+        // An explicit seek or chapter selection wins. An unchanged paused
+        // download may have been played on another client in the meantime.
+        if pausedDownload, loading { return }
+        if pausedDownload, let current,
+           listed(current), let copy = copy(for: current), let client = connection?.client {
+            loading = true
+            ticker?.cancel()
+            operation = Task {
+                let progress = await downloadProgress(copy, client: client)
+                guard !Task.isCancelled else { return }
+                loading = false
+                guard let progress, let local = checkpoint(for: current) else {
+                    begin(at: position)
+                    return
+                }
+                baseline = progress
+                resume(local, remote: progress)
+            }
+            return
+        }
+        pausedDownload = false
         playing = true
         guard !loading else { return }
         if position >= duration { seek(0) }
@@ -561,9 +643,14 @@ final class Listening {
     }
 
     func pause() {
+        if pausedDownload, loading {
+            operation?.cancel()
+            loading = false
+        }
         playing = false
         player?.pause()
         checkpoint()
+        if started, localPlayback, !loading { pausedDownload = true }
         controls.updateListening(self)
     }
 
@@ -621,6 +708,8 @@ final class Listening {
             if close && !localPlayback { Task { try? await provider.report(session, position: nil, listened: 0, close: true) } }
             return
         }
+        // Preserve the original pause checkpoint through Stop and backgrounding.
+        if pausedDownload { return }
         let saved = ListeningPosition(seconds: position, finished: position >= session.duration)
         let seconds = listened
         listened = 0
@@ -639,9 +728,10 @@ final class Listening {
         }
         journal = local
         if localPlayback {
+            let request = revision
             Task {
                 await local.value
-                if connection?.connection == id { await syncLocalPositions() }
+                if request == revision, connection?.connection == id { await syncLocalPositions() }
             }
             return
         }
@@ -692,6 +782,7 @@ final class Listening {
         }
         current = nil
         localPlayback = false
+        pausedDownload = false
         requestedChapter = nil
         session = nil
         issue = nil
@@ -825,50 +916,91 @@ extension Listening {
         } catch { downloadIssues[key] = "Could not remove the download. Try again." }
     }
 
-    // Only the local player writes these checkpoints. Never send its synthetic
-    // session identifier to the provider or let an old request erase a new seek.
+    private var hasPendingDownloads: Bool {
+        checkpoints.values.contains { $0.pending && $0.fromDownload == true }
+    }
+
+    private func resumePendingSync() {
+        guard enabled, hasPendingDownloads else { return }
+        let request = revision
+        Task { if revision == request { await syncLocalPositions() } }
+    }
+
+    private func retryPendingSync() {
+        guard retrySync == nil else { return }
+        let delay = retryDelay
+        retryDelay = min(delay * 2, 120)
+        retrySync = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard !Task.isCancelled, let self else { return }
+            retrySync = nil
+            await syncLocalPositions()
+        }
+    }
+
+    // Only one upload per recording. A pause, seek or stop can replace the
+    // checkpoint during any await, including the final acknowledgement.
     private func syncLocalPositions() async {
         guard enabled, let connection, let vault else { return }
         let request = revision
-        for (slot, pending) in checkpoints {
-            guard revision == request else { return }
-            let key = pending.recording?.id ?? slot
-            guard !syncing.contains(key), checkpoints[slot] == pending,
-                  let target = pending.downloadTarget(for: key, in: books) else { continue }
-            syncing.insert(key)
-            defer { syncing.remove(key) }
-            do {
-                // The server may have changed since this cached catalogue was saved.
-                if let recording = pending.recording {
-                    let latest = try await connection.client.downloadInfo(target)
-                    guard recording.matches(latest.savedBook.recording),
-                          revision == request, checkpoints[slot] == pending else { continue }
+        for slot in checkpoints.keys {
+            guard request == revision else { return }
+            guard let first = checkpoints[slot], first.pending, first.fromDownload == true else { continue }
+            let key = first.recording?.id ?? slot
+            guard syncing.insert(key).inserted else { continue }
+            defer { if request == revision { syncing.remove(key) } }
+            while request == revision, let pending = checkpoints[slot],
+                  let target = pending.downloadTarget(for: key, in: books) {
+                do {
+                    try await syncPosition(pending, slot: slot, target: target, connection: connection,
+                                           vault: vault, request: request)
+                } catch {
+                    if request == revision, let issue = error as? PlaybackIssue, issue == .offline || issue == .busy {
+                        retryPendingSync()
+                    }
                 }
-                let remote = try await connection.client.remotePosition(key)
-                guard revision == request, checkpoints[slot] == pending,
-                      let book = pending.downloadTarget(for: key, in: books) else { continue }
-                let choice = pending.choice(remote: remote, duration: book.duration)
-                switch choice {
-                case .ask:
-                    remotePositions[key] = remote
-                    continue
-                case .server:
-                    // The provider already has the same position. Keep its timestamp.
-                    break
-                case .local:
-                    try await connection.client.syncDownloaded(key, checkpoint: pending)
-                    guard revision == request else { return }
-                }
-                let acknowledged = choice == .server
-                    ? remote ?? pending.position : pending.position
-                guard checkpoints[slot]?.acknowledgeDownload(pending, at: acknowledged, for: key, in: books) == true
-                else { continue }
-                remotePositions[key] = acknowledged
-                if localPlayback, current?.recording.matches(book.recording) == true, session?.duration == pending.duration {
-                    baseline = acknowledged
-                }
-                try await vault.saveCheckpoints(checkpoints, connection: connection.connection)
-            } catch { continue }
+                if checkpoints[slot] == pending { break }
+            }
         }
+        if request == revision, !hasPendingDownloads {
+            retrySync?.cancel()
+            retrySync = nil
+            retryDelay = 5
+        }
+    }
+
+    private func syncPosition(_ pending: ListeningCheckpoint, slot: String, target: Audiobook,
+                              connection: Vault.ListeningState, vault: Vault, request: UUID) async throws {
+        let key = target.id
+        // The server may have changed since this cached catalogue was saved.
+        if let recording = pending.recording {
+            let latest = try await connection.client.downloadInfo(target)
+            guard recording.matches(latest.savedBook.recording),
+                  revision == request, checkpoints[slot] == pending else { return }
+        }
+        let remote = try await connection.client.remotePosition(key)
+        guard revision == request, checkpoints[slot] == pending,
+              let book = pending.downloadTarget(for: key, in: books) else { return }
+        let choice = pending.choice(remote: remote, duration: book.duration)
+        switch choice {
+        case .ask:
+            remotePositions[key] = remote
+            return
+        case .server:
+            // The provider already has the same position. Keep its timestamp.
+            break
+        case .local:
+            try await connection.client.syncDownloaded(key, checkpoint: pending)
+            guard revision == request else { return }
+        }
+        let acknowledged = choice == .server
+            ? remote ?? pending.position : pending.position
+        guard checkpoints[slot]?.acknowledgeDownload(pending, at: acknowledged, for: key, in: books) == true
+        else { return }
+        remotePositions[key] = acknowledged
+        if localPlayback, current?.recording.matches(book.recording) == true, session?.duration == pending.duration {
+            baseline = acknowledged
+        }
+        try await vault.saveCheckpoints(checkpoints, connection: connection.connection)
     }
 }

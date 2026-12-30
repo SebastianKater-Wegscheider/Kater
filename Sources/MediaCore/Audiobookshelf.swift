@@ -589,10 +589,14 @@ extension Audiobookshelf {
         guard Self.valid(id), checkpoint.duration > 0 else { throw PlaybackIssue.invalidData }
         let url = access.server.appending(path: "api/me/progress/\(id)")
         let position = checkpoint.position
-        let body = try JSONSerialization.data(withJSONObject: [
+        // Audiobookshelf treats explicit false on a finished book as a
+        // reset to zero. Let a new currentTime reopen it at the actual seek.
+        var values: [String: Any] = [
             "currentTime": position.seconds, "duration": checkpoint.duration,
-            "progress": min(1, position.seconds / checkpoint.duration), "isFinished": position.finished
-        ])
+            "progress": min(1, position.seconds / checkpoint.duration)
+        ]
+        if position.finished { values["isFinished"] = true }
+        let body = try JSONSerialization.data(withJSONObject: values)
         _ = try await authorized { token in
             var request = URLRequest(url: url)
             request.httpMethod = "PATCH"

@@ -115,6 +115,8 @@ See [keeping a search in view](SEARCH-CONTINUITY.md) for expanded results and Li
 
 See [switching tabs on iPhone and iPad](IOS-ENTRY.md) for the shared layout of Home, Library and Live TV.
 
+See [Apple TV episode sidebar](TV-EPISODE-SIDEBAR.md) for the remote walkthrough and comparison.
+
 See [the Apple TV review](TV-43.md) for the Home Screen, focus and viewing distance.
 
 See [guide focus after switching groups](TV-GUIDE-GROUPS.md) for the Apple TV remote, missing listings and Back.

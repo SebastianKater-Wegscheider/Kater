@@ -219,7 +219,8 @@ def main():
                      "testNextEpisode", "testWatchlist", "testBrowsePlayer", "testSchedule", "testSampleGuide",
                      "testDiscovery", "testGlassPlayer", "testHeroNavigation")
     listening_cases = ("testListening", "testEnglishListening", "testBookDownload", "testBookEdition")
-    video_cases = ("testRemoteReveal", "testRemoteSleepTimer", "testRemoteTrackReturn", "testRemoteSubtitleShortcut")
+    video_cases = ("testRemoteSeason", "testRemoteEpisodeRecovery",
+                   "testRemoteReveal", "testRemoteSleepTimer", "testRemoteTrackReturn", "testRemoteSubtitleShortcut")
     tv_navigation = ("testFirstConnectionChoices", "testFirstConnectionFocus", "testRemoteHomeSettings",
                      "testRemoteEnglishSettings", "testRemoteGermanLineup", "testRemoteGuideBoundary")
     preferences = ("testGermanPreferences", "testEnglishPreferences")

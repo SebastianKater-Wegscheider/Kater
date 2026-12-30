@@ -156,6 +156,8 @@ python3 scripts/check-simulator.py tv --only testRemoteReveal
 python3 scripts/check-simulator.py tv --only testRemoteSleepTimer
 python3 scripts/check-simulator.py tv --only testRemoteTrackReturn
 python3 scripts/check-simulator.py tv --only testRemoteSubtitleShortcut
+python3 scripts/check-simulator.py tv --only testRemoteEpisodeRecovery
+python3 scripts/check-simulator.py tv --only testRemoteSeason
 python3 scripts/check-simulator.py tv --only testRemoteEpisodes
 python3 scripts/check-simulator.py tv --only testRemoteMore
 ```
@@ -171,6 +173,12 @@ The Sleep Timer check uses the same episode and language pair. It opens More and
 The track return check uses a resumable 25-minute episode with two AAC tracks and one subtitle. It pauses with Select and opens Audio & Subtitles. Check Back, changing audio, switching between the subtitle and Off in both directions, and Back again. Down should focus Play without moving the clock. Select should resume the episode. The test reopens the menu to check the selections in both languages.
 
 The subtitle shortcut check uses the same episode. Change subtitles in More, press Back and move Down to Play. Reopen More to verify the choice and restore the original setting. Back and Down should focus Play again without moving the clock. Select should resume.
+
+Run the recovery and season checks individually with `--only`. Before each run, make S1 E1 the single resumable episode in the generated Jellyfin library. The default TV suite leaves these checks out because they depend on that watch history.
+
+The recovery check uses a simulator-only flag to make the initial attempt to switch to S1 E2 fail. Back should restore S1 E1 and its focus in the episode list. On the second attempt, Try Again should open the actual S1 E2 fixture and focus that episode when the list reopens.
+
+For the season check, also mark S1 E2 and S2 E1 watched in the generated series. Inspect Season 2, press Back to stay on Season 1, reopen the choices and select Season 2. Returning to Season 1 should put focus back on the playing episode. Only that episode should report selection. The button should name the selected season in the app language.
 
 On Mac, `scripts/check-scale.sh` generates 10,000 channels and a day of hourly listings. It measures parsing, indexing and lookup without fetching streams. `python3 scripts/check-guide.py` drives the actual offscreen Mac guide, checks wraparound, filters and encrypted favourites, and simulates a failed schedule refresh. `scripts/check-tracks.sh` measures decoded tones in two audio streams against the local Jellyfin fixture.
 

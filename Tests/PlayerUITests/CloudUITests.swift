@@ -62,6 +62,37 @@ final class CloudUITests: XCTestCase {
             capture.name = "Review"
             capture.lifetime = .keepAlways
             add(capture)
+            #if os(iOS)
+                let local = app.buttons["Dieses Gerät · Englisch"].firstMatch
+                let incoming = app.buttons["Mac · Deutsch"].firstMatch
+                func revealAudio() {
+                    for _ in 0..<4 {
+                        if local.isHittable && incoming.isHittable { break }
+                        app.collectionViews.firstMatch.swipeUp()
+                    }
+                    XCTAssertTrue(local.isHittable)
+                    XCTAssertTrue(incoming.isHittable)
+                }
+                func expectUploads(_ count: Int) {
+                    let summary = app.staticTexts["Änderungen zum Hochladen: \(count)"]
+                    XCTAssertTrue(summary.waitForExistence(timeout: 5))
+                }
+
+                revealAudio()
+                expectUploads(0)
+                local.tap()
+                expectUploads(1)
+                incoming.tap()
+                expectUploads(0)
+                local.tap()
+                expectUploads(1)
+                open("cloud.cancel")
+                revealProfile()
+                open("cloud.profile")
+                XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+                revealAudio()
+                expectUploads(0)
+            #endif
             #if os(tvOS)
                 XCUIRemote.shared.press(.menu)
             #else

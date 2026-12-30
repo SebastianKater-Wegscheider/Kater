@@ -1,6 +1,6 @@
 # Watch, Listen and Discover across profiles
 
-**First prototype · 30 December 2026 · [#188](https://github.com/SebastianKater-Wegscheider/Kater/issues/188) remains open.** Can a listener find the studio album, change the next song and return after a book and a live channel? Can someone who watches every day still reach a favourite in one action from Watch? The study compares where Library belongs. It makes no change to the app.
+**First prototype · 30 December 2026 · [#188](https://github.com/SebastianKater-Wegscheider/Kater/issues/188) remains open.** Can a listener find the studio album, change the next song and return after a book and a live channel? Can someone who watches every day still reach a favourite in one action from Watch? The study compares where Library belongs and whether Home should be the first destination for a mixed household. It makes no change to the app.
 
 ## Starting point in Kater
 
@@ -46,15 +46,43 @@ Keep the same dismissal gesture, artwork position and transport order. The draft
 
 On iPad, resize while inside an album and return to it after hiding the sidebar. On Mac, use only the keyboard to reach the player, then return to the selected album. On Apple TV, compare entering the content directly with moving through the top destinations. Reject a layout that adds a detour to resume the current book or tune a favourite channel. Check the smaller secondary labels at viewing distance.
 
-## Compare two paths to Library
+## Compare three layouts for a mixed household on iPhone
 
-| A · Library inside Listen | B · Library alongside Discover |
-| --- | --- |
-| ![Listen with a Library action](previews/modes-listen.png) | ![Listen with five tabs](previews/modes-alternate.png) |
+Each column shows the first destination in that test. A and B start in Listen to compare two paths to Library. C tests a household that starts in Home. The choice remains open.
 
-Both take one activation from the illustrated Listen screen. A gives the library a clear scope and leaves more room for German labels. B keeps Library visible when starting elsewhere. Test A first with half the participants and B first with the others. Ask them to find an album from Watch, then a favourite channel from Listen. Record which library they expect, the first wrong turn, activations, focus moves and where Back lands. Keep the choice open until both starting contexts work in each variant and an uncoached listener and viewer have tried them.
+| A · Library inside Listen | B · Library alongside Discover | C · Home first |
+| --- | --- | --- |
+| ![Four destinations and a Library action](previews/modes-listen.png) | ![Five destinations including Library](previews/modes-alternate.png) | ![Five destinations including a shared Home](previews/modes-home.png) |
 
-## Present the study
+**What belongs on Home?** Pick up an episode, resume a book or a queued song, or tune a favourite channel. These items come from the active profile. Keep full collections inside [Watch](previews/modes-home-watch.png) and [Listen](previews/modes-home-listen.png). Use Discover for something new. The first page in C has no requests, recommendations or setup carousel.
+
+### Activation counts in the prototype
+
+| Task from the illustrated start | A | B | C |
+| --- | --- | --- | --- |
+| Resume *The Glass Ferry* | 1 | No playback link in this comparison | 1 |
+| Tune North TV | 2 via Watch | Watch path pending | 1 |
+| Resume *Blue Line* or *Red Ferry* directly | No direct shortcut here | No direct shortcut here | 1 each |
+| Open the music library | 1 in Listen | 1 via the Library tab | 2 via Listen, then Library |
+
+These counts follow scripted links, excluding focus moves, scrolling, loading and player setup. C gives a mixed household a single starting point for four activities. It adds a step to reach the music library from launch and gives each tab less space than A. Compare [German at compact width](previews/modes-home-de.png) with [the active music accessory](previews/modes-home-music.png). The favourite remains above the accessory at this size. Test longer titles and larger text before assuming it remains visible. A music-only household can still start directly in its library.
+
+### Walk C in Present
+
+| Platform | Home EN / DE | What to inspect |
+| --- | --- | --- |
+| iPhone | K280 / K307 | Open the episode and return, tune North TV and return. Resume *Red Ferry*, collapse the sheet and find its title in the accessory. |
+| iPad | K334 / K361 | Compare [Home with a sidebar](previews/modes-home-pad.png) and the existing [iPad Home](native/ipad-entry-home.png). Open Watch, then Library. Go back to Watch and choose Home. Repeat with Listen. |
+| Mac | K388 / K415 | In the [wide window](previews/modes-home-mac.png), the episode and channel share the first row. Open Discover and Search in turn. Use Home to return each time. |
+| Apple TV | K442 / K469 | Enter content on *Blue Line*. After tuning North TV, check [focus on the channel](previews/modes-home-tv.png). After collapsing music, check [focus on the song](previews/modes-home-tv-focus.png). |
+
+Repeat the four tasks on each platform in both languages. From Home, opening Watch, Listen, Discover or Search takes one activation. While a song or book plays, each destination should keep the same accessory. Select its title to reopen the player, then collapse to the Home return frame in this study. Verify whether people expect to return to the intervening destination instead. Keep a single focus highlight separate from the selected tab. The first rendering highlighted the episode and the current song together on TV. The revision gives focus to the returning item and uses an audio indicator on its row.
+
+The C study links the Home shortcuts, destinations, library entry, player and return paths. Media in the deeper collections, text entry, real streaming, scroll restoration, remote movement and keyboard traversal remain outside this simulation. The same fixed rows stand in for all households with video, music and books. Test empty, restricted, personalised and offline profiles before choosing a default. In particular, check whether a person who normally goes straight to Live TV can still reach the guide as quickly.
+
+Vary the starting order across participants. Ask an uncoached listener and viewer to pick up last night’s episode, play the next song, find an album and tune a favourite. Record the first wrong turn, where each expected Library, activations, focus moves and where Back lands. Test the same destinations from the same starting context in all three variants before deciding.
+
+## Present A, B and the music-only study
 
 Open the local `design/Watch Listen Discover.figcraft` in FigCraft 0.21.0, select a frame and choose **Present**. Each pair below gives the English and German starts. Original editable shapes stand in for native controls. The local Apple kit files were absent. Keep the working file local and follow the [preview rules](previews/README.md).
 
@@ -72,11 +100,13 @@ Open the local `design/Watch Listen Discover.figcraft` in FigCraft 0.21.0, selec
 
 ## Evidence and next revision
 
-The first automated FigCraft Present pass exercised 616 links across 248 frames. The revised pass exercised 688 links across 280 frames, including 48 scripted paths and individual actions. The desktop harness checked the destination after each simulated click. The audiobook path was repeated after correcting the second volume’s artwork.
+For A, B and the music-only study, the first automated FigCraft Present pass exercised 616 links across 248 frames. The revised pass exercised 688 links across 280 frames, including 48 scripted paths and individual actions. The desktop harness checked the destination after each simulated click. The audiobook path was repeated after correcting the second volume’s artwork.
 
-The first draft lost the edited queue on re-entry. The initial walkthrough also exposed a missing Library action on return to Listen. The revision keeps Library visible, carries the changed order through a book and a channel and explicitly labels the paused queue. The current study links selected actions only. Play and the first track both open Now Playing. Shuffle, Audio, More, transport controls, background rows and Search are static references. Design the native audio route picker, Stop, album menus and shuffle behaviour in the next pass. The TV highlight illustrates a focus target. None of these frames tests real playback, remote focus or accessibility.
+For C, 24 scripted FigCraft Present paths visited all 216 new frames on the four layouts in English and German. The 448 simulated activations covered 400 distinct links. The harness exercised the remaining 304 links individually. After the TV focus revision, it repeated all 704 links in two complementary runs. The combined local file contains 496 frames and 1,392 links. These checks cover the wired actions only. No native navigation, controller or accessibility results can be inferred from them.
+
+The first draft lost the edited queue on re-entry. The initial walkthrough also exposed a missing Library action on return to Listen. The revision keeps Library visible, carries the changed order through a book and a channel and explicitly labels the paused queue. In A, Play and the first track both open Now Playing. Shuffle, Audio, More, transport controls, background rows and Search are static references. Design the native audio route picker, Stop, album menus and shuffle behaviour in the next pass. The TV highlight illustrates a focus target. None of these frames tests real playback, remote focus or accessibility.
 
 - Extend the linked prototype through adding a source, loading, cancellation, no permission, removing the last source with confirmation and changing profiles. Exercise music and books together and existing video-only and book-only routes. Keep Files, Sources, profiles and Settings reachable. Check that artwork and activity never cross profiles.
 - Compare compact Search with the navigation bar, keep the query and filter on return and show no duplicate recordings. Add song requests and the same result after a pending or declined request. Use fictional data under [#187](https://github.com/SebastianKater-Wegscheider/Kater/issues/187).
-- Repeat both variants at compact and wide widths with long labels, opposing app and device languages, large type, light and dark appearance, contrast, reduced motion and spoken VoiceOver. Try sidebar collapse, Mac keyboard navigation and remote focus and Back in both directions. CarPlay has a [separate audio study](https://github.com/SebastianKater-Wegscheider/Kater/issues/207).
+- Repeat all three variants at compact and wide widths with long labels, opposing app and device languages, large type, light and dark appearance, contrast, reduced motion and spoken VoiceOver. Try sidebar collapse, Mac keyboard navigation and remote focus and Back in both directions. CarPlay has a [separate audio study](https://github.com/SebastianKater-Wegscheider/Kater/issues/207).
 - No viewer, hardware or new native interface was tested. Record the first uncoached wrong turn and compare the selected design with each running platform before closing the review.

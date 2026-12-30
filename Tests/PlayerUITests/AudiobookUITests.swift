@@ -17,7 +17,7 @@ final class AudiobookUITests: XCTestCase {
         element.tap()
     }
 
-    private func checkDownload(in app: XCUIApplication, german: Bool, background: Bool = false) {
+    private func checkDownload(in app: XCUIApplication, german: Bool, background: Bool = false, keep: Bool = false) {
         let book = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Die letzte Fähre")).firstMatch
         tap(book)
         let offer = app.buttons["book.download"].firstMatch
@@ -52,6 +52,7 @@ final class AudiobookUITests: XCTestCase {
             format: "label CONTAINS %@", german ? "Offline verfügbar" : "Available Offline")).firstMatch
         XCTAssertTrue(available.waitForExistence(timeout: background ? 15 : 35))
         capture("Saved")
+        if keep { return }
         let menu = app.buttons["book.downloadOptions"].firstMatch
         if !menu.isHittable { app.swipeUp() }
         tap(menu)
@@ -144,12 +145,109 @@ final class AudiobookUITests: XCTestCase {
         try exercise(german: true, download: true)
     }
 
+    /// Run with scripts/audiobookshelf-fixture.py --replace-edition on a fresh simulator.
+    func testBookEdition() async throws {
+        let german = UIDevice.current.userInterfaceIdiom == .phone
+        let app = XCUIApplication()
+        func select(_ edition: String) async throws {
+            var request = URLRequest(url: URL(string: "http://127.0.0.1:18796/fixture/" + edition)!, timeoutInterval: 5)
+            request.httpMethod = "POST"
+            let (_, response) = try await URLSession.shared.data(for: request)
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+        }
+        func title(_ text: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        }
+        func show(_ element: XCUIElement) {
+            XCTAssertTrue(element.waitForExistence(timeout: 20), element.description)
+            if !element.isHittable { app.swipeUp() }
+        }
+        func checkPlayer(_ name: String, chapter: String) {
+            let play = app.buttons["listening.play"].firstMatch
+            if !play.isHittable { app.swipeDown() }
+            tap(play)
+            let pause = app.buttons["listening.toggle"].firstMatch
+            XCTAssertTrue(pause.waitForExistence(timeout: 30))
+            let heading = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", chapter)).firstMatch
+            XCTAssertTrue(heading.waitForExistence(timeout: 12))
+            XCTAssertTrue(app.staticTexts[name].firstMatch.exists)
+            capture("Playing " + name)
+            tap(pause)
+            tap(app.buttons["listening.collapse"].firstMatch)
+            tap(app.buttons["listening.stop"].firstMatch)
+            XCTAssertTrue(app.buttons["listening.expand"].firstMatch.waitForNonExistence(timeout: 10))
+        }
+        try await select("original")
+        try exercise(german: german, download: true, keep: true)
+        app.terminate()
+        try await select("short")
+        app.launchArguments = ["-AppleLanguages", german ? "(en)" : "(de)", "-language.interface", german ? "de" : "en"]
+        app.launch()
+        tap(title("Kurze Überfahrt"))
+        let saved = app.buttons["book.savedEdition"].firstMatch
+        show(saved)
+        let first = app.buttons["listening.chapter.1"].firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 15))
+        XCTAssertTrue(first.label.contains("Das Ufer"))
+        XCTAssertFalse(app.buttons["book.downloadOptions"].exists)
+        capture("Current edition")
+        checkPlayer("Kurze Überfahrt", chapter: "Das Ufer")
+        show(saved)
+        tap(saved)
+        let old = app.buttons["listening.chapter.2"].firstMatch
+        XCTAssertTrue(old.waitForExistence(timeout: 15))
+        XCTAssertTrue(old.label.contains("Nebelbank"))
+        XCTAssertTrue(old.isSelected)
+        capture("Saved edition")
+        checkPlayer("Die letzte Fähre", chapter: "Nebelbank")
+        let menu = app.buttons["book.downloadOptions"].firstMatch
+        show(menu)
+        tap(menu)
+        tap(app.buttons[german ? "Download löschen" : "Delete Download"].firstMatch)
+        let remove = app.buttons[german ? "Download entfernen" : "Remove Download"].firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 10))
+        capture("Remove saved edition")
+        let cancel = app.buttons[german ? "Abbrechen" : "Cancel"].firstMatch
+        if cancel.exists && cancel.isHittable {
+            tap(cancel)
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
+        }
+        XCTAssertTrue(remove.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(old.exists)
+        tap(app.navigationBars.buttons.firstMatch)
+        XCTAssertTrue(saved.waitForExistence(timeout: 12))
+        XCTAssertTrue(first.label.contains("Das Ufer"))
+        app.terminate()
+        try await select("original")
+        app.launch()
+        tap(title("Die letzte Fähre"))
+        XCTAssertTrue(menu.waitForExistence(timeout: 15))
+        XCTAssertTrue(old.waitForExistence(timeout: 15))
+        XCTAssertFalse(saved.exists)
+        capture("Original edition restored")
+        app.terminate()
+        try await select("short")
+        app.launch()
+        tap(title("Kurze Überfahrt"))
+        show(saved)
+        tap(saved)
+        show(menu)
+        tap(menu)
+        tap(app.buttons[german ? "Download löschen" : "Delete Download"].firstMatch)
+        tap(remove)
+        XCTAssertTrue(saved.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["book.download"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(first.label.contains("Das Ufer"))
+        capture("Saved edition removed")
+    }
+
     /// Run separately on a fresh simulator with the fixture's --slow-downloads option.
     func testBackgroundBookDownload() throws {
         try exercise(german: UIDevice.current.userInterfaceIdiom == .phone, download: true, background: true)
     }
 
-    private func exercise(german: Bool, download: Bool = false, background: Bool = false) throws {
+    private func exercise(german: Bool, download: Bool = false, background: Bool = false, keep: Bool = false) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-setup.hasConnectedSource", "NO", "-AppleLanguages", german ? "(en)" : "(de)",
@@ -172,12 +270,12 @@ final class AudiobookUITests: XCTestCase {
         XCTAssertTrue(address.waitForExistence(timeout: 20))
         capture("SignIn")
         tap(address)
-        address.typeText("http://127.0.0.1:18796")
+        // Use the form's Next actions. On iPad the keyboard suggestion panel
+        // can cover the next field between typing and a coordinate tap.
+        address.typeText("http://127.0.0.1:18796\n")
         let user = app.textFields["listening.username"].firstMatch
-        tap(user)
-        user.typeText("Alex")
+        user.typeText("Alex\n")
         let password = app.secureTextFields["listening.password"].firstMatch
-        tap(password)
         password.typeText("listen\n")
         XCTAssertTrue(button("http").waitForExistence(timeout: 20))
         capture("HTTP")
@@ -188,7 +286,7 @@ final class AudiobookUITests: XCTestCase {
         XCTAssertTrue(button("play").wait(for: \.isHittable, toEqual: true, timeout: 30))
         capture("Library")
         if download {
-            checkDownload(in: app, german: german, background: background)
+            checkDownload(in: app, german: german, background: background, keep: keep)
             return
         }
         if phone {

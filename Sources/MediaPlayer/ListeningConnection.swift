@@ -182,7 +182,7 @@ struct ListeningConnection: View {
                 }
             #endif
         }
-        .navigationTitle("Audiobookshelf")
+        .sourceTitle("Audiobookshelf", prominent: standalone && audio.connection == nil)
         #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
         #elseif os(macOS)
@@ -239,6 +239,9 @@ struct ListeningConnection: View {
                     .accessibilityIdentifier("listening.password")
             } footer: {
                 Text("This server receives your sign-in, a device identifier and listening positions. Kater saves the session in Keychain.")
+                    #if os(tvOS)
+                        .foregroundStyle(standalone && audio.connection == nil ? Color.white.opacity(0.90) : Color.secondary)
+                    #endif
             }
             Section {
                 Button(action: connect) {

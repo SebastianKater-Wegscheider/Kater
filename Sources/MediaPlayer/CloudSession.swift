@@ -219,9 +219,11 @@ final class CloudSession {
                 }
                 try validate()
                 guard snapshot == library.cloudSnapshot(profile, link: target) else { throw CloudFailure.changed }
+                // A rewind or rescan can land while another category is saving.
+                let fileRevision = library.fileRevision
                 try await library.applyCloudLibrary(plan, snapshot: snapshot)
                 try validate()
-                try await library.applyCloudFiles(plan, snapshot: snapshot)
+                try await library.applyCloudFiles(plan, snapshot: snapshot, revision: fileRevision)
                 try validate()
                 var preferences = CloudSnapshot()
                 if target.categories.contains(.preferences) {

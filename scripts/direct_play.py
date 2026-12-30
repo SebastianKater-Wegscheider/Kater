@@ -1,4 +1,4 @@
-"""Synthetic Jellyfin-shaped MKV source for testRemoteDirectPlay."""
+"""Synthetic Jellyfin-shaped MKV source for the remote Direct Play tests."""
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -7,6 +7,9 @@ import re
 import subprocess
 import threading
 from urllib.parse import parse_qs, urlsplit
+
+# Back, Cancel and a timeout precede the successful retry.
+RETRY = 4
 
 
 def sample(folder):
@@ -39,7 +42,7 @@ class Fixture(BaseHTTPRequestHandler):
             return dict(PlaybackPositionTicks=server.ticks, PlayCount=0, Played=False)
         if path == "/Items/42/PlaybackInfo":
             server.attempts += 1
-            if server.attempts == 2:
+            if server.attempts == RETRY:
                 server.retry.set()
             streams = [dict(Type="Video", Index=0, Codec="h264"),
                        dict(Type="Audio", Index=1, Codec="eac3", Channels=6, Language="deu"),
@@ -83,11 +86,12 @@ class Fixture(BaseHTTPRequestHandler):
         session = query.get("PlaySessionId", [""])[0]
         if requested:
             server.ranges.add(session)
-        if session == "1":
-            # Keep the first demuxer waiting until a new attempt.
+        if session != str(RETRY):
+            # Keep every pending start waiting until the explicit retry.
             prefix = min(last, first + 128)
             self.wfile.write(media[first:prefix])
-            server.retry.wait(timeout=45)
+            if not server.retry.wait(timeout=90):
+                return
             first = prefix
         self.wfile.write(media[first:last])
 
@@ -125,11 +129,11 @@ def direct_play_fixture(folder):
         worker.start()
         try:
             yield dict(os.environ, TEST_RUNNER_KATER_DIRECT_START="1")
-            if not server.stopped.wait(timeout=5) or server.attempts != 2:
-                raise SystemExit("Expected a startup failure and a successful retry.")
-            if server.ranges != {"1", "2"}:
-                raise SystemExit("Expected MKV range requests for both attempts.")
-            expected = dict(ItemId="42", MediaSourceId="42", PlaySessionId="2", PlayMethod="DirectPlay",
+            if not server.stopped.wait(timeout=5) or server.attempts != RETRY:
+                raise SystemExit("Expected two cancellations, a timeout and a successful retry.")
+            if server.ranges != {str(index) for index in range(1, RETRY + 1)}:
+                raise SystemExit("Expected MKV range requests for every network attempt.")
+            expected = dict(ItemId="42", MediaSourceId="42", PlaySessionId=str(RETRY), PlayMethod="DirectPlay",
                             AudioStreamIndex=1, SubtitleStreamIndex=2)
             if any(row.get(key) != value for _, row in server.events for key, value in expected.items()):
                 raise SystemExit("Unexpected session, route or tracks in playback reports.")

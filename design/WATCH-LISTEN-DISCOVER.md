@@ -23,6 +23,29 @@ The first study gave each row a card, used text-only tabs and put a server actio
 
 The drawings use original symbol approximations, Helvetica Neue and static surfaces. The proposed top navigation on TV and wide sidebar on iPad need comparison with Kater’s existing controls. Use the platform’s own tab, list, split view, toolbar, material, text styles and focus behaviour in the app. No custom navigation control is proposed. Compare the rendered result with the same task in today’s app at each size before deciding.
 
+## Native app and FigCraft side by side
+
+The left column uses earlier Kater captures with fictional libraries. The right column shows the proposed experience. Content, language and screen sizes vary. Compare the placement and purpose of the controls here. Repeat the same task with matching settings before accepting a design.
+
+### iPhone
+
+| Kater · Audiobooks | FigCraft · Music |
+| --- | --- |
+| <img src="native/iphone-audiobooks-mini.png" width="300" alt="Kater book player above four symbol tabs"> | <img src="previews/modes-playing.png" width="300" alt="Listen with an active song above four symbol tabs"> |
+| <img src="native/iphone-audiobooks-english.png" width="300" alt="Book sheet with chapter, timed skips, speed and sleep timer"> | <img src="previews/modes-play.png" width="300" alt="Music sheet with track controls, audio route and Playing Next"> |
+
+Keep the same dismissal gesture, artwork position and transport order. The draft scrubber has a smaller thumb than the book player. Use the system slider and check touch and VoiceOver adjustment. Keep chapter controls and the sleep timer with the book. Check that the music player returns to the original row without starting a second stream.
+
+### iPad, Mac and Apple TV
+
+| Kater · Existing navigation | FigCraft · Listen |
+| --- | --- |
+| ![iPad Home with compact tabs](native/ipad-entry-home.png) | ![iPad Listen with a sidebar](previews/modes-pad.png) |
+| ![Mac compact audiobook player](native/mac-listening-mini.png) | ![Mac window with a bottom music player](previews/modes-desktop.png) |
+| ![Apple TV focus on the current book](native/tv-listening-home.png) | ![Apple TV focus on an album below the current book](previews/modes-tvmix.png) |
+
+On iPad, resize while inside an album and return to it after hiding the sidebar. On Mac, use only the keyboard to reach the player, then return to the selected album. On Apple TV, compare entering the content directly with moving through the top destinations. Reject a layout that adds a detour to resume the current book or tune a favourite channel. Check the smaller secondary labels at viewing distance.
+
 ## Compare two paths to Library
 
 | A · Library inside Listen | B · Library alongside Discover |

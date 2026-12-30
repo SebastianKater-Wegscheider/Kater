@@ -99,6 +99,8 @@ See [reading settings on Apple TV](TV-SETTINGS-EXPLANATIONS.md) for the playback
 
 See [connecting a large Xtream lineup](XTREAM-LOADING.md) for channel counts, elapsed time and cancellation.
 
+See [Settings on Apple TV](TV-SETTINGS.md) for the walkthrough and simulator comparison.
+
 See [Live TV when the guide cannot refresh](GUIDE-NOTICE.md) for saved listings, retry and empty favourites.
 
 See [signing back into the playback account](PLAYBACK-ACCOUNT.md) for the rejected title, file access and return path.

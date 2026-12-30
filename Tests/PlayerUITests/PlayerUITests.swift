@@ -1134,14 +1134,18 @@ final class PlayerUITests: XCTestCase {
                 }
                 XCTAssertTrue(element.wait(for: \.hasFocus, toEqual: true, timeout: 5), element.description)
             }
-            let source = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "M3U")).firstMatch
+            let source = app.cells.matching(NSPredicate(format: "label CONTAINS %@", "M3U")).firstMatch
             // tvOS focuses the Form cell containing each SwiftUI button.
             let saved = app.cells.matching(NSPredicate(format: "label CONTAINS %@", "example.invalid")).firstMatch
             let add = app.cells["Add Connection"].firstMatch
             let edit = app.cells["Edit Connection"].firstMatch
             let save = app.cells["Save Changes"].firstMatch
             let done = app.cells["Done"].firstMatch
-            move(to: source, steps: 9)
+            let sources = app.buttons["tv.sources"].firstMatch
+            remote.press(.right)
+            move(to: sources)
+            remote.press(.select)
+            move(to: source)
             remote.press(.select)
             XCTAssertTrue(saved.wait(for: \.hasFocus, toEqual: true, timeout: 8))
             let heading = app.staticTexts["setup.title"].firstMatch
@@ -1168,6 +1172,8 @@ final class PlayerUITests: XCTestCase {
             record("New M3U on TV")
             remote.press(.select)
             XCTAssertTrue(source.wait(for: \.hasFocus, toEqual: true, timeout: 8))
+            remote.press(.menu)
+            XCTAssertTrue(sources.wait(for: \.hasFocus, toEqual: true, timeout: 5))
         }
     #endif
 
@@ -1448,7 +1454,7 @@ final class PlayerUITests: XCTestCase {
             XCTAssertEqual(home.label, german ? "Startseite und Suche" : "Home & Search")
             record("TV settings tab")
             remote.press(.right)
-            for _ in 0..<2 where !home.hasFocus { remote.press(.down) }
+            for _ in 0..<3 where !home.hasFocus { remote.press(.down) }
             XCTAssertTrue(home.wait(for: \.hasFocus, toEqual: true, timeout: 5))
             record("TV preferences")
 
@@ -1492,13 +1498,21 @@ final class PlayerUITests: XCTestCase {
             remote.press(.down)
             visit(app.buttons[german ? "Sprache" : "Language"].firstMatch, controls["language.interface"].firstMatch,
                   reading: ["language.metadata", "language.originals"])
+            let sources = app.buttons["tv.sources"].firstMatch
             remote.press(.down)
+            XCTAssertTrue(sources.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+            remote.press(.select)
+            XCTAssertTrue(app.descendants(matching: .any)["listening.source"].firstMatch.waitForExistence(timeout: 8))
+            record("TV sources")
+            remote.press(.menu)
+            XCTAssertTrue(sources.wait(for: \.hasFocus, toEqual: true, timeout: 5))
             let services = app.buttons[german ? "Dienste und Datenschutz" : "Services & Privacy"].firstMatch
+            for _ in 0..<3 where !services.hasFocus { remote.press(.down) }
             visit(services, controls["privacy.open"].firstMatch)
             remote.press(.down)
             let report = app.buttons[german ? "Wiedergabebericht" : "Playback Report"].firstMatch
             visit(report, app.buttons[german ? "Fertig" : "Done"].firstMatch)
-            for _ in 0..<3 { remote.press(.up) }
+            for _ in 0..<6 where !home.hasFocus { remote.press(.up) }
             XCTAssertTrue(home.wait(for: \.hasFocus, toEqual: true, timeout: 5))
         }
 

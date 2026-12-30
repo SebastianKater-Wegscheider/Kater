@@ -48,12 +48,15 @@ targetTemplates:
         product: MPVPlayback
     settings:
       base:
-        INFOPLIST_FILE: Config/Info.plist
+        # Keep this in the template so archive projects can select their own plist.
+        INFOPLIST_FILE: Config/${developmentPlist}.plist
         PRODUCT_NAME: Kater
     scheme:
       gatherCoverageData: false
 targets:
   KaterMac:
+    templateAttributes:
+      developmentPlist: Info
     templates: [App]
     platform: macOS
     sources:
@@ -71,6 +74,8 @@ targets:
     scheme:
       testTargets: [CoreTests]
   KaterMobile:
+    templateAttributes:
+      developmentPlist: Mobile
     templates: [App]
     platform: iOS
     sources:
@@ -84,7 +89,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: cloud.kater.player
         ASSETCATALOG_COMPILER_APPICON_NAME: Kater
         TARGETED_DEVICE_FAMILY: "1,2"
-        INFOPLIST_FILE: Config/Mobile.plist
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
     scheme:
       testTargets: [MobileUITests]
@@ -105,6 +109,8 @@ targets:
         TARGETED_DEVICE_FAMILY: "3"
         SKIP_INSTALL: YES
   KaterTV:
+    templateAttributes:
+      developmentPlist: TV
     dependencies:
       - target: KaterTopShelf
         embed: true
@@ -118,7 +124,6 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "$(KATER_TV_BUNDLE_ID)"
-        INFOPLIST_FILE: Config/TV.plist
         CODE_SIGN_ENTITLEMENTS: Config/TV.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: TVIcon
         TARGETED_DEVICE_FAMILY: "3"

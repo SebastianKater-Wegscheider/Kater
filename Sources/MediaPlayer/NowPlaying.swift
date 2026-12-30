@@ -4,10 +4,17 @@ import SwiftUI
 
 struct NowPlaying: View {
     var opening = false
-    let recover: () -> Void
+    let recover: (UUID?) -> Void
     @Environment(Playback.self) private var playback
     @Environment(Library.self) private var library
     @Environment(\.locale) private var locale
+    // Revocation hides the film from normal library lookup. Only the exact
+    // connection that started this playback can be offered for renewal.
+    private var rejectedAccount: UUID? {
+        guard case .film(let film, let account) = playback.choice, account.source.isMediaServer,
+              account.owns(film.id), library.connections[account.id] == account else { return nil }
+        return account.id
+    }
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var solid
@@ -225,6 +232,10 @@ struct NowPlaying: View {
                         Group {
                             if playback.audioChoice != nil {
                                 Text("The selected audio needs conversion. Choose another track to keep server transcoding off.")
+                            } else if error == .rejected, case .file = playback.choice {
+                                Text("Access denied. Check the account and read permissions.")
+                            } else if error == .rejected, case .film = playback.choice, rejectedAccount == nil {
+                                Text("This connection is no longer available.")
                             } else if playback.choice?.isLive == true, error == .missing || error == .unsupported {
                                 // AVKit can report an unavailable playlist as an unsupported format.
                                 Text("This channel is unavailable.")
@@ -246,9 +257,15 @@ struct NowPlaying: View {
                                     }
                                 }.buttonStyle(.glassProminent)
                             } else if error == .progressConflict {
-                                Button("Choose Position", action: recover).buttonStyle(.glassProminent)
-                            } else if error == .rejected, playback.choice?.isLive == false {
-                                Button("Sign In Again", action: recover).buttonStyle(.glassProminent)
+                                Button("Choose Position") { recover(nil) }.buttonStyle(.glassProminent)
+                            } else if error == .rejected, case .film = playback.choice {
+                                if let connection = rejectedAccount {
+                                    Button("Sign In Again") {
+                                        guard rejectedAccount == connection else { return }
+                                        recover(connection)
+                                    }.buttonStyle(.glassProminent)
+                                        .accessibilityIdentifier("playback.signIn")
+                                }
                             } else {
                                 Button("Try Again") { playback.retry() }.buttonStyle(.glassProminent)
                                 if playback.canStep {

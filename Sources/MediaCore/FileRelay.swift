@@ -130,6 +130,17 @@ actor FileRelay {
                 guard data.count == count else { throw PlaybackIssue.invalidData }
                 return data
             } catch PlaybackIssue.offline where attempt < 2 { continue }
+            catch let error as URLError {
+                try Task.checkCancellation()
+                // URLSession can fail during the read or the identity check.
+                // Only transient transport failures use the same retry budget.
+                switch error.code {
+                case .networkConnectionLost, .timedOut, .cannotConnectToHost, .notConnectedToInternet,
+                     .cannotFindHost, .dnsLookupFailed:
+                    continue
+                default: throw error
+                }
+            }
         }
         throw PlaybackIssue.offline
     }

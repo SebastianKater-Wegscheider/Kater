@@ -18,6 +18,8 @@ See [episode controls on Apple TV](TV-EPISODE-ACTIONS.md) for the original contr
 
 See [choosing Kater Test on each device](KATER-TEST.md) for the development install.
 
+See [Reading selected playback preferences](READABLE-SETTINGS.md) for menu values and sheet headings at larger text sizes on iPhone and iPad.
+
 See [recognising Kater Test and adding the first source on iPhone](IPHONE-FIRST-SOURCE.md) for the Home Screen icons, welcome screen and provider choices.
 
 See [chapters on the audiobook page](AUDIOBOOK-CHAPTERS.md) for browsing, playing and returning to a chapter.

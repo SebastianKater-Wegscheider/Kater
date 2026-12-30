@@ -1379,8 +1379,25 @@ final class PlayerUITests: XCTestCase {
             let sections = german
                 ? ["Automatische Wiedergabe", "Ton und Untertitel", "Player und Streaming"]
                 : ["Autoplay", "Audio & Subtitles", "Player & Streaming"]
-            for title in sections {
+            let values = german
+                ? [("Countdown", "10 Sekunden", "15 Sekunden"), ("Untertitel", "Jellyfin-Standard", "Nur erzwungene"),
+                   ("Player", "Automatisch", "Nur AVPlayer")]
+                : [("Countdown", "10 seconds", "15 seconds"), ("Subtitles", "Jellyfin default", "Forced only"),
+                   ("Player", "Automatic", "AVPlayer only")]
+            for (title, option) in zip(sections, values) {
                 open(title)
+                let row = app.buttons[option.0].firstMatch
+                reveal(row)
+                XCTAssertEqual(row.value as? String, option.1)
+                for expected in [option.2, option.1] {
+                    row.tap()
+                    let choice = app.buttons[expected].firstMatch
+                    XCTAssertTrue(choice.waitForExistence(timeout: 5), expected)
+                    choice.tap()
+                    XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 5))
+                    XCTAssertEqual(row.value as? String, expected)
+                    if expected == option.2 { record(title + " selection") }
+                }
                 back(title, to: playback)
             }
             back(playback, to: sources)

@@ -148,6 +148,7 @@ extension Playback {
                 }
                 .navigationTitle("Playback Report")
                 #if os(iOS)
+                    .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                     }

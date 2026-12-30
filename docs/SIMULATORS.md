@@ -49,6 +49,19 @@ python3 scripts/check-simulator.py tv --only testQuickConnect
 
 The server test authorizes a second session and checks that signing it out leaves the first one active. The phone test requests a real code, cancels and checks that password sign-in is still available. The iOS simulator debug build accepts `--quick-connect-fixture` to prefill the loopback address without invoking the software keyboard. The TV test checks access to the Jellyfin form with the remote and requires a server address before requesting a code.
 
+## Recover from an interrupted Xtream setup
+
+Run each command separately. The runner starts a temporary loopback provider on an unused port. No Jellyfin server or existing account is needed.
+
+```sh
+python3 scripts/check-simulator.py phone --only testXtreamRecovery
+python3 scripts/check-simulator.py pad --only testXtreamRecovery --skip-build
+```
+
+The iPhone test selects English and the iPad test selects German, each with the opposite language in the app’s system launch preferences. The test dismisses a system password suggestion if one appears and turns off **Remember on this device**. After a failed lineup request it retries, cancels during a delayed guide request and connects again without retyping the details. It checks the error, the form values and the storage choice before opening Live TV and finding Alpine and Field One.
+
+For the separate import checks, including a guide response lasting over a minute, run `python3 scripts/check-xtream-import.py --slow`.
+
 ## Reproduce the handoff
 
 Follow the [first three setup steps](PLAYBACK.md#repeat-the-mac-experiment) to generate media and start the isolated Jellyfin and IPTV servers. Keep both running. Run one command at a time from the repository root. The fixture user must have Jellyfin’s remember-audio and remember-subtitles options enabled. Leave the local provider idle between runs.

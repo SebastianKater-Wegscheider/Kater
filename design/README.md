@@ -121,6 +121,8 @@ See [the Apple TV review](TV-43.md) for the Home Screen, focus and viewing dista
 
 See [guide focus after switching groups](TV-GUIDE-GROUPS.md) for the Apple TV remote, missing listings and Back.
 
+See [Movie and series previews on Apple TV](TV-PREVIEWS.md) for the walkthrough and simulator comparison.
+
 See [large live offsets](LIVE-STEPS.md) for the build 42 controls and [live TV audio timing](LIVE-TIMING.md) for the original design and diagnostics.
 
 See [previously saved subtitles](SAVED-SUBTITLES.md) for the build 40 upgrade path.

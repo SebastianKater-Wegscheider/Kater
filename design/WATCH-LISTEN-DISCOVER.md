@@ -46,6 +46,29 @@ Keep the same dismissal gesture, artwork position and transport order. The draft
 
 On iPad, resize while inside an album and return to it after hiding the sidebar. On Mac, use only the keyboard to reach the player, then return to the selected album. On Apple TV, compare entering the content directly with moving through the top destinations. Reject a layout that adds a detour to resume the current book or tune a favourite channel. Check the smaller secondary labels at viewing distance.
 
+## Proposed Home for a mixed household
+
+I recommend C for the next round of testing. Keep Home, Watch, Listen, Discover and Search in that order. Home answers “What can I pick up again?” Watch and Listen open the full collections. Discover is where the person goes for something new or to follow a request. Keep the existing choice of starting destination and saved Home row order. A profile with only music can still open straight into its library.
+
+### What the Apple references suggest
+
+| Reference | What stands out | What to try in Kater |
+| --- | --- | --- |
+| [Music on iPhone](https://support.apple.com/guide/iphone/get-personalized-recommendations-iph2b1748696/27/ios/27) | In the Home example, the top pick has more space than the smaller Recently Played covers. Part of the next cover remains visible. The song stays in a compact player above the tabs. | Give the music row room for recognisable covers and a glimpse of the next item. Use the existing player position for the active track. |
+| [Apple TV browsing](https://support.apple.com/guide/tvapp/find-things-to-watch-atvbb35c9fc3/web) and [navigation](https://support.apple.com/guide/tvapp/navigate-the-apple-tv-app-atvb5e608b5e/web) | The featured artwork leads. Continue Watching returns directly to playback, and a collection title can lead to more items. | Give a resumable episode a wide image, one play action and a progress indicator. Try a section title link only when a full collection exists. |
+| [Apple’s tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars) and [materials](https://developer.apple.com/design/human-interface-guidelines/materials) | The mini-player can share the navigation area. System materials keep controls visually separate from the media. | Keep one native player accessory. Use the system toolbar, tabs and sidebar. Leave section backgrounds plain and let Kater’s artwork supply the colour. |
+| [Apple’s scroll views](https://developer.apple.com/design/human-interface-guidelines/scroll-views) and [collections](https://developer.apple.com/design/human-interface-guidelines/collections) | A partial edge signals more content. Focus and hover need space around each image. | Use a horizontal shelf inside a vertically scrolling page. Keep focus clear at both ends. Returning from a detail should restore the selected cover, even after a refresh. |
+
+Compare these published examples with the [existing Home and Library views](IOS-ENTRY.md) and [listening controls](LISTENING-PLATFORMS.md). The study uses fictional media and original drawings. A static drawing cannot demonstrate system materials, scrolling physics or focus movement.
+
+### Spacing and behaviour to test
+
+- **Let Home scroll vertically.** Try 24–32 points between iPhone sections and 10–14 from heading to content at standard type size. These are starting values for this study. Place book progress on its own line below the time. Allow more space for longer labels and larger text. Let the page grow vertically before shrinking artwork, text or controls.
+- **Keep the first action obvious.** Selecting an episode, current book or favourite channel resumes playback or tunes directly. Selecting an album, playlist or artist opens that collection. Starting playback is a separate choice. Keep the current queue intact while browsing.
+- **Choose useful listening history.** Show the collections the listener played from, most recent first. Avoid turning one track into three adjacent entries for its album, artist and playlist. Show the album artist, playlist owner or item type when it helps distinguish entries. Omit empty sections. Keep an existing row stable if its server briefly goes offline.
+- **Protect the last row.** Check the page with and without the player, with VoiceOver and at larger text sizes. The last item must scroll fully clear of the controls. The compact mixed layout needs a scroll to reach Favourite Channels. For someone who primarily watches live, test their saved channel row first or their preferred start destination. Require one action from launch to tune a favourite in that profile. Count scrolls and focus moves separately.
+- **Use the available width.** On iPad and Mac, reveal more covers as the window grows. Keep the sidebar selection and scroll position when it narrows. On TV, use native directional focus and allow the focused cover to grow without obscuring its neighbour or caption.
+
 ## Compare three layouts for a mixed household on iPhone
 
 Each column shows the first destination in that test. A and B start in Listen to compare two paths to Library. C tests a household that starts in Home. The choice remains open.
@@ -54,33 +77,47 @@ Each column shows the first destination in that test. A and B start in Listen to
 | --- | --- | --- |
 | ![Four destinations and a Library action](previews/modes-listen.png) | ![Five destinations including Library](previews/modes-alternate.png) | ![Five destinations including a shared Home](previews/modes-home.png) |
 
-**What belongs on Home?** Pick up an episode, resume a book or a queued song, or tune a favourite channel. These items come from the active profile. Keep full collections inside [Watch](previews/modes-home-watch.png) and [Listen](previews/modes-home-listen.png). Use Discover for something new. The first page in C has no requests, recommendations or setup carousel.
+**What belongs on Home?** Resume an episode or a book, browse music recently played by the active profile and tune a favourite channel. Keep full collections inside [Watch](previews/modes-home-watch.png) and [Listen](previews/modes-home-listen.png). Use Discover for something new.
+
+### Browse music before starting playback
+
+| Start | Scroll sideways | Select an artist | Play and collapse |
+| --- | --- | --- | --- |
+| ![Album and playlist with the next portrait peeking in](previews/modes-home.png) | ![Mara Vale and Night Windows at the end of the shelf](previews/modes-home-shelf.png) | ![Mara Vale with an explicit Play action](previews/modes-home-artist.png) | ![Same shelf position with Red Ferry in the mini-player](previews/modes-home-music.png) |
+
+The old single-song shortcut made Home repeat the mini-player. **Recently Played** now shows square albums and playlists alongside round artist portraits. Open *Harbour Lights*, [*After Hours*](previews/modes-home-playlist.png) or *Mara Vale* without starting playback. Back should restore the selected item. Choose Play to start the first song. Collapsing the player keeps the collection in view and puts the current track in the accessory. Reopen it from the track title.
+
+Two covers and part of the next one fit across this iPhone. The wider gaps between sections keep the book’s progress clear of the music heading. Compare [Zuletzt gespielt in German](previews/modes-home-de.png) with [the lower position on Home](previews/modes-home-lower.png). A favourite channel now takes a scroll and a tap from the compact start. Test a saved Live TV first order or preferred starting destination separately. Someone who normally tunes a favourite should still be able to do that in one action.
 
 ### Activation counts in the prototype
 
 | Task from the illustrated start | A | B | C |
 | --- | --- | --- | --- |
 | Resume *The Glass Ferry* | 1 | No playback link in this comparison | 1 |
-| Tune North TV | 2 via Watch | Watch path pending | 1 |
-| Resume *Blue Line* or *Red Ferry* directly | No direct shortcut here | No direct shortcut here | 1 each |
+| Tune North TV | 2 via Watch | Watch path pending | 1 after scrolling on iPhone, 1 on wider screens |
+| Resume *Blue Line* directly | No direct shortcut here | No direct shortcut here | 1 |
+| Play *Harbour Lights* | 2 | Album path pending | 2, open the album and choose Play |
+| Play a playlist or artist | Path pending | Path pending | 2, plus a horizontal scroll for the artist on iPhone |
 | Open the music library | 1 in Listen | 1 via the Library tab | 2 via Listen, then Library |
 
-These counts follow scripted links, excluding focus moves, scrolling, loading and player setup. C gives a mixed household a single starting point for four activities. It adds a step to reach the music library from launch and gives each tab less space than A. Compare [German at compact width](previews/modes-home-de.png) with [the active music accessory](previews/modes-home-music.png). The favourite remains above the accessory at this size. Test longer titles and larger text before assuming it remains visible. A music-only household can still start directly in its library.
+Counts exclude scrolling, focus moves, loading and player setup. Watch, Listen, Discover and Search each take one activation from Home. C adds a step to reach the music library from launch and gives each tab less space than A. A music-only household can still start directly in its library.
 
 ### Walk C in Present
 
 | Platform | Home EN / DE | What to inspect |
 | --- | --- | --- |
-| iPhone | K280 / K307 | Open the episode and return, tune North TV and return. Resume *Red Ferry*, collapse the sheet and find its title in the accessory. |
+| iPhone | K280 / K307 | Resume the episode and return. Choose the space below the music captions to simulate scrolling down. Tune North TV, return and choose Home to go back to the top. |
 | iPad | K334 / K361 | Compare [Home with a sidebar](previews/modes-home-pad.png) and the existing [iPad Home](native/ipad-entry-home.png). Open Watch, then Library. Go back to Watch and choose Home. Repeat with Listen. |
-| Mac | K388 / K415 | In the [wide window](previews/modes-home-mac.png), the episode and channel share the first row. Open Discover and Search in turn. Use Home to return each time. |
-| Apple TV | K442 / K469 | Enter content on *Blue Line*. After tuning North TV, check [focus on the channel](previews/modes-home-tv.png). After collapsing music, check [focus on the song](previews/modes-home-tv-focus.png). |
+| Mac | K388 / K415 | In the [wide window](previews/modes-home-mac.png), the episode and channel share the first row. Open Discover and Search in turn. Use Home to return each time. Check keyboard movement between the sidebar, shelf and player in both directions in a native build. |
+| Apple TV | K442 / K469 | Enter content on *Blue Line*. After tuning North TV, check [focus on the channel](previews/modes-home-tv.png). Choose the visible covers to simulate moving down. Compare [return to the book](previews/modes-home-tv-book.png) with [return to the artist](previews/modes-home-tv-focus.png). Choose Home to simulate moving back up. |
 
-Repeat the four tasks on each platform in both languages. From Home, opening Watch, Listen, Discover or Search takes one activation. While a song or book plays, each destination should keep the same accessory. Select its title to reopen the player, then collapse to the Home return frame in this study. Verify whether people expect to return to the intervening destination instead. Keep a single focus highlight separate from the selected tab. The first rendering highlighted the episode and the current song together on TV. The revision gives focus to the returning item and uses an audio indicator on its row.
+On all four layouts, choose the exposed artwork at either edge to simulate moving between two horizontal positions. In the native app, use horizontal scrolling on touch devices and a trackpad. Try Left and Right on the keyboard or remote, then Select and Back. Verify that focus follows the same collection, the page stays at the same vertical position and the player never hides the labels. Keep destination selection distinct from item focus.
 
-The C study links the Home shortcuts, destinations, library entry, player and return paths. Media in the deeper collections, text entry, real streaming, scroll restoration, remote movement and keyboard traversal remain outside this simulation. The same fixed rows stand in for all households with video, music and books. Test empty, restricted, personalised and offline profiles before choosing a default. In particular, check whether a person who normally goes straight to Live TV can still reach the guide as quickly.
+The first TV draft crowded the progress line against the book metadata. The 1920 × 1080 revision drops the redundant Home heading and separates video and music into two scroll positions. A pixel check across all 42 English and German TV Home renders measured 33 pixels from book metadata to progress and 87 from progress to the next heading. In K456, 66 clear pixels remain below the book focus ring. The artist ring in K667 starts 39 pixels below the music heading. Check viewing distance and the focus animation on hardware.
 
-Vary the starting order across participants. Ask an uncoached listener and viewer to pick up last night’s episode, play the next song, find an album and tune a favourite. Record the first wrong turn, where each expected Library, activations, focus moves and where Back lands. Test the same destinations from the same starting context in all three variants before deciding.
+The links model collection choices before playback and returning to the same horizontal position. They do not model free scrolling, choosing every background cover, starting another collection while playing or retaining every vertical offset. The lower iPhone position also appears on return with an active player. Some destinations use a fixed example session. Test real streaming, switching sources, empty and restricted profiles, offline recovery and restoring focus before choosing a default.
+
+Vary the starting order across participants. Ask an uncoached listener and viewer to pick up last night’s episode, play a playlist, find an artist and tune a favourite. Record the first wrong turn, where each expected Library, activations, scrolling, focus moves and where Back lands. Test the same destinations from the same starting context in all three variants before deciding.
 
 ## Present A, B and the music-only study
 
@@ -102,7 +139,7 @@ Open the local `design/Watch Listen Discover.figcraft` in FigCraft 0.21.0, selec
 
 For A, B and the music-only study, the first automated FigCraft Present pass exercised 616 links across 248 frames. The revised pass exercised 688 links across 280 frames, including 48 scripted paths and individual actions. The desktop harness checked the destination after each simulated click. The audiobook path was repeated after correcting the second volume’s artwork.
 
-For C, 24 scripted FigCraft Present paths visited all 216 new frames on the four layouts in English and German. The 448 simulated activations covered 400 distinct links. The harness exercised the remaining 304 links individually. After the TV focus revision, it repeated all 704 links in two complementary runs. The combined local file contains 496 frames and 1,392 links. These checks cover the wired actions only. No native navigation, controller or accessibility results can be inferred from them.
+For the revised C, the local file includes 420 frames and 1,630 links in English and German across four layouts. Together the studies contain 700 frames and 2,318 links. In FigCraft Present, the 68 scripted paths for C visited all 420 frames in 876 simulated activations using 728 distinct links. The remaining 902 links need individual checks in Present. The harness verifies destinations. Scrolling, focus and time are scripted states. Native navigation, accessibility and remote behaviour remain open.
 
 The first draft lost the edited queue on re-entry. The initial walkthrough also exposed a missing Library action on return to Listen. The revision keeps Library visible, carries the changed order through a book and a channel and explicitly labels the paused queue. In A, Play and the first track both open Now Playing. Shuffle, Audio, More, transport controls, background rows and Search are static references. Design the native audio route picker, Stop, album menus and shuffle behaviour in the next pass. The TV highlight illustrates a focus target. None of these frames tests real playback, remote focus or accessibility.
 

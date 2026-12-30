@@ -95,7 +95,11 @@ extension Playback {
             } label: {
                 Label("Playback Report", systemImage: "doc.text.magnifyingglass")
             }
-            .sheet(item: $displayed) { item in ReportView(report: item.report) }
+            #if os(tvOS)
+                .fullScreenCover(item: $displayed) { item in ReportView(report: item.report) }
+            #else
+                .sheet(item: $displayed) { item in ReportView(report: item.report) }
+            #endif
         }
     }
 
@@ -104,27 +108,77 @@ extension Playback {
         @State private var copied = false
         let report: PlaybackReport
 
-        var body: some View {
-            NavigationStack {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
-                        Text("These details stay on this device. Nothing is sent automatically.")
-                            .foregroundStyle(.secondary)
-                        Text(report.text)
-                            .font(.callout.monospaced())
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(18)
-                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 16))
-                            #if os(tvOS)
-                                .focusable()
-                            #else
-                                .textSelection(.enabled)
-                            #endif
-                        Text(
-                            "When reporting a problem, include what you tried and what happened. Leave out passwords, account names and links."
-                        )
-                        .font(.callout).foregroundStyle(.secondary)
-                        #if os(iOS)
+        private var privacy: some View {
+            Text("These details stay on this device. Nothing is sent automatically.")
+                .foregroundStyle(.secondary)
+        }
+
+        private var details: some View {
+            Text(report.text)
+                .font(.callout.monospaced())
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(18)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 16))
+        }
+
+        private var guidance: some View {
+            Text(
+                "When reporting a problem, include what you tried and what happened. Leave out passwords, account names and links."
+            )
+            .font(.callout).foregroundStyle(.secondary)
+        }
+
+        #if os(tvOS)
+            @FocusState private var reading: Bool
+            @FocusState private var currentLine: Int?
+
+            private var outline: some View {
+                RoundedRectangle(cornerRadius: 16).strokeBorder(.primary, lineWidth: 3)
+            }
+
+            var body: some View {
+                VStack(spacing: 28) {
+                    Text("Playback Report").font(.title2.bold())
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("report.title")
+                    privacy.font(.callout).multilineTextAlignment(.center)
+                        .accessibilityIdentifier("report.privacy")
+                    ViewThatFits(in: .vertical) {
+                        details.fixedSize(horizontal: false, vertical: true)
+                            .overlay { if reading { outline } }
+                            .focusable().focused($reading)
+                        // Keep both ends reachable when the report exceeds one screen.
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 4) {
+                                ForEach(Array(report.text.split(separator: "\n").enumerated()), id: \.offset) { index, line in
+                                    Text(verbatim: String(line))
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.horizontal, 12).padding(.vertical, 8)
+                                        .overlay { if currentLine == index { outline } }
+                                        .focusable().focused($currentLine, equals: index)
+                                }
+                            }.font(.callout.monospaced()).padding(8)
+                        }
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 16))
+                    }
+                    guidance.multilineTextAlignment(.center).frame(maxWidth: 1200)
+                    Button("Done") { dismiss() }.buttonStyle(.glass)
+                }
+                .frame(maxWidth: 1400)
+                .padding(.vertical, 24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .preferredColorScheme(.dark)
+                .background(Color.black.ignoresSafeArea())
+                .onExitCommand { dismiss() }
+            }
+        #else
+            var body: some View {
+                NavigationStack {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 22) {
+                            privacy
+                            details.textSelection(.enabled)
+                            guidance
                             Button {
                                 UIPasteboard.general.setItems(
                                     [["public.utf8-plain-text": report.text]],
@@ -139,20 +193,17 @@ extension Playback {
                             #else
                             .buttonStyle(.glassProminent)
                             #endif
-                        #else
-                            Button("Done") { dismiss() }
-                        #endif
+                        }
+                        .frame(maxWidth: 1050, alignment: .leading)
+                        .padding(24)
                     }
-                    .frame(maxWidth: 1050, alignment: .leading)
-                    .padding(24)
-                }
-                .navigationTitle("Playback Report")
-                #if os(iOS)
+                    .navigationTitle("Playback Report")
+                    .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                     }
-                #endif
+                }
             }
-        }
+        #endif
     }
 #endif

@@ -86,6 +86,9 @@ struct LanguageSettings: View {
                 Text("Library")
             } footer: {
                 Text("Kater requests titles and descriptions in this language. If a translation is missing, it keeps the library text. Audio and subtitle preferences are independent.")
+                    #if os(tvOS)
+                        .foregroundStyle(.white.opacity(0.90)).font(.callout)
+                    #endif
             }
         }
         #if !os(tvOS) && !KATER_IOS15

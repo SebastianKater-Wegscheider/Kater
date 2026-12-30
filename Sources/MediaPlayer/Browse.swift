@@ -103,6 +103,17 @@ extension View {
     }
 #endif
 
+/// A new minute refreshes programme matches without invalidating the visible search.
+struct SearchRefresh<Request: Equatable>: Equatable {
+    let request: Request
+    let minute: Int?
+
+    init(_ request: Request, at date: Date?) {
+        self.request = request
+        minute = date.map { Int($0.timeIntervalSince1970 / 60) }
+    }
+}
+
 struct Browse: View {
     @Environment(\.locale) private var locale
     @Environment(Library.self) private var library
@@ -114,7 +125,7 @@ struct Browse: View {
     @State private var query = ""
     @State private var mediaResults = LibraryDiscovery.Results()
     @State private var stationResults = [StationIndex.Match]()
-    @State private var looking = false
+    @State private var completedSearch: SearchRequest?
     @State private var limit = 30
     private var scope: SearchScope { selectedScope ?? preferredScope }
     private struct SearchRequest: Equatable {
@@ -123,7 +134,11 @@ struct Browse: View {
         let connection: UUID?
         let media: UUID
         let stations: UUID
-        let minute: Int
+    }
+    private var lookup: SearchRequest {
+        SearchRequest(
+            term: query.trimmingCharacters(in: .whitespacesAndNewlines), scope: scope, connection: searchConnection,
+            media: library.filmGeneration, stations: library.stations.revision)
     }
     #if os(macOS)
         @Environment(MacNavigation.self) private var mac
@@ -162,6 +177,8 @@ struct Browse: View {
     #endif
 
     var body: some View {
+        let request = lookup
+        let timed = destination == .search && !request.term.isEmpty && request.scope.includes(.programmes)
         Group {
             if library.accounts.isEmpty && library.issues.isEmpty && !library.hasListening {
                 #if os(tvOS)
@@ -242,34 +259,31 @@ struct Browse: View {
             searchConnection = nil
         }
         .onChange(of: preferredScope) { _, _ in selectedScope = nil; searchConnection = nil }
-        .task(
-            id: SearchRequest(
-                term: query, scope: scope, connection: searchConnection, media: library.filmGeneration, stations: library.stations.revision,
-                minute: Int(now.timeIntervalSince1970 / 60))
-        ) {
+        .task(id: SearchRefresh(request, at: timed ? now : nil)) {
             guard destination == .search else { return }
-            let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-            mediaResults = .init()
-            stationResults = []
-            limit = 30
-            looking = !term.isEmpty
-            guard looking else { return }
             do {
-                try await Task.sleep(for: .milliseconds(160))
-                let results = try await library.discovery.search(term, scope: scope, connection: searchConnection)
-                try Task.checkCancellation()
-                var grouped = results
-                if searchConnection == nil { grouped.titles = library.matches.unique(results.titles) }
-                mediaResults = grouped
-                if scope.includes(.channels) || scope.includes(.programmes) {
+                if completedSearch != request {
+                    completedSearch = nil
+                    mediaResults = .init()
+                    stationResults = []
+                    limit = 30
+                    guard !request.term.isEmpty else { return }
+                    try await Task.sleep(for: .milliseconds(160))
+                    var results = try await library.discovery.search(
+                        request.term, scope: request.scope, connection: request.connection)
+                    try Task.checkCancellation()
+                    if request.connection == nil { results.titles = library.matches.unique(results.titles) }
+                    mediaResults = results
+                }
+                if request.scope.includes(.channels) || request.scope.includes(.programmes) {
                     let matches = try await library.stations.search(
-                        term, in: searchConnection.map { id in
+                        request.term, in: request.connection.map { id in
                             library.channels.filter { library.account(for: $0)?.id == id }
-                        }, now: now, programmes: scope.includes(.programmes))
+                        }, now: now, programmes: request.scope.includes(.programmes))
                     try Task.checkCancellation()
                     stationResults = matches
                 }
-                looking = false
+                completedSearch = request
             } catch {}
         }
         .task { await updateTime() }
@@ -961,7 +975,8 @@ struct Browse: View {
     }
 
     @ViewBuilder private var results: some View {
-        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let request = lookup
+        let term = request.term
         searchFilters
         if term.isEmpty {
             #if os(tvOS)
@@ -975,7 +990,7 @@ struct Browse: View {
             #else
                 empty("Search your library and live channels")
             #endif
-        } else if looking {
+        } else if completedSearch != request {
             ProgressView().centeredResult().accessibilityLabel("Searching…")
         } else {
             let (bookSeries, books) = filtered ? ([], []) : library.matchingBooks(term)

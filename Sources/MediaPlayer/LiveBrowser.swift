@@ -42,7 +42,6 @@ struct LiveBrowser: View {
         let revision: UUID
         let stars: Set<String>?
         let recent: [String]?
-        let minute: Int
     }
 
     private var scope: String { library.live.scope }
@@ -51,8 +50,7 @@ struct LiveBrowser: View {
         let key = term.isEmpty || !everywhere ? scope : ""
         return Lookup(term: term, scope: key, revision: library.stations.revision,
             stars: key == LivePreferences.favourites || !term.isEmpty ? library.favouriteIDs : nil,
-            recent: key == LivePreferences.recent ? library.live.recentIDs : nil,
-            minute: term.isEmpty ? 0 : Int(now.timeIntervalSince1970 / 60))
+            recent: key == LivePreferences.recent ? library.live.recentIDs : nil)
     }
 
     private var title: String {
@@ -313,8 +311,11 @@ struct LiveBrowser: View {
                     }
                 }.scrollTargetLayout()
             }
-            .scrollPosition(id: $top, anchor: .top)
-            .onScrollPhaseChange { _, phase in if phase == .idle { remember() } }
+            // Results can share station IDs with the underlying group. Keep
+            // their scroll offset separate while preserving it across updates.
+            .scrollPosition(id: request.term.isEmpty ? $top : .constant(nil), anchor: .top)
+            .onScrollPhaseChange { _, phase in if request.term.isEmpty && phase == .idle { remember() } }
+            .id(request.term.isEmpty)
             #if os(iOS)
                 .scrollDismissesKeyboard(.immediately)
             #endif
@@ -338,7 +339,7 @@ struct LiveBrowser: View {
                     } else { ContentUnavailableView.search(text: request.term) }
                 }
             }
-            .task(id: request) {
+            .task(id: SearchRefresh(request, at: request.term.isEmpty ? nil : now)) {
                 let changed = showingScope != scope
                 showingScope = scope
                 if request.term.isEmpty {
@@ -357,13 +358,15 @@ struct LiveBrowser: View {
                     }
                 } else {
                     do {
-                        try await Task.sleep(for: .milliseconds(140))
+                        let refreshing = complete == request
+                        if !refreshing { try await Task.sleep(for: .milliseconds(140)) }
                         let index = library.stations
                         let found = try await index.liveSearch(request.term, scope: request.scope,
                             preferences: library.live, favourites: request.stars ?? [], now: now)
                         try Task.checkCancellation()
                         matches = found
                         complete = request
+                        guard !refreshing else { return }
                         await Task.yield()
                         if !Task.isCancelled {
                             if !found.groups.isEmpty { reader.scrollTo("live.matchingGroups", anchor: .top) }

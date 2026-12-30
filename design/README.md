@@ -45,6 +45,8 @@ See [Mac commands and the playback report](MAC-REPORT-LANGUAGE.md) for the langu
 
 See [recognising Kater Test and adding the first source on iPhone](IPHONE-FIRST-SOURCE.md) for the Home Screen icons, welcome screen and provider choices.
 
+See [reading Privacy before connecting on iPhone](SETUP-PRIVACY.md) for the setup and Services routes.
+
 See [chapters on the audiobook page](AUDIOBOOK-CHAPTERS.md) for browsing, playing and returning to a chapter.
 
 See [listening to a saved edition](AUDIOBOOK-EDITIONS.md) for a recording that changes under the same catalogue ID and [progress across devices](AUDIOBOOK-EDITIONS.md#downloaded-listening-progress).
@@ -84,6 +86,8 @@ See [returning to Live TV on Apple TV](GUIDE-RETURN.md) for the programme bounda
 See [opening Kater](STARTUP.md) for the launch animation and handoff to the library.
 
 See [library matches before Live TV](SEARCH-ORDER.md) for the order of mixed search results.
+
+See [keeping a search in view](SEARCH-CONTINUITY.md) for expanded results and Live TV groups when the guide changes.
 
 See [switching tabs on iPhone and iPad](IOS-ENTRY.md) for the shared layout of Home, Library and Live TV.
 

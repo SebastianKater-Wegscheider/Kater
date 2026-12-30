@@ -786,6 +786,12 @@ struct LiveTitle: View {
 }
 
 struct LanguageSheet: View {
+    #if os(tvOS)
+        @Environment(\.locale) private var locale
+        private var subtitleOff: String { locale.label("Off") }
+    #else
+        private let subtitleOff = "Off"
+    #endif
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
     @Environment(Playback.self) private var playback
@@ -812,7 +818,7 @@ struct LanguageSheet: View {
                             session.enableSaved()
                         }
                     }
-                    row("Off", selected: !playback.usingDownloadedSubtitles && ticket.captionIndex < 0) {
+                    row(subtitleOff, selected: !playback.usingDownloadedSubtitles && ticket.captionIndex < 0) {
                         playback.changeTracks(audio: ticket.audioIndex, captions: -1)
                     }
                     ForEach(ticket.captions) { track in
@@ -825,7 +831,11 @@ struct LanguageSheet: View {
                     Button("Done") { dismiss() }
                 #endif
             }
-            .navigationTitle(typeSize.isAccessibilitySize ? "Tracks" : "Audio & Subtitles")
+            #if os(tvOS)
+                .navigationTitle("Tracks")
+            #else
+                .navigationTitle(typeSize.isAccessibilitySize ? "Tracks" : "Audio & Subtitles")
+            #endif
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -844,7 +854,10 @@ struct LanguageSheet: View {
                 Text(label).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
                 if selected {
-                    Image(systemName: "checkmark").foregroundStyle(.tint)
+                    Image(systemName: "checkmark")
+                        #if !os(tvOS)
+                            .foregroundStyle(.tint)
+                        #endif
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge).accessibilityHidden(true)
                 }
             }

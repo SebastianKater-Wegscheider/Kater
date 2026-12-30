@@ -790,6 +790,9 @@ struct PrivacyButton: View {
                             }
                         }
                         .navigationTitle("Privacy in Kater")
+                        #if os(iOS)
+                            .navigationBarTitleDisplayMode(.inline)
+                        #endif
                 }
                 #if os(macOS)
                     .frame(width: 540, height: 560)

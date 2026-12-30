@@ -222,16 +222,16 @@ def main():
     timed_search = ("testExpandedSearchAcrossGuideMinute", "testLiveSearchAcrossGuideMinute",
                     "testScheduleSearchAcrossGuideMinute")
     mobile_only = ("testOfflineCredits", *preferences, "testGermanLiveControls", "testCatchUp", "testLivePlaybackInfo",
-                   "testConnectedTabs", "testXtreamGuide", *library_cases, *listening_cases, *timed_search)
+                   "testConnectedTabs", "testXtreamGuide", "testSavedConnection", *library_cases, *listening_cases, *timed_search)
     synthetic = ("testOfflineCredits", "testLiveLineup", *preferences, "testConnectedTabs", "testXtreamGuide",
-                 "testRejectedPlayback",
+                 "testRejectedPlayback", "testSavedConnection", "testRemoteSavedConnection",
                  "testRemotePlaybackReport", *listening_cases, *timed_search)
     profile_check = "testProfileValidation"
     mobile_only += (profile_check,)
     synthetic += (profile_check,)
     portrait_cases = ("testPortraitChannels", "testPortraitGroups")
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", *portrait_cases,
-                                           "testRemoteGuideGroups",
+                                           "testRemoteGuideGroups", "testRemoteSavedConnection",
                                            "testRemoteGuide", "testRemoteLibrary", "testRemoteMore", "testRemoteEpisodes",
                                            "testRemoteTrackFocus", "testRemoteDirectPlay", "testRemoteGermanDirectPlay",
                                            *tv_navigation, "testRemotePlaybackReport", "testRejectedPlayback",
@@ -278,7 +278,8 @@ def main():
         args.only = "testAccessibleBrowsing"
     if (args.accessibility or args.only in mobile_only) and args.device == "tv":
         parser.error("This browsing case requires a phone or pad.")
-    if args.only in ("testRemoteGuide", "testRemoteLibrary", "testRemoteMore", "testRemoteEpisodes", "testRemoteTrackFocus") and args.device != "tv":
+    if args.only in ("testRemoteGuide", "testRemoteLibrary", "testRemoteMore", "testRemoteEpisodes",
+                     "testRemoteTrackFocus", "testRemoteSavedConnection") and args.device != "tv":
         parser.error("Remote checks require tvOS.")
     if args.continuity and (args.device == "tv" or not args.playback):
         parser.error("--continuity needs --playback on phone or pad.")

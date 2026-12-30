@@ -195,7 +195,10 @@ struct Root: View {
 
         private func sourcePresentation(fullScreen: Bool) -> Binding<SourceSheet?> {
             func matches(_ item: SourceSheet) -> Bool {
-                (item.renewal != nil || (item.firstSetup && item.source != nil)) == fullScreen
+                // The short sheet can strand focus above a disabled Connect row
+                // when adding another playlist or Xtream account.
+                let liveSource = item.source == .playlist || item.source == .xtream
+                return (item.renewal != nil || (item.firstSetup && item.source != nil) || liveSource) == fullScreen
             }
             return Binding(
                 get: { sheet.flatMap { matches($0) ? $0 : nil } },

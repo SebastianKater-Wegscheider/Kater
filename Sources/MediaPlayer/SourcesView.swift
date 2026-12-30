@@ -67,6 +67,10 @@ struct SourcesView: View {
     @State private var name = ""
     @State private var login = false
     @State private var managing = false
+    private var prominentTitle: Bool {
+        renewal != nil || (firstSetup && selected != nil) || selected == .playlist || selected == .xtream
+    }
+
     private var current: Account? {
         guard let editing else { return nil }
         return library.connections[editing]
@@ -121,7 +125,7 @@ struct SourcesView: View {
                         renew(current)
                     } else if let current, !replacing {
                         manage(current)
-                    } else if !adding, !library.list(source).isEmpty {
+                    } else if !adding, !replacing, !library.list(source).isEmpty {
                         picker(source)
                     } else {
                         connection(source)
@@ -192,10 +196,10 @@ struct SourcesView: View {
                 .navigationBarTitleDisplayMode(.inline)
             #endif
             #if os(tvOS)
-                .frame(maxWidth: firstSetup || renewal != nil ? 1120 : nil)
+                .frame(maxWidth: firstSetup || prominentTitle ? 1120 : nil)
             #endif
             .sourceTitle(LocalizedStringKey(quickStep != nil ? "Quick Connect" : (selected?.rawValue ?? "Sources")),
-                         prominent: renewal != nil || (firstSetup && selected != nil))
+                         prominent: prominentTitle)
             .interactiveDismissDisabled(working != nil)
         }
         .onDisappear { working?.cancel() }

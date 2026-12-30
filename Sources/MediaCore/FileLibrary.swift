@@ -247,6 +247,18 @@ public struct FilePlayback: Sendable {
         self.captions = captions
     }
 
+    #if DEBUG && (os(macOS) || targetEnvironment(simulator))
+        /// A rejected choice for the UI tests. No file or provider is opened.
+        public static func deniedPreview(network: Bool) -> Self {
+            let id = UUID()
+            let url = network ? URL(string: "https://files.invalid/Hill.mp4")!
+                              : FileManager.default.temporaryDirectory.appending(component: "Hill.mp4")
+            let item = Film(id: id.uuidString + "/Hill", itemID: "Hill", title: "Hill.mp4", series: nil, seriesID: nil,
+                            episode: nil, overview: "", position: 42, duration: 600, imageID: nil, year: nil)
+            return Self(access: FileAccess(url), library: id, url: url, item: item, captions: nil)
+        }
+    #endif
+
     public init(download: OfflineCopy, directory: URL, film: Film) throws {
         let file = download.file(in: directory)
         guard download.film.id == film.id, download.hasCompleteFile(in: directory)

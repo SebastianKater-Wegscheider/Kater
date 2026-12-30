@@ -96,7 +96,10 @@ python3 scripts/check-simulator.py phone --only testGlassPlayer
 python3 scripts/check-simulator.py phone --only testGermanLiveControls
 python3 scripts/check-simulator.py tv --only testRemoteGuide
 python3 scripts/check-simulator.py tv --only testRemoteEpisodes
+python3 scripts/check-simulator.py tv --only testRemoteMore
 ```
+
+Run the [More menu check](../design/TV-MORE-MENU.md) separately with a hybrid build. It uses both North Lake and Field One, pauses playback, opens the menu and checks the name and focus on return in German and English.
 
 On Mac, `scripts/check-scale.sh` generates 10,000 channels and a day of hourly listings. It measures parsing, indexing and lookup without fetching streams. `python3 scripts/check-guide.py` drives the actual offscreen Mac guide, checks wraparound, filters and encrypted favourites, and simulates a failed schedule refresh. `scripts/check-tracks.sh` measures decoded tones in two audio streams against the local Jellyfin fixture.
 
@@ -125,6 +128,8 @@ Use a new origin for each combined run because the UI tests let the episode play
 **Measurements.** The app observes the AVPlayerLayer on iOS or AVPlayerViewController on tvOS and waits for both AVKit display readiness and completion of the app’s loading state. It then verifies at least 0.6 seconds of playback. The timer begins with the app’s play action and includes teardown on channel changes. With `--measure`, the runner opens a direct-play MP4 six times and makes ten channel changes after the initial tune. Compare the median and maximum of the five warm direct starts and ten changes. Inspect `starts.json` for individual times. The independent `frames.txt` records AVKit callbacks, which can occur before an initial seek completes. For a stalled start, inspect `buffer.txt`. Its columns are the fixture step, elapsed second, AVPlayerItem status code, AVPlayer time control status code, app readiness, buffered duration and media time. Neither clock measures the panel, physical input or speaker output.
 
 **Interaction.** With `--ui`, XCTest launches the app again and exercises the welcome screen, Continue Watching and live TV. It uses simulated touch or a Siri Remote. For one case, add `--only testLiveTV`, `--only testWelcome` or `--only testEpisode`. Inspect the screenshots under `pictures/` and `shots/` in the printed result folder. Check the focus highlight, caption placement, timeline and actual video. Keep raw logs and result bundles local.
+
+Run `python3 scripts/check-simulator.py tv --only testRemotePlaybackReport` without a server to open the idle report from Settings in German and English. Check that the title, privacy note, report and Done fit together. Down moves to Done. Try Back and Select separately and check the return focus. See the [report walkthrough](../design/TV-PLAYBACK-REPORT.md) for a failed start and a longer report.
 
 Run `python3 scripts/check-simulator.py phone --only testOfflineCredits` or the matching `pad` case on a fresh simulator without a provider. The test opens Privacy before sign-in, checks both link labels without opening them, reads the bundled MPL document and returns to the licence row. It does not need a fixture password.
 

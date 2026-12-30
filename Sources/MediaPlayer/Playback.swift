@@ -546,6 +546,11 @@ final class Playback {
         var showsTimeline = false
     #endif
     #if DEBUG && targetEnvironment(simulator)
+        func rejectFixture(_ item: Choice) {
+            choice = item
+            issue = .rejected
+        }
+
         var displayedFrame: ContinuousClock.Instant?
         #if os(iOS)
             weak var displayLayer: AVPlayerLayer?

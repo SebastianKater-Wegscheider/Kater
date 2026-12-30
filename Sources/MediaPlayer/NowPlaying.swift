@@ -4,10 +4,17 @@ import SwiftUI
 
 struct NowPlaying: View {
     var opening = false
-    let recover: () -> Void
+    let recover: (UUID?) -> Void
     @Environment(Playback.self) private var playback
     @Environment(Library.self) private var library
     @Environment(\.locale) private var locale
+    // Revocation hides the film from normal library lookup. Only the exact
+    // connection that started this playback can be offered for renewal.
+    private var rejectedAccount: UUID? {
+        guard case .film(let film, let account) = playback.choice, account.source.isMediaServer,
+              account.owns(film.id), library.connections[account.id] == account else { return nil }
+        return account.id
+    }
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var solid
@@ -38,6 +45,17 @@ struct NowPlaying: View {
         private func dismissEpisodeAction(_ action: TVEpisodeAction) {
             if case .next(let marker) = action, marker != nil { playback.cancelAutoplay() }
             dismissedAction = action
+        }
+
+        private func focusUpperControls() {
+            if playback.canStep || playback.ticket?.item.isEpisode == true {
+                browserFocused = true
+            } else if playback.mpv == nil, playback.ticket != nil, playback.paused, playback.ready,
+                !voiceOver, !languages, !info, panel == nil {
+                // Movies have no Episodes button. Give Up from AVKit's
+                // timeline a destination in the app's track controls.
+                transportFocus = .tracks
+            }
         }
 
         private var remoteCanStep: Bool {
@@ -214,6 +232,10 @@ struct NowPlaying: View {
                         Group {
                             if playback.audioChoice != nil {
                                 Text("The selected audio needs conversion. Choose another track to keep server transcoding off.")
+                            } else if error == .rejected, case .file = playback.choice {
+                                Text("Access denied. Check the account and read permissions.")
+                            } else if error == .rejected, case .film = playback.choice, rejectedAccount == nil {
+                                Text("This connection is no longer available.")
                             } else if playback.choice?.isLive == true, error == .missing || error == .unsupported {
                                 // AVKit can report an unavailable playlist as an unsupported format.
                                 Text("This channel is unavailable.")
@@ -235,9 +257,15 @@ struct NowPlaying: View {
                                     }
                                 }.buttonStyle(.glassProminent)
                             } else if error == .progressConflict {
-                                Button("Choose Position", action: recover).buttonStyle(.glassProminent)
-                            } else if error == .rejected, playback.choice?.isLive == false {
-                                Button("Sign In Again", action: recover).buttonStyle(.glassProminent)
+                                Button("Choose Position") { recover(nil) }.buttonStyle(.glassProminent)
+                            } else if error == .rejected, case .film = playback.choice {
+                                if let connection = rejectedAccount {
+                                    Button("Sign In Again") {
+                                        guard rejectedAccount == connection else { return }
+                                        recover(connection)
+                                    }.buttonStyle(.glassProminent)
+                                        .accessibilityIdentifier("playback.signIn")
+                                }
                             } else {
                                 Button("Try Again") { playback.retry() }.buttonStyle(.glassProminent)
                                 if playback.canStep {
@@ -342,6 +370,9 @@ struct NowPlaying: View {
                                 } label: {
                                     Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
                                 }.accessibilityIdentifier("playback.options").disabled(tuning)
+                                #if os(tvOS)
+                                    .accessibilityLabel("More")
+                                #endif
                                 #if os(tvOS)
                                     if let ticket = playback.ticket {
                                         TVTransportButtons(ticket: ticket, focus: $transportFocus)
@@ -546,9 +577,7 @@ struct NowPlaying: View {
                     if direction == .right { playback.seek(10) }
                 }
                 showControls()
-                if direction == .up && (playback.canStep || playback.ticket?.item.isEpisode == true) {
-                    browserFocused = true
-                }
+                if direction == .up { focusUpperControls() }
             }
         #endif
         #if !os(iOS)
@@ -762,6 +791,12 @@ struct LiveTitle: View {
 }
 
 struct LanguageSheet: View {
+    #if os(tvOS)
+        @Environment(\.locale) private var locale
+        private var subtitleOff: String { locale.label("Off") }
+    #else
+        private let subtitleOff = "Off"
+    #endif
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
     @Environment(Playback.self) private var playback
@@ -788,7 +823,7 @@ struct LanguageSheet: View {
                             session.enableSaved()
                         }
                     }
-                    row("Off", selected: !playback.usingDownloadedSubtitles && ticket.captionIndex < 0) {
+                    row(subtitleOff, selected: !playback.usingDownloadedSubtitles && ticket.captionIndex < 0) {
                         playback.changeTracks(audio: ticket.audioIndex, captions: -1)
                     }
                     ForEach(ticket.captions) { track in
@@ -801,7 +836,11 @@ struct LanguageSheet: View {
                     Button("Done") { dismiss() }
                 #endif
             }
-            .navigationTitle(typeSize.isAccessibilitySize ? "Tracks" : "Audio & Subtitles")
+            #if os(tvOS)
+                .navigationTitle("Tracks")
+            #else
+                .navigationTitle(typeSize.isAccessibilitySize ? "Tracks" : "Audio & Subtitles")
+            #endif
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -820,7 +859,10 @@ struct LanguageSheet: View {
                 Text(label).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
                 if selected {
-                    Image(systemName: "checkmark").foregroundStyle(.tint)
+                    Image(systemName: "checkmark")
+                        #if !os(tvOS)
+                            .foregroundStyle(.tint)
+                        #endif
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge).accessibilityHidden(true)
                 }
             }

@@ -285,7 +285,9 @@ final class TouchProviderTests: TouchTestCase {
                               (app.secureTextFields["touch.password"], "listen")] {
             XCTAssertTrue(field.waitForExistence(timeout: 15))
             field.tap()
-            field.typeText(text)
+            // On the four-inch layout the keyboard can scroll the next
+            // field out from under a tap. Finish editing before moving on.
+            field.typeText(text + "\n")
         }
         press("Connect")
         let book = firstButton("Die letzte Fähre")

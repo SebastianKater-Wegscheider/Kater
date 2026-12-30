@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import struct
 import subprocess
+from threading import Event
 import time
 from urllib.parse import parse_qs, urlsplit
 import uuid
@@ -50,14 +51,24 @@ BOOKS = [
     ("train", "Nachtzug", None, None),
     ("sea", "Auf hoher See", None, None),
 ]
+released = Event()
+released.set()
+failed = Event()
+reading = Event()
+fail_next = Event()
 sessions = {}
 positions = {}
 expired = False
+replaced = False
+misplaced_progress = False
+original_progress = None
 
 
 def chapters(book):
     if book != "ferry":
         return []
+    if replaced:
+        return [dict(start=0, end=120, title="Das Ufer")]
     return [dict(start=0, end=90, title="Am Kai"), dict(start=90, end=150, title="Nebelbank"),
             dict(start=150, end=240, title="Morgenrot")]
 
@@ -142,9 +153,40 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data)
 
     def serve(self):
-        global expired
+        global expired, replaced, original_progress, misplaced_progress
         path = urlsplit(self.path).path
         data = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        if args.handoff and self.command == "POST" and path in (
+                "/fixture/hold", "/fixture/reading", "/fixture/release", "/fixture/fail-next",
+                "/fixture/failed", "/fixture/offline", "/fixture/online"):
+            if path == "/fixture/hold":
+                reading.clear()
+                released.clear()
+            elif path == "/fixture/reading":
+                return self.send({}, 200 if reading.wait(5) else 408)
+            elif path == "/fixture/release":
+                released.set()
+            elif path == "/fixture/fail-next":
+                fail_next.set()
+            elif path == "/fixture/failed":
+                return self.send({}, 200 if failed.wait(5) else 408)
+            elif path == "/fixture/offline":
+                failed.clear()
+                args.fail_sync = True
+            elif path == "/fixture/online":
+                args.fail_sync = False
+            return self.send({})
+        if args.replace_edition and self.command == "POST" and path in ("/fixture/short", "/fixture/original"):
+            if misplaced_progress:
+                return self.send({}, 409)
+            if path == "/fixture/short" and not replaced:
+                original_progress = positions["ferry"]
+                progress("ferry", 0)
+                replaced = True
+            elif path == "/fixture/original" and replaced:
+                positions["ferry"] = original_progress
+                replaced = False
+            return self.send({})
         if path == "/login":
             if data != {"username": "Alex", "password": "listen"} or self.headers.get("x-return-tokens") != "true":
                 return self.send({}, 401)
@@ -164,6 +206,10 @@ class Handler(BaseHTTPRequestHandler):
             items = [dict(id="text", media=dict(metadata=dict(title="Ebook"), numAudioFiles=0))]
             if not args.empty:
                 for key, title, author, narrator in BOOKS:
+                    if replaced and key == "ferry":
+                        items.append(dict(id=key, mediaType="book", media=dict(
+                            metadata=dict(title="Kurze Überfahrt", authorName=author), duration=120, numAudioFiles=1)))
+                        continue
                     metadata = dict(title=title, authorName=author, narratorName=narrator)
                     cover = key if args.covers and (args.covers / f"{key}.png").exists() else None
                     items.append(dict(id=key, mediaType="book", media=dict(
@@ -174,16 +220,29 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/me/progress/"):
             key = path.split("/")[-1]
             if self.command == "PATCH":
-                if args.fail_sync:
+                if replaced and key == "ferry":
+                    misplaced_progress = True
+                    return self.send({}, 409)
+                if args.fail_sync or fail_next.is_set():
+                    failed.set()
+                    fail_next.clear()
                     return self.send({}, 503)
-                progress(key, data["currentTime"])
+                # Explicitly clearing completion resets the server time on replay.
+                reset = positions.get(key, {}).get("isFinished") and data.get("isFinished") is False
+                progress(key, 0 if reset else data["currentTime"])
                 return self.send({})
             entry = positions.get(key)
             return self.send(entry or {}, 200 if entry else 404)
         if match := re.fullmatch(r"/api/items/(\w+)", path):
             key = match[1]
+            if args.handoff and not released.is_set():
+                reading.set()
+                released.wait(5)
             files = [dict(ino=str(i), index=i + 1, duration=120, metadata=dict(
                 size=len(TRACK), ext=".wav", mtimeMs=100)) for i in range(2)]
+            if replaced and key == "ferry":
+                files = [dict(ino="short", index=1, duration=120, metadata=dict(
+                    size=len(TRACK), ext=".wav", mtimeMs=200))]
             if key in singles:
                 files = [dict(ino="0", index=1, duration=240, metadata=dict(
                     size=len(singles[key]), ext=".m4b", mtimeMs=100))]
@@ -202,6 +261,8 @@ class Handler(BaseHTTPRequestHandler):
             sessions[session] = book
             tracks = [dict(startOffset=i * 120, duration=120, contentUrl=f"/api/items/{book}/file/{i}",
                            metadata=dict(filename=f"{i}.wav", size=len(TRACK), ext=".wav")) for i in range(2)]
+            if replaced and book == "ferry":
+                tracks = tracks[:1]
             if book in singles:
                 # Opaque URL, no server chapters. Read the actual QuickTime chapter track.
                 tracks = [dict(startOffset=0, duration=240, contentUrl=f"/api/items/{book}/file/0",
@@ -248,7 +309,9 @@ if __name__ == "__main__":
     parser.add_argument("--empty", action="store_true")
     parser.add_argument("--slow-downloads", action="store_true")
     parser.add_argument("--deny-downloads", action="store_true")
+    parser.add_argument("--handoff", action="store_true", help="Control delayed reads and failures for check-listening")
     parser.add_argument("--fail-sync", action="store_true")
+    parser.add_argument("--replace-edition", action="store_true", help="Allow the UI test to swap the ferry recording")
     parser.add_argument("--at", type=float, default=97)
     args = parser.parse_args()
     TRACK = recording(120, args.media)

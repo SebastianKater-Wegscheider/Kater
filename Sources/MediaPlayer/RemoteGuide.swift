@@ -6,7 +6,9 @@
     /// Keep the browser mounted for the return trip, outside the focus tree.
     @MainActor @Observable
     final class TVGuideRoute {
-        var selection: GuideSelection?
+        var selection: GuideSelection? {
+            didSet { (selection ?? oldValue)?.now = .now }
+        }
         var group = ""
     }
 
@@ -46,7 +48,14 @@
         let selection: GuideSelection
         let group: String
         @FocusState private var focused: String?
-        @State private var now = Date()
+        private var now: Date { selection.now }
+
+        private var nextChange: Date? {
+            guard let focused, let station = library.stations[focused],
+                  let change = station.current(at: now)?.end ?? station.next(at: now)?.start,
+                  change.timeIntervalSince(now) <= 30 else { return nil }
+            return change
+        }
         @State private var searching = false
         @FocusState private var searchFocus: Bool
         @FocusState private var findFocused: Bool
@@ -80,6 +89,7 @@
                     }.accessibilityIdentifier("guide.search").focused($findFocused)
                     Button("Earlier") { offset -= 1 }.disabled(offset == 0)
                     Button("Now") {
+                        selection.now = .now
                         offset = 0
                         query = ""
                     }.accessibilityIdentifier("guide.now")
@@ -176,11 +186,13 @@
                     matches = result
                 } catch {}
             }
-            .task {
-                while !Task.isCancelled {
-                    now = .now
-                    try? await Task.sleep(for: .seconds(30))
-                }
+            .task(id: nextChange) {
+                // The browser keeps ticking underneath. Wake at the focused
+                // programme's edge too, including a gap before the next listing.
+                guard let nextChange else { return }
+                let delay = nextChange.timeIntervalSinceNow
+                if delay > 0 { try? await Task.sleep(for: .seconds(min(delay, 30))) }
+                if !Task.isCancelled { selection.now = .now }
             }
         }
 

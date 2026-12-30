@@ -33,7 +33,7 @@ See [recognising Kater Test and adding the first source on iPhone](IPHONE-FIRST-
 
 See [chapters on the audiobook page](AUDIOBOOK-CHAPTERS.md) for browsing, playing and returning to a chapter.
 
-See [listening to a saved edition](AUDIOBOOK-EDITIONS.md) for a recording that changes under the same catalogue ID.
+See [listening to a saved edition](AUDIOBOOK-EDITIONS.md) for a recording that changes under the same catalogue ID and [progress across devices](AUDIOBOOK-EDITIONS.md#downloaded-listening-progress).
 
 See [audiobook series and the Apple TV shelf](AUDIOBOOK-SERIES.md) for grouping, episode search and continuing playback.
 

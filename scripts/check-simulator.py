@@ -219,11 +219,12 @@ def main():
     tv_navigation = ("testFirstConnectionChoices", "testFirstConnectionFocus", "testRemoteHomeSettings",
                      "testRemoteEnglishSettings", "testRemoteGermanLineup", "testRemoteGuideBoundary")
     preferences = ("testGermanPreferences", "testEnglishPreferences")
+    timed_search = ("testExpandedSearchAcrossGuideMinute", "testLiveSearchAcrossGuideMinute")
     mobile_only = ("testOfflineCredits", *preferences, "testGermanLiveControls", "testCatchUp", "testLivePlaybackInfo",
-                   "testConnectedTabs", "testXtreamGuide", *library_cases, *listening_cases)
+                   "testConnectedTabs", "testXtreamGuide", *library_cases, *listening_cases, *timed_search)
     synthetic = ("testOfflineCredits", "testLiveLineup", *preferences, "testConnectedTabs", "testXtreamGuide",
                  "testRejectedPlayback",
-                 "testRemotePlaybackReport", *listening_cases)
+                 "testRemotePlaybackReport", *listening_cases, *timed_search)
     profile_check = "testProfileValidation"
     mobile_only += (profile_check,)
     synthetic += (profile_check,)
@@ -258,6 +259,8 @@ def main():
         parser.error("Use a fresh phone or pad simulator for profile validation.")
     if args.only == "testXtreamGuide" and (args.clone_preview or args.playback):
         parser.error("The Xtream guide entry check needs a fresh simulator.")
+    if args.only in timed_search and (args.playback or args.clone_preview):
+        parser.error("Use a fresh phone or pad simulator for the timed search checks.")
     if args.only == "testOfflineCredits" and (args.playback or args.clone_preview):
         parser.error("Use a fresh phone or pad simulator for offline credits without playback.")
     if args.only == "testConnectedTabs" and (args.playback or args.clone_preview):
@@ -408,6 +411,9 @@ def main():
                         if platform == "iOS" else
                         ("PlayerUITests/testRemoteMore", "PlayerUITests/testRemoteTrackFocus"))
             selection = [f"-skip-testing:{tests}/{case}" for case in separate]
+            # Run the real-time minute checks explicitly on a fresh lineup.
+            if platform == "iOS":
+                selection.extend(f"-skip-testing:{tests}/PlayerUITests/{case}" for case in timed_search)
         fixture = direct_play_fixture(folder) if direct else nullcontext()
         if args.only == "testRejectedPlayback" and args.device != "tv":
             fixture = rejected_account()

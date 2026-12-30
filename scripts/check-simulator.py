@@ -219,7 +219,7 @@ def main():
     tv_navigation = ("testFirstConnectionChoices", "testFirstConnectionFocus", "testRemoteHomeSettings",
                      "testRemoteEnglishSettings", "testRemoteGermanLineup", "testRemoteGuideBoundary")
     preferences = ("testGermanPreferences", "testEnglishPreferences")
-    mobile_only = ("testOfflineCredits", *preferences, "testGermanLiveControls", "testCatchUp",
+    mobile_only = ("testOfflineCredits", *preferences, "testGermanLiveControls", "testCatchUp", "testLivePlaybackInfo",
                    "testConnectedTabs", "testXtreamGuide", *library_cases, *listening_cases)
     synthetic = ("testOfflineCredits", "testLiveLineup", *preferences, "testConnectedTabs", "testXtreamGuide",
                  "testRejectedPlayback",

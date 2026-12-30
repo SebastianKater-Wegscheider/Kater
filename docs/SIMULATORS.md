@@ -142,6 +142,8 @@ Use a new origin for each combined run because the UI tests let the episode play
 
 Run `python3 scripts/check-simulator.py tv --only testRemotePlaybackReport` without a server to open the idle report from Settings in German and English. Check that the title, privacy note, report and Done fit together. Down moves to Done. Try Back and Select separately and check the return focus. See the [report walkthrough](../design/TV-PLAYBACK-REPORT.md) for a failed start and a longer report.
 
+Use `--only testLivePlaybackInfo` on phone or pad with the local IPTV provider running. The check opens More and Playback Info while the clock is moving, repeats while paused and inspects a second station. Leave the menu open past the five-second fade in landscape on the phone and on both playing stations on the tablet. In compact height, scroll past Audio timing to check Player. Closing details must preserve the station and transport state.
+
 Run `python3 scripts/check-simulator.py phone --only testOfflineCredits` or the matching `pad` case on a fresh simulator without a provider. The test opens Privacy before sign-in, checks both link labels without opening them, reads the bundled MPL document and returns to the licence row. It does not need a fixture password.
 
 Use `--only testChannelSurfing` on phone, pad or tv with the local IPTV provider running. The test starts on Field One, steps through Alpine to City News without listings, reverses direction and checks that the guide returns to Alpine. On Apple TV it waits for focus to move to the picture before sending Down. See the [channel switching walkthrough](../design/CHANNEL-SURFING.md) for the delayed stream and failure cases.

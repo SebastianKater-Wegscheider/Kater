@@ -2,6 +2,8 @@
 
 > Apple template elements in these previews may only be used within UI mock-ups for eligible Apple platforms. Do not extract, reuse or redistribute individual elements. Keep this restriction with the previews and inform every recipient. See the [Apple Design Resources licence, section 2](https://developer.apple.com/support/downloads/terms/apple-design-resources/Apple-Design-Resources-License-20230621-English.pdf#page=2).
 
+See [Manage Music](MANAGE-MUSIC.md) for scoped playlist edits and simulated storage.
+
 See [Request Preview](REQUEST-PREVIEW.md) for a fictional consent, selection and status walkthrough.
 
 See [Explore music with an empty library](EXPLORE-MUSIC.md) for a separate catalogue, optional sign-in, album browsing and local saves.

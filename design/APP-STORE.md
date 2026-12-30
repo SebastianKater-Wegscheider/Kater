@@ -29,3 +29,16 @@ The [previous compact layout](store/before.png) kept both actions on one line. T
 - Chromium and WebKit kept the download in bounds at eleven widths from 320 to 1440 CSS pixels. Checked the primary and secondary links in both keyboard directions, using Option-Tab for links in WebKit. The screenshot tour still opens, changes slides and closes. The old FAQ bookmark reaches the download question. Both languages on Support point to Kater.
 - Chromium reached the live product by pressing Enter and by tapping with JavaScript off. Back returned to the site. On a reload the browser focused the document. The site does not override history or focus. Also checked enlarged text at 320 pixels, light and dark browser preferences, increased contrast and reduced motion.
 - GitHub rendered the English README download as a direct link. The website and README use the same product ID. No Apple UI kit assets, native controls, app strings, TV remote actions or CarPlay screens change. These are browser checks. Physical installation, VoiceOver and an uncoached viewer session were not tested.
+
+## Apple TV availability
+
+The [previous page](store/phone.png) names only iPhone and iPad. A visitor with an Apple TV should see whether they can download Kater before following the Store link. Keep the download first, put the system requirements in the FAQ and README, and keep the native Mac build instructions separate. The screenshot tour can show development builds without implying that their features have shipped.
+
+In the local `design/Apple TV availability.figcraft`, start at **1 · Compact** or **2 · Wide**. Follow the download to **6 · Store destination** and go back. Check **3 · Devices and FAQ** and **4 · README** for the same destination. In **5 · Offline**, retry or go back to Kater. The destination represents the product link only. FigCraft Present opened all five starts. The interactive export passed all 11 forward links and the return paths. There is no new interaction or native app change.
+
+| FigCraft copy study | Browser |
+| --- | --- |
+| ![Compact download and devices](store/tv-compact.png) | ![Updated introduction at 390 pixels](store/tv-phone.png) |
+| ![Wide download and devices](store/tv-wide.png) | ![Updated introduction at 1280 pixels](store/tv-desktop.png) |
+
+Compared with the earlier [compact](store/phone.png) and [wide](store/desktop.png) pages, the actions stay in the same order. Chromium and WebKit kept the copy in bounds at 11 widths from 320 to 1440 pixels. Checked forward and reverse keyboard navigation, the Apple TV screenshot and return, the FAQ bookmark, the English and German Support links and the primary link with scripts off. GitHub rendered the README link with the same product ID. No app strings, native screens or remote actions change. These browser checks do not verify device installation, VoiceOver or an uncoached walkthrough.

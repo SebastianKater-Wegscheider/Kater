@@ -186,8 +186,13 @@ final class TouchUITests: TouchTestCase {
         let pause = app.buttons["Pause"].firstMatch
         XCTAssertTrue(pause.waitForExistence(timeout: 45))
         capture("Player")
+        // Refreshing the presented menu on each tick made XCTest wait out
+        // a 60-second animation timeout even when the action eventually ran.
+        let clock = ContinuousClock()
+        let start = clock.now
         openMenu("touch.options")
         press("Lock Controls")
+        XCTAssertLessThan(clock.now - start, .seconds(45), "The live menu did not settle")
         press("Unlock Controls")
         openMenu("touch.options")
         press("Playback Info")
@@ -285,7 +290,9 @@ final class TouchProviderTests: TouchTestCase {
                               (app.secureTextFields["touch.password"], "listen")] {
             XCTAssertTrue(field.waitForExistence(timeout: 15))
             field.tap()
-            field.typeText(text)
+            // On the four-inch layout the keyboard can scroll the next
+            // field out from under a tap. Finish editing before moving on.
+            field.typeText(text + "\n")
         }
         press("Connect")
         let book = firstButton("Die letzte Fähre")
@@ -295,12 +302,15 @@ final class TouchProviderTests: TouchTestCase {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let prompt = app.buttons.matching(later).firstMatch
         let systemPrompt = springboard.buttons.matching(later).firstMatch
-        if prompt.waitForExistence(timeout: 4) {
-            prompt.tap()
-            XCTAssertTrue(prompt.waitForNonExistence(timeout: 10))
-        } else if systemPrompt.exists {
-            systemPrompt.tap()
-            XCTAssertTrue(systemPrompt.waitForNonExistence(timeout: 10))
+        let deferSave = prompt.waitForExistence(timeout: 4) ? prompt : systemPrompt
+        if deferSave.exists {
+            // The sheet can appear before it accepts the first tap.
+            XCTAssertTrue(deferSave.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            deferSave.tap()
+            if !deferSave.waitForNonExistence(timeout: 2), deferSave.isHittable {
+                deferSave.tap()
+            }
+            XCTAssertTrue(deferSave.waitForNonExistence(timeout: 10))
         }
         XCTAssertTrue(book.wait(for: \.isHittable, toEqual: true, timeout: 10))
         book.tap()

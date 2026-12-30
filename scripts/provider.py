@@ -58,12 +58,17 @@ class Provider(BaseHTTPRequestHandler):
             elif path == "/field.png":
                 logo = root.parents[1] / "Config/Kater.png"
                 self.send(logo.read_bytes(), "image/png")
-            elif path == "/channels.m3u":
-                lines = [f'#EXTM3U x-tvg-url="{base}/xmltv.php"']
+            elif path in ("/channels.m3u", "/catch-up.m3u"):
+                replay = path == "/catch-up.m3u"
+                guide = "catch-up.xml" if replay else "xmltv.php"
+                lines = [f'#EXTM3U x-tvg-url="{base}/{guide}"']
                 for i, name in enumerate(channels):
                     suffix = "m3u8" if i == 2 else "ts"
                     logo = ' tvg-logo="/field.png"' if i == 0 else ""
-                    lines.extend([f'#EXTINF:-1 tvg-id="ch{i}"{logo} group-title="Local",{name}',
+                    group = "Travel" if name == "Alpine" else "Local"
+                    archive = (' catchup="append" catchup-days="1" catchup-source="?start={utc}&length={duration}"'
+                               if replay and i == 0 else "")
+                    lines.extend([f'#EXTINF:-1 tvg-id="ch{i}"{logo}{archive} group-title="{group}",{name}',
                                   f'{base}/live/demo/demo/{i}.{suffix}'])
                 self.send("\n".join(lines), "audio/x-mpegurl")
             elif path == "/player_api.php":
@@ -77,13 +82,15 @@ class Provider(BaseHTTPRequestHandler):
                 elif query.get("action") == ["get_live_categories"]:
                     answer = [dict(category_id="1", category_name="Local")]
                 self.send(json.dumps(answer), "application/json")
-            elif path == "/xmltv.php":
+            elif path in ("/xmltv.php", "/catch-up.xml"):
                 now = datetime.datetime.now(datetime.timezone.utc).replace(minute=0, second=0, microsecond=0)
                 def at(hour):
                     return (now + datetime.timedelta(hours=hour)).strftime("%Y%m%d%H%M%S %z")
                 shows = [["Sunday football", "Final score", "Weekend review", "The Onside Show", "Late game", "Replay"],
                          ["At the summit", "Night skiing", "Powder days", "Mountain walks", "Ridge run", "Dawn patrol"]]
-                self.send("<tv>" + "".join(
+                earlier = (f'<programme channel="ch0" start="{at(-1)}" stop="{at(0)}">'
+                           '<title>First whistle</title></programme>' if path == "/catch-up.xml" else "")
+                self.send("<tv>" + earlier + "".join(
                     f'<programme channel="ch{i}" start="{at(n)}" stop="{at(n+1)}"><title>{title}</title>'
                     f'<category>Sport</category><sub-title>Part {n+1}</sub-title>'
                     '<desc>Highlights and interviews from the field.</desc></programme>'

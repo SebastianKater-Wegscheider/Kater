@@ -43,7 +43,9 @@ Under **Sources → Language**, choose the language for Kater and, separately, t
 
 If a playing live channel loses its connection, Kater closes the old stream and tries once to reconnect. Close the player to stop that attempt. If the provider is busy, refuses access or no longer has the channel, Kater waits for a new selection. Switching channels closes the previous stream first.
 
-On iPhone and iPad, start with any supported source. A Jellyfin connection alone also allows access to the [sample guide](#live-tv-and-the-programme-guide).
+Before connecting a source on iPhone or iPad, open **Profiles & Settings** to choose a profile or change playback and language preferences. Expand **Sources** there to see the available services. In a connected library, **Sources** still opens with the provider list.
+
+On iPhone and iPad, choose **Media Server**, **Live TV** or **Files & Folders**. A Jellyfin connection alone also allows access to the [sample guide](#live-tv-and-the-programme-guide).
 
 <p align="center">
   <a href="images/iphone-welcome.jpg"><img src="images/iphone-welcome.jpg" width="30%" alt="Choose Jellyfin, Emby, Plex, Live TV or Files &amp; Folders on the first launch"></a>
@@ -58,7 +60,7 @@ Matching provider IDs can combine entries from different libraries. On the title
 
 ## Audiobookshelf
 
-The source build includes experimental listening on iPhone, iPad, Mac and Apple TV. Connect Audiobookshelf separately on each device in the profile you use for listening. Choose **Audiobookshelf** on the welcome screen or under **Sources**. On a new iPhone, open **Media Server** first. On Apple TV, existing profiles can find **Sources** in **Settings**. Enter the complete server URL, username and password. Prefer HTTPS. A server behind a reverse proxy may need a base path. Check the number of books, then choose **Show Audiobooks**. Cancel to leave the library unchanged.
+The source build includes experimental listening on iPhone, iPad, Mac and Apple TV. Connect Audiobookshelf separately on each device in the profile you use for listening. Choose **Audiobookshelf** on the welcome screen or under **Sources**. On a new iPhone or iPad, open **Media Server** first. On Apple TV, existing profiles can find **Sources** in **Settings**. Enter the complete server URL, username and password. Prefer HTTPS. A server behind a reverse proxy may need a base path. Check the number of books, then choose **Show Audiobooks**. Cancel to leave the library unchanged.
 
 Choose **Continue Listening** on Home to resume the last unfinished book. The link next to it opens the collection. Move the row under **Home & Search → Row Order**. On Apple TV, listening history stays out of the system Top Shelf.
 
@@ -141,7 +143,7 @@ For **Use Emby Connect**, open [Emby PIN](https://emby.media/pin) on another dev
 
 ## Jellyfin Quick Connect
 
-On the new device, choose **Jellyfin** or **Connect Jellyfin**, enter the server URL including any base path, choose **Continue**, set **Remember on this device** and select **Use Quick Connect**. Leave the six-digit code on screen.
+On iPhone or iPad, choose **Media Server → Jellyfin**. On Mac or Apple TV, choose **Connect Jellyfin** or **Jellyfin**. Enter the server URL including any base path, choose **Continue**, set **Remember on this device** and select **Use Quick Connect**. Leave the six-digit code on screen.
 
 On a device already signed in to that server, open **Manage Sources → Jellyfin → Authorize Another Device**. Check the account, enter the displayed code and choose **Authorize Device**. Only approve a sign-in initiated on the intended device. Another option is [Quick Connect in another Jellyfin client](https://jellyfin.org/docs/general/server/quick-connect/).
 
@@ -169,7 +171,7 @@ Open **More (…) → Playback Settings** in the player, **Sources → Playback*
 
 The regular episode order crosses seasons and ends after the final regular episode. Playing specials separately stays within specials.
 
-On Apple TV, press **Select** on **Skip Recap** or **Skip Intro** to jump to the end of that section. **Next Episode** appears when the final credits start, even with autoplay off. A queued item takes priority. If a scene follows the credits, **Skip Credits** takes you to that scene. Without a credits marker, open the controls during the last 30 seconds to see the manual action.
+On Apple TV, press **Select** on **Skip Recap** or **Skip Intro** to jump to the end of that section. **Next Episode** appears when the final credits start, even with autoplay off. A queued item takes priority. With no successor, **Skip Credits** lets you finish the episode. If a scene follows the credits, **Skip Credits** takes you to that scene. Without a credits marker, open the controls during the last 30 seconds to see the manual action.
 
 Press **Back** to dismiss the prompt and keep watching. During final credits this also cancels autoplay for this transition. Open the controls to bring the action back. If the next episode fails to load, choose **Try Again** or **Back** to return to the previous position.
 
@@ -177,7 +179,7 @@ Press **Back** to dismiss the prompt and keep watching. During final credits thi
 
 Each has its own **Off**, **Manual** and **Automatic** setting. Manual is the default. An existing automatic intro preference carries over. Manual skip buttons stay available when the other controls fade. Automatic skipping runs once per marker and allows a rewind without another jump.
 
-Kater uses [Jellyfin media segments](https://jellyfin.org/docs/general/server/metadata/media-segments/) first. [Intro Skipper](https://github.com/intro-skipper/intro-skipper/wiki/Installation) analyzes your files on the server. [TheIntroDB](https://github.com/TheIntroDB/jellyfin-plugin) looks up community timings. Run Jellyfin’s media segment scan after analysis and try Manual first to check the timing against your edition. If intro markers are missing, a chapter named **Intro** or **Opening Credits** can supply the start time and the following chapter supplies the end. Without a reliable end time, playback continues normally.
+Kater uses [Jellyfin media segments](https://jellyfin.org/docs/general/server/metadata/media-segments/) first. [Intro Skipper](https://github.com/intro-skipper/intro-skipper/wiki/Installation) analyzes your files on the server. [TheIntroDB](https://github.com/TheIntroDB/jellyfin-plugin) looks up community timings. Run Jellyfin’s media segment scan after analysis and try Manual first to check the timing against your edition. If intro markers are missing, a chapter named **Intro**, **Opening Credits** or **Vorspann** can supply the start time and the following chapter supplies the end. A final chapter named **Abspann** or **Outro** can also identify the credits. On Apple TV, Kater checks the connected Jellyfin server for missing [Intro Skipper timestamps](https://github.com/intro-skipper/intro-skipper/blob/10.11/IntroSkipper/Controllers/SkipIntroController.cs) before optional community lookups. Without a reliable end time, playback continues normally.
 
 | Skip Credits | Countdown with autoplay enabled |
 | --- | --- |

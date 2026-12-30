@@ -9,11 +9,16 @@ public enum PlaybackEngine: String, Sendable {
 /// File formats consumed by MPV, never by Jellyfin's HLS copy profile.
 /// The same lists drive both PlaybackInfo and local source selection.
 enum MPVFormats {
-    static let containers: Set<String> = ["mkv", "webm", "mp4", "m4v", "mov"]
-    static let video: Set<String> = ["h264", "hevc", "av1", "vp8", "vp9", "mpeg2video", "mpeg4", "vc1", "prores"]
+    static let containers: Set<String> = [
+        "mkv", "webm", "mp4", "m4v", "mov", "avi",
+        "ts", "mpegts", "mts", "m2ts", "mpg", "mpeg", "vob",
+    ]
+    static let video: Set<String> = [
+        "h264", "hevc", "av1", "vp8", "vp9", "mpeg1video", "mpeg2video", "mpeg4", "vc1", "prores", "mjpeg",
+    ]
     static let audio: Set<String> = [
         "aac", "ac3", "eac3", "alac", "flac", "dts", "dca", "truehd", "mp2", "mp3", "opus", "vorbis",
-        "pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le",
+        "pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le", "pcm_bluray", "pcm_dvd",
     ]
 
     static func profile() -> String {

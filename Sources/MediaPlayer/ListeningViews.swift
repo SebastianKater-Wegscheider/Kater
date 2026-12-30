@@ -35,7 +35,7 @@ struct BookCover: View {
 
     private struct Request: Equatable {
         let connection: UUID?
-        let recording: String
+        let recording: Audiobook.Recording
         let hasCover: Bool
     }
 
@@ -55,7 +55,7 @@ struct BookCover: View {
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .accessibilityHidden(true)
-        .task(id: Request(connection: audio.connection?.connection, recording: book.id, hasCover: book.hasCover)) {
+        .task(id: Request(connection: audio.connection?.connection, recording: book.recording, hasCover: book.hasCover)) {
             artwork = nil
             guard book.hasCover else { return }
             let image: BookImage?
@@ -128,12 +128,38 @@ private struct ListenButton: View {
     }
 }
 
+#if !os(tvOS)
+    struct SavedBookDetail: View {
+        let audio: Listening
+        let id: UUID
+        @Environment(\.dismiss) private var dismiss
+
+        var body: some View {
+            let copy = audio.downloads.values.first { $0.id == id }
+            Group {
+                if let copy, audio.enabled, audio.catalogueIssue != .rejected,
+                   audio.books.contains(where: { $0.id == copy.book.id }) {
+                    BookDetail(audio: audio, book: audio.savedBook(copy), saved: true)
+                } else {
+                    ContentUnavailableView("Title unavailable", systemImage: "headphones")
+                }
+            }
+            .onChange(of: copy?.id) { _, value in
+                if value == nil { dismiss() }
+            }
+        }
+    }
+#endif
+
 struct BookDetail: View {
     let audio: Listening
     let book: Audiobook
+    var saved = false
 
     var body: some View {
-        let recording = audio.books.first { $0.id == book.id } ?? book
+        let recording = saved ? book : audio.books.first { $0.id == book.id } ?? book
+        let separate = saved && !audio.listed(recording)
+        let playable = !separate || audio.copy(for: recording)?.finished == true
         ScrollView {
             VStack(spacing: 22) {
                 #if os(tvOS)
@@ -144,17 +170,19 @@ struct BookDetail: View {
                 if let narrator = recording.narrator, !narrator.isEmpty {
                     Text("Narrated by \(narrator)").frame(maxWidth: .infinity, alignment: .leading)
                 }
-                ListenButton(audio: audio, book: recording)
+                if playable { ListenButton(audio: audio, book: recording) }
                 #if !os(tvOS)
                     BookDownloadControls(audio: audio, book: recording)
-                        .id(recording.id).id(audio.connection?.connection)
+                        .id(recording.recording).id(audio.connection?.connection)
                 #endif
-                BookChapters(audio: audio, book: recording)
-                    .id(recording.id).id(audio.connection?.connection)
+                if playable {
+                    BookChapters(audio: audio, book: recording)
+                        .id(recording.recording).id(audio.connection?.connection)
+                }
             }.padding(24)
         }
         #if !os(tvOS)
-            .navigationTitle("Audiobook").listeningTitleStyle()
+            .navigationTitle(separate ? "Saved Edition" : "Audiobook").listeningTitleStyle()
         #endif
     }
 }
@@ -169,12 +197,12 @@ private struct BookChapters: View {
     @State private var retry = 0
 
     private var playingChapters: [ListeningSession.Chapter] {
-        guard audio.current?.id == book.id else { return [] }
+        guard audio.current?.recording.matches(book.recording) == true else { return [] }
         return audio.session?.chapters ?? []
     }
 
     private var position: Double? {
-        if audio.current?.id == book.id, audio.session != nil, audio.conflict == nil {
+        if audio.current?.recording.matches(book.recording) == true, audio.session != nil, audio.conflict == nil {
             return audio.position
         }
         guard let progress = book.progress, !progress.finished else { return nil }
@@ -527,39 +555,58 @@ struct HomeListening: View {
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        Group {
             if let book = audio.resumeBook {
                 #if os(tvOS)
-                    Text("Continue Listening").font(.title3.bold()).accessibilityAddTraits(.isHeader)
-                        .padding(.bottom, 16)
+                    TVShelf(title: "Continue Listening") {
+                        HStack(spacing: TVLayout.gap) {
+                            resume(book)
+                            collectionLink("All Audiobooks").fixedSize(horizontal: true, vertical: false)
+                        }
+                    }
                 #else
-                    HomeSectionHeading(title: "Continue Listening") {
-                        collectionLink("All Audiobooks")
+                    VStack(alignment: .leading, spacing: 8) {
+                        HomeSectionHeading(title: "Continue Listening") {
+                            collectionLink("All Audiobooks")
+                        }
+                        resume(book)
                     }
-                #endif
-                Button {
-                    audio.start(book)
-                } label: {
-                    HStack(spacing: 14) {
-                        if !type.isAccessibilitySize { BookCover(audio: audio, book: book, size: 70) }
-                        BookInfo(book: book)
-                        Image(systemName: "play.circle.fill").font(.title).foregroundStyle(.tint)
-                            .accessibilityHidden(true)
-                    }
-                    .frame(minHeight: 44).contentShape(Rectangle())
-                }
-                .listeningRowStyle()
-                .disabled(playback.choice != nil)
-                .accessibilityHint("Continue Listening")
-                .accessibilityIdentifier("home.continueListening")
-                #if os(tvOS)
-                    collectionLink("All Audiobooks").padding(.top, 16)
                 #endif
             } else {
                 collectionLink("Audiobooks").font(.headline)
             }
         }
         .task(id: audio.connection?.connection) { await audio.refresh() }
+    }
+
+    private func resume(_ book: Audiobook) -> some View {
+        Button {
+            audio.start(book)
+        } label: {
+            #if os(tvOS)
+                HStack(spacing: 32) {
+                    BookCover(audio: audio, book: book, size: 184)
+                    BookInfo(book: book, prominent: true)
+                        .lineLimit(2)
+                    Image(systemName: "play.circle.fill").font(.title).accessibilityHidden(true)
+                }
+                .padding(.vertical, 12)
+                .frame(maxWidth: 1110, alignment: .leading)
+                .contentShape(Rectangle())
+            #else
+                HStack(spacing: 14) {
+                    if !type.isAccessibilitySize { BookCover(audio: audio, book: book, size: 70) }
+                    BookInfo(book: book)
+                    Image(systemName: "play.circle.fill").font(.title).foregroundStyle(.tint)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 44).contentShape(Rectangle())
+            #endif
+        }
+        .listeningRowStyle()
+        .disabled(playback.choice != nil)
+        .accessibilityHint("Continue Listening")
+        .accessibilityIdentifier("home.continueListening")
     }
 
     private func collectionLink(_ title: LocalizedStringKey) -> some View {
@@ -1077,7 +1124,18 @@ private struct ListeningPlayer: View {
             let active = audio.transfers[book.id] != nil
             let received = audio.downloadedBytes[book.id] ?? 0
             VStack(alignment: .leading, spacing: 8) {
-                if let copy {
+                if let copy, !copy.matches(book) {
+                    NavigationLink {
+                        SavedBookDetail(audio: audio, id: copy.id)
+                    } label: {
+                        Text("View Saved Edition").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered).controlSize(.large)
+                    .accessibilityIdentifier("book.savedEdition")
+                    Text("To download this edition, first remove the saved one.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if let copy {
                     savedRow(copy, active: active, received: received)
                 } else if active {
                     ProgressView("Preparing download…")
@@ -1107,7 +1165,7 @@ private struct ListeningPlayer: View {
                 } else {
                     ProgressView("Checking download size…")
                 }
-                if let error = audio.downloadIssues[book.id] {
+                if let error = audio.downloadIssues[book.id], copy?.matches(book) != false {
                     Label(LocalizedStringKey(error), systemImage: "exclamationmark.triangle")
                         .font(.footnote).fixedSize(horizontal: false, vertical: true)
                 }
@@ -1122,13 +1180,17 @@ private struct ListeningPlayer: View {
             .onChange(of: copy?.id) { old, new in
                 if old != nil && new == nil { plan = nil; retry += 1 }
             }
-            .confirmationDialog("Remove this download from the device?", isPresented: $removing, titleVisibility: .visible) {
+            .confirmationDialog("Remove this download from the device?", isPresented: $removing, titleVisibility: .visible, presenting: copy) { copy in
                 Button("Remove Download", role: .destructive) {
-                    Task { await audio.removeDownload(book.id) }
+                    Task { await audio.removeDownload(copy) }
                 }
                 Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("The audiobook stays on the server. Your listening position is kept.")
+            } message: { copy in
+                if audio.listed(copy.savedBook) {
+                    Text("The audiobook stays on the server. Your listening position is kept.")
+                } else {
+                    Text("You may not be able to download this edition again. Your listening position is kept.")
+                }
             }
         }
 
@@ -1161,7 +1223,7 @@ private struct ListeningPlayer: View {
                         .accessibilityValue(Text(verbatim: book.title))
                         .accessibilityIdentifier("download.listen")
                         .disabled(playback.choice != nil)
-                    } else if accessible && !copy.finished {
+                    } else if accessible && !copy.finished && (active || audio.listed(book)) {
                         Button {
                             if active { audio.pauseDownload(book.id) } else { audio.download(copy) }
                         } label: {
@@ -1177,7 +1239,7 @@ private struct ListeningPlayer: View {
                         Button(role: .destructive) { removing = true } label: {
                             Label(copy.finished ? "Delete Download" : "Cancel Download", systemImage: "trash")
                         }
-                        .disabled(audio.current?.id == book.id)
+                        .disabled(audio.current?.recording.matches(book.recording) == true)
                     } label: {
                         Label("Download Options", systemImage: "ellipsis")
                             .labelStyle(.iconOnly).font(.headline)
@@ -1204,12 +1266,16 @@ private struct ListeningPlayer: View {
                     Group {
                         if !accessible {
                             Text("Unavailable on this device")
+                        } else if showBook != nil && copy.finished && !audio.listed(book) {
+                            Text("Saved Edition")
                         } else if copy.finished, showBook != nil {
                             Text(verbatim: [book.author ?? "", size(copy.bytes)].filter { !$0.isEmpty }.joined(separator: " · "))
                         } else if copy.finished {
                             Label {
                                 Text(verbatim: locale.label("Available Offline") + " · " + size(copy.bytes))
                             } icon: { Image(systemName: "checkmark.circle.fill") }
+                        } else if !active && !audio.listed(book) {
+                            Text("This download is incomplete.")
                         } else {
                             Text(active ? (received >= copy.bytes ? "Verifying…" : "Downloading") : "Paused")
                             ProgressView(value: Double(received), total: Double(copy.bytes))

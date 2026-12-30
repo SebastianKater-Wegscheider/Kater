@@ -541,27 +541,26 @@ struct LiveSeekButtons: View {
     @Environment(Playback.self) private var playback
     #endif
     var body: some View {
-        if let range = playback.liveWindow, playback.choice?.isLive == true {
-            if playback.programmeStart != nil {
-                Button {
-                    playback.restartProgramme()
-                } label: {
-                    Label("From the beginning", systemImage: "backward.end")
-                }
+        let actions = playback.liveSeekActions
+        if actions.restart {
+            Button {
+                playback.restartProgramme()
+            } label: {
+                Label("From the beginning", systemImage: "backward.end")
             }
-            if playback.position - range.lowerBound >= 10 {
-                Button {
-                    playback.seekLive(back: 10)
-                } label: {
-                    Label("Back 10 seconds", systemImage: "gobackward.10")
-                }
+        }
+        if actions.back {
+            Button {
+                playback.seekLive(back: 10)
+            } label: {
+                Label("Back 10 seconds", systemImage: "gobackward.10")
             }
-            if range.upperBound - playback.position > 5 || playback.paused {
-                Button {
-                    playback.seekLive(back: nil)
-                } label: {
-                    Label("Back to Live", systemImage: "dot.radiowaves.left.and.right")
-                }
+        }
+        if actions.live {
+            Button {
+                playback.seekLive(back: nil)
+            } label: {
+                Label("Back to Live", systemImage: "dot.radiowaves.left.and.right")
             }
         }
     }

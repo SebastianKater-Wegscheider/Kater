@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 import Foundation
 
-/// Shared read contract for a configured OpenSubsonic root. No default
-/// transport or sign-in. Only unsigned requests leave this layer.
-struct OpenSubsonic: MusicLibraryProvider {
+/// The transport signs reads immediately before dispatch. A copy shares
+/// cancellation with the original instance and any active stream leases.
+public struct OpenSubsonic: MusicLibraryProvider {
     struct Reply: Sendable {
         let status: Int
         let data: Data
@@ -16,15 +16,39 @@ struct OpenSubsonic: MusicLibraryProvider {
 
     typealias Read = @Sendable (URLRequest) async throws -> Reply
 
-    let scope: LibraryScope
+    public let scope: LibraryScope
+    let transport: MusicTransport?
     private let root: URL
     private let read: Read
+
+    public init(scope: LibraryScope, service: MusicService, address: String, credential: MusicCredential) throws {
+        let root = try Self.address(address, service: service)
+        try self.init(scope: scope, root: root, transport: MusicTransport(scope: scope, root: root, credential: credential))
+    }
+
+    init(scope: LibraryScope, root: URL, transport: MusicTransport) {
+        self.transport = transport
+        self.scope = scope
+        self.root = root
+        self.read = { try await transport.metadata($0) }
+    }
+
+    public static func supportsAPIKey(address: String, service: MusicService) async throws -> Bool {
+        let root = try Self.address(address, service: service)
+        let scope = LibraryScope(connectionID: UUID())
+        let client = OpenSubsonic(scope: scope, root: root, transport: try MusicTransport(scope: scope, root: root, credential: nil))
+        defer { client.cancel() }
+        return try await client.extensions().contains { $0.name == "apiKeyAuthentication" && $0.versions.contains(1) }
+    }
+
+    public func cancel() { transport?.cancel() }
 
     init(scope: LibraryScope, root: URL, read: @escaping Read) throws {
         guard (try? HTTP.address(root.absoluteString)) != nil, root.query == nil,
               !root.pathComponents.contains("..") else { throw MusicLibraryError.invalidRequest }
         self.scope = scope
         self.root = root
+        self.transport = nil
         self.read = read
     }
 
@@ -39,8 +63,16 @@ struct OpenSubsonic: MusicLibraryProvider {
         return input
     }
 
+    // A provider can supply a long-lived signed image URL instead of an
+    // opaque cover ID. Never persist one as an ID or echo it to another call.
+    private func validID(_ value: String) -> Bool {
+        let decoded = value.removingPercentEncoding ?? value
+        return !decoded.isEmpty && !decoded.contains("://") && !decoded.hasPrefix("//")
+            && !decoded.contains("?") && !decoded.contains(where: \.isNewline)
+    }
+
     private func checked(_ id: MusicID, _ kind: MusicID.Kind) throws -> String {
-        guard id.scope == scope, id.kind == kind, !id.value.isEmpty else { throw MusicLibraryError.invalidRequest }
+        guard id.scope == scope, id.kind == kind, validID(id.value) else { throw MusicLibraryError.invalidRequest }
         return id.value
     }
 
@@ -60,12 +92,20 @@ struct OpenSubsonic: MusicLibraryProvider {
             reply = try await read(input)
         } catch {
             try Task.checkCancellation()
+            if let error = error as? MusicLibraryError { throw error }
             if error is CancellationError || (error as? URLError)?.code == .cancelled { throw CancellationError() }
             if (error as? URLError)?.code == .timedOut { throw MusicLibraryError.timeout }
             throw MusicLibraryError.offline
         }
         try Task.checkCancellation()
-        switch reply.status {
+        try transport?.check()
+        let response = try Self.decode(reply, method: method)
+        try transport?.check()
+        return response
+    }
+
+    static func checkStatus(_ status: Int, method: String) throws {
+        switch status {
         case 200: break
         case 401: throw MusicLibraryError.reauthenticate
         case 403: throw MusicLibraryError.forbidden
@@ -75,22 +115,34 @@ struct OpenSubsonic: MusicLibraryProvider {
         case 500...599: throw MusicLibraryError.server
         default: throw MusicLibraryError.invalidResponse
         }
+    }
+
+    private static func decode(_ reply: Reply, method: String) throws -> Response {
+        try checkStatus(reply.status, method: method)
         guard reply.data.count <= HTTP.pageLimit,
               let response = try? JSONDecoder().decode(Envelope.self, from: reply.data).response
         else { throw MusicLibraryError.invalidResponse }
         try Task.checkCancellation()
         if response.status == "ok", response.error == nil { return response }
         guard response.status == "failed", let code = response.error?.code else { throw MusicLibraryError.invalidResponse }
+        throw failure(code)
+    }
+
+    static func checkEnvelope(_ data: Data) throws {
+        _ = try decode(Reply(status: 200, data: data), method: "")
+    }
+
+    static func failure(_ code: Int) -> MusicLibraryError {
         switch code {
-        case 20, 30, 41...43: throw MusicLibraryError.incompatible
-        case 40, 44: throw MusicLibraryError.reauthenticate
-        case 50: throw MusicLibraryError.forbidden
-        case 70: throw MusicLibraryError.missing
-        default: throw MusicLibraryError.server
+        case 20, 30, 41...43: .incompatible
+        case 40, 44: .reauthenticate
+        case 50: .forbidden
+        case 70: .missing
+        default: .server
         }
     }
 
-    func ping() async throws {
+    public func ping() async throws {
         _ = try await call("ping")
     }
 
@@ -102,33 +154,33 @@ struct OpenSubsonic: MusicLibraryProvider {
         }
     }
 
-    func artists() async throws -> [MusicArtist] {
+    public func artists() async throws -> [MusicArtist] {
         guard let groups = try await call("getArtists").artists else { throw MusicLibraryError.invalidResponse }
         return try (groups.index ?? []).flatMap { try ($0.artist ?? []).map(artist) }
     }
 
-    func albums(by artist: MusicID) async throws -> [MusicAlbum] {
+    public func albums(by artist: MusicID) async throws -> [MusicAlbum] {
         let value = try checked(artist, .artist)
         guard let detail = try await call("getArtist", ["id": value]).artist, detail.id == value
         else { throw MusicLibraryError.invalidResponse }
         return try (detail.album ?? []).map(album)
     }
 
-    func albums(offset: Int, limit: Int) async throws -> [MusicAlbum] {
+    public func albums(offset: Int, limit: Int) async throws -> [MusicAlbum] {
         guard offset >= 0, (1...500).contains(limit) else { throw MusicLibraryError.invalidRequest }
         let parameters = ["type": "alphabeticalByName", "offset": String(offset), "size": String(limit)]
         guard let list = try await call("getAlbumList2", parameters).albumList2 else { throw MusicLibraryError.invalidResponse }
         return try (list.album ?? []).map(album)
     }
 
-    func tracks(in album: MusicID) async throws -> [MusicTrack] {
+    public func tracks(in album: MusicID) async throws -> [MusicTrack] {
         let value = try checked(album, .album)
         guard let detail = try await call("getAlbum", ["id": value]).album, detail.id == value
         else { throw MusicLibraryError.invalidResponse }
         return try (detail.song ?? []).map(track)
     }
 
-    func search(_ query: String, offset: Int, limit: Int) async throws -> MusicResults {
+    public func search(_ query: String, offset: Int, limit: Int) async throws -> MusicResults {
         guard offset >= 0, (1...500).contains(limit) else { throw MusicLibraryError.invalidRequest }
         var parameters = ["query": query]
         for kind in ["artist", "album", "song"] {
@@ -140,14 +192,14 @@ struct OpenSubsonic: MusicLibraryProvider {
                                 tracks: (result.song ?? []).map(track))
     }
 
-    func playlists() async throws -> [MusicPlaylist] {
+    public func playlists() async throws -> [MusicPlaylist] {
         guard let list = try await call("getPlaylists").playlists else { throw MusicLibraryError.invalidResponse }
         return try (list.playlist ?? []).map {
             try MusicPlaylist(id: id($0.id, .playlist), name: $0.name, reportedCount: $0.songCount)
         }
     }
 
-    func entries(in playlist: MusicID) async throws -> [MusicOccurrence] {
+    public func entries(in playlist: MusicID) async throws -> [MusicOccurrence] {
         let value = try checked(playlist, .playlist)
         guard let detail = try await call("getPlaylist", ["id": value]).playlist, detail.id == value
         else { throw MusicLibraryError.invalidResponse }
@@ -157,12 +209,12 @@ struct OpenSubsonic: MusicLibraryProvider {
     }
 
     private func id(_ value: String, _ kind: MusicID.Kind) throws -> MusicID {
-        guard !value.isEmpty else { throw MusicLibraryError.invalidResponse }
+        guard validID(value) else { throw MusicLibraryError.invalidResponse }
         return MusicID(scope: scope, kind: kind, value: value)
     }
 
     private func cover(_ value: String?) -> MusicID? {
-        guard let value, !value.isEmpty else { return nil }
+        guard let value, validID(value) else { return nil }
         return MusicID(scope: scope, kind: .artwork, value: value)
     }
 
@@ -179,7 +231,8 @@ struct OpenSubsonic: MusicLibraryProvider {
         try MusicTrack(id: id(item.id, .track), title: item.title, artist: item.artist,
                        album: item.albumId.map { try id($0, .album) }, artwork: cover(item.coverArt),
                        disc: item.discNumber, number: item.track, seconds: item.duration.flatMap { $0 > 0 ? $0 : nil },
-                       musicBrainzID: item.musicBrainzId.flatMap(UUID.init(uuidString:)))
+                       musicBrainzID: item.musicBrainzId.flatMap(UUID.init(uuidString:)),
+                       suffix: item.suffix, size: item.size)
     }
 
     private struct Envelope: Decodable {
@@ -229,6 +282,8 @@ struct OpenSubsonic: MusicLibraryProvider {
         let id, title: String
         let artist, albumId, coverArt, musicBrainzId: String?
         let discNumber, track, duration: Int?
+        let suffix: String?
+        let size: Int64?
     }
 
     private struct Playlist: Decodable {

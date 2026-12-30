@@ -81,11 +81,13 @@ public struct MusicPlaylist: Identifiable, Codable, Sendable {
     public let id: MusicID
     public let name: String
     public let reportedCount: Int?
+    public let artwork: MusicID?
 
-    public init(id: MusicID, name: String, reportedCount: Int? = nil) {
+    public init(id: MusicID, name: String, reportedCount: Int? = nil, artwork: MusicID? = nil) {
         self.id = id
         self.name = name
         self.reportedCount = reportedCount
+        self.artwork = artwork
     }
 }
 

@@ -18,6 +18,8 @@ See [episode controls on Apple TV](TV-EPISODE-ACTIONS.md) for the original contr
 
 See [choosing Kater Test on each device](KATER-TEST.md) for the development install.
 
+See [reading selected playback preferences](READABLE-SETTINGS.md) for menu values and sheet headings at larger text sizes on iPhone and iPad.
+
 See [reading a playback report on Apple TV](TV-PLAYBACK-REPORT.md) for the error and Settings paths, longer diagnostics and remote dismissal.
 
 See [Mac commands and the playback report](MAC-REPORT-LANGUAGE.md) for the language used by the app when it differs from the system.

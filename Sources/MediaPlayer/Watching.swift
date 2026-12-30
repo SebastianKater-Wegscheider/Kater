@@ -50,6 +50,65 @@ struct EpisodeOptions: View {
     }
 }
 
+/// A menu picker can truncate its own selected value even when there is
+/// vertical space. Build the visible value and the menu from the same choices.
+private struct PlaybackPicker<Value: Hashable>: View {
+    #if os(iOS)
+        @Environment(\.colorSchemeContrast) private var contrast
+        private var detailColor: Color {
+            .primary.opacity(contrast == .increased ? 0.88 : 0.72)
+        }
+    #endif
+    let title: LocalizedStringKey
+    @Binding var selection: Value
+    let choices: [(Value, Text)]
+
+    init(_ title: LocalizedStringKey, selection: Binding<Value>, choices: [(Value, Text)]) {
+        self.title = title
+        _selection = selection
+        self.choices = choices
+    }
+
+    private var picker: some View {
+        Picker(title, selection: $selection) {
+            ForEach(choices, id: \.0) { value, label in label.tag(value) }
+        }
+    }
+
+    var body: some View {
+        #if os(iOS)
+            if let value = choices.first(where: { $0.0 == selection })?.1 {
+                Menu {
+                    picker.pickerStyle(.inline)
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) {
+                            Text(title).foregroundStyle(Color.primary)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.footnote.weight(.semibold))
+                                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                                .foregroundStyle(detailColor)
+                                .accessibilityHidden(true)
+                        }
+                        value.foregroundStyle(detailColor)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+                    .contentShape(Rectangle())
+                }
+                .tint(.primary)
+                .accessibilityLabel(Text(title))
+                .accessibilityValue(value)
+            } else {
+                picker
+            }
+        #else
+            picker
+        #endif
+    }
+}
+
 private struct AutoplaySettings: View {
     @AppStorage("playback.countdown") private var seconds = 10
     @AppStorage("playback.limit") private var limit = 0
@@ -57,20 +116,17 @@ private struct AutoplaySettings: View {
 
     var body: some View {
         Section {
-            Picker("Countdown", selection: $seconds) {
-                ForEach([5, 10, 15, 30], id: \.self) { Text("\($0) seconds").tag($0) }
-            }
-            Picker("Stop After", selection: $limit) {
-                Text("No Limit").tag(0)
-                Text("Current Item").tag(1)
-                ForEach(2...10, id: \.self) { Text("\($0) items").tag($0) }
-            }
-            Picker("Still Watching?", selection: $checkIn) {
-                Text("Off").tag(0)
-                ForEach([2, 3, 4, 5], id: \.self) { Text("After \($0) items").tag($0) }
-            }
+            PlaybackPicker("Countdown", selection: $seconds,
+                           choices: [5, 10, 15, 30].map { ($0, Text("\($0) seconds")) })
+            PlaybackPicker("Stop After", selection: $limit,
+                           choices: [(0, Text("No Limit")), (1, Text("Current Item"))]
+                               + (2...10).map { ($0, Text("\($0) items")) })
+            PlaybackPicker("Still Watching?", selection: $checkIn,
+                           choices: [(0, Text("Off"))] + (2...5).map { ($0, Text("After \($0) items")) })
         } header: {
-            Text("Autoplay")
+            #if !os(iOS)
+                Text("Autoplay")
+            #endif
         } footer: {
             Text("The limit includes the current movie or episode. After unattended playback, confirmation is required to continue.")
         }
@@ -164,9 +220,9 @@ struct PlaybackSettings: View {
     @AppStorage(ViewingPreferences.replayCaptions) private var replayCaptions = false
     @AppStorage(ViewingPreferences.liveHistory) private var liveHistory = false
 
-    private var languages: some View {
-        ForEach(ViewingPreferences.languages, id: \.self) { code in
-            Text(verbatim: locale.localizedString(forLanguageCode: code) ?? code).tag(code)
+    private var languages: [(String, Text)] {
+        ViewingPreferences.languages.map { code in
+            (code, Text(verbatim: locale.localizedString(forLanguageCode: code) ?? code))
         }
     }
 
@@ -234,16 +290,10 @@ struct PlaybackSettings: View {
 
     @ViewBuilder private var trackPreferences: some View {
         Section {
-            Picker("Audio", selection: $audio) {
-                Text("Original").tag("original")
-                languages
-            }
-            Picker("Subtitles", selection: $subtitles) {
-                Text("Jellyfin default").tag("server")
-                Text("Forced only").tag("forced")
-                Text("Off").tag("off")
-                languages
-            }
+            PlaybackPicker("Audio", selection: $audio, choices: [("original", Text("Original"))] + languages)
+            PlaybackPicker("Subtitles", selection: $subtitles, choices: [
+                ("server", Text("Jellyfin default")), ("forced", Text("Forced only")), ("off", Text("Off")),
+            ] + languages)
         } header: {
             Text("New titles")
         } footer: {
@@ -264,24 +314,19 @@ struct PlaybackSettings: View {
     @ViewBuilder private var streaming: some View {
         Section {
             #if !KATER_AV_ONLY
-                Picker("Player", selection: $avOnly) {
-                    Text("Automatic").tag(false)
-                    Text("AVPlayer only").tag(true)
-                }
+                PlaybackPicker("Player", selection: $avOnly, choices: [
+                    (false, Text("Automatic")), (true, Text("AVPlayer only")),
+                ])
             #endif
-            Picker("Server Transcoding", selection: $transcoding) {
-                Text("Direct Play only").tag(TranscodingPolicy.directOnly)
-                Text("Off").tag(TranscodingPolicy.never)
-                Text("Audio Only").tag(TranscodingPolicy.audioOnly)
-                Text("When Needed").tag(TranscodingPolicy.whenNeeded)
-            }
+            PlaybackPicker("Server Transcoding", selection: $transcoding, choices: [
+                (.directOnly, Text("Direct Play only")), (.never, Text("Off")),
+                (.audioOnly, Text("Audio Only")), (.whenNeeded, Text("When Needed")),
+            ])
             if transcoding == .whenNeeded {
-                Picker("Streaming Quality", selection: $bitrate) {
-                    Text("Automatic").tag(0)
-                    Text("20 Mbps").tag(20_000_000)
-                    Text("8 Mbps").tag(8_000_000)
-                    Text("3 Mbps").tag(3_000_000)
-                }
+                PlaybackPicker("Streaming Quality", selection: $bitrate, choices: [
+                    (0, Text("Automatic")), (20_000_000, Text("20 Mbps")),
+                    (8_000_000, Text("8 Mbps")), (3_000_000, Text("3 Mbps")),
+                ])
             }
         } header: {
             Text("Jellyfin on this device")

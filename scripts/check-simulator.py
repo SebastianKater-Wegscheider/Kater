@@ -215,7 +215,7 @@ def main():
     library_cases = ("testAccessibleBrowsing", "testSearchPrioritisesLibrary", "testLibrary", "testOpening",
                      "testNextEpisode", "testWatchlist", "testBrowsePlayer", "testSchedule", "testSampleGuide",
                      "testDiscovery", "testGlassPlayer", "testHeroNavigation")
-    listening_cases = ("testListening", "testEnglishListening")
+    listening_cases = ("testListening", "testEnglishListening", "testBookDownload", "testBookEdition")
     tv_navigation = ("testFirstConnectionChoices", "testFirstConnectionFocus", "testRemoteHomeSettings",
                      "testRemoteEnglishSettings", "testRemoteGermanLineup", "testRemoteGuideBoundary")
     preferences = ("testGermanPreferences", "testEnglishPreferences")

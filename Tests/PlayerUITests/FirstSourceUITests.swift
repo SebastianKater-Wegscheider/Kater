@@ -93,8 +93,8 @@ final class FirstSourceUITests: XCTestCase {
 
         tap(settings)
         let language = german ? "Sprache" : "Language"
-        let sources = german ? "Quellen" : "Sources"
-        XCTAssertTrue(app.navigationBars[sources].firstMatch.waitForExistence(timeout: 10))
+        let settingsTitle = german ? "Einstellungen" : "Settings"
+        XCTAssertTrue(app.navigationBars[settingsTitle].firstMatch.waitForExistence(timeout: 10))
         reveal(app.buttons[language].firstMatch)
         let bar = app.navigationBars[language].firstMatch
         XCTAssertTrue(bar.waitForExistence(timeout: 10))
@@ -127,6 +127,15 @@ final class FirstSourceUITests: XCTestCase {
         ] {
             reveal(media)
             tap(app.buttons[name].firstMatch)
+            if name == "Plex" {
+                // Large text can push the pairing button below the loaded form rows.
+                XCTAssertTrue(app.navigationBars["Plex"].firstMatch.waitForExistence(timeout: 10))
+                for _ in 0..<4 {
+                    if field.firstMatch.exists && field.firstMatch.isHittable { break }
+                    app.swipeUp()
+                }
+                XCTAssertTrue(field.firstMatch.isHittable)
+            }
             XCTAssertTrue(field.firstMatch.waitForExistence(timeout: 10), name)
             capture(name)
             returnToSetup(name == "Audiobookshelf" ? app.buttons["listening.close"].firstMatch : back)

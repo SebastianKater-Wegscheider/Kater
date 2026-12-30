@@ -65,9 +65,10 @@ class Provider(BaseHTTPRequestHandler):
                 for i, name in enumerate(channels):
                     suffix = "m3u8" if i == 2 else "ts"
                     logo = ' tvg-logo="/field.png"' if i == 0 else ""
+                    group = "Travel" if name == "Alpine" else "Local"
                     archive = (' catchup="append" catchup-days="1" catchup-source="?start={utc}&length={duration}"'
                                if replay and i == 0 else "")
-                    lines.extend([f'#EXTINF:-1 tvg-id="ch{i}"{logo}{archive} group-title="Local",{name}',
+                    lines.extend([f'#EXTINF:-1 tvg-id="ch{i}"{logo}{archive} group-title="{group}",{name}',
                                   f'{base}/live/demo/demo/{i}.{suffix}'])
                 self.send("\n".join(lines), "audio/x-mpegurl")
             elif path == "/player_api.php":

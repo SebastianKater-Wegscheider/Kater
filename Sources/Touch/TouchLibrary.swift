@@ -111,7 +111,11 @@ struct TouchDownloads: View {
                     TouchCopy(copy: copy)
                 }
             }
-            ForEach(audio.books.filter { audio.downloads[$0.id] != nil }) { TouchBookLink(book: $0) }
+            ForEach(audio.books) { book in
+                if let copy = audio.downloads[book.id] {
+                    TouchBookLink(book: audio.savedBook(copy), downloadID: copy.id)
+                }
+            }
         }
         .navigationTitle("Downloads")
         .background(TouchBackTitle())

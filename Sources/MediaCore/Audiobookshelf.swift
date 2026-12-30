@@ -226,7 +226,8 @@ public actor Audiobookshelf: AudiobookProvider {
                   let title = media.metadata.title, !title.isEmpty else { return nil }
             return Audiobook(id: item.id, title: title, author: media.metadata.authorName,
                              narrator: media.metadata.narratorName, duration: duration, hasCover: media.coverPath != nil,
-                             series: media.metadata.membership(in: library, group: groups[item.id]))
+                             series: media.metadata.membership(in: library, group: groups[item.id]),
+                             fileCount: media.numAudioFiles)
         }
         return (books, page.total, page.results.count)
     }
@@ -439,6 +440,58 @@ extension Audiobookshelf {
         guard Self.valid(book.id) else { throw PlaybackIssue.invalidData }
         let data = try await api("items/\(book.id)", query: ["expanded": "1"])
         return try BookDownload.plan(data, book: book)
+    }
+
+    /// The compact list cannot distinguish equally long re-recordings. Check
+    /// only potential local matches, without opening a session or downloading audio.
+    public func identifyDownloads(in books: [Audiobook], saved: [String: BookDownload],
+                                  checkpoints: [String: ListeningCheckpoint]) async throws -> [Audiobook] {
+        try await Self.identifyDownloads(in: books, saved: saved, checkpoints: checkpoints) { book in
+            try await self.downloadInfo(book)
+        }
+    }
+
+    static func identifyDownloads(in books: [Audiobook], saved: [String: BookDownload],
+                                  checkpoints: [String: ListeningCheckpoint],
+                                  inspect: @escaping @Sendable (Audiobook) async throws -> BookDownload) async throws -> [Audiobook] {
+        // Removing the files keeps the listener's place. A later catalogue
+        // must still distinguish the old progress from a same-length edition.
+        let retained = Set(checkpoints.values.compactMap { point -> String? in
+            guard let recording = point.recording, case .verified = recording.files else { return nil }
+            return recording.id
+        })
+        guard !saved.isEmpty || !retained.isEmpty else { return books }
+        // Keep the catalogue in server order. A long offline library should
+        // neither wait for every round trip in sequence nor flood the server.
+        return try await withThrowingTaskGroup(of: (Int, Audiobook).self) { group in
+            var result = books
+            var active = 0
+            for (index, book) in books.enumerated() where saved[book.id]?.matches(book) == true || retained.contains(book.id) {
+                if active == 4, let (finished, checked) = try await group.next() {
+                    result[finished] = checked
+                    active -= 1
+                }
+                try Task.checkCancellation()
+                active += 1
+                group.addTask {
+                    do {
+                        try Task.checkCancellation()
+                        return (index, try await inspect(book).savedBook)
+                    } catch PlaybackIssue.rejected {
+                        throw PlaybackIssue.rejected
+                    } catch {
+                        try Task.checkCancellation()
+                        // Keep the saved edition separate until verification succeeds.
+                        var unchecked = book
+                        unchecked.files = .unavailable
+                        return (index, unchecked)
+                    }
+                }
+            }
+            for try await (index, checked) in group { result[index] = checked }
+            try Task.checkCancellation()
+            return result
+        }
     }
 
     private func localRoot() async throws -> URL {

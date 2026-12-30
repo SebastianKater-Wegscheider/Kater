@@ -143,6 +143,16 @@ python3 scripts/check-simulator.py tv --only testRemoteSavedConnection
 
 The iPhone check uses English and the iPad check uses German. On Apple TV, use the remote to reach the saved playlist in Settings, open Edit Connection and focus Save Changes. Done returns focus to the playlist. Open Add Connection and check that Connect is disabled and Done returns to the same source.
 
+## Audiobooks on Apple TV
+
+Start a fresh silent recording fixture with `python3 scripts/audiobookshelf-fixture.py --series` and leave it running in a separate terminal. Run the following check on a new disposable Apple TV simulator.
+
+```sh
+python3 scripts/check-simulator.py tv --only testRemoteListening
+```
+
+The test connects to the local fixture and resumes a recording at 1:37. It checks that Back leaves the recording running while browsing and that time advances across seven seconds on the tvOS Home screen. Reopening the player should preserve progress. Play/Pause should hold the clock and the compact controls should resume and stop playback. Stop the fixture after the run. The silent recording cannot verify audible output or hardware interruptions.
+
 ## Discovery, playback and scale
 
 Start the local Jellyfin and IPTV fixtures described above. Seed the episode via the origin playback check before the track and episode UI tests. Each simulator run creates and removes its own device.
@@ -152,11 +162,33 @@ python3 scripts/check-simulator.py phone --only testDiscovery
 python3 scripts/check-simulator.py phone --only testGlassPlayer
 python3 scripts/check-simulator.py phone --only testGermanLiveControls
 python3 scripts/check-simulator.py tv --only testRemoteGuide
+python3 scripts/check-simulator.py tv --only testRemoteReveal
+python3 scripts/check-simulator.py tv --only testRemoteSleepTimer
+python3 scripts/check-simulator.py tv --only testRemoteTrackReturn
+python3 scripts/check-simulator.py tv --only testRemoteSubtitleShortcut
+python3 scripts/check-simulator.py tv --only testRemoteEpisodeRecovery
+python3 scripts/check-simulator.py tv --only testRemoteSeason
 python3 scripts/check-simulator.py tv --only testRemoteEpisodes
 python3 scripts/check-simulator.py tv --only testRemoteMore
 ```
 
 Run the [More menu check](../design/TV-MORE-MENU.md) separately with a hybrid build. It uses both North Lake and Field One, pauses playback, opens the menu and checks the name and focus on return in German and English.
+
+Run the four transport checks individually with `--only`. They need one resumable episode in the local Jellyfin fixture and update its saved progress. The default TV run skips them.
+
+The reveal check launches Kater twice on the same disposable Apple TV simulator, first in German and then in English, with the opposite system language each time. After the controls fade, Select should focus Pause while the elapsed time continues to advance. A second Select should pause playback. The check returns to Home before relaunching.
+
+The Sleep Timer check uses the same episode and language pair. It opens More and checks that the button itself has the localised title. Opening the timer and pressing Back twice should return focus to the timer and then to More. The test reads the accessibility hierarchy. Spoken VoiceOver output needs separate review.
+
+The track return check uses a resumable 25-minute episode with two AAC tracks and one subtitle. It pauses with Select and opens Audio & Subtitles. Check Back, changing audio, switching between the subtitle and Off in both directions, and Back again. Down should focus Play without moving the clock. Select should resume the episode. The test reopens the menu to check the selections in both languages.
+
+The subtitle shortcut check uses the same episode. Change subtitles in More, press Back and move Down to Play. Reopen More to verify the choice and restore the original setting. Back and Down should focus Play again without moving the clock. Select should resume.
+
+Run the recovery and season checks individually with `--only`. Before each run, make S1 E1 the single resumable episode in the generated Jellyfin library. The default TV suite leaves these checks out because they depend on that watch history.
+
+The recovery check uses a simulator-only flag to make the initial attempt to switch to S1 E2 fail. Back should restore S1 E1 and its focus in the episode list. On the second attempt, Try Again should open the actual S1 E2 fixture and focus that episode when the list reopens.
+
+For the season check, also mark S1 E2 and S2 E1 watched in the generated series. Inspect Season 2, press Back to stay on Season 1, reopen the choices and select Season 2. Returning to Season 1 should put focus back on the playing episode. Only that episode should report selection. The button should name the selected season in the app language.
 
 On Mac, `scripts/check-scale.sh` generates 10,000 channels and a day of hourly listings. It measures parsing, indexing and lookup without fetching streams. `python3 scripts/check-guide.py` drives the actual offscreen Mac guide, checks wraparound, filters and encrypted favourites, and simulates a failed schedule refresh. `scripts/check-tracks.sh` measures decoded tones in two audio streams against the local Jellyfin fixture.
 

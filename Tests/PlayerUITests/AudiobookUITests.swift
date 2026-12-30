@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
-#if os(iOS) && targetEnvironment(simulator)
+#if (os(iOS) || os(tvOS)) && targetEnvironment(simulator)
 import XCTest
 
-/// Use a fresh iPhone or iPad simulator. Only the listening and download checks need a server.
+/// Use a fresh, disposable simulator and scripts/audiobookshelf-fixture.py.
 @MainActor
 final class AudiobookUITests: XCTestCase {
     private func capture(_ name: String) {
@@ -12,6 +12,118 @@ final class AudiobookUITests: XCTestCase {
         add(shot)
     }
 
+    #if os(tvOS)
+    private func connectBooks(_ app: XCUIApplication) {
+        let remote = XCUIRemote.shared
+        let source = app.buttons["listening.source"].firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 30))
+        for _ in 0..<4 where !source.hasFocus { remote.press(.down) }
+        XCTAssertTrue(source.hasFocus)
+        remote.press(.select)
+        let fields = [(app.textFields["listening.address"].firstMatch, "http://127.0.0.1:18796"),
+                      (app.textFields["listening.username"].firstMatch, "Alex"),
+                      (app.secureTextFields["listening.password"].firstMatch, "listen")]
+        for (field, value) in fields {
+            XCTAssertTrue(field.waitForExistence(timeout: 10))
+            if !field.hasFocus { remote.press(.down) }
+            XCTAssertTrue(field.wait(for: \.hasFocus, toEqual: true, timeout: 6))
+            remote.press(.select)
+            field.typeText(value)
+            remote.press(.menu)
+            XCTAssertTrue(field.wait(for: \.hasFocus, toEqual: true, timeout: 6))
+        }
+        let connect = app.buttons["listening.connect"].firstMatch
+        if !connect.hasFocus { remote.press(.down) }
+        XCTAssertTrue(connect.wait(for: \.hasFocus, toEqual: true, timeout: 6))
+        remote.press(.select)
+        let allow = app.buttons["Connect over HTTP"].firstMatch
+        XCTAssertTrue(allow.waitForExistence(timeout: 10))
+        if !allow.hasFocus { remote.press(.up) }
+        XCTAssertTrue(allow.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["Show Audiobooks"].firstMatch.wait(for: \.hasFocus, toEqual: true, timeout: 20))
+        remote.press(.select)
+    }
+
+    /// The series fixture starts a four-minute recording at 1:37.
+    func testRemoteListening() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(de)", "-language.interface", "en", "--muted"]
+        app.launch()
+        connectBooks(app)
+        let remote = XCUIRemote.shared
+        let resume = app.buttons["home.continueListening"].firstMatch
+        // With only an audiobook source, setup can finish on the Library tab.
+        if !resume.waitForExistence(timeout: 3) {
+            XCTAssertTrue(app.buttons["listening.play"].firstMatch.waitForExistence(timeout: 20))
+            remote.press(.up)
+            remote.press(.select)
+        }
+        XCTAssertTrue(resume.waitForExistence(timeout: 20))
+        capture("Continue Listening")
+        if !resume.hasFocus { remote.press(.right) }
+        XCTAssertTrue(resume.wait(for: \.hasFocus, toEqual: true, timeout: 6))
+        remote.press(.select)
+        let toggle = app.buttons["listening.toggle"].firstMatch
+        XCTAssertTrue(toggle.wait(for: \.label, toEqual: "Pause", timeout: 20))
+        capture("Playing")
+        remote.press(.menu)
+        let expand = app.buttons["listening.expand"].firstMatch
+        let mini = app.buttons["listening.miniToggle"].firstMatch
+        XCTAssertTrue(mini.wait(for: \.label, toEqual: "Pause", timeout: 6))
+        XCTAssertTrue(app.buttons["home.audiobooks"].firstMatch.exists)
+        XCTAssertFalse(toggle.exists)
+        func elapsed() throws -> Int {
+            let label = expand.label
+            XCTAssertTrue(label.contains("Hafenfunk – Folge 210 – Wurzeln"), label)
+            let match = try XCTUnwrap(label.firstMatch(of: /(\d+):(\d\d) \/ 4:00/), label)
+            return try XCTUnwrap(Int(match.1)) * 60 + XCTUnwrap(Int(match.2))
+        }
+        let initial = try elapsed()
+        XCTAssertGreaterThanOrEqual(initial, 97)
+        capture("Browsing while listening")
+        Thread.sleep(forTimeInterval: 2)
+        let advanced = try elapsed()
+        XCTAssertGreaterThan(advanced, initial)
+        remote.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 8))
+        Thread.sleep(forTimeInterval: 7)
+        app.activate()
+        XCTAssertTrue(mini.wait(for: \.label, toEqual: "Pause", timeout: 8))
+        let returned = try elapsed()
+        XCTAssertGreaterThanOrEqual(returned - advanced, 6)
+        capture("Back from tvOS Home")
+        for _ in 0..<3 where !expand.hasFocus { remote.press(.down) }
+        XCTAssertTrue(expand.wait(for: \.hasFocus, toEqual: true, timeout: 6))
+        remote.press(.select)
+        XCTAssertTrue(toggle.wait(for: \.label, toEqual: "Pause", timeout: 6))
+        capture("Reopened")
+        remote.press(.menu)
+        XCTAssertTrue(expand.waitForExistence(timeout: 6))
+        XCTAssertGreaterThanOrEqual(try elapsed(), returned)
+        remote.press(.playPause)
+        XCTAssertTrue(mini.wait(for: \.label, toEqual: "Play", timeout: 6))
+        let paused = try elapsed()
+        capture("Paused")
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertEqual(try elapsed(), paused)
+        for _ in 0..<3 where !expand.hasFocus { remote.press(.down) }
+        remote.press(.right)
+        XCTAssertTrue(mini.wait(for: \.hasFocus, toEqual: true, timeout: 6))
+        remote.press(.select)
+        XCTAssertTrue(mini.wait(for: \.label, toEqual: "Pause", timeout: 6))
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertGreaterThan(try elapsed(), paused)
+        remote.press(.right)
+        let stop = app.buttons["listening.stop"].firstMatch
+        XCTAssertTrue(stop.wait(for: \.hasFocus, toEqual: true, timeout: 6))
+        remote.press(.select)
+        XCTAssertTrue(expand.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(resume.waitForExistence(timeout: 8))
+        capture("Stopped")
+    }
+    #else
     private func tap(_ element: XCUIElement) {
         XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: 35), element.description)
         element.tap()
@@ -341,5 +453,6 @@ final class AudiobookUITests: XCTestCase {
         XCTAssertTrue(provider.waitForExistence(timeout: 10))
         XCTAssertFalse(provider.label.contains(active) || provider.label.contains(german ? "Ausgeblendet" : "Hidden"))
     }
+    #endif
 }
 #endif

@@ -22,6 +22,10 @@ See [finding More in the Apple TV player](TV-MORE-MENU.md) for the name and focu
 
 See [opening Playback Info](PLAYBACK-INFO.md) for the live player menu and the return to a playing or paused station.
 
+See [Apple TV playback controls](TV-TRANSPORT.md) for the remote walkthrough and comparison, including the [Sleep Timer accessibility review](TV-TRANSPORT.md#sleep-timer-in-more).
+
+See [resuming after choosing tracks on Apple TV](TV-TRACK-RETURN.md) for returning to Play with Down and Select in the proposed transport.
+
 See [steady episode controls on iPhone and iPad](MOBILE-EPISODE-BUTTONS.md) for the skip button transitions and [iPhone volume alignment](MOBILE-EPISODE-BUTTONS.md#iphone-volume-alignment) for the speaker and slider comparison.
 
 See [Intro and credits on Apple TV](TV-MARKERS.md) for the remote walkthrough and comparison.
@@ -67,6 +71,8 @@ See [opening mobile Settings](MOBILE-SETTINGS-ENTRY.md) for the path to preferen
 
 See [listening on iPad, Mac and Apple TV](LISTENING-PLATFORMS.md) for connecting Audiobookshelf, continuing from Home and returning from playback.
 
+See [Background listening on Apple TV](TV-AUDIO.md) for the walkthrough and simulator comparison.
+
 See [optional audiobooks](AUDIOBOOKS.md) for the selected iPhone design, the [comparison with the running app](AUDIOBOOKS.md#iphone-simulator-comparison), the [live Audiobookshelf test on iPhone 16](AUDIOBOOKS.md#iphone-16-and-a-live-audiobookshelf-server) and [listening with a locked iPhone](AUDIOBOOKS.md#listening-with-a-locked-iphone). The note also covers the proposed Jellyfin handoff. The review remains open.
 
 See [collections and empty results](COLLECTIONS-AND-EMPTY-STATES.md) for Mac sidebar selection and the placement of messages below filters.
@@ -95,11 +101,15 @@ See [reading settings on Apple TV](TV-SETTINGS-EXPLANATIONS.md) for the playback
 
 See [connecting a large Xtream lineup](XTREAM-LOADING.md) for channel counts, elapsed time and cancellation.
 
+See [Settings on Apple TV](TV-SETTINGS.md) for the walkthrough and simulator comparison.
+
 See [Live TV when the guide cannot refresh](GUIDE-NOTICE.md) for saved listings, retry and empty favourites.
 
 See [signing back into the playback account](PLAYBACK-ACCOUNT.md) for the rejected title, file access and return path.
 
 See [returning to Live TV on Apple TV](GUIDE-RETURN.md) for the programme boundary, focus, elapsed bar and the next listing.
+
+See [Apple TV launch focus](TV-START.md) for the remote walkthrough and comparison.
 
 See [opening Kater](STARTUP.md) for the launch animation and handoff to the library.
 
@@ -109,9 +119,13 @@ See [keeping a search in view](SEARCH-CONTINUITY.md) for expanded results and Li
 
 See [switching tabs on iPhone and iPad](IOS-ENTRY.md) for the shared layout of Home, Library and Live TV.
 
+See [Apple TV episode sidebar](TV-EPISODE-SIDEBAR.md) for the remote walkthrough and comparison.
+
 See [the Apple TV review](TV-43.md) for the Home Screen, focus and viewing distance.
 
 See [guide focus after switching groups](TV-GUIDE-GROUPS.md) for the Apple TV remote, missing listings and Back.
+
+See [Movie and series previews on Apple TV](TV-PREVIEWS.md) for the walkthrough and simulator comparison.
 
 See [large live offsets](LIVE-STEPS.md) for the build 42 controls and [live TV audio timing](LIVE-TIMING.md) for the original design and diagnostics.
 

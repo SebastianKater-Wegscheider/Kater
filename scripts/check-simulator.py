@@ -219,6 +219,8 @@ def main():
                      "testNextEpisode", "testWatchlist", "testBrowsePlayer", "testSchedule", "testSampleGuide",
                      "testDiscovery", "testGlassPlayer", "testHeroNavigation")
     listening_cases = ("testListening", "testEnglishListening", "testBookDownload", "testBookEdition")
+    video_cases = ("testRemoteSeason", "testRemoteEpisodeRecovery",
+                   "testRemoteReveal", "testRemoteSleepTimer", "testRemoteTrackReturn", "testRemoteSubtitleShortcut")
     tv_navigation = ("testFirstConnectionChoices", "testFirstConnectionFocus", "testRemoteHomeSettings",
                      "testRemoteEnglishSettings", "testRemoteGermanLineup", "testRemoteGuideBoundary")
     preferences = ("testGermanPreferences", "testEnglishPreferences")
@@ -228,7 +230,7 @@ def main():
     mobile_only = ("testOfflineCredits", *preferences, "testGermanLiveControls", "testCatchUp", "testLivePlaybackInfo",
                    "testConnectedTabs", "testXtreamGuide", "testSavedConnection", "testXtreamRecovery", *library_cases, *listening_cases, *timed_search, *setup_cases)
     synthetic = ("testOfflineCredits", "testLiveLineup", *preferences, "testConnectedTabs", "testXtreamGuide",
-                 "testRejectedPlayback", "testSavedConnection", "testRemoteSavedConnection",
+                 "testRejectedPlayback", "testSavedConnection", "testRemoteSavedConnection", "testRemoteListening",
                  "testRemotePlaybackReport", *listening_cases, *timed_search, *setup_cases)
     empty_case = "testEmptyLibrary"
     mobile_only += (empty_case,)
@@ -238,9 +240,9 @@ def main():
     synthetic += (profile_check,)
     portrait_cases = ("testPortraitChannels", "testPortraitGroups")
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", *portrait_cases,
-                                           "testRemoteGuideGroups", "testRemoteSavedConnection",
-                                           "testRemoteGuide", "testRemoteLibrary", "testRemoteMore", "testRemoteEpisodes",
-                                           "testRemoteTrackFocus", "testRemoteDirectPlay", "testRemoteGermanDirectPlay",
+                                           "testRemoteGuideGroups", "testRemoteSavedConnection", "testRemoteListening",
+                                           "testRemoteGuide", "testRemoteLibrary", "testRemoteGermanLibrary", "testRemoteMore", "testRemoteEpisodes",
+                                           "testRemoteTrackFocus", *video_cases, "testRemoteDirectPlay", "testRemoteGermanDirectPlay",
                                            *tv_navigation, "testRemotePlaybackReport", "testRejectedPlayback",
                                            "testWelcome", "testQuickConnect", "testEpisode", *mobile_only])
     parser.add_argument("--playback", choices=["origin", "resume"], help="Drive the real player from inside the simulator.")
@@ -275,6 +277,8 @@ def main():
         parser.error("Use a fresh iPhone or iPad simulator for connected tabs without playback.")
     if args.only == "testRejectedPlayback" and (args.playback or args.clone_preview):
         parser.error("Use a fresh simulator for the fictional playback account.")
+    if args.only == "testRemoteListening" and (args.device != "tv" or args.playback or args.clone_preview):
+        parser.error("Use a fresh Apple TV with scripts/audiobookshelf-fixture.py --series.")
     if args.only in listening_cases and (args.device == "tv" or args.playback):
         parser.error("Use a fresh iPhone or iPad with scripts/audiobookshelf-fixture.py for the listening tests.")
     if args.only in preferences and args.playback:
@@ -292,8 +296,8 @@ def main():
         args.only = "testAccessibleBrowsing"
     if (args.accessibility or args.only in mobile_only) and args.device == "tv":
         parser.error("This browsing case requires a phone or pad.")
-    if args.only in ("testRemoteGuide", "testRemoteLibrary", "testRemoteMore", "testRemoteEpisodes",
-                     "testRemoteTrackFocus", "testRemoteSavedConnection") and args.device != "tv":
+    if args.only in ("testRemoteGuide", "testRemoteLibrary", "testRemoteGermanLibrary", "testRemoteMore", "testRemoteEpisodes",
+                     "testRemoteTrackFocus", *video_cases, "testRemoteSavedConnection") and args.device != "tv":
         parser.error("Remote checks require tvOS.")
     if args.continuity and (args.device == "tv" or not args.playback):
         parser.error("--continuity needs --playback on phone or pad.")
@@ -325,7 +329,7 @@ def main():
         password = root / ".local/jf/test-password"
     print("Test results", folder, flush=True)
     if (args.playback or args.only in (
-            None, "testEpisode", "testRemoteLibrary", "testRemoteMore", "testRemoteTrackFocus", *library_cases)) and not password.is_file():
+            None, "testEpisode", "testRemoteLibrary", "testRemoteGermanLibrary", "testRemoteMore", "testRemoteTrackFocus", *video_cases, *library_cases)) and not password.is_file():
         raise SystemExit("Set up the isolated Jellyfin fixture before testing an episode.")
     runtime, model = destination(args.device, platform, args.accessibility)
     print("Testing", model["name"], runtime["name"], flush=True)
@@ -419,7 +423,7 @@ def main():
             selection = [f"-only-testing:{tests}/FirstSourceUITests/{args.only}"]
         elif args.only == profile_check:
             selection = [f"-only-testing:{tests}/ProfileLanguageUITests/{args.only}"]
-        elif args.only in listening_cases:
+        elif args.only in listening_cases or args.only == "testRemoteListening":
             selection = [f"-only-testing:{tests}/AudiobookUITests/{args.only}"]
         elif args.only == "testConnectedTabs":
             selection = [f"-only-testing:{tests}/ConnectedTabUITests/{args.only}"]
@@ -430,7 +434,8 @@ def main():
                          "FirstSourceUITests", "EmptyLibraryUITests",
                          "PlayerUITests/testXtreamGuide", "PlayerUITests/testXtreamRecovery")
                         if platform == "iOS" else
-                        ("PlayerUITests/testRemoteMore", "PlayerUITests/testRemoteTrackFocus"))
+                        ("AudiobookUITests", "PlayerUITests/testRemoteMore", "PlayerUITests/testRemoteTrackFocus",
+                         *(f"PlayerUITests/{case}" for case in video_cases)))
             selection = [f"-skip-testing:{tests}/{case}" for case in separate]
             # Run the real-time minute checks explicitly on a fresh lineup.
             if platform == "iOS":

@@ -297,12 +297,15 @@ final class TouchProviderTests: TouchTestCase {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let prompt = app.buttons.matching(later).firstMatch
         let systemPrompt = springboard.buttons.matching(later).firstMatch
-        if prompt.waitForExistence(timeout: 4) {
-            prompt.tap()
-            XCTAssertTrue(prompt.waitForNonExistence(timeout: 10))
-        } else if systemPrompt.exists {
-            systemPrompt.tap()
-            XCTAssertTrue(systemPrompt.waitForNonExistence(timeout: 10))
+        let deferSave = prompt.waitForExistence(timeout: 4) ? prompt : systemPrompt
+        if deferSave.exists {
+            // The sheet can appear before it accepts the first tap.
+            XCTAssertTrue(deferSave.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            deferSave.tap()
+            if !deferSave.waitForNonExistence(timeout: 2), deferSave.isHittable {
+                deferSave.tap()
+            }
+            XCTAssertTrue(deferSave.waitForNonExistence(timeout: 10))
         }
         XCTAssertTrue(book.wait(for: \.isHittable, toEqual: true, timeout: 10))
         book.tap()

@@ -58,6 +58,11 @@ final class MobileCompatibilityTests: XCTestCase {
         field.typeText("http://127.0.0.1:19891/sample.m3u")
         let connect = app.buttons["Connect"].firstMatch
         if !connect.isHittable { app.swipeUp() }
+        XCTAssertTrue(connect.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        if UIDevice.current.userInterfaceIdiom == .pad && app.keyboards.firstMatch.exists {
+            field.typeText("\n")
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 8))
+        }
         tap(connect)
         tap(app.buttons["Live TV"].firstMatch)
         let channel = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Harbour")).firstMatch

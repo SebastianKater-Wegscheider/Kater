@@ -30,6 +30,13 @@ Run `python3 scripts/check-simulator.py phone --only testProfileValidation` on a
 
 ## Check setup and Quick Connect
 
+Run each Xtream guide check on a fresh simulator. No provider is needed. The English iPhone case enters a password before adding a guide address. The German iPad case enters the guide first. Back returns to the connection form. Neither case submits the form.
+
+```sh
+python3 scripts/check-simulator.py phone --only testXtreamGuide
+python3 scripts/check-simulator.py pad --only testXtreamGuide --skip-build
+```
+
 Run `scripts/test.sh --filter ConfigurationTests` to exercise the first import with local snapshots. The tests supply a shared private matching key for the two snapshots. It lets Kater compare IPTV sources and guides without storing their URLs in the snapshot. Providing this key across devices and transporting credentials are part of the future iCloud work.
 
 With the isolated Jellyfin fixture below running and Quick Connect enabled, run each check separately.

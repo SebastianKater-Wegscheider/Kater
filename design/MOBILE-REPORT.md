@@ -65,4 +65,6 @@ For [R54 and R59](native/mobile-report-narrow-top.png) the test build constraine
 
 The English repeat also passed both routes. In the first Sources capture only the top of Copy Report was visible. XCTest already accepted a tap and flagged its contrast. The corresponding fully visible action in the player measured 15.49 to 1. Opening the report, cancelling it, reopening it and copying took 69.0 seconds across both German routes and 67.7 seconds in English.
 
+With one extra scroll before the audit, the [entire English action](native/mobile-report-narrow-english.png) was visible. The 70.9-second repeat passed both routes. The warning on Copy Report disappeared. The audit still flagged Done, the diagnostic card and some advice. The visible advice and Copy Report label both sampled at 15.49 to 1.
+
 Spoken VoiceOver, hardware keyboard operation, an adjustable iPad window, an iOS 15 runtime and an uncoached walkthrough remain unobserved. All media and sessions were simulated. No live credentials were used.

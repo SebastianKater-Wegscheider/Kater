@@ -6,6 +6,8 @@ See [profile validation](PROFILE-VALIDATION.md) for missing names, incorrect PIN
 
 See [finding Kater in the App Store](APP-STORE.md) for the website and README download links.
 
+See [filtering channels below the picture on iPhone](PORTRAIT-GROUPS.md) for the group menu and full-screen controls.
+
 See [four-inch iPod touch](IPOD-TOUCH.md) for compact playback, onboarding and the open native checks.
 
 See [entering an existing Xtream password](XTREAM-SIGN-IN.md) for iPhone and iPad sign-in and the optional guide address.
@@ -15,6 +17,8 @@ See [taking media on a trip](DOWNLOADS.md) for downloaded playback and source av
 See the [optional iCloud sync proposal](ICLOUD-SYNC.md) for a new device, an existing profile and recovery after an interruption.
 
 See [finding More in the Apple TV player](TV-MORE-MENU.md) for the name and focus path of the playback menu.
+
+See [opening Playback Info](PLAYBACK-INFO.md) for the live player menu and the return to a playing or paused station.
 
 See [steady episode controls on iPhone and iPad](MOBILE-EPISODE-BUTTONS.md) for the skip button transitions and [iPhone volume alignment](MOBILE-EPISODE-BUTTONS.md#iphone-volume-alignment) for the speaker and slider comparison.
 
@@ -30,6 +34,8 @@ See [cancelling while a film opens on Apple TV](TV-OPENING.md) for early Back, C
 See [choosing Kater Test on each device](KATER-TEST.md) for the development install.
 
 See [reading selected playback preferences](READABLE-SETTINGS.md) for menu values and sheet headings at larger text sizes on iPhone and iPad.
+
+See [copying a playback report on iPhone and iPad](MOBILE-REPORT.md) for contrast, confirmation and both return paths.
 
 See [reading a playback report on Apple TV](TV-PLAYBACK-REPORT.md) for the error and Settings paths, longer diagnostics and remote dismissal.
 
@@ -82,6 +88,8 @@ See [library matches before Live TV](SEARCH-ORDER.md) for the order of mixed sea
 See [switching tabs on iPhone and iPad](IOS-ENTRY.md) for the shared layout of Home, Library and Live TV.
 
 See [the Apple TV review](TV-43.md) for the Home Screen, focus and viewing distance.
+
+See [guide focus after switching groups](TV-GUIDE-GROUPS.md) for the Apple TV remote, missing listings and Back.
 
 See [large live offsets](LIVE-STEPS.md) for the build 42 controls and [live TV audio timing](LIVE-TIMING.md) for the original design and diagnostics.
 

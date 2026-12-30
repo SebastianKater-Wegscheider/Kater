@@ -815,8 +815,13 @@ final class PlayerUITests: XCTestCase {
             XCTAssertTrue(home.waitForExistence(timeout: 8))
             func move(to element: XCUIElement, steps: Int = 6) {
                 XCTAssertTrue(element.waitForExistence(timeout: 10))
-                for _ in 0..<steps where !element.hasFocus { remote.press(.down) }
-                XCTAssertTrue(element.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                // A form can already expose its cells while the sheet is still
+                // moving. Let the remote finish each focus change before the next.
+                for _ in 0..<steps where !element.hasFocus {
+                    remote.press(.down)
+                    if element.wait(for: \.hasFocus, toEqual: true, timeout: 0.6) { return }
+                }
+                XCTAssertTrue(element.wait(for: \.hasFocus, toEqual: true, timeout: 5), element.description)
             }
             let source = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "M3U")).firstMatch
             // tvOS focuses the Form cell containing each SwiftUI button.

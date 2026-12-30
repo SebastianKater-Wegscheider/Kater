@@ -12,17 +12,32 @@ See [taking media on a trip](DOWNLOADS.md) for downloaded playback and source av
 
 See the [optional iCloud sync proposal](ICLOUD-SYNC.md) for a new device, an existing profile and recovery after an interruption.
 
+See [finding More in the Apple TV player](TV-MORE-MENU.md) for the name and focus path of the playback menu.
+
 See [steady episode controls on iPhone and iPad](MOBILE-EPISODE-BUTTONS.md) for the skip button transitions and [iPhone volume alignment](MOBILE-EPISODE-BUTTONS.md#iphone-volume-alignment) for the speaker and slider comparison.
 
 See [resuming with Select after changing tracks](TV-TRACK-FOCUS.md) for the paused Apple TV player.
+See [reaching the track picker from a movie](TV-MOVIE-TRACKS.md) for the AVPlayer timeline without Episodes.
 
 See [episode controls on Apple TV](TV-EPISODE-ACTIONS.md) for the original controls, both FigCraft options and the implementation review of the single-button design.
 
+See [selected tracks on Apple TV](TV-TRACK-MARK.md) for checkmark contrast and labels when moving focus in Audio & Subtitles.
+
+See [cancelling while a film opens on Apple TV](TV-OPENING.md) for early Back, Cancel and retry.
+
 See [choosing Kater Test on each device](KATER-TEST.md) for the development install.
+
+See [reading selected playback preferences](READABLE-SETTINGS.md) for menu values and sheet headings at larger text sizes on iPhone and iPad.
+
+See [reading a playback report on Apple TV](TV-PLAYBACK-REPORT.md) for the error and Settings paths, longer diagnostics and remote dismissal.
+
+See [Mac commands and the playback report](MAC-REPORT-LANGUAGE.md) for the language used by the app when it differs from the system.
 
 See [recognising Kater Test and adding the first source on iPhone](IPHONE-FIRST-SOURCE.md) for the Home Screen icons, welcome screen and provider choices.
 
 See [chapters on the audiobook page](AUDIOBOOK-CHAPTERS.md) for browsing, playing and returning to a chapter.
+
+See [listening to a saved edition](AUDIOBOOK-EDITIONS.md) for a recording that changes under the same catalogue ID.
 
 See [audiobook series and the Apple TV shelf](AUDIOBOOK-SERIES.md) for grouping, episode search and continuing playback.
 
@@ -46,7 +61,15 @@ See [favourite channels on Home](HOME-FAVOURITES.md) for the live highlight, row
 
 See [choosing a first connection on Apple TV](TV-FIRST-RUN.md) for the tvOS setup screen, source choices and remote focus.
 
+See [Opening a first connection on Apple TV](TV-FIRST-FORMS.md) for the six full-screen forms and the return to the selected source.
+
+See [reading settings on Apple TV](TV-SETTINGS-EXPLANATIONS.md) for the playback and metadata explanations.
+
 See [Live TV when the guide cannot refresh](GUIDE-NOTICE.md) for saved listings, retry and empty favourites.
+
+See [signing back into the playback account](PLAYBACK-ACCOUNT.md) for the rejected title, file access and return path.
+
+See [returning to Live TV on Apple TV](GUIDE-RETURN.md) for the programme boundary, focus, elapsed bar and the next listing.
 
 See [opening Kater](STARTUP.md) for the launch animation and handoff to the library.
 
@@ -125,6 +148,8 @@ The private working file retains editable Apple library instances. Keep the kits
 [Mac with one source offline](previews/mac-live.png) · [iPad guide](previews/ipad-guide.png) · [CarPlay audio transition](previews/carplay-audio.png)
 
 ## First use and recovery
+
+See [the Mac source language walkthrough](MAC-SOURCE-LANGUAGE.md) for the application language across the welcome screen and its connection sheet.
 
 Open the separate local file `design/First Run.figcraft` in FigCraft 0.20.0. Select a starting frame and choose **Present**. These paths use fictional sign-ins and illustrated programmes. No password entry or network request is needed. The Mac and iPhone frames retain linked instances from the two Apple libraries. The TV screens illustrate intended focus states with original controls.
 

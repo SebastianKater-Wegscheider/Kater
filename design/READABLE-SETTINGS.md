@@ -34,6 +34,22 @@ On the light iPhone SE at the default size, the solid glyphs in the German count
 
 An accessibility audit also warned about Done in both sheets. The original German screenshots measured 19.70 to 1 in Privacy and 20.65 to 1 in Playback Report, including solid black title pixels. The separate Copy Report button measured only 3.57 to 1. [#174](https://github.com/SebastianKater-Wegscheider/Kater/issues/174) tracks that control and the explanatory copy. The audit also flagged secondary section text and potential clipping at larger sizes. These checks do not certify every item in Settings.
 
-The preference tests changed and restored the countdown, subtitles and player, checked their accessibility values and dismissed both sheets. German passed on the compact iPhone and in an iPad test harness with the sheet content constrained to 390 points. English passed on iPhone 17 Pro and the standard iPad Pro sheet. The compact German and standard iPad English runs used the largest accessibility text size, dark appearance and increased contrast. All runs used the opposite system language.
+In the dark, high-contrast iPhone SE capture, the selected German subtitle value measured 9.75 to 1. Samples within the white Done labels and their backgrounds were 16.47 to 1 for Privacy and 16.48 to 1 for Playback Report. The two titles fit beside the buttons. The clipping warning on “Deine Verbindungen” refers to the section heading at the bottom of the scrolling Privacy form. [#142](https://github.com/SebastianKater-Wegscheider/Kater/issues/142) tracks the presentation from setup.
 
-The constrained harness does not exercise live window resizing. The full language and size matrix, spoken VoiceOver, menu cancellation and an uncoached walkthrough remain open. No physical input was tested.
+## Simulator checks
+
+The private comparison harness used the same controls on iOS 27.3. All 12 combinations passed. Each used the opposite launch language.
+
+| Simulator layout | Light, default type | Dark, largest type and increased contrast |
+| --- | --- | --- |
+| iPhone SE (3rd generation) | German and English | German and English |
+| iPad Pro 11-inch, settings constrained to 390 points | German and English | German and English |
+| iPad Pro 11-inch, standard sheet | German and English | German and English |
+
+Each run dismissed the countdown menu without changing it, then changed, reopened and restored all three selections. The accessibility hierarchy presented each control name with its selected value, in order from Countdown to Still Watching, Audio to Subtitles and Player to Server Transcoding. Privacy and Playback Report each returned to their own opener with Done. The diagnostic audit recorded warnings separately. It did not flag any of the three selected values.
+
+A separate iPad run changed the width while each German page was open. The normally 548-point-wide rows shrank by more than 40 points when the Settings content switched to 390 points. Each kept its selection, stayed reachable and returned to 548 points when the constraint was removed. The harness changes the sheet content and size class. It does not drag an iPadOS window. Nested sheets still use native presentation.
+
+A second private iPhone SE run set and read back Reduce Motion in the SwiftUI environment of the settings view. It changed Stop After, Still Watching, Audio, Server Transcoding and Streaming Quality, reopened their pages and restored the defaults. The quality row appeared with When Needed, retained 8 Mbps after returning and disappeared when transcoding was turned off. This covers the remaining menus that share the new label. The system motion setting was unchanged.
+
+The measurements describe simulator screenshots and the ordered elements describe XCTest observations. Spoken VoiceOver, physical input and an uncoached walkthrough remain unobserved.

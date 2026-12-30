@@ -136,6 +136,9 @@ final class MusicAccounts {
         let connection = account.connection
         if let id, let index = connections.firstIndex(where: { $0.id == id }) {
             clients.removeValue(forKey: id)?.cancel()
+            #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+                RequestPreview.clear(id: id)
+            #endif
             connections[index] = connection
         } else {
             connections.append(connection)
@@ -153,6 +156,9 @@ final class MusicAccounts {
         }
         guard revision == current else { throw CancellationError() }
         clients.removeValue(forKey: id)?.cancel()
+        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+            RequestPreview.clear(id: id)
+        #endif
         connections.removeAll { $0.id == id }
         if selectedID == id { selectedID = connections.first?.id }
     }

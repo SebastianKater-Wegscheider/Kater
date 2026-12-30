@@ -142,6 +142,77 @@ struct MusicLanding: View {
     private var music: MusicPlayback { library.music }
     private var accounts: MusicAccounts { music.accounts }
 
+    #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        @State private var preview = false
+    #endif
+
+    @ViewBuilder private var shelves: some View {
+        if page == .library {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(MusicSection.allCases, id: \.self) { section in
+                    NavigationLink {
+                        MusicIndex(section: section)
+                    } label: {
+                        HStack {
+                            Label(LocalizedStringKey(section.rawValue), systemImage: section.icon)
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                        }.frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    #if !os(tvOS)
+                        .buttonStyle(.plain)
+                    #endif
+                    Divider()
+                }
+            }
+        } else {
+            if page != .discover {
+                MusicShelf(title: "Recently Played in Music", items: music.recent.filter { $0.id.scope == accounts.selected?.scope })
+                if library.hasListening { HomeListening(audio: library.listening) }
+            }
+            let scope = accounts.selected?.scope
+            if music.saved.contains(where: { $0.id.scope == scope }) || music.savedAlbums.contains(where: { $0.id.scope == scope }) {
+                NavigationLink {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: MusicLayout.gap) {
+                            let albums = music.savedAlbums.filter { $0.id.scope == scope }
+                            let songs = music.saved.filter { $0.id.scope == scope }
+                            MusicShelf(title: "Albums", items: albums.map(MusicCollection.album))
+                            if !songs.isEmpty {
+                                Text("Songs").font(.title2.bold())
+                                MusicTracks(tracks: songs, collection: nil)
+                            } else if albums.isEmpty {
+                                ContentUnavailableView("No results", systemImage: "bookmark")
+                            }
+                        }.padding()
+                    }.navigationTitle("Saved for Later").musicInset()
+                } label: { Label("Saved for Later", systemImage: "bookmark") }
+            }
+        }
+        if let issue {
+            MusicRecovery(issue: issue) { retry = UUID() }
+        } else if loading {
+            ProgressView("Checking library…")
+        } else if albums.isEmpty {
+            ContentUnavailableView {
+                Label("No albums yet", systemImage: "music.note")
+            } description: {
+                Text("Check the library and your access on the server.")
+            } actions: {
+                Button("Refresh") { retry = UUID() }
+            }
+        } else if page == .library {
+            Text("Recently Added").font(.title2.bold())
+            AlbumGrid(albums: albums)
+        } else {
+            MusicShelf(title: "Recently Added", items: albums.map(MusicCollection.album))
+            if page == .discover {
+                MusicShelf(title: "Playlists", items: playlists.map(MusicCollection.playlist))
+                MusicShelf(title: "Artists", items: artists.map(MusicCollection.artist))
+            }
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: MusicLayout.gap) {
             HStack {
@@ -171,70 +242,21 @@ struct MusicLanding: View {
                 Spacer()
                 MusicSourceButton()
             }
-            if page == .library {
-                VStack(alignment: .leading, spacing: 12) {
-                    ForEach(MusicSection.allCases, id: \.self) { section in
-                        NavigationLink {
-                            MusicIndex(section: section)
-                        } label: {
-                            HStack {
-                                Label(LocalizedStringKey(section.rawValue), systemImage: section.icon)
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
-                            }.frame(minHeight: 44).contentShape(Rectangle())
-                        }
-                        #if !os(tvOS)
-                            .buttonStyle(.plain)
-                        #endif
-                        Divider()
+            #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+                if page == .discover, let source = accounts.selected {
+                    Picker("Search scope", selection: $preview) {
+                        Text("Library").tag(false)
+                        Text("Catalogue Preview").tag(true)
                     }
-                }
-            } else {
-                if page != .discover {
-                    MusicShelf(title: "Recently Played in Music", items: music.recent.filter { $0.id.scope == accounts.selected?.scope })
-                    if library.hasListening { HomeListening(audio: library.listening) }
-                }
-                let scope = accounts.selected?.scope
-                if music.saved.contains(where: { $0.id.scope == scope }) || music.savedAlbums.contains(where: { $0.id.scope == scope }) {
-                    NavigationLink {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: MusicLayout.gap) {
-                                let albums = music.savedAlbums.filter { $0.id.scope == scope }
-                                let songs = music.saved.filter { $0.id.scope == scope }
-                                MusicShelf(title: "Albums", items: albums.map(MusicCollection.album))
-                                if !songs.isEmpty {
-                                    Text("Songs").font(.title2.bold())
-                                    MusicTracks(tracks: songs, collection: nil)
-                                } else if albums.isEmpty {
-                                    ContentUnavailableView("No results", systemImage: "bookmark")
-                                }
-                            }.padding()
-                        }.navigationTitle("Saved for Later").musicInset()
-                    } label: { Label("Saved for Later", systemImage: "bookmark") }
-                }
-            }
-            if let issue {
-                MusicRecovery(issue: issue) { retry = UUID() }
-            } else if loading {
-                ProgressView("Checking library…")
-            } else if albums.isEmpty {
-                ContentUnavailableView {
-                    Label("No albums yet", systemImage: "music.note")
-                } description: {
-                    Text("Check the library and your access on the server.")
-                } actions: {
-                    Button("Refresh") { retry = UUID() }
-                }
-            } else if page == .library {
-                Text("Recently Added").font(.title2.bold())
-                AlbumGrid(albums: albums)
-            } else {
-                MusicShelf(title: "Recently Added", items: albums.map(MusicCollection.album))
-                if page == .discover {
-                    MusicShelf(title: "Playlists", items: playlists.map(MusicCollection.playlist))
-                    MusicShelf(title: "Artists", items: artists.map(MusicCollection.artist))
-                }
-            }
+                    .pickerStyle(.segmented)
+                    .onChange(of: source.id) { preview = false }
+                    if preview {
+                        CataloguePreview(scope: source.scope).id(source.id)
+                    } else { shelves }
+                } else { shelves }
+            #else
+                shelves
+            #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: [accounts.selectedID, retry]) {

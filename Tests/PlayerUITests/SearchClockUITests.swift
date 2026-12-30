@@ -52,6 +52,22 @@ import XCTest
             XCTAssertTrue(field.waitForNonExistence(timeout: 8))
             XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 8))
             recordSearch("Back to the original group")
+
+            // A search started near the end must also return there.
+            for _ in 0..<18 {
+                if last.exists && last.isHittable { break }
+                app.swipeUp()
+            }
+            XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            toggle.tap()
+            XCTAssertTrue(field.waitForExistence(timeout: 8))
+            field.tap()
+            field.typeText("Field 1 HD\n")
+            XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            toggle.tap()
+            XCTAssertTrue(field.waitForNonExistence(timeout: 8))
+            XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            recordSearch("Back to later station")
         }
 
         func testExpandedSearchAcrossGuideMinute() {

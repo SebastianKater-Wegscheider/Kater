@@ -305,8 +305,11 @@ struct LiveBrowser: View {
                     }
                 }.scrollTargetLayout()
             }
-            .scrollPosition(id: $top, anchor: .top)
-            .onScrollPhaseChange { _, phase in if phase == .idle { remember() } }
+            // Results can share station IDs with the underlying group. Keep
+            // their scroll offset separate while preserving it across updates.
+            .scrollPosition(id: request.term.isEmpty ? $top : .constant(nil), anchor: .top)
+            .onScrollPhaseChange { _, phase in if request.term.isEmpty && phase == .idle { remember() } }
+            .id(request.term.isEmpty)
             #if os(iOS)
                 .scrollDismissesKeyboard(.immediately)
             #endif

@@ -37,3 +37,15 @@ The revised iPhone 17 Pro simulator run used the same lineup on iOS 27.3. The ap
 The Live TV test failed on return. Selecting All channels moved to the first match as intended. Closing search restored the original group and hid the query, but Field 1 was no longer reachable without scrolling. The final accessibility hierarchy showed the group near its end with Field 35 at the top of the list. Keep the return assertion and check how the saved group position interacts with search scrolling.
 
 The iPad, Mac and Apple TV journeys, a programme transition in the running app, cancellation and return after playback changes the ranking of visited stations remain open. Larger text, contrast, reduced motion, keyboard navigation, spoken VoiceOver and hardware focus are unverified. The separate Guide views use their own searches.
+
+## Closing the search
+
+The integrated iPhone test reproduced the return problem. Field 40 stayed visible across 65.8 seconds and choosing All channels correctly showed Field 1. After closing search the original group showed Field 35 at the top, even though searching began at Field 1.
+
+Before the next change, I compared the result with the linked return paths in the existing editable study. The Present record for all 312 links includes the route from the refreshed live list to the original group on iPhone (S012), iPad (S056), Mac (S100) and TV (S144). Keep the search field outside the station list. A programme refresh should reuse the same list. Entering results and returning to the group should give each its own scroll position. Also test a search begun near the end of the group, where jumping to the first station would be incorrect.
+
+### Simulator return check
+
+The revised list separates the group scroll position from search results. The list identity changes when entering or leaving results, and stays constant for a guide refresh. The existing assertion for Field 1 remains. The test now repeats from the end of the group, searches for Field 1 HD and verifies that closing returns to Field 40.
+
+The original iPad run passed the first-row return while the phone reproduced the jump. With the change, English Live TV over German passed on both an iPhone 17 Pro (115.0 seconds) and iPad Pro 11-inch (117.2 seconds) on iOS 27.3. The phone returned to the [first station](native/search-return-group-start.png) and the [later station](native/search-return-group-end.png) as appropriate. On the [iPad](native/search-return-pad-end.png) Field 40 remained visible at the bottom of the longer list. The term stayed in place across more than 65 seconds. The separate German expanded Search check over English passed on the preceding build on both devices in 96.6 and 87.3 seconds respectively. The return adjustment affects the live list.

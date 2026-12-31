@@ -6,13 +6,19 @@ import Foundation
 public struct MusicCatalogue: Sendable {
     public enum Kind: String, Decodable, Sendable { case artist, track, album }
     public enum Place: String, Decodable, Sendable {
-        case yours, waiting
+        case yours, waiting, unknown
         case onServer = "on_server"
         case notHeld = "not_held"
     }
     public enum Status: String, Decodable, Sendable { case ok, partial, timeout, error, stale }
 
-    public struct Hit: Decodable, Sendable, Equatable {
+    public struct RemoteTrack: Decodable, Sendable, Hashable {
+        public let releaseGroupMbid, releaseMbid: String
+        public let albumTitle, artistMbid: String?
+        public let durationSeconds: Int?
+    }
+
+    public struct Hit: Decodable, Sendable, Hashable {
         public let kind: Kind
         public let title: String
         public let artist: String?
@@ -21,6 +27,10 @@ public struct MusicCatalogue: Sendable {
         public let inLibrary: Bool
         public let place: Place
         public let musicbrainzId: String?
+        public let remoteTrack: RemoteTrack?
+        public let typeInfo: String?
+        public let requested: Bool?
+        public let artMissing: Bool?
 
         /// An artist ID, library item ID or unidentifiable song cannot stand
         /// in for a recording or release group. Membership is never playback.

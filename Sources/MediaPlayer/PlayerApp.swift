@@ -1,7 +1,9 @@
 import MediaCore
 import SwiftUI
 
+#if !KATER_MOBILE_RUNTIME
 @main
+#endif
 struct PlayerApp: App {
     #if KATER_IOS15
         init() {

@@ -1,6 +1,10 @@
 # The path to a private alpha
 
-**Alpha 1 · Uploaded to TestFlight · Public invitations pending**
+**Current candidate · 0.1.3 (54)**
+
+Prepare the [hybrid archives](docs/HYBRID-TESTFLIGHT.md) for iPhone, iPad and Apple TV. Check the distribution configuration against the [optional service decisions](docs/OPTIONAL-SERVICES.md) before submitting. Track native Mac review separately.
+
+**Earlier TestFlight upload**
 
 We uploaded **0.1.0 (44)** from [commit a7becee](https://github.com/SebastianKater-Wegscheider/Kater/tree/a7becee4ed26fd683215102ee8d74ca999742c3c) for iOS, tvOS and macOS. Reserve `0.1.0-alpha.1` for the revision that passes acceptance.
 

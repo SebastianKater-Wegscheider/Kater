@@ -156,6 +156,7 @@ final class MusicEditUITests: XCTestCase {
             snap("Removed")
             XCTAssertTrue(find("music.more.2").exists)
             XCTAssertFalse(find("music.more.3").exists)
+            XCTAssertFalse(find(de ? "Nur verfügbare Titel werden angezeigt." : "Only the available songs are shown.").exists)
             app.navigationBars.buttons.firstMatch.tap()
             sleep(1)
             hit("An incomplete playlist")

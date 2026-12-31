@@ -41,7 +41,7 @@ struct MusicCataloguePanel: View {
                     message(reason)
                     Button("Try Again") { model.search() }
                 } else if let page = model.results {
-                    CatalogueResults(model: model, page: page)
+                    CatalogueResults(model: model, page: page).id(model.searched)
                 }
                 NavigationLink {
                     PersonalMusicActivity(model: model)
@@ -211,64 +211,93 @@ struct CatalogueShelf: View {
     let title: LocalizedStringKey
     let items: [MusicCatalogue.Hit]
 
+    @Environment(\.dynamicTypeSize) private var type
+    private var lineCount: Int { type.isAccessibilitySize ? 4 : 2 }
+    private var tiles: some View {
+        ForEach(Array(items.enumerated()), id: \.offset) { _, hit in
+            NavigationLink {
+                CatalogueDestination(model: model, hit: hit)
+            } label: {
+                VStack(alignment: .leading, spacing: 9) {
+                    CatalogueArtwork(model: model, hit: hit)
+                        .frame(width: MusicLayout.tile, height: MusicLayout.tile)
+                    Text(verbatim: hit.title).font(.body.weight(.medium)).lineLimit(lineCount, reservesSpace: items.count > 24)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let row = model.status(hit) {
+                        RequestProgress(status: row.status).font(.callout)
+                    } else if !hit.caption.isEmpty {
+                        Text(verbatim: hit.caption).font(.callout).foregroundStyle(.secondary)
+                            .lineLimit(lineCount, reservesSpace: items.count > 24).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(width: MusicLayout.tile, alignment: .leading)
+            }
+            #if !os(tvOS)
+            .buttonStyle(.plain)
+            #endif
+            .accessibilityIdentifier(hit.kind == .artist ? "catalogue.artist" : "catalogue.tile")
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
             ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: MusicLayout.gap * 0.65) {
-                    ForEach(Array(items.enumerated()), id: \.offset) { _, hit in
-                        NavigationLink {
-                            CatalogueDestination(model: model, hit: hit)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 9) {
-                                CatalogueArtwork(model: model, hit: hit)
-                                    .frame(width: MusicLayout.tile, height: MusicLayout.tile)
-                                Text(verbatim: hit.title).font(.body.weight(.medium)).lineLimit(2)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                if let row = model.status(hit) {
-                                    RequestProgress(status: row.status).font(.callout)
-                                } else if let artist = hit.artist {
-                                    Text(verbatim: artist).font(.callout).foregroundStyle(.secondary).lineLimit(2)
-                                }
-                            }
-                            .frame(width: MusicLayout.tile, alignment: .leading)
-                        }
-                        #if !os(tvOS)
-                        .buttonStyle(.plain)
-                        #endif
-                        .accessibilityIdentifier("catalogue.tile")
-                    }
+                if items.count > 24 {
+                    LazyHStack(alignment: .top, spacing: MusicLayout.gap / 2) { tiles }.scrollTargetLayout()
+                } else {
+                    HStack(alignment: .top, spacing: MusicLayout.gap / 2) { tiles }.scrollTargetLayout()
                 }
-                .scrollTargetLayout()
             }
             .scrollClipDisabled()
             .scrollIndicators(.hidden)
             .scrollTargetBehavior(.viewAligned)
         }
+        #if os(tvOS)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .focusSection()
+        #endif
     }
 }
 
 struct CatalogueResults: View {
     let model: MusicDiscovery
     let page: MusicCatalogue
+    @State private var expanded = false
+
     var body: some View {
         if page.incomplete {
             Text("Some results are still missing.").foregroundStyle(.secondary)
             Button("Try Again") { model.search() }
         }
+        if page.artistsFirst { artists }
+        if page.albumsFirst { albums }
         if !page.tracks.isEmpty {
-            Text("Songs").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-            VStack(spacing: 16) {
-                ForEach(Array(page.tracks.enumerated()), id: \.offset) { _, hit in
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Songs").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                let preview = expanded ? page.tracks.count : 4
+                ForEach(Array(page.tracks.prefix(preview).enumerated()), id: \.offset) { _, hit in
                     CatalogueRow(model: model, hit: hit)
+                }
+                if page.tracks.count > preview {
+                    Button("Show More") { expanded = true }
+                        .accessibilityIdentifier("catalogue.moreSongs")
                 }
             }
         }
-        if !page.albums.isEmpty { CatalogueShelf(model: model, title: "Albums", items: page.albums) }
-        if !page.artists.isEmpty { CatalogueShelf(model: model, title: "Artists", items: page.artists) }
+        if !page.albumsFirst { albums }
+        if !page.artistsFirst { artists }
         if page.albums.isEmpty && page.artists.isEmpty && page.tracks.isEmpty && !page.incomplete {
             ContentUnavailableView("No results", systemImage: "magnifyingglass")
         }
+    }
+
+    @ViewBuilder private var artists: some View {
+        if !page.artists.isEmpty { CatalogueShelf(model: model, title: "Artists", items: page.artists) }
+    }
+
+    @ViewBuilder private var albums: some View {
+        if !page.albums.isEmpty { CatalogueShelf(model: model, title: "Albums", items: page.albums) }
     }
 }
 

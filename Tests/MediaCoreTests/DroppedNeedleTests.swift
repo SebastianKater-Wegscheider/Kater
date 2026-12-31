@@ -209,6 +209,151 @@ struct DroppedNeedleTests {
         await #expect(throws: Failure.reconnect) { try await client.trendingArtists() }
     }
 
+    @Test func exactArtistOpensTheSelectedDiscographyAndEdition() async throws {
+        let otherID = UUID().uuidString
+        let single = UUID().uuidString
+        let band = """
+        {"kind":"artist","title":"Harbour Lights","place":"not_held","in_library":false,
+         "musicbrainz_id":"\(Fixture.artist)","disambiguation":"Canadian rock band"}
+        """
+        let other = """
+        {"kind":"artist","title":"Harbour Lights","place":"yours","in_library":true,
+         "musicbrainz_id":"\(otherID)","disambiguation":"UK folk duo"}
+        """
+        let song = #"{"kind":"track","title":"Harbour Lights","in_library":false,"place":"not_held"}"#
+        let row = """
+        {"id":"\(Fixture.group)","title":"River","year":2026,"place":"not_held","requested":false,"in_library":false}
+        """
+        let server = CatalogueServer { request, route in
+            if !route.hasPrefix("auth/") { #expect(request.httpMethod == "GET") }
+            switch route {
+            case "search":
+                return .init(body: """
+                {"artists":[\(other),\(band)],"top_artist":\(band),"albums":[],
+                "tracks":[\(Array(repeating: song, count: 24).joined(separator: ","))],
+                "artist_status":"ok","album_status":"ok","track_status":"ok"}
+                """)
+            case "artists/" + Fixture.artist.lowercased() + "/releases":
+                let fields = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!.queryItems!
+                #expect(!fields.contains { $0.name == "q" })
+                #expect(fields.contains(URLQueryItem(name: "limit", value: "48")))
+                if fields.contains(URLQueryItem(name: "offset", value: "48")) {
+                    return .init(body: """
+                    {"albums":[],"eps":[{"id":"\(single)","title":"Wake","in_library":false,
+                     "requested":true,"place":"waiting"}],"singles":[],"offset":48,"limit":48,
+                     "returned_count":1,"has_more":false,"warming":true}
+                    """)
+                }
+                #expect(fields.contains(URLQueryItem(name: "offset", value: "0")))
+                return .init(body: """
+                {"albums":[\(row)],"singles":[\(row)],"eps":[],"offset":0,"limit":48,
+                 "returned_count":2,"has_more":true,"next_offset":48,"warming":false}
+                """)
+            case "artists/" + otherID.lowercased() + "/releases":
+                return .init(body: """
+                {"albums":[],"eps":[],"singles":[],"offset":0,"limit":48,
+                 "returned_count":0,"has_more":false,"warming":false}
+                """)
+            case "albums/" + Fixture.group.lowercased() + "/tracks":
+                return .init(body: """
+                {"tracks":[{"title":"Arrival","position":1,"disc_number":1,"length":218000,"recording_id":"\(Fixture.recording)"},
+                {"title":"Arrival","position":1,"disc_number":2,"release_track_id":"\(otherID)"}],
+                "total_tracks":2,"selected_release_mbid":"\(Fixture.release)"}
+                """)
+            default: return nil
+            }
+        }
+        let client = try await server.connected()
+        let result = try await client.search(" HÄRBOUR    lights ")
+        #expect(result.artistsFirst && !result.albumsFirst)
+        #expect(result.artists.map(\.disambiguation) == ["Canadian rock band", "UK folk duo"])
+        #expect(result.tracks.count == 24)
+        let first = try #require(result.artists.first)
+        let page = try await client.releases(by: first)
+        #expect(page.albums.map(\.title) == ["River"])
+        #expect(page.singles.isEmpty && !page.incomplete)
+        let next = try await client.releases(by: first, offset: #require(page.nextOffset))
+        #expect(next.singles.first?.title == "Wake")
+        #expect(next.nextOffset == nil && next.incomplete)
+        let different = try await client.releases(by: #require(result.artists.last))
+        #expect(different.albums.isEmpty && different.singles.isEmpty)
+        let album = try #require(page.albums.first)
+        #expect(album.candidate == .album(edition: Fixture.group))
+        let songs = try await client.tracks(on: album)
+        #expect(songs.map(\.disc) == [1, 2])
+        #expect(songs.first?.hit.remoteTrack?.durationSeconds == 218)
+        #expect(songs.first?.hit.identity?.uuidString == Fixture.recording)
+        #expect(songs.last?.hit.identity == nil)
+        #expect(songs.allSatisfy { $0.hit.candidate == nil })
+        await #expect(throws: Failure.invalid) { try await client.releases(by: album) }
+        await #expect(throws: Failure.invalid) { try await client.tracks(on: first) }
+        await #expect(throws: Failure.invalid) { try await client.releases(by: first, offset: -1) }
+        let isolated = try await CatalogueServer { _, _ in nil }.connected()
+        await #expect(throws: Failure.invalid) { try await isolated.releases(by: first) }
+        await #expect(throws: Failure.invalid) { try await isolated.tracks(on: album) }
+        #expect(server.routes.filter { $0 == "search" }.count == 1)
+    }
+
+    @Test func missingIDDegradedSourceAndRetryRemainWithinOneAccount() async throws {
+        let attempts = Mutex(0)
+        let server = CatalogueServer { _, route in
+            if route == "search" {
+                return .init(body: """
+                {"artists":[{"kind":"artist","title":"Mara","in_library":false,"place":"unknown"},
+                {"kind":"artist","title":"Mara","in_library":false,"place":"unknown","musicbrainz_id":"\(Fixture.artist)"}],
+                "albums":[],"tracks":[],"artist_status":"partial","album_status":"ok","track_status":"timeout"}
+                """)
+            }
+            if route.hasSuffix("/releases") {
+                if attempts.withLock({ $0 += 1; return $0 }) == 1 { return .init(status: 503) }
+                return .init(body: """
+                {"albums":[{"id":"\(Fixture.group)","title":"Rain","in_library":false,"requested":true,"place":"not_held"},
+                {"id":"unknown","title":"Cloud","in_library":false,"requested":false,"place":"not_held"}],
+                "singles":[],"eps":[],"offset":0,"limit":48,"returned_count":2,"has_more":false,
+                "warming":false,"service_status":{"cover":"degraded"}}
+                """)
+            }
+            return nil
+        }
+        let client = try await server.connected()
+        let found = try await client.search("Mara")
+        #expect(found.incomplete)
+        let artist = try #require(found.artists.first)
+        let missing = try #require(found.artists.last)
+        #expect(artist.identity != nil && missing.identity == nil)
+        await #expect(throws: Failure.invalid) { try await client.releases(by: missing) }
+        #expect(attempts.withLock { $0 } == 0)
+        await #expect(throws: Failure.offline) { try await client.releases(by: artist) }
+        let again = try await client.releases(by: artist)
+        #expect(again.incomplete && again.albums.count == 1)
+        let requested = try #require(again.albums.first)
+        await #expect(throws: Failure.invalid) { try await client.prepare(requested) }
+        client.cancel()
+        await #expect(throws: CancellationError.self) { try await client.releases(by: artist) }
+        #expect(attempts.withLock { $0 } == 2)
+    }
+
+    @Test func malformedDiscographyCannotLoopOrInventARelease() async throws {
+        let server = CatalogueServer { _, route in
+            if route == "home/trending/artists" {
+                return .init(body: """
+                {"items":[{"name":"Mara","in_library":false,"musicbrainz_id":"\(Fixture.artist)"}]}
+                """)
+            }
+            if route.hasSuffix("/releases") {
+                return .init(body: """
+                {"albums":[],"singles":[],"eps":[],"offset":0,"limit":48,"returned_count":0,
+                "next_offset":0,"has_more":true,"warming":false}
+                """)
+            }
+            return nil
+        }
+        let client = try await server.connected()
+        let artists = try await client.trendingArtists()
+        let artist = try #require(artists.first)
+        await #expect(throws: Failure.invalid) { try await client.releases(by: artist) }
+    }
+
     @Test func catalogueIsReadOnlyAndNeverFollowsArtworkURLs() async throws {
         let server = CatalogueServer { request, route in
             if !route.hasPrefix("auth/") { #expect(request.httpMethod == "GET") }

@@ -117,14 +117,16 @@ extension DroppedNeedle {
         let history = try Self.decode(Page.self, await read(.history, query: query))
         let rows = live + history.items.sorted { $0.requestedAt > $1.requestedAt }
         var seen = Set<RequestID>()
-        return rows.compactMap(\.activity).filter { seen.insert($0.id).inserted }
+        let activity = rows.compactMap(\.activity).filter { seen.insert($0.id).inserted }
+        remember(activity.map(\.hit))
+        return activity
     }
 
     /// A selection from another account, a partial album and an artist
     /// cannot grant write authority. Preparing or abandoning a sheet is local.
     public func prepare(_ hit: MusicCatalogue.Hit) throws -> Confirmation {
         _ = try session()
-        guard seen.contains(hit), let id = RequestID(hit), id.subject == hit.candidate, !sent.contains(id),
+        guard seen.contains(hit), hit.requested != true, let id = RequestID(hit), id.subject == hit.candidate, !sent.contains(id),
               let artist = hit.artist, Self.label(artist), Self.label(hit.title)
         else { throw Failure.invalid }
         let row = Activity(id: id, title: hit.title, artist: artist,

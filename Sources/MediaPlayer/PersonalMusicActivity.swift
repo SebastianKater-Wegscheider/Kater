@@ -78,43 +78,142 @@ struct CatalogueDestination: View {
 private struct CatalogueArtist: View {
     let model: MusicDiscovery
     let hit: MusicCatalogue.Hit
-    @State private var found: MusicCatalogue?
+    @State private var albums: [MusicCatalogue.Hit] = []
+    @State private var singles: [MusicCatalogue.Hit] = []
+    @State private var offset = 0
+    @State private var next: Int?
+    @State private var completed: UUID?
+    @State private var loading = true
     @State private var failed = false
+    @State private var partial = false
     @State private var reload = UUID()
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: MusicLayout.gap) {
-                if let found {
-                    if !found.albums.isEmpty { CatalogueShelf(model: model, title: "Albums", items: found.albums) }
-                    if !found.tracks.isEmpty {
-                        Text("Songs").font(.title2.bold())
-                        ForEach(Array(found.tracks.enumerated()), id: \.offset) { _, song in
-                            CatalogueRow(model: model, hit: song)
+                if !hit.caption.isEmpty {
+                    Text(verbatim: hit.caption).font(.headline).foregroundStyle(.secondary)
+                }
+                if hit.identity == nil {
+                    ContentUnavailableView("Artist unavailable", systemImage: "person.crop.circle.badge.questionmark")
+                } else {
+                    if !albums.isEmpty { CatalogueShelf(model: model, title: "Albums", items: albums) }
+                    if !singles.isEmpty { CatalogueShelf(model: model, title: "Singles & EPs", items: singles) }
+                    if loading {
+                        ProgressView("Searching…")
+                    } else {
+                        if failed || partial {
+                            Text("Some results are still missing.").foregroundStyle(.secondary)
+                            Button("Try Again") {
+                                if !failed { offset = 0 }
+                                reload = UUID()
+                            }
+                        } else if albums.isEmpty && singles.isEmpty {
+                            ContentUnavailableView("No results", systemImage: "music.note")
+                        }
+                        if !failed, let next {
+                            Button("Show More") {
+                                offset = next
+                                reload = UUID()
+                            }.accessibilityIdentifier("catalogue.moreReleases")
                         }
                     }
-                    if found.tracks.isEmpty && found.albums.isEmpty && !found.incomplete {
-                        ContentUnavailableView("No results", systemImage: "magnifyingglass")
-                    }
-                } else if !failed { ProgressView("Searching…") }
-                if failed || found?.incomplete == true {
-                    Text("Some results are still missing.")
-                    Button("Try Again") { reload = UUID() }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, MusicLayout.inset).padding(.vertical, MusicLayout.gap)
         }
         .navigationTitle(hit.title)
         .musicInset()
-        .task(id: reload) {
+        .task(id: reload) { await load() }
+    }
+
+    private func load() async {
+        guard completed != reload, hit.identity != nil, let client = model.client else { return }
+        let start = offset
+        loading = true
+        do {
+            let page = try await client.releases(by: hit, offset: start)
+            guard !Task.isCancelled, model.client === client else { return }
+            if start == 0 { albums = []; singles = []; partial = false }
+            var known = Set((albums + singles).compactMap(\.identity))
+            func new(_ release: MusicCatalogue.Hit) -> Bool {
+                guard let id = release.identity else { return false }
+                return known.insert(id).inserted
+            }
+            albums += page.albums.filter { new($0) }
+            singles += page.singles.filter { new($0) }
+            completed = reload
+            next = page.nextOffset
+            partial = partial || page.incomplete
             failed = false
-            guard let client = model.client else { return }
-            do {
-                let page = try await client.search(hit.title)
-                guard !Task.isCancelled, model.client === client else { return }
-                found = page
-            } catch { if !Task.isCancelled { failed = true } }
+        } catch {
+            guard !Task.isCancelled, model.client === client else { return }
+            failed = true
         }
+        loading = false
+    }
+}
+
+private struct CatalogueTracklist: View {
+    let model: MusicDiscovery
+    let album: MusicCatalogue.Hit
+    @State private var rows: [DroppedNeedle.AlbumSong]?
+    @State private var failed = false
+    @State private var reload = UUID()
+
+    var body: some View {
+        LazyVStack(alignment: .leading, spacing: 12) {
+            if let rows, !rows.isEmpty {
+                Text("Songs").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                ForEach(Array(rows.enumerated()), id: \.offset) { index, song in
+                    if rows.last?.disc != rows.first?.disc, index == 0 || song.disc != rows[index - 1].disc {
+                        Text("Disc \(song.disc)").font(.headline).accessibilityAddTraits(.isHeader)
+                    }
+                    if song.hit.identity != nil {
+                        NavigationLink { CatalogueDestination(model: model, hit: song.hit) } label: { label(song) }
+                            #if !os(tvOS)
+                            .buttonStyle(.plain)
+                            #endif
+                            .accessibilityIdentifier("catalogue.albumSong")
+                    } else {
+                        label(song).foregroundStyle(.secondary)
+                    }
+                }
+            } else if failed {
+                Text("Track list unavailable").foregroundStyle(.secondary)
+                Button("Try Again") { reload = UUID() }
+            } else if rows == nil {
+                ProgressView("Searching…")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .task(id: reload) {
+            guard rows == nil, let client = model.client else { return }
+            failed = false
+            do {
+                let songs = try await client.tracks(on: album)
+                guard !Task.isCancelled, model.client === client else { return }
+                rows = songs
+            } catch {
+                if !Task.isCancelled && model.client === client { failed = true }
+            }
+        }
+    }
+
+    private func label(_ song: DroppedNeedle.AlbumSong) -> some View {
+        HStack(spacing: 12) {
+            Text(song.position, format: .number).monospacedDigit().foregroundStyle(.secondary)
+            Text(verbatim: song.hit.title)
+            Spacer()
+            if let duration = song.hit.remoteTrack?.durationSeconds {
+                Text(Duration.seconds(duration).formatted(.time(pattern: .minuteSecond)))
+                    .foregroundStyle(.secondary).monospacedDigit()
+            }
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -150,10 +249,12 @@ private struct CatalogueDetail: View {
                     cover.frame(width: 472)
                     actions.frame(maxWidth: 850, alignment: .leading)
                 }.padding(.vertical, 64)
+                songs.frame(maxWidth: 1300)
             #else
                 VStack(spacing: 28) {
                     cover.frame(maxWidth: 235)
                     actions
+                    songs
                 }.frame(maxWidth: 560).padding(.horizontal, 22).padding(.vertical, 28)
             #endif
         }
@@ -180,6 +281,12 @@ private struct CatalogueDetail: View {
             }
         }
         .onChange(of: scene) { if scene == .active { cycle = UUID() } }
+    }
+
+    @ViewBuilder private var songs: some View {
+        if initial.kind == .album, initial.identity != nil {
+            CatalogueTracklist(model: model, album: initial)
+        }
     }
 
     private var cover: some View {
@@ -265,6 +372,8 @@ private struct CatalogueDetail: View {
             Text("On the server, outside this library.")
         } else if hit.place == .waiting {
             Text("Pending approval")
+        } else if hit.requested == true {
+            Text("Requested")
         } else if unavailable {
             Text("Couldn’t check your library.")
         } else if preparing || (!model.refreshed && model.activityError == nil) {
@@ -297,10 +406,20 @@ private struct CatalogueDetail: View {
         var albums: [MusicAlbum] = []
         var other: [MusicAlbum] = []
         var failed = false
-        if hit.place == .unknown, hit.kind == .album, let identity = hit.identity,
-           let client = model.client, let page = try? await client.search(hit.title), !Task.isCancelled,
-           client === model.client {
-            resolved = page.albums.first { $0.identity == identity }
+        if initial.place == .unknown, let identity = initial.identity, let client = model.client {
+            resolved = nil
+            let page = try? await client.search(initial.title)
+            guard !Task.isCancelled, client === model.client else { return }
+            if initial.kind == .album {
+                resolved = page?.albums.first { $0.identity == identity }
+            } else if let group = initial.remoteTrack?.releaseGroupMbid {
+                // A song can have more than one release. Keep this release
+                // group and the exact recording or leave it unavailable.
+                resolved = page?.tracks.first { song in
+                    song.identity == identity &&
+                    song.remoteTrack?.releaseGroupMbid.caseInsensitiveCompare(group) == .orderedSame
+                }
+            }
         }
         for library in libraries {
             guard let client = accounts.client(for: library.id) else { failed = true; continue }

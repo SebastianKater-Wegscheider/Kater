@@ -406,5 +406,82 @@ final class MixedHomeUITests: XCTestCase {
         XCTAssertTrue(albums.exists)
         XCTAssertFalse(service.exists)
     }
+
+    @MainActor func testPersonalHome() async throws { try await featured(de: true) }
+    @MainActor func testShortHome() async throws { try await featured(de: false) }
+
+    @MainActor private func featured(de: Bool) async throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        let address = URL(string: "http://127.0.0.1:18957/fixture/personal")!
+        let result = try? await URLSession.shared.data(from: address)
+        try XCTSkipUnless(result?.0 == Data("Kater fictional service".utf8), "Requires the local music fixture")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", de ? "(en)" : "(de)", "-language.interface", de ? "de" : "en",
+                               "--lineup-fixture", "--mixed-home-fixture", "--library-additions", "--mixed-artwork",
+                               "--empty-mixed-music", de ? "--personal-home" : "--short-home"]
+        app.launch()
+        func snap(_ name: String) {
+            let item = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            item.name = name
+            item.lifetime = .keepAlways
+            add(item)
+        }
+
+        let book = app.buttons["home.continueListening"].firstMatch
+        XCTAssertTrue(book.waitForExistence(timeout: 18))
+        let home = de ? "Startseite" : "Home"
+        let heading = app.staticTexts[de ? "Für dich" : "New Movies"].firstMatch
+        sleep(2)
+        snap("Home")
+        XCTAssertTrue(heading.waitForExistence(timeout: 6))
+        XCTAssertFalse(app.staticTexts[de ? "Noch keine Alben" : "No albums yet"].exists)
+        XCTAssertLessThan(book.frame.maxY, heading.frame.minY)
+        XCTAssertLessThan(heading.frame.minY - book.frame.maxY, 48)
+        let choices = app.buttons.matching(NSPredicate(format: "label == %@", "Desert Sky"))
+        XCTAssertEqual(choices.count, 1)
+        let card = choices.firstMatch
+        if !card.isHittable || card.frame.maxY > app.frame.height - 85 { app.swipeUp(velocity: 400) }
+        XCTAssertTrue(card.isHittable)
+        let offset = card.frame.minY
+        snap("Choice")
+        card.tap()
+        sleep(1)
+        snap("Details")
+        XCTAssertFalse(heading.isHittable)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars[home].waitForExistence(timeout: 5))
+        XCTAssertEqual(card.frame.minY, offset, accuracy: 10)
+        app.swipeUp()
+        sleep(1)
+        snap("Lower")
+    }
+
+    @MainActor func testHomeWithoutBookProgress() async throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        let address = URL(string: "http://127.0.0.1:18957/fixture/personal")!
+        let result = try? await URLSession.shared.data(from: address)
+        try XCTSkipUnless(result?.0 == Data("Kater fictional service".utf8), "Requires the local music fixture")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-language.interface", "de", "--lineup-fixture",
+                               "--mixed-home-fixture", "--library-additions", "--mixed-artwork", "--fresh-home"]
+        app.launch()
+        let shelf = app.buttons["home.books"].firstMatch
+        XCTAssertTrue(shelf.waitForExistence(timeout: 18))
+        let albums = app.staticTexts["Zuletzt hinzugefügt"].firstMatch
+        XCTAssertTrue(albums.waitForExistence(timeout: 8))
+        sleep(1)
+        XCTAssertLessThan(shelf.frame.maxY, albums.frame.minY)
+        XCTAssertFalse(app.buttons["home.continueListening"].exists)
+        let item = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        item.name = "Fresh"
+        item.lifetime = .keepAlways
+        add(item)
+        shelf.tap()
+        XCTAssertTrue(app.navigationBars["Hörbücher"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(shelf.waitForExistence(timeout: 5))
+    }
 }
 #endif

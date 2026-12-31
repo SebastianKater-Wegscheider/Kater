@@ -6,6 +6,8 @@ See [Search by media type](MEDIA-SEARCH.md) for the iPhone search tab.
 
 See [New additions in the mixed Library](LIBRARY-ADDITIONS.md) for browsing on iPhone.
 
+See [Personal Home](PERSONAL-HOME.md) for recommendations and additions on mixed iPhone profiles.
+
 See [Compact destinations and Home spacing](HOME-SPACING.md) for mixed profiles and search.
 
 See [Finding a band in the catalogue](CATALOGUE-ARTISTS.md) for artist identity and discography navigation.

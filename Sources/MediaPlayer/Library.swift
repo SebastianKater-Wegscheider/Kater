@@ -785,6 +785,20 @@ final class Library {
             shelf.nextIDs = [video.mediaID("3")]
             temporary.insert(video.id)
             connections[video.id] = video
+            if ProcessInfo.processInfo.arguments.contains("--personal-home") {
+                let info: [String: Any] = ["genres": ["Drama"], "people": ["Robin Page"], "rating": 8.0]
+                let genre = try JSONDecoder().decode(TitleMetadata.self, from: JSONSerialization.data(withJSONObject: info))
+                shelf.metadata = ["0": genre, "6": genre, "show-5": genre]
+            }
+            if ProcessInfo.processInfo.arguments.contains("--short-home") {
+                shelf.films = shelf.films.filter { ["0", "6", "show-5", "5"].contains($0.itemID) }
+                shelf.resumeIDs = Array(shelf.resumeIDs.prefix(1))
+                shelf.nextIDs = []
+            }
+            if ProcessInfo.processInfo.arguments.contains("--fresh-home") {
+                shelf.resumeIDs = []
+                for i in shelf.films.indices { shelf.films[i].position = 0 }
+            }
             let emptyLibrary = ProcessInfo.processInfo.arguments.contains("--empty-additions")
             libraries[video.id] = emptyLibrary ? Shelf() : shelf
             if ProcessInfo.processInfo.arguments.contains("--stale-additions") { failures[video.id] = .offline }

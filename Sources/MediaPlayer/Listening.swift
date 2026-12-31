@@ -1028,7 +1028,7 @@ extension Listening {
                     ]
                     return try JSONDecoder().decode(Audiobook.self, from: JSONSerialization.data(withJSONObject: item))
                 }
-                recent[0].progress = book.progress
+                if !ProcessInfo.processInfo.arguments.contains("--fresh-home") { recent[0].progress = book.progress }
                 books = recent
                 if illustrated {
                     let preview = Vault(service: "test.kater.ui.mixed-books")

@@ -74,27 +74,51 @@ private struct BookInfo: View {
     var prominent = false
     @Environment(\.locale) private var locale
 
+    var largeCover: Listening? = nil
+
+    @ViewBuilder private var name: some View {
+        if prominent, let series = book.series {
+            if let number = series.sequence {
+                Text("\(series.name) · \(Text("Episode \(number)"))").font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                Text(verbatim: series.name).font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        Text(verbatim: prominent ? book.episodeTitle : book.title).font(prominent ? .title2.bold() : .headline)
+        if (!prominent || book.series == nil), let author = book.author, !author.isEmpty {
+            Text(verbatim: author).font(.subheadline).foregroundStyle(.secondary)
+        }
+    }
+
+    private func time(_ start: Double) -> some View {
+        let remaining = Duration.seconds(book.duration - start).formatted(
+            .units(allowed: [.hours, .minutes], width: .abbreviated, fractionalPart: .hide(rounded: .up)).locale(locale))
+        return Group {
+            if book.progress?.finished == true { Label("Finished", systemImage: "checkmark") }
+            else if start > 0 { Text("\(remaining) left") }
+            else { Text(verbatim: remaining) }
+        }.font(.subheadline).foregroundStyle(.secondary)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            if prominent, let series = book.series {
-                if let number = series.sequence {
-                    Text("\(series.name) · \(Text("Episode \(number)"))").font(.subheadline).foregroundStyle(.secondary)
-                } else {
-                    Text(verbatim: series.name).font(.subheadline).foregroundStyle(.secondary)
-                }
-            }
-            Text(verbatim: prominent ? book.episodeTitle : book.title).font(prominent ? .title2.bold() : .headline)
-            if (!prominent || book.series == nil), let author = book.author, !author.isEmpty {
-                Text(verbatim: author).font(.subheadline).foregroundStyle(.secondary)
-            }
+        VStack(alignment: .leading, spacing: largeCover == nil ? 5 : 12) {
             let start = min(book.progress?.resume ?? 0, book.duration)
-            let remaining = Duration.seconds(book.duration - start).formatted(
-                .units(allowed: [.hours, .minutes], width: .abbreviated, fractionalPart: .hide(rounded: .up)).locale(locale))
-            Group {
-                if book.progress?.finished == true { Label("Finished", systemImage: "checkmark") }
-                else if start > 0 { Text("\(remaining) left") }
-                else { Text(verbatim: remaining) }
-            }.font(.subheadline).foregroundStyle(.secondary)
+            if let largeCover {
+                HStack(spacing: 14) {
+                    BookCover(audio: largeCover, book: book, size: 78)
+                    VStack(alignment: .leading, spacing: 5) { name }
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 8) {
+                    time(start)
+                    Spacer(minLength: 0)
+                    Image(systemName: "play.circle.fill").font(.title).foregroundStyle(.tint)
+                        .accessibilityHidden(true)
+                }
+            } else {
+                name
+                time(start)
+            }
             if start > 0 {
                 ProgressView(value: start, total: book.duration)
                     #if os(tvOS)
@@ -562,7 +586,7 @@ struct BookEpisodes: View {
     }
 }
 
-private extension Listening {
+extension Listening {
     var resumeBook: Audiobook? {
         #if !os(tvOS)
             if current != nil { return nil }
@@ -573,6 +597,7 @@ private extension Listening {
 
 struct HomeListening: View {
     let audio: Listening
+    var keepCover = false
     @Environment(Playback.self) private var playback
     @Environment(\.dynamicTypeSize) private var type
 
@@ -616,13 +641,17 @@ struct HomeListening: View {
                 .frame(maxWidth: 1110, alignment: .leading)
                 .contentShape(Rectangle())
             #else
-                HStack(spacing: 14) {
-                    if !type.isAccessibilitySize { BookCover(audio: audio, book: book, size: 70) }
-                    BookInfo(book: book)
-                    Image(systemName: "play.circle.fill").font(.title).foregroundStyle(.tint)
-                        .accessibilityHidden(true)
+                if type.isAccessibilitySize && keepCover {
+                    BookInfo(book: book, largeCover: audio).contentShape(Rectangle())
+                } else {
+                    HStack(spacing: 14) {
+                        if !type.isAccessibilitySize { BookCover(audio: audio, book: book, size: 70) }
+                        BookInfo(book: book)
+                        Image(systemName: "play.circle.fill").font(.title).foregroundStyle(.tint)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
                 }
-                .frame(minHeight: 44).contentShape(Rectangle())
             #endif
         }
         .listeningRowStyle()

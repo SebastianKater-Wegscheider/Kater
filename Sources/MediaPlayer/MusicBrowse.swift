@@ -1,0 +1,658 @@
+// SPDX-License-Identifier: MPL-2.0
+import MediaCore
+import SwiftUI
+
+enum MusicLayout {
+    #if os(tvOS)
+        static let gap: CGFloat = 66
+        static let tile: CGFloat = 282
+        static let inset: CGFloat = 0
+    #else
+        static let gap: CGFloat = 32
+        static let tile: CGFloat = 152
+        static let inset: CGFloat = 18
+    #endif
+}
+
+struct MusicCover: View {
+    let artwork: MusicID?
+    var artist = false
+    var playlist = false
+    @Environment(Library.self) private var library
+    @State private var bitmap: BookImage?
+    @State private var loaded: MusicID?
+
+    var body: some View {
+        Color.secondary.opacity(0.13)
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if let bitmap, loaded == artwork {
+                    #if os(macOS)
+                        Image(nsImage: bitmap).resizable().scaledToFill()
+                    #else
+                        Image(uiImage: bitmap).resizable().scaledToFill()
+                    #endif
+                } else {
+                    Image(systemName: artist ? "person.fill" : playlist ? "music.note.list" : "music.note")
+                        .resizable().scaledToFit().foregroundStyle(.secondary)
+                        .padding(8).scaleEffect(0.55)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: artist ? 1000 : 9))
+            .accessibilityHidden(true)
+            .task(id: artwork) {
+                bitmap = nil
+                guard let artwork, let client = library.music.accounts.client(for: artwork.scope.id),
+                      let data = try? await client.artwork(artwork), !Task.isCancelled,
+                      library.music.accounts.client(for: artwork.scope.id) != nil else { return }
+                bitmap = BookImage(data: data)
+                loaded = artwork
+            }
+    }
+}
+
+private struct MusicTile: View {
+    let item: MusicCollection
+    var artist: MusicCollection?
+    var edge: CGFloat?
+    var body: some View {
+        NavigationLink {
+            MusicDetail(item: item, artist: artist)
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                MusicCover(artwork: item.artwork, artist: item.id.kind == .artist, playlist: item.id.kind == .playlist)
+                    .frame(width: edge, height: edge)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: item.name).font(.body.weight(.medium))
+                    Group {
+                        switch item {
+                        case .artist: Text("Artist")
+                        case .playlist: Text("Playlist")
+                        case .album(let album):
+                            if let name = album.artist { Text(verbatim: name) }
+                            else { Text("Album") }
+                        }
+                    }.font(.callout).foregroundStyle(.secondary)
+                }.lineLimit(2)
+            }.contentShape(Rectangle())
+        }
+        #if os(tvOS)
+            .buttonStyle(.card)
+        #else
+            .buttonStyle(.plain)
+        #endif
+    }
+}
+
+struct MusicShelf: View {
+    let title: LocalizedStringKey
+    let items: [MusicCollection]
+
+    var body: some View {
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: MusicLayout.gap / 2) {
+                Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                ScrollView(.horizontal) {
+                    LazyHStack(alignment: .top, spacing: MusicLayout.gap / 2) {
+                        ForEach(items) { item in
+                            MusicTile(item: item, edge: MusicLayout.tile)
+                                .frame(width: MusicLayout.tile).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }.scrollTargetLayout()
+                }
+                .scrollIndicators(.hidden)
+                .scrollTargetBehavior(.viewAligned)
+                #if os(tvOS)
+                    .scrollClipDisabled()
+                #endif
+            }
+            #if os(tvOS)
+                .focusSection()
+            #endif
+        }
+    }
+}
+
+struct MusicRecovery: View {
+    let issue: MusicLibraryError
+    let retry: () -> Void
+    @Environment(Library.self) private var library
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(issue.explanation).foregroundStyle(.secondary)
+            if issue == .reauthenticate || issue == .forbidden {
+                MusicSourceButton()
+            } else {
+                Button("Retry", action: retry)
+            }
+        }
+    }
+}
+
+struct MusicLanding: View {
+    enum Page { case home, listen, library, discover }
+    let page: Page
+    @Environment(Library.self) private var library
+    @State private var albums: [MusicAlbum] = []
+    @State private var playlists: [MusicPlaylist] = []
+    @State private var artists: [MusicArtist] = []
+    @State private var issue: MusicLibraryError?
+    @State private var loading = false
+    @State private var retry = UUID()
+    private var music: MusicPlayback { library.music }
+    private var accounts: MusicAccounts { music.accounts }
+
+    #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        @State private var catalogue = false
+        private var services: [MusicConnection] {
+            accounts.connections.filter { $0.service == .droppedNeedle && $0.username != nil }
+        }
+    #endif
+
+    @ViewBuilder private var shelves: some View {
+        if page == .library {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(MusicSection.allCases, id: \.self) { section in
+                    NavigationLink {
+                        MusicIndex(section: section)
+                    } label: {
+                        HStack {
+                            Label(LocalizedStringKey(section.rawValue), systemImage: section.icon)
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                        }.frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    #if !os(tvOS)
+                        .buttonStyle(.plain)
+                    #endif
+                    Divider()
+                }
+            }
+        } else {
+            if page != .discover {
+                MusicShelf(title: "Recently Played in Music", items: music.recent.filter { $0.id.scope == accounts.selected?.scope })
+                if library.hasListening { HomeListening(audio: library.listening) }
+            }
+            let scope = accounts.selected?.scope
+            if music.saved.contains(where: { $0.id.scope == scope }) || music.savedAlbums.contains(where: { $0.id.scope == scope }) {
+                NavigationLink {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: MusicLayout.gap) {
+                            let albums = music.savedAlbums.filter { $0.id.scope == scope }
+                            let songs = music.saved.filter { $0.id.scope == scope }
+                            MusicShelf(title: "Albums", items: albums.map(MusicCollection.album))
+                            if !songs.isEmpty {
+                                Text("Songs").font(.title2.bold())
+                                MusicTracks(tracks: songs, collection: nil)
+                            } else if albums.isEmpty {
+                                ContentUnavailableView("No results", systemImage: "bookmark")
+                            }
+                        }.padding()
+                    }.navigationTitle("Saved for Later").musicInset()
+                } label: { Label("Saved for Later", systemImage: "bookmark") }
+            }
+        }
+        if let issue {
+            MusicRecovery(issue: issue) { retry = UUID() }
+        } else if loading {
+            ProgressView("Checking library…")
+        } else if albums.isEmpty {
+            ContentUnavailableView {
+                Label("No albums yet", systemImage: "music.note")
+            } description: {
+                Text("Check the library and your access on the server.")
+            } actions: {
+                #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+                    if page == .discover, !services.isEmpty {
+                        Button("Explore Catalogue") { catalogue = true }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("catalogue.explore")
+                    }
+                #endif
+                Button("Refresh") { retry = UUID() }
+            }
+        } else if page == .library {
+            Text("Recently Added").font(.title2.bold())
+            AlbumGrid(albums: albums)
+        } else {
+            MusicShelf(title: "Recently Added", items: albums.map(MusicCollection.album))
+            if page == .discover {
+                MusicShelf(title: "Playlists", items: playlists.map(MusicCollection.playlist))
+                MusicShelf(title: "Artists", items: artists.map(MusicCollection.artist))
+            }
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MusicLayout.gap) {
+            HStack {
+                if accounts.connections.count > 1 {
+                    Menu {
+                        ForEach(accounts.connections) { source in
+                            Button {
+                                accounts.select(source.id)
+                                music.checkpoint()
+                            } label: {
+                                if source.id == accounts.selectedID { Label(source.name, systemImage: "checkmark") }
+                                else { Text(verbatim: source.name) }
+                            }
+                        }
+                    } label: {
+                        Label(accounts.selected?.name ?? "", systemImage: "music.note.list")
+                    }
+                }
+                if page != .library && page != .discover {
+                    NavigationLink {
+                        ScrollView {
+                            MusicLanding(page: .library)
+                                .padding(.horizontal, MusicLayout.inset).padding(.vertical, MusicLayout.gap)
+                        }.navigationTitle("Library").musicInset()
+                    } label: { Label("Library", systemImage: "books.vertical") }
+                }
+                Spacer()
+                MusicSourceButton()
+            }
+            #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+                if page == .discover, let source = accounts.selected, !services.isEmpty {
+                    Picker("Search scope", selection: $catalogue) {
+                        Text("Library").tag(false)
+                        Text("Catalogue").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("catalogue.scope")
+                    .onChange(of: source.id) { catalogue = false }
+                    .onChange(of: catalogue, initial: true) {
+                        if !catalogue { accounts.endCatalogue() }
+                        else if services.contains(source) { accounts.openCatalogue(source) }
+                    }
+                    if catalogue {
+                        if let discovery = accounts.discovery {
+                            MusicCataloguePanel(model: discovery) { catalogue = false }
+                                .id(discovery.source.id)
+                        } else {
+                            Text("Choose a DroppedNeedle catalogue").font(.title2.bold())
+                            Text("Keep this library for playback. The catalogue has its own sign-in.")
+                                .foregroundStyle(.secondary)
+                            ForEach(services) { service in
+                                Button { accounts.openCatalogue(service) } label: {
+                                    Label(service.name, systemImage: "music.note.list")
+                                }
+                            }
+                            Button("Cancel") { catalogue = false }
+                        }
+                    } else { shelves }
+                } else { shelves }
+            #else
+                shelves
+            #endif
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .task(id: [accounts.selectedID, retry]) {
+            issue = nil
+            albums = []
+            artists = []
+            playlists = []
+            guard let client = accounts.client else { return }
+            loading = true
+            defer { if !Task.isCancelled { loading = false } }
+            do {
+                let items = try await client.newestAlbums(limit: 30)
+                guard !Task.isCancelled, client.scope == accounts.selected?.scope else { return }
+                albums = items
+                loading = false
+                if page == .discover {
+                    // Both shelves are optional. Never fetch the complete artist index for discovery.
+                    if let picks = try? await client.search("", offset: 0, limit: 18), !Task.isCancelled,
+                       client.scope == accounts.selected?.scope {
+                        artists = picks.artists
+                    }
+                    guard !Task.isCancelled, client.scope == accounts.selected?.scope else { return }
+                    if let lists = try? await client.playlists(), !Task.isCancelled, client.scope == accounts.selected?.scope {
+                        playlists = Array(lists.prefix(18))
+                    }
+                }
+            } catch {
+                if !Task.isCancelled { issue = error as? MusicLibraryError ?? .offline }
+            }
+        }
+    }
+}
+
+private struct AlbumGrid: View {
+    let albums: [MusicAlbum]
+    var artist: MusicCollection?
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: MusicLayout.tile), spacing: MusicLayout.gap / 2)],
+                  alignment: .leading, spacing: MusicLayout.gap) {
+            ForEach(albums) { MusicTile(item: .album($0), artist: artist) }
+        }
+    }
+}
+
+private enum MusicSection: String, CaseIterable {
+    case artists = "Artists", albums = "Albums", songs = "Songs", playlists = "Playlists"
+    var icon: String {
+        switch self {
+        case .artists: "music.mic"
+        case .albums: "square.stack"
+        case .songs: "music.note"
+        case .playlists: "music.note.list"
+        }
+    }
+}
+
+private struct MusicIndex: View {
+    let section: MusicSection
+    @Environment(Library.self) private var library
+    @State private var collections: [MusicCollection] = []
+    @State private var tracks: [MediaCore.MusicTrack] = []
+    @State private var more = false
+    @State private var loading = true
+    @State private var issue: MusicLibraryError?
+    @State private var request = UUID()
+    @State private var completed: UUID?
+    @State private var scope: LibraryScope?
+    private var source: LibraryScope? { library.music.accounts.selected?.scope }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 16) {
+                if section == .albums {
+                    AlbumGrid(albums: collections.compactMap { if case .album(let value) = $0 { value } else { nil } })
+                } else {
+                    ForEach(collections) { item in
+                        NavigationLink {
+                            MusicDetail(item: item)
+                        } label: {
+                            HStack(spacing: 16) {
+                                MusicCover(artwork: item.artwork, artist: section == .artists, playlist: section == .playlists)
+                                    .frame(width: 60)
+                                Text(verbatim: item.name)
+                                Spacer()
+                            }.contentShape(Rectangle())
+                        }
+                        #if !os(tvOS)
+                            .buttonStyle(.plain)
+                        #endif
+                    }
+                }
+                if !tracks.isEmpty { MusicTracks(tracks: tracks, collection: nil) }
+                if let issue {
+                    MusicRecovery(issue: issue) { request = UUID() }
+                } else if loading { ProgressView() }
+                else if more { Button("Show More") { request = UUID() } }
+                else if tracks.isEmpty && collections.isEmpty {
+                    ContentUnavailableView("No results", systemImage: section.icon)
+                }
+            }.padding()
+        }
+        .musicInset()
+        .navigationTitle(LocalizedStringKey(section.rawValue))
+        .task(id: [source?.id, request]) {
+            if source != scope { tracks = []; collections = []; scope = source; completed = nil }
+            guard request != completed else { return }
+            guard let client = library.music.accounts.client else { return }
+            issue = nil
+            loading = true
+            more = false
+            defer { if !Task.isCancelled { loading = false } }
+            do {
+                let limit = 60
+                switch section {
+                case .artists:
+                    let result = try await client.artists()
+                    try Task.checkCancellation()
+                    collections = result.map(MusicCollection.artist)
+                case .playlists:
+                    let result = try await client.playlists()
+                    try Task.checkCancellation()
+                    collections = result.map(MusicCollection.playlist)
+                case .albums:
+                    let result = try await client.albums(offset: collections.count, limit: limit)
+                    try Task.checkCancellation()
+                    var seen = Set(collections.map(\.id))
+                    let fresh = result.filter { seen.insert($0.id).inserted }
+                    collections += fresh.map(MusicCollection.album)
+                    more = result.count == limit && !fresh.isEmpty
+                case .songs:
+                    let result = try await client.search("", offset: tracks.count, limit: limit)
+                    try Task.checkCancellation()
+                    var seen = Set(tracks.map(\.id))
+                    let fresh = result.tracks.filter { seen.insert($0.id).inserted }
+                    tracks += fresh
+                    more = result.tracks.count == limit && !fresh.isEmpty
+                }
+                completed = request
+            } catch {
+                if !Task.isCancelled { issue = error as? MusicLibraryError ?? .offline }
+            }
+        }
+    }
+}
+
+struct MusicDetail: View {
+    let item: MusicCollection
+    var artist: MusicCollection?
+    @Environment(Library.self) private var library
+    @State private var removingAlbum = false
+    @State private var artistsAlbums: [MusicAlbum] = []
+    @State private var tracks: [MediaCore.MusicTrack] = []
+    @State private var loading = true
+    @State private var issue: MusicLibraryError?
+    @State private var retry = UUID()
+    private var music: MusicPlayback { library.music }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                MusicCover(artwork: item.artwork, artist: item.id.kind == .artist, playlist: item.id.kind == .playlist)
+                    .frame(maxWidth: MusicLayout.tile * 1.35).shadow(color: .black.opacity(0.14), radius: 12, y: 6)
+                VStack(spacing: 5) {
+                    Text(verbatim: item.name).font(.title2.bold()).multilineTextAlignment(.center)
+                    if case .album(let album) = item {
+                        Text(verbatim: [album.artist, album.year.map(String.init)].compactMap { $0 }.joined(separator: " · "))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if case .album(let album) = item {
+                    let saved = music.savedAlbums.contains { $0.id == album.id }
+                    Button {
+                        if saved { removingAlbum = true } else { music.toggleSaved(album) }
+                    } label: {
+                        if saved { Label("Remove from Saved", systemImage: "bookmark.fill") }
+                        else { Label("Save for Later", systemImage: "bookmark") }
+                    }
+                    .accessibilityIdentifier("music.saveAlbum")
+                    .confirmationDialog("Remove from Saved", isPresented: $removingAlbum, titleVisibility: .visible) {
+                        Button("Remove", role: .destructive) { if saved { music.toggleSaved(album) } }
+                        Button("Cancel", role: .cancel) {}
+                    }
+                }
+                if let issue {
+                    MusicRecovery(issue: issue) { retry = UUID() }
+                } else if loading {
+                    ProgressView()
+                } else if item.id.kind == .artist {
+                    if artistsAlbums.isEmpty { ContentUnavailableView("No albums yet", systemImage: "square.stack") }
+                    AlbumGrid(albums: artistsAlbums, artist: item)
+                } else if tracks.isEmpty {
+                    ContentUnavailableView("No songs available", systemImage: "music.note")
+                } else {
+                    if case .playlist(let playlist) = item, let count = playlist.reportedCount, count > tracks.count {
+                        Text("Only the available songs are shown.").foregroundStyle(.secondary)
+                    }
+                    MusicTracks(tracks: tracks, collection: item, artist: artist)
+                }
+            }.padding(.horizontal, MusicLayout.inset).padding(.vertical, MusicLayout.gap)
+        }
+        .musicInset()
+        .task(id: retry) {
+            guard let client = music.accounts.client(for: item.id.scope.id) else { issue = .missing; return }
+            loading = true
+            issue = nil
+            defer { if !Task.isCancelled { loading = false } }
+            do {
+                switch item {
+                case .artist:
+                    let albums = try await client.albums(by: item.id)
+                    try Task.checkCancellation()
+                    artistsAlbums = albums
+                case .album:
+                    let songs = try await client.tracks(in: item.id)
+                    try Task.checkCancellation()
+                    tracks = songs
+                case .playlist:
+                    let entries = try await client.entries(in: item.id)
+                    try Task.checkCancellation()
+                    tracks = entries.map(\.track)
+                }
+            } catch {
+                if !Task.isCancelled { issue = error as? MusicLibraryError ?? .offline }
+            }
+        }
+    }
+}
+
+func musicTime(_ seconds: Double) -> String {
+    let value = Int(min(86_400_000, max(0, seconds.isFinite ? seconds : 0)))
+    return String(format: "%d:%02d", value / 60, value % 60)
+}
+
+struct MusicTracks: View {
+    let tracks: [MediaCore.MusicTrack]
+    let collection: MusicCollection?
+    var artist: MusicCollection?
+    @Environment(Library.self) private var library
+    @State private var replace: Int?
+    #if os(tvOS)
+        @FocusState private var playFocused: Bool
+    #endif
+    private var music: MusicPlayback { library.music }
+
+    private func begin(_ index: Int, confirmed: Bool = false) {
+        if !confirmed && music.queue.upcoming.contains(where: \.added) {
+            replace = index
+            return
+        }
+        music.start(tracks, at: max(0, index), collection: collection, artist: artist, shuffle: index == -1)
+    }
+
+    var body: some View {
+        LazyVStack(alignment: .leading, spacing: 10) {
+            if tracks.isEmpty {
+                ContentUnavailableView("No songs available", systemImage: "music.note")
+            } else if collection != nil {
+                HStack(spacing: 16) {
+                    Button { begin(0) } label: { Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity) }
+                        .buttonStyle(.borderedProminent).accessibilityIdentifier("music.play")
+                        #if os(tvOS)
+                            .focused($playFocused)
+                            .defaultFocus($playFocused, true)
+                            .onAppear { playFocused = true }
+                        #endif
+                    Button { begin(-1) } label: { Label("Shuffle", systemImage: "shuffle").frame(maxWidth: .infinity) }
+                        .buttonStyle(.bordered)
+                }.controlSize(.large).padding(.bottom)
+            }
+            ForEach(tracks.indices, id: \.self) { index in
+                let track = tracks[index]
+                if let disc = track.disc, disc > 1, (index == 0 || tracks[index - 1].disc != disc), collection?.id.kind == .album {
+                    Text("Disc \(disc)").font(.headline).padding(.top)
+                }
+                HStack(spacing: 14) {
+                    Button { begin(index) } label: {
+                        HStack(spacing: 12) {
+                            if collection?.id.kind == .album {
+                                Text(verbatim: String(track.number ?? (index + 1))).foregroundStyle(.secondary).monospacedDigit()
+                            } else {
+                                MusicCover(artwork: track.artwork).frame(width: 50)
+                            }
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(verbatim: track.title).lineLimit(2)
+                                if let artist = track.artist {
+                                    Text(verbatim: artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                            }
+                            Spacer()
+                            if let seconds = track.seconds {
+                                Text(verbatim: musicTime(Double(seconds))).font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                            }
+                        }.frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    #if !os(tvOS)
+                        .buttonStyle(.plain)
+                    #endif
+                    .contextMenu { actions(track) }
+                    Menu { actions(track) } label: {
+                        Label("More", systemImage: "ellipsis").labelStyle(.iconOnly).frame(minWidth: 40, minHeight: 44)
+                    }
+                }
+                Divider()
+            }
+        }
+        .confirmationDialog("Replace Playing Next?", isPresented: Binding(
+            get: { replace != nil }, set: { if !$0 { replace = nil } }
+        ), titleVisibility: .visible, presenting: replace) { index in
+            Button("Replace Queue", role: .destructive) { begin(index, confirmed: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Starting this collection removes the songs you added to Playing Next.")
+        }
+    }
+
+    @ViewBuilder private func actions(_ track: MediaCore.MusicTrack) -> some View {
+        if music.queue.scope == track.id.scope {
+            Button("Play Next", systemImage: "text.insert") { music.edit { $0.insert(track, next: true) } }
+            Button("Add to Queue", systemImage: "text.append") { music.edit { $0.insert(track, next: false) } }
+        }
+        if music.saved.contains(where: { $0.id == track.id }) {
+            Button("Remove from Saved", systemImage: "bookmark.slash") { music.toggleSaved(track) }
+        } else {
+            Button("Save for Later", systemImage: "bookmark") { music.toggleSaved(track) }
+        }
+    }
+}
+
+struct MusicSearchResults: View {
+    let source: MusicConnection
+    let query: String
+    @Environment(Library.self) private var library
+    @State private var response: MusicResults?
+    @State private var issue: MusicLibraryError?
+    @State private var retry = UUID()
+    @State private var limit = 12
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            Text(verbatim: source.name).font(.headline).accessibilityAddTraits(.isHeader)
+            if let issue {
+                MusicRecovery(issue: issue) { retry = UUID() }
+            } else if let result = response {
+                if result.artists.isEmpty && result.albums.isEmpty && result.tracks.isEmpty {
+                    Text("No results").foregroundStyle(.secondary)
+                }
+                MusicShelf(title: "Artists", items: result.artists.map(MusicCollection.artist))
+                MusicShelf(title: "Albums", items: result.albums.map(MusicCollection.album))
+                if !result.tracks.isEmpty {
+                    Text("Songs").font(.title2.bold())
+                    MusicTracks(tracks: result.tracks, collection: nil)
+                }
+                if limit < 500 && max(result.tracks.count, result.albums.count, result.artists.count) >= limit {
+                    Button("Show More") { limit = min(500, limit + 30); retry = UUID() }
+                }
+            } else { ProgressView("Searching…") }
+        }
+        .task(id: retry) {
+            guard let client = library.music.accounts.client(for: source.id) else { return }
+            issue = nil
+            do {
+                try await Task.sleep(for: .milliseconds(350))
+                let page = try await client.search(query, offset: 0, limit: limit)
+                try Task.checkCancellation()
+                response = page
+            } catch {
+                if !Task.isCancelled { issue = error as? MusicLibraryError ?? .offline }
+            }
+        }
+    }
+}

@@ -5,7 +5,8 @@ import Foundation
 import Synchronization
 #endif
 
-public enum MusicService: String, Codable, CaseIterable, Sendable {
+public enum MusicService: String, Codable, CaseIterable, Sendable, Identifiable {
+    public var id: String { rawValue }
     case droppedNeedle, navidrome
 }
 

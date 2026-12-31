@@ -4,7 +4,7 @@ import Foundation
 /// Local presentation state for a single pairing. This type has no transport,
 /// credentials or authority to make a request or begin playback.
 public struct MediaRequest: Sendable {
-    public enum Subject: Hashable, Sendable {
+    public enum Subject: Hashable, Codable, Sendable {
         case recording(id: String)
         case album(edition: String)
         case film(id: String)

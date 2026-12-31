@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: MPL-2.0
+import Foundation
+import MediaCore
+import Observation
+
+/// Owned by Library. Call activate only after the household PIN check, then
+/// await restore before choosing the initial destination. Restoration is local.
+@MainActor @Observable
+final class MusicAccounts {
+    private(set) var connections: [MusicConnection] = []
+    private(set) var selectedID: UUID?
+    private(set) var loading = false
+    private(set) var busy = false
+    private(set) var issue: PlaybackIssue?
+    private var clients: [UUID: OpenSubsonic] = [:]
+    @ObservationIgnored private var profile = HouseholdProfile.primary
+    @ObservationIgnored private var vault: Vault?
+    @ObservationIgnored private var revision = UUID()
+    @ObservationIgnored private var cancelOperation: (() -> Void)?
+
+    var selected: MusicConnection? { connections.first { $0.id == selectedID } }
+    var client: OpenSubsonic? { selectedID.flatMap { clients[$0] } }
+    func client(for id: UUID) -> OpenSubsonic? { clients[id] }
+
+    #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+    private(set) var discovery: MusicDiscovery?
+
+    func openCatalogue(_ connection: MusicConnection) {
+        guard let vault, let selected, clients[connection.id] != nil,
+              connection.service == .droppedNeedle, connection.scope.profileID == selected.scope.profileID else { return }
+        if discovery?.source == connection, discovery?.preferred == selected { return }
+        endCatalogue()
+        discovery = MusicDiscovery(source: connection, preferred: selected, profile: profile, vault: vault)
+    }
+    #endif
+
+    func endCatalogue() {
+        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        discovery?.stop()
+        discovery = nil
+        #endif
+    }
+
+    func select(_ id: UUID) {
+        guard clients[id] != nil else { return }
+        if selectedID != id { endCatalogue() }
+        selectedID = id
+    }
+
+    func activate(profile: HouseholdProfile, vault: Vault) {
+        if profile.id == self.profile.id, vault === self.vault { return }
+        deactivate()
+        self.profile = profile
+        self.vault = vault
+    }
+
+    func deactivate() {
+        endCatalogue()
+        revision = UUID()
+        cancelOperation?()
+        cancelOperation = nil
+        for client in clients.values { client.cancel() }
+        clients.removeAll()
+        connections.removeAll()
+        selectedID = nil
+        issue = nil
+        loading = false
+        busy = false
+        vault = nil
+        profile = .primary
+    }
+
+    func restore() async {
+        guard let vault, !busy, !loading else { return }
+        let current = revision
+        loading = true
+        defer { if revision == current { loading = false } }
+        do {
+            let accounts = try await vault.musicAccounts(for: profile)
+            guard revision == current, !Task.isCancelled else {
+                for account in accounts { account.client.cancel() }
+                return
+            }
+            // Credentials always rotate the scope. A repeated restore of
+            // unchanged IDs must leave the active playback lease running.
+            var remaining = clients
+            var restored = [UUID: OpenSubsonic]()
+            for account in accounts {
+                let id = account.connection.id
+                if let active = remaining.removeValue(forKey: id) {
+                    restored[id] = active
+                    account.client.cancel()
+                } else {
+                    restored[id] = account.client
+                }
+            }
+            if !remaining.isEmpty { endCatalogue() }
+            for client in remaining.values { client.cancel() }
+            clients = restored
+            connections = accounts.map(\.connection)
+            if selected == nil { selectedID = connections.first?.id }
+            issue = nil
+        } catch is CancellationError {
+            return
+        } catch {
+            if revision == current { issue = .keychain }
+        }
+    }
+
+    /// The caller and a profile switch can both cancel a pending sign-in.
+    /// Once the Keychain transaction commits, reflect its result for the
+    /// active profile even if the sheet closed during the final write.
+    private func edit<Value: Sendable>(
+        _ operation: @escaping @Sendable (Vault, HouseholdProfile, [UUID]) async throws -> Value
+    ) async throws -> Value {
+        try Task.checkCancellation()
+        guard let vault, !loading, !busy else { throw PlaybackIssue.busy }
+        let current = revision
+        let expected = connections.map(\.id)
+        busy = true
+        let task = Task { [profile] in try await operation(vault, profile, expected) }
+        cancelOperation = { task.cancel() }
+        defer {
+            if revision == current {
+                busy = false
+                cancelOperation = nil
+            }
+        }
+        do {
+            let result = try await withTaskCancellationHandler {
+                try await task.value
+            } onCancel: { task.cancel() }
+            guard revision == current else { throw CancellationError() }
+            issue = nil
+            return result
+        } catch {
+            guard revision == current else { throw CancellationError() }
+            if case PlaybackIssue.keychain = error { issue = .keychain }
+            throw error
+        }
+    }
+
+    @discardableResult
+    func save(service: MusicService, address: String, credential: MusicCredential, name: String = "",
+              replacing id: UUID? = nil) async throws -> MusicConnection {
+        if let id, !connections.contains(where: { $0.id == id && $0.service == service }) {
+            throw PlaybackIssue.rejected
+        }
+        let current = revision
+        let account = try await edit { vault, profile, expected in
+            try await vault.connectMusic(profile: profile, service: service, address: address, credential: credential,
+                                         name: name, replacing: id, expected: expected)
+        }
+        guard revision == current else {
+            account.client.cancel()
+            throw CancellationError()
+        }
+        endCatalogue()
+        let connection = account.connection
+        if let id, let index = connections.firstIndex(where: { $0.id == id }) {
+            clients.removeValue(forKey: id)?.cancel()
+            connections[index] = connection
+        } else {
+            connections.append(connection)
+        }
+        clients[connection.id] = account.client
+        selectedID = connection.id
+        return connection
+    }
+
+    func remove(_ id: UUID) async throws {
+        guard clients[id] != nil else { throw PlaybackIssue.rejected }
+        let current = revision
+        try await edit { vault, profile, expected in
+            try await vault.removeMusic(profile: profile, id: id, expected: expected)
+        }
+        guard revision == current else { throw CancellationError() }
+        clients.removeValue(forKey: id)?.cancel()
+        endCatalogue()
+        connections.removeAll { $0.id == id }
+        if selectedID == id { selectedID = connections.first?.id }
+    }
+
+    func loadSession() async throws -> Data? {
+        guard let vault, !connections.isEmpty else { return nil }
+        let current = revision
+        let expected = connections.map(\.id)
+        let bytes = try await vault.loadMusicSession(profile: profile, expected: expected)
+        try Task.checkCancellation()
+        guard current == revision, expected == connections.map(\.id) else { throw CancellationError() }
+        return bytes
+    }
+
+    func saveSession(_ data: Data?) async throws {
+        guard let vault, !connections.isEmpty else {
+            if data == nil { return }
+            throw PlaybackIssue.rejected
+        }
+        let current = revision
+        let expected = connections.map(\.id)
+        try await vault.saveMusicSession(data, profile: profile, expected: expected)
+        guard current == revision, expected == connections.map(\.id) else { throw CancellationError() }
+    }
+}

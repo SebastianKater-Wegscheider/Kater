@@ -116,6 +116,9 @@ struct PlayerApp: App {
 
     fileprivate static func connect(_ playback: Playback, to library: Library) {
         playback.library = library
+        #if !KATER_IOS15
+            library.music.video = playback
+        #endif
         #if !os(tvOS)
             library.notificationText = { Languages.current.label($0) }
             #if !KATER_IOS15
@@ -261,6 +264,9 @@ struct PlayerApp: App {
         if state == .background {
             library.setServerForeground(false)
             library.listening.checkpoint()
+            #if !KATER_IOS15
+                library.music.checkpoint()
+            #endif
         }
         if state == .active { library.setServerForeground(true) }
         if active, library.restored {
@@ -305,6 +311,7 @@ struct PlayerApp: App {
             quitting = true
             // Give an acknowledged stop priority over session revocation, with a bound for offline servers.
             Task {
+                await library?.music.suspend()
                 await library?.listening.suspend()
                 await playback?.finish()
                 await library?.endTemporarySessions()

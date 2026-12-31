@@ -125,6 +125,12 @@ public struct OpenSubsonic: MusicLibraryProvider {
         try Task.checkCancellation()
         if response.status == "ok", response.error == nil { return response }
         guard response.status == "failed", let code = response.error?.code else { throw MusicLibraryError.invalidResponse }
+        // Code zero also covers unrelated failures. Recognize only the known
+        // sign-in response and never use arbitrary server text as UI copy.
+        if method == "ping", code == 0, response.type == "DroppedNeedle",
+           response.error?.message == "The Subsonic API is disabled on this server." {
+            throw MusicLibraryError.musicAppsDisabled
+        }
         throw failure(code)
     }
 
@@ -166,6 +172,13 @@ public struct OpenSubsonic: MusicLibraryProvider {
         return try (detail.album ?? []).map(album)
     }
 
+    public func newestAlbums(limit: Int) async throws -> [MusicAlbum] {
+        guard (1...500).contains(limit) else { throw MusicLibraryError.invalidRequest }
+        let parameters = ["type": "newest", "size": String(limit)]
+        guard let list = try await call("getAlbumList2", parameters).albumList2 else { throw MusicLibraryError.invalidResponse }
+        return try (list.album ?? []).map(album)
+    }
+
     public func albums(offset: Int, limit: Int) async throws -> [MusicAlbum] {
         guard offset >= 0, (1...500).contains(limit) else { throw MusicLibraryError.invalidRequest }
         let parameters = ["type": "alphabeticalByName", "offset": String(offset), "size": String(limit)]
@@ -195,7 +208,8 @@ public struct OpenSubsonic: MusicLibraryProvider {
     public func playlists() async throws -> [MusicPlaylist] {
         guard let list = try await call("getPlaylists").playlists else { throw MusicLibraryError.invalidResponse }
         return try (list.playlist ?? []).map {
-            try MusicPlaylist(id: id($0.id, .playlist), name: $0.name, reportedCount: $0.songCount)
+            try MusicPlaylist(id: id($0.id, .playlist), name: $0.name, reportedCount: $0.songCount,
+                              artwork: cover($0.coverArt))
         }
     }
 
@@ -241,7 +255,11 @@ public struct OpenSubsonic: MusicLibraryProvider {
     }
 
     private struct Response: Decodable {
-        struct Failure: Decodable { let code: Int }
+        struct Failure: Decodable {
+            let code: Int
+            let message: String?
+        }
+        let type: String?
         struct Artists: Decodable {
             struct Index: Decodable { let artist: [Artist]? }
             let index: [Index]?
@@ -289,6 +307,7 @@ public struct OpenSubsonic: MusicLibraryProvider {
     private struct Playlist: Decodable {
         let id, name: String
         let songCount: Int?
+        let coverArt: String?
         let entry: [Song]?
     }
 }

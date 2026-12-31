@@ -81,11 +81,13 @@ public struct MusicPlaylist: Identifiable, Codable, Sendable {
     public let id: MusicID
     public let name: String
     public let reportedCount: Int?
+    public let artwork: MusicID?
 
-    public init(id: MusicID, name: String, reportedCount: Int? = nil) {
+    public init(id: MusicID, name: String, reportedCount: Int? = nil, artwork: MusicID? = nil) {
         self.id = id
         self.name = name
         self.reportedCount = reportedCount
+        self.artwork = artwork
     }
 }
 
@@ -124,7 +126,7 @@ public struct MusicResults: Codable, Sendable {
 
 public enum MusicLibraryError: Error, Equatable {
     case invalidRequest, invalidResponse, reauthenticate, forbidden, missing, rateLimited
-    case incompatible, server, timeout, offline
+    case incompatible, server, timeout, offline, musicAppsDisabled
 }
 
 /// Reads only. Extension discovery is descriptive and never grants permission

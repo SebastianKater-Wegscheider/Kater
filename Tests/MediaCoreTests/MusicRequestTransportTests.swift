@@ -139,9 +139,35 @@ struct MusicRequestTransportTests {
         #expect(item.status == .queued)
         #expect(item.hit.candidate == nil)
         #expect(item.title == "Fähre")
+        #expect(item.requestedAt == 2_026_000)
         let saved = try JSONEncoder().encode(entries)
         #expect(!String(decoding: saved, as: UTF8.self).contains("private"))
         #expect(!String(decoding: saved, as: UTF8.self).contains(Fixture.bearer))
+    }
+
+    @Test func staleCatalogueAndMalformedHistoryCannotIssueRequests() async throws {
+        let server = CatalogueServer { _, route in
+            if route == "search" { return Self.results(place: "on_server") }
+            if route == "requests/active" { return .init(body: #"{"items":[]}"#) }
+            if route == "requests/history" {
+                return .init(body: """
+                {"items":[{"request_kind":"track","musicbrainz_id":"\(Fixture.recording)","track_title":"River",
+                "album_title":"River","artist_name":"Mara","status":"failed","requested_at":9223372036854775807},
+                {"request_kind":"album","musicbrainz_id":"\(Fixture.group)","album_title":"River",
+                "artist_name":"Mara","status":"imported","requested_at":1798704000}]}
+                """)
+            }
+            return nil
+        }
+        let client = try await server.connected()
+        let page = try await client.search("River")
+        for item in page.albums + page.tracks {
+            await #expect(throws: Failure.invalid) { try await client.prepare(item) }
+        }
+        let items = try await client.myRequests()
+        #expect(items.map(\.requestedAt) == [1_798_704_000_000])
+        #expect(items.first?.status == .imported)
+        #expect(server.routes.suffix(4) == ["search", "me", "requests/active", "requests/history"])
     }
 
     @Test func eventsOnlyInvalidateAndNeverPublishTheirBody() async throws {

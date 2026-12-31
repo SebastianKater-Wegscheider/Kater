@@ -8,11 +8,16 @@ final class PersonalCatalogueUITests: XCTestCase {
     @MainActor func testEnglish() async throws { try await exercise(de: false) }
     @MainActor func testGerman() async throws { try await exercise(de: true) }
 
-    @MainActor private func exercise(de: Bool) async throws {
+    #if os(iOS)
+    @MainActor func testMissedAcknowledgement() async throws { try await exercise(de: false, interrupted: true) }
+    @MainActor func testPairedLibrary() async throws { try await exercise(de: false, paired: true) }
+    #endif
+
+    @MainActor private func exercise(de: Bool, paired: Bool = false, interrupted: Bool = false) async throws {
         let base = "http://127.0.0.1:18950"
         let check = try? await URLSession.shared.data(from: URL(string: base + "/fixture/personal")!)
         try XCTSkipUnless(check?.0 == Data("Kater fictional service".utf8), "Requires the local music fixture")
-        let path = "/s" + String(Int.random(in: 10000...99999))
+        let path = (interrupted ? "/lost/s" : "/s") + String(Int.random(in: 10000...99999))
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", de ? "(en)" : "(de)", "-language.interface", de ? "de" : "en"]
@@ -69,7 +74,7 @@ final class PersonalCatalogueUITests: XCTestCase {
                     sleep(1)
                     if name == "music.username" { snap("Entered") }
                     field.typeText(value)
-                    if name != "music.password" && app.keyboards.buttons["Return"].exists {
+                    if name != "music.password" && app.keyboards.buttons["Return"].isHittable {
                         app.keyboards.buttons["Return"].tap()
                         sleep(1)
                     }
@@ -102,7 +107,36 @@ final class PersonalCatalogueUITests: XCTestCase {
             }
         #endif
         snap("Discover")
+        #if os(iOS)
+            if paired {
+                hit("music.connect")
+                hit("music.add.navidrome")
+                let option = app.switches["Use a player API key"].firstMatch
+                XCTAssertTrue(option.waitForExistence(timeout: 5))
+                option.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5)).tap()
+                XCTAssertFalse(find("music.username").waitForExistence(timeout: 1))
+                for (fieldName, value) in [("music.server", base + "/empty" + path), ("music.password", "demo")] {
+                    let field = find(fieldName)
+                    field.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
+                    sleep(1)
+                    field.typeText(value)
+                    if fieldName == "music.server", app.keyboards.buttons["Return"].isHittable {
+                        app.keyboards.buttons["Return"].tap()
+                        sleep(1)
+                    }
+                }
+                hit("music.save")
+                sleep(3)
+                snap("Preferred")
+                XCTAssertTrue(find("Navidrome").waitForExistence(timeout: 6))
+            }
+        #endif
         hit("catalogue.explore")
+        if paired {
+            XCTAssertTrue(find("Choose a DroppedNeedle catalogue").waitForExistence(timeout: 5))
+            snap("Pair")
+            hit("DroppedNeedle")
+        }
         sleep(1)
         snap("Consent")
         hit("catalogue.connect")
@@ -112,6 +146,14 @@ final class PersonalCatalogueUITests: XCTestCase {
         XCTAssertTrue(find("catalogue.query").waitForExistence(timeout: 15))
         sleep(1)
         snap("Catalogue")
+        if interrupted {
+            hit("catalogue.query")
+            find("catalogue.query").typeText("No such recording")
+            hit("catalogue.search")
+            XCTAssertTrue(find("No results").waitForExistence(timeout: 8))
+            snap("Empty")
+            hit("Clear Search")
+        }
         hit("catalogue.query")
         find("catalogue.query").typeText("Red Ferry")
         #if os(tvOS)
@@ -123,6 +165,12 @@ final class PersonalCatalogueUITests: XCTestCase {
         hit("catalogue.result")
         sleep(1)
         snap("Detail")
+        if interrupted {
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssertTrue(find("catalogue.result").waitForExistence(timeout: 8))
+            XCTAssertEqual(find("catalogue.query").value as? String, "Red Ferry")
+            hit("catalogue.result")
+        }
         hit("catalogue.request")
         sleep(1)
         snap("Confirm")
@@ -135,6 +183,11 @@ final class PersonalCatalogueUITests: XCTestCase {
         XCTAssertTrue(find("catalogue.status").waitForExistence(timeout: 5))
         XCTAssertTrue(find("catalogue.play").waitForExistence(timeout: 28))
         snap("Ready")
+        if paired {
+            XCTAssertTrue(find("DroppedNeedle").exists)
+            XCTAssertFalse(find("Navidrome").exists)
+            XCTAssertEqual(app.buttons.matching(identifier: "catalogue.play").count, 1)
+        }
         hit("catalogue.play")
         XCTAssertTrue(find("music.mini").waitForExistence(timeout: 8))
         let toggle = find("music.toggle")
@@ -146,6 +199,11 @@ final class PersonalCatalogueUITests: XCTestCase {
             sleep(2)
             snap("Player")
             XCTAssertTrue(find("music.queue").waitForExistence(timeout: 8))
+            if paired {
+                let report = try await URLSession.shared.data(from: URL(string: base + "/fixture/observed" + path)!)
+                XCTAssertEqual(String(decoding: report.0, as: UTF8.self), "one recording, DroppedNeedle only")
+                return
+            }
             app.terminate()
             app.launch()
             sleep(3)
@@ -158,6 +216,12 @@ final class PersonalCatalogueUITests: XCTestCase {
             snap("Restored")
             hit("catalogue.result")
             XCTAssertTrue(find("catalogue.play").waitForExistence(timeout: 8))
+            if interrupted {
+                XCTAssertFalse(find("catalogue.request").exists)
+                let report = try await URLSession.shared.data(from: URL(string: base + "/fixture/observed" + path)!)
+                XCTAssertEqual(String(decoding: report.0, as: UTF8.self), "one write after disconnect")
+                return
+            }
             app.navigationBars.buttons.firstMatch.tap()
             app.navigationBars.buttons.firstMatch.tap()
             hit("catalogue.tile")

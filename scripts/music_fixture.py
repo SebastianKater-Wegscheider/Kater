@@ -223,14 +223,15 @@ class API(BaseHTTPRequestHandler):
                 return self.json({}, 403)
             row = dict(musicbrainz_id=identity, artist_name=target["artist"], request_kind="track" if track else "album",
                        track_title=target.get("title"), album_title=target["album"] if track else target["name"],
-                       requested_at=int(time.time()*1000), status="awaiting_approval")
+                       requested_at=int(time.time()), status="awaiting_approval")
+            self.server.attempts[prefix] = self.server.attempts.get(prefix, 0) + 1
             bucket = self.server.requests.setdefault(prefix, {})
             if identity in bucket:
                 print("Duplicate request", flush=True)
                 return self.json({}, 409)
             bucket[identity] = row
             print("Accepted", row["request_kind"], flush=True)
-            if prefix == "/lost":
+            if prefix == "/lost" or prefix.startswith("/lost/"):
                 self.close_connection = True
                 return
             return self.json(dict(status=row["status"], success=True, musicbrainz_id=identity, message="Accepted"), 202)
@@ -244,7 +245,7 @@ class API(BaseHTTPRequestHandler):
                 return self.json({}, 403)
             items = []
             for item in self.server.requests.get(prefix, {}).values():
-                imported = time.time() - item["requested_at"]/1000 > 7
+                imported = time.time() - item["requested_at"] > 7
                 if imported != active:
                     items.append(dict(item, status="imported" if imported else "awaiting_approval"))
             return self.json(dict(items=items, count=len(items), total=len(items), total_pages=1, page=1, page_size=100))
@@ -285,7 +286,7 @@ class API(BaseHTTPRequestHandler):
     def indexed(self, prefix):
         artists, albums, songs, _ = self.server.library
         ready = {i for i, row in self.server.requests.get(prefix, {}).items()
-                 if time.time() - row["requested_at"]/1000 > 12}
+                 if time.time() - row["requested_at"] > 12}
         matched = [a for a in albums if a["musicBrainzId"] in ready]
         groups = {a["id"] for a in matched}
         tracks = [s for s in songs if s["albumId"] in groups or s["musicBrainzId"] in ready]
@@ -296,6 +297,18 @@ class API(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         if url.path == "/fixture/personal" and self.server.personal:
             return self.send_data(200, "text/plain", b"Kater fictional service")
+        if url.path.startswith("/fixture/observed/") and self.server.personal:
+            root = url.path.removeprefix("/fixture/observed")
+            rows = list(self.server.requests.get(root, {}).values())
+            paired = self.server.observed.get(root, set())
+            if self.server.attempts.get(root) != 1:
+                return self.send_data(400, "text/plain", b"unexpected write count")
+            if root.startswith("/lost/") and len(rows) == 1:
+                return self.send_data(200, "text/plain", b"one write after disconnect")
+            if (len(rows) == 1 and rows[0]["request_kind"] == "track" and
+                    paired == {"search-DroppedNeedle", "search-Navidrome", "stream-DroppedNeedle"}):
+                return self.send_data(200, "text/plain", b"one recording, DroppedNeedle only")
+            return self.send_data(400, "text/plain", b"unexpected activity")
         if "/api/v3/" in url.path:
             return self.catalogue_request(url)
         if url.path.endswith("/connect/device"):
@@ -339,6 +352,11 @@ class API(BaseHTTPRequestHandler):
         artists, albums, tracks, playlists = ([],[],[],[]) if mode=="empty" else self.server.library
         if self.server.personal and dropped and mode != "full":
             artists, albums, tracks, playlists = self.indexed(url.path.partition("/subsonic/rest/")[0])
+        if self.server.personal and method in ("search3", "stream"):
+            prefix = url.path.partition("/rest/")[0].removesuffix("/subsonic").removeprefix("/empty")
+            source = "DroppedNeedle" if dropped else "Navidrome"
+            event = "search" if method == "search3" else "stream"
+            self.server.observed.setdefault(prefix, set()).add(event + "-" + source)
         item = field("id")
         def find(rows):
             return next((row for row in rows if row["id"]==item),None)
@@ -390,6 +408,8 @@ if __name__=="__main__":
         server.library = catalogue()
         server.personal = args.personal
         server.requests = {}
+        server.observed = {}
+        server.attempts = {}
         server.token = secrets.token_urlsafe(27)
         server.code = secrets.token_urlsafe(27)
         print(f"Fictional library listening on 127.0.0.1:{server.server_port}",flush=True)

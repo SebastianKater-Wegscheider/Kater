@@ -58,6 +58,7 @@ extension DroppedNeedle {
         public let title, artist: String
         public let version: String?
         public let year: Int?
+        /// Unix milliseconds for sorting remote rows with the private journal.
         public let requestedAt: Int64
         public var status: Status
 
@@ -85,11 +86,13 @@ extension DroppedNeedle {
         let year: Int?
 
         var activity: Activity? {
-            guard let id = UUID(uuidString: musicbrainzId), status.remote,
+            // The 3.5 API timestamps its rows in whole seconds.
+            let (milliseconds, overflow) = requestedAt.multipliedReportingOverflow(by: 1000)
+            guard !overflow, requestedAt >= 0, let id = UUID(uuidString: musicbrainzId), status.remote,
                   let title = requestKind == .track ? trackTitle : albumTitle, !title.isEmpty else { return nil }
             return Activity(id: RequestID(requestKind, id), title: title, artist: artistName,
                             version: requestKind == .track ? albumTitle : nil, year: year,
-                            requestedAt: requestedAt, status: status)
+                            requestedAt: milliseconds, status: status)
         }
     }
 

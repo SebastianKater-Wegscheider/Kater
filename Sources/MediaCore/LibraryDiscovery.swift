@@ -145,7 +145,8 @@ public struct LibraryDiscovery: Sendable {
         public init() {}
     }
 
-    public func search(_ query: String, scope: SearchScope, connection: UUID? = nil) async throws -> Results {
+    public func search(_ query: String, scope: SearchScope, connection: UUID? = nil,
+                       groupSeries: Bool = false) async throws -> Results {
         let prefix = connection.map { $0.uuidString + "/" }
         func included(_ film: Film) -> Bool { prefix.map { film.id.hasPrefix($0) } ?? true }
         let term = query.searchKey
@@ -165,7 +166,14 @@ public struct LibraryDiscovery: Sendable {
         }
         try Task.checkCancellation()
         if scope.includes(.episodes) {
-            results.episodes = episodeKeys.compactMap { film, text in text.contains(term) && included(film) ? film : nil }
+            results.episodes = episodeKeys.compactMap { film, text in
+                guard text.contains(term), included(film) else { return nil }
+                // A series hit already reaches all episodes. Reserve a mixed
+                // episode shelf for a matching title, original name or number.
+                if groupSeries && scope == .all && !film.subtitle.searchKey.contains(term)
+                    && film.originalTitle?.searchKey.contains(term) != true { return nil }
+                return film
+            }
         }
         return results
     }

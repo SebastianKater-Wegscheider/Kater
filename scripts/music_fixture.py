@@ -169,6 +169,9 @@ class API(BaseHTTPRequestHandler):
         self.send_data(status, "application/json", json.dumps(data, ensure_ascii=False).encode())
 
     def do_POST(self):
+        if self.server.personal and urlsplit(self.path).path == "/books/login":
+            self.rfile.read(min(8192, int(self.headers.get("Content-Length", "0"))))
+            return self.json(dict(user=dict(id="demo", username="demo", accessToken="fiction")))
         if "/rest/" in urlsplit(self.path).path:
             return self.do_GET()
         self.catalogue_request(urlsplit(self.path))
@@ -336,6 +339,21 @@ class API(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
+        if self.server.personal:
+            image = re.fullmatch(r"/video/Items/(?:show-)?([0-9])/Images/(?:Primary|Backdrop/0)", url.path)
+            if image:
+                index = [1, 0, 3, 2, 4, 3, 5, 0, 2, 4][int(image[1])]
+                return self.send_data(200, "image/png", colour_tile(index))
+            if book := re.fullmatch(r"/books/api/items/(ferry|book-[1-4])", url.path):
+                # Detail metadata only. Opening a result never starts a listening session.
+                chapters = [dict(start=0, end=4900, title="Departure"),
+                            dict(start=4900, end=12000, title="Out to Sea")]
+                part = dict(ino="1", index=1, duration=12000,
+                            metadata=dict(ext=".m4b", size=92000000, mtimeMs=100))
+                return self.json(dict(id=book[1], media=dict(chapters=chapters, audioFiles=[part])))
+            if re.fullmatch(r"/books/api/items/(?:ferry|book-[1-4])/cover", url.path):
+                index = 3 if "ferry" in url.path else int(url.path.split("/")[-2][-1]) - 1
+                return self.send_data(200, "image/png", colour_tile(index))
         if self.server.personal and url.path in ("/video/Items", "/video/UserItems/Resume", "/video/UserViews"):
             # A mixed-library retry reads this snapshot through the real Jellyfin client.
             movies = parse_qs(url.query).get("includeItemTypes") == ["Movie,Episode"]
@@ -421,6 +439,8 @@ class API(BaseHTTPRequestHandler):
         artists, albums, tracks, playlists = ([],[],[],[]) if mode=="empty" else self.server.library
         if self.server.personal and dropped and mode != "full" and not changing and not editing:
             artists, albums, tracks, playlists = self.indexed(url.path.partition("/subsonic/rest/")[0])
+        if self.server.personal and mode == "editsdemo" and tracks:
+            tracks = [dict(tracks[0], title="Harbour Lights"), *tracks[1:]]
         if self.server.personal and method in ("search3", "stream"):
             prefix = url.path.partition("/rest/")[0].removesuffix("/subsonic").removeprefix("/empty")
             source = "DroppedNeedle" if dropped else "Navidrome"
@@ -505,6 +525,16 @@ class API(BaseHTTPRequestHandler):
             return reply(playlist=dict(playlist,entry=entries))
         if method=="search3":
             needle = field("query").strip('" ').casefold()
+            if self.server.personal and mode == "editsdemo":
+                # Local mixed search exercises slow replies, one failing reader
+                # and different media sharing an exact title.
+                if needle == "north":
+                    time.sleep(2)
+                if needle == "blue line":
+                    self.server.expired.discard("mixed-retry")
+                if needle == "passage" and "mixed-retry" not in self.server.expired:
+                    self.server.expired.add("mixed-retry")
+                    return self.send_data(503, "text/plain")
             def results(rows,kind):
                 matches = [r for r in rows if needle in " ".join(r.get(k,"") for k in ["name","title","artist","album"]).casefold()]
                 return page(matches,kind+"Offset",kind+"Count")

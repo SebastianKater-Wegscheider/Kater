@@ -502,3 +502,14 @@ private func entry(
     #expect(!film.unwatchedEpisode)
     #expect(ArtworkKey.images(for: film, cinematic: true, hideSpoilers: true).contains { $0.id == "spoiler" })
 }
+
+@Test func mixedRowsDoNotRepeatEveryEpisodeForASeriesHit() async throws {
+    let episodes = [entry("a/Arrival", episode: "S1 E1"), entry("a/River", episode: "S1 E2")]
+    let search = LibraryDiscovery(catalogue: Catalogue(episodes), films: episodes)
+    let mixed = try await search.search("North Lake", scope: .all, groupSeries: true)
+    #expect(mixed.titles.count == 1 && mixed.episodes.isEmpty)
+    #expect(try await search.search("arrival", scope: .all, groupSeries: true).episodes == [episodes[0]])
+    #expect(try await search.search("S1 E2", scope: .all, groupSeries: true).episodes == [episodes[1]])
+    #expect(try await search.search("North Lake", scope: .episodes, groupSeries: true).episodes == episodes)
+    #expect(try await search.search("North Lake", scope: .all).episodes == episodes)
+}

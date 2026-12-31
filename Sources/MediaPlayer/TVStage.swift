@@ -215,7 +215,7 @@
                     }
                     Spacer()
                     pages()
-                }.buttonStyle(.glass).controlSize(.large).focusSection()
+                }.playbackButtonStyle().controlSize(.large).focusSection()
             }
             .defaultFocus($playFocused, true)
             .focusedValue(\.stageFocus, page.map { StageFocus(page: $0, inHero: true) })

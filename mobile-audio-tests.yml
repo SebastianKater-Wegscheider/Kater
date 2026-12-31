@@ -1,0 +1,19 @@
+# Simulator-only host tests for CarPlay templates and App Intents.
+include:
+  - testflight.yml
+name: KaterAudioTests
+targets:
+  KaterMobile:
+    scheme:
+      testTargets:REPLACE: [AudioActionTests]
+  AudioActionTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests/AudioActionTests]
+    dependencies:
+      - target: KaterMobile
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cloud.kater.player.audio.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Kater.app/Kater"
+        BUNDLE_LOADER: "$(TEST_HOST)"

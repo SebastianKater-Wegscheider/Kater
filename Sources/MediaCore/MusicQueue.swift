@@ -14,6 +14,7 @@ public struct MusicQueue: Codable, Sendable {
 
     public private(set) var order: [Entry] = []
     private var original: [UUID]?
+    private var heard: [UUID]?
     public private(set) var index = 0
     public private(set) var elapsed: Double = 0
     public var repeatMode: RepeatMode = .off
@@ -24,6 +25,22 @@ public struct MusicQueue: Codable, Sendable {
     public var current: Entry? { order.indices.contains(index) ? order[index] : nil }
     public var upcoming: ArraySlice<Entry> { order.dropFirst(index + 1) }
     public var scope: LibraryScope? { current?.track.id.scope }
+
+    /// Only occurrences actually heard in this queue. Starting an album
+    /// midway or skipping an unavailable file does not create false history.
+    public var history: [Entry] {
+        guard let heard else { return [] }
+        let entries = Dictionary(uniqueKeysWithValues: order.prefix(index).map { ($0.id, $0) })
+        return heard.reversed().compactMap { entries[$0] }
+    }
+
+    public mutating func markHeard(_ id: UUID) {
+        guard current?.id == id, heard?.last != id else { return }
+        var played = heard ?? []
+        played.removeAll { $0 == id }
+        played.append(id)
+        heard = played
+    }
 
     private static func valid(_ track: MusicTrack, in scope: LibraryScope) -> Bool {
         track.id.scope == scope && track.id.kind == .track && !track.id.value.isEmpty
@@ -39,6 +56,10 @@ public struct MusicQueue: Codable, Sendable {
         let ids = Set(queue.order.map(\.id))
         guard ids.count == queue.order.count else { return nil }
         if let original = queue.original, original.count != ids.count || Set(original) != ids { return nil }
+        if let heard = queue.heard {
+            let played = Set(heard)
+            guard played.count == heard.count, played.isSubset(of: ids) else { return nil }
+        }
         return queue
     }
 
@@ -51,6 +72,7 @@ public struct MusicQueue: Codable, Sendable {
         index = position
         elapsed = 0
         original = nil
+        heard = nil
         if shuffle {
             original = order.map(\.id)
             order.shuffle()
@@ -72,22 +94,28 @@ public struct MusicQueue: Codable, Sendable {
         return true
     }
 
+    /// The exact occurrence to prepare for a natural end. A manual Next
+    /// bypasses Repeat One, including when both songs have the same provider ID.
+    public var successor: Entry? {
+        nextIndex(completed: true).map { order[$0] }
+    }
+
+    private func nextIndex(completed: Bool) -> Int? {
+        guard current != nil else { return nil }
+        if completed && repeatMode == .one { return index }
+        if index + 1 < order.count { return index + 1 }
+        return repeatMode == .all ? 0 : nil
+    }
+
     /// Ignore stale completion notifications after a skip or replacement.
     @discardableResult
     public mutating func advance(from id: UUID, completed: Bool = false) -> Bool {
         guard current?.id == id else { return false }
-        if completed && repeatMode == .one {
-            elapsed = 0
-            return true
-        }
-        if index + 1 < order.count {
-            index += 1
-        } else if repeatMode == .all {
-            index = 0
-        } else {
+        guard let next = nextIndex(completed: completed) else {
             if completed { elapsed = 0 }
             return false
         }
+        index = next
         elapsed = 0
         return true
     }
@@ -135,11 +163,28 @@ public struct MusicQueue: Codable, Sendable {
         guard let at = upcoming.firstIndex(where: { $0.id == id }) else { return }
         order.remove(at: at)
         original?.removeAll { $0 == id }
+        heard?.removeAll { $0 == id }
     }
+
+    #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || DEBUG)
+    /// Drop every occurrence of a deleted file, including its shuffle
+    /// position and history. Shared and streaming occurrences stay intact.
+    public mutating func retainDownloads(_ files: Set<UUID>) {
+        guard let active = current else { return }
+        let removed = Set(order.filter { $0.track.localCopy.map { !files.contains($0) } == true }.map(\.id))
+        guard !removed.isEmpty else { return }
+        if removed.contains(active.id) { self = Self(); return }
+        order.removeAll { removed.contains($0.id) }
+        original?.removeAll { removed.contains($0) }
+        heard?.removeAll { removed.contains($0) }
+        index = order.firstIndex { $0.id == active.id } ?? 0
+    }
+    #endif
 
     public mutating func clearUpcoming() {
         let dropped = Set(upcoming.map(\.id))
         order.removeLast(dropped.count)
         original?.removeAll { dropped.contains($0) }
+        heard?.removeAll { dropped.contains($0) }
     }
 }

@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 import lgpl
+import mobile
 import native_build
 import native_rust
 import rebuild_support
@@ -21,6 +22,16 @@ import touch_player
 
 
 class TouchBuildTests(unittest.TestCase):
+    def test_only_modern_runtime_embeds_shortcuts(self):
+        shortcut = {"path": "Config/AppShortcuts.xcstrings", "buildPhase": "resources"}
+        common = [{"path": "Config/PrivacyInfo.xcprivacy"}, "Config/Kater.icon"]
+        for value in (shortcut, shortcut["path"]):
+            with self.subTest(value=value):
+                launcher, modern = mobile.runtime_resources([common[0], value, common[1]])
+                self.assertEqual(launcher, common)
+                self.assertEqual(modern, [value])
+        self.assertEqual(mobile.runtime_resources(common), (common, []))
+
     def test_mobile_loader_isolation(self):
         inspect = runpy.run_path(str(Path(__file__).with_name("check-touch-binaries.py")))["inspect"]
         with tempfile.TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):

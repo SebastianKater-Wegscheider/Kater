@@ -241,7 +241,7 @@ private struct BookChapters: View {
                     .padding(.bottom, 12)
             }
             if let chapters {
-                ForEach(chapters.enumerated(), id: \.element.id) { index, chapter in
+                ForEach(chapters.indexedRows, id: \.element.id) { index, chapter in
                     VStack(spacing: 0) {
                         row(chapter, number: index + 1)
                         if index < chapters.count - 1 { Divider().padding(.leading, 36) }
@@ -901,7 +901,7 @@ struct ListeningAccessory: ViewModifier {
                     Label("Stop Listening", systemImage: "stop.fill").labelStyle(.iconOnly)
                 }.accessibilityIdentifier("listening.stop")
             }
-            .buttonStyle(.glass)
+            .playbackButtonStyle()
             .frame(maxWidth: 1300)
             .padding(.vertical, 16)
             .frame(maxWidth: .infinity)
@@ -1109,7 +1109,7 @@ private struct ListeningPlayer: View {
             }.accessibilityLabel("Forward 30 seconds").accessibilityIdentifier("listening.forward")
         }
         #if os(tvOS)
-            .font(.title2).buttonStyle(.glass).buttonBorderShape(.circle)
+            .font(.title2).playbackButtonStyle().buttonBorderShape(.circle)
         #else
             .font(.title).buttonStyle(.plain)
         #endif
@@ -1205,7 +1205,7 @@ private struct ListeningPlayer: View {
             #endif
         }.font(.subheadline).padding(.vertical, 12)
         #if os(tvOS)
-            .buttonStyle(.glass).buttonBorderShape(.capsule)
+            .playbackButtonStyle().buttonBorderShape(.capsule)
         #elseif os(macOS)
             .menuStyle(.borderlessButton)
         #endif

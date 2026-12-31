@@ -1,6 +1,8 @@
 # CarPlay for Kater
 
-19 December 2026 · [Roadmap H6](../ROADMAP.md) · **Plan open** · iPhone and CarPlay
+31 December 2026 · [Roadmap H6](../ROADMAP.md) · **Signed support pending** · iPhone and CarPlay
+
+The [development listening flow](../design/LISTENING-ON-THE-GO.md) adds playlists, saved songs and audiobooks to the driver's list. Music and books use the same player and system commands as iPhone. The signed distribution boundary and the original live commentary check below remain in place.
 
 **First milestone.** With the iPhone locked after first unlock, open Kater from the CarPlay Home Screen in a car without video support. Start a favourite live commentary, hear it through the car speakers, pause, resume and return to the same list. No phone interaction, automatic tuning or second stream.
 

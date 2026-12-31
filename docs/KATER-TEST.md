@@ -2,6 +2,8 @@
 
 Keep **Kater** for App Store updates. Choose **Kater Test** in the launcher by its orange icon and three dots. The local build includes AVPlayer, mpv and SMB.
 
+The [development minimums](OLDER-MOBILE.md#mac-and-apple-tv) are macOS 15 and tvOS 18, including Top Shelf. The ordinary iPhone and iPad build stays on 26. The separate unsigned compatibility launcher exercises the compact interface on iOS 15 through 18.
+
 ## Build and update
 
 From the checkout containing the source to test, run one command per device.

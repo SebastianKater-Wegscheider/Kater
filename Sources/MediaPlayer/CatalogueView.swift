@@ -859,7 +859,7 @@ struct TitleDetail: View {
             } label: {
                 Label(action, systemImage: "play.fill").font(.headline)
                     .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).padding(.vertical, 4)
-            }.buttonStyle(.glassProminent).controlSize(.large).accessibilityIdentifier("title.play")
+            }.playbackButtonStyle(prominent: true).controlSize(.large).accessibilityIdentifier("title.play")
                 .contextMenu { FilmActions(film: title.suggested) }
             #if !os(tvOS)
                 SaveVideo(film: title.suggested)
@@ -960,7 +960,7 @@ struct TitleDetail: View {
                                             Image(systemName: "chevron.down").font(.caption).accessibilityHidden(true)
                                         }
                                     }
-                                    .buttonStyle(.glass)
+                                    .playbackButtonStyle()
                                     .accessibilityLabel(locale.season(season))
                                     .accessibilityIdentifier("season.picker")
                                 } else {
@@ -1221,7 +1221,7 @@ private struct SaveVideo: View {
                 if compact {
                     button.buttonStyle(.borderless)
                 } else {
-                    button.buttonBorderShape(.circle).buttonStyle(.glass).controlSize(.large)
+                    button.buttonBorderShape(.circle).playbackButtonStyle().controlSize(.large)
                 }
             }
             .help(Text(label))
@@ -1332,7 +1332,7 @@ struct TitleOptions: ViewModifier {
                 #if !os(tvOS)
                     .menuStyle(.button).menuIndicator(.hidden)
                 #endif
-                .buttonBorderShape(.circle).buttonStyle(.glass).controlSize(.large)
+                .buttonBorderShape(.circle).playbackButtonStyle().controlSize(.large)
                 #endif
                 .accessibilityLabel("More")
                 .accessibilityValue(Text(verbatim: film.isEpisode ? film.subtitle : film.name))

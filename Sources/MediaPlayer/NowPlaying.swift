@@ -262,25 +262,25 @@ struct NowPlaying: View {
                             Button("Back") { playback.leavePlayer() }
                             if let versions = playback.versionChoice?.versions {
                                 Menu("Versions") { VersionButtons(versions: versions) {} }
-                                    .buttonStyle(.glassProminent)
+                                    .playbackButtonStyle(prominent: true)
                             } else if let choice = playback.audioChoice {
                                 Menu("Choose Audio") {
                                     ForEach(choice.tracks) { track in
                                         Button(track.label) { playback.chooseAudio(track) }
                                     }
-                                }.buttonStyle(.glassProminent)
+                                }.playbackButtonStyle(prominent: true)
                             } else if error == .progressConflict {
-                                Button("Choose Position") { recover(nil) }.buttonStyle(.glassProminent)
+                                Button("Choose Position") { recover(nil) }.playbackButtonStyle(prominent: true)
                             } else if error == .rejected, case .film = playback.choice {
                                 if let connection = rejectedAccount {
                                     Button("Sign In Again") {
                                         guard rejectedAccount == connection else { return }
                                         recover(connection)
-                                    }.buttonStyle(.glassProminent)
+                                    }.playbackButtonStyle(prominent: true)
                                         .accessibilityIdentifier("playback.signIn")
                                 }
                             } else {
-                                Button("Try Again") { playback.retry() }.buttonStyle(.glassProminent)
+                                Button("Try Again") { playback.retry() }.playbackButtonStyle(prominent: true)
                                 if playback.canStep {
                                     Button("Next channel") { playback.step(forward: true, in: library) }
                                 }
@@ -324,7 +324,7 @@ struct NowPlaying: View {
                 }
                 if !usesEpisodeControls, !showingControls, let marker = playback.skipMarker {
                     skip(marker)
-                        .buttonStyle(.glass).controlSize(.large)
+                        .playbackButtonStyle().controlSize(.large)
                         .padding(.trailing, 24).padding(.bottom, captionInset + 54)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
@@ -429,7 +429,7 @@ struct NowPlaying: View {
                                     }
                                 }
                             }
-                        }.buttonStyle(.glass).controlSize(.large)
+                        }.playbackButtonStyle().controlSize(.large)
                             #if os(tvOS)
                                 .focusSection()
                             #endif
@@ -1146,7 +1146,7 @@ struct LanguageSheet: View {
                     Label("Forward 10 seconds", systemImage: "goforward.10").frame(width: 56, height: 56)
                 }.focused($focus, equals: .forward)
             }
-            .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+            .labelStyle(.iconOnly).playbackButtonStyle().buttonBorderShape(.circle).controlSize(.large)
             .focusSection()
             .onAppear { if !voiceOver { focus = initialFocus } }
             .onChange(of: focus) { _, value in if value != nil { interact() } }

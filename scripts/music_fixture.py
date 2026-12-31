@@ -173,7 +173,7 @@ class API(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)
-    def audio(self, track):
+    def audio(self, track, revision=None):
         source = signal(track["track"]-1)
         size = len(source)
         header = self.headers.get("Range")
@@ -185,7 +185,8 @@ class API(BaseHTTPRequestHandler):
             begin = int(left) if left else max(0, size-int(right))
             end = min(size-1,int(right)) if left and right else size-1
             if 0 <= begin <= end:
-                return self.send_data(206,"audio/wav",source[begin:end+1], **{"Accept-Ranges":"bytes",
+                headers = {"ETag": revision} if revision else {}
+                return self.send_data(206,"audio/wav",source[begin:end+1], **headers, **{"Accept-Ranges":"bytes",
                     "Content-Range":f"bytes {begin}-{end}/{size}"})
         return self.send_data(416, "text/plain", **{"Content-Range": f"bytes */{size}"})
     def json(self, data, status=200):
@@ -375,8 +376,19 @@ class API(BaseHTTPRequestHandler):
         artists = [a for a in artists if any(s["artist"] == a["name"] for s in tracks)]
         return artists, matched, tracks, []
 
+    def do_HEAD(self):
+        if not urlsplit(self.path).path.endswith("/rest/download.view"):
+            return self.send_data(405, "text/plain")
+        self.do_GET()
+
     def do_GET(self):
         url = urlsplit(self.path)
+        if self.server.personal and url.path.startswith("/fixture/travel/"):
+            _, _, _, mode, state = url.path.split("/")
+            if not re.fullmatch("travel[a-z0-9-]*", mode) or state not in {"offline", "revoke", "change", "revision", "ready"}:
+                return self.send_data(400, "text/plain")
+            self.server.observed[mode] = state
+            return self.send_data(200, "text/plain", b"fixture ready")
         if self.server.personal:
             image = re.fullmatch(r"/video/Items/(?:show-)?([0-9])/Images/(?:Primary|Backdrop/0)", url.path)
             if image:
@@ -450,14 +462,16 @@ class API(BaseHTTPRequestHandler):
         def page(items, offset="offset", count="size"):
             begin = max(0, int(field(offset, "0")))
             return items[begin:begin+max(0,int(field(count,"50")))]
-        if mode == "offline":
+        travel = mode.startswith("travel")
+        state = self.server.observed.get(mode) if travel and self.server.personal else None
+        if mode == "offline" or state == "offline":
             return self.send_data(503,"text/plain")
         if mode == "slow":
             time.sleep(2)
         if method == "getOpenSubsonicExtensions":
             if mode=="legacy":
                 return self.send_data(404, "text/plain")
-            options = [dict(name="apiKeyAuthentication",versions=[1])]
+            options = [dict(name="apiKeyAuthentication",versions=[1]), dict(name="songLyrics", versions=[1])]
             if editing:
                 options.append(dict(name="formPost", versions=[1]))
             return reply(openSubsonicExtensions=options)
@@ -480,7 +494,7 @@ class API(BaseHTTPRequestHandler):
         if method == "ping":
             return reply()
         artists, albums, tracks, playlists = ([],[],[],[]) if mode=="empty" else self.server.library
-        if self.server.personal and dropped and mode != "full" and not changing and not editing:
+        if self.server.personal and dropped and mode != "full" and not changing and not editing and not travel:
             artists, albums, tracks, playlists = self.indexed(url.path.partition("/subsonic/rest/")[0])
         if self.server.personal and mode == "editsdemo" and tracks:
             tracks = [dict(tracks[0], title="Harbour Lights"), *tracks[1:]]
@@ -554,8 +568,21 @@ class API(BaseHTTPRequestHandler):
         if method=="getAlbum":
             album = find(albums)
             return reply(album=dict(album,song=[t for t in tracks if t["albumId"]==item])) if album else reply(70)
+        if method == "getUser":
+            return reply(user=dict(username=field("username"), downloadRole=travel and state != "revoke"))
+        if method == "download" and travel and find(tracks):
+            if state == "revoke":
+                return reply(50)
+            revision = '"fixture-v1"'
+            if mode == "travelweak":
+                revision = 'W/"fixture-v1"'
+            if state == "revision" or (mode == "travelreplace" and self.headers.get("If-Match")):
+                revision = '"fixture-v2"'
+            return self.audio(find(tracks), revision=revision)
         if method=="getSong":
             track = find(tracks)
+            if track and state == "change":
+                track = dict(track, musicBrainzId=identity_for(2, 987654))
             return reply(song=track) if track else reply(70)
         if method=="getPlaylists":
             return reply(playlists={"playlist":playlists})
@@ -582,6 +609,21 @@ class API(BaseHTTPRequestHandler):
                 matches = [r for r in rows if needle in " ".join(r.get(k,"") for k in ["name","title","artist","album"]).casefold()]
                 return page(matches,kind+"Offset",kind+"Count")
             return reply(searchResult3=dict(artist=results(artists,"artist"),album=results(albums,"album"),song=results(tracks,"song")))
+        if method == "getLyricsBySongId" and find(tracks):
+            # Original test captions, served entirely from this process.
+            lines = []
+            if item == "t1-1":
+                words = ["Ferry at the landing", "A bell on the pier", "Timber in the mist", "Beacon by the gate",
+                         "Gate at the harbour", "Three wooden steps", "Evening notice", "Keys in a basket"]
+                lines = [dict(lang="eng", synced=True, line=[
+                    dict(start=i*DURATION*1000//len(words), value=w) for i,w in enumerate(words)])]
+            elif item == "t1-2":
+                lines = [dict(lang="und", synced=False, line=[
+                    dict(value="Evening at the landing"), dict(value="يقف قارب صغير عند الرصيف"),
+                    dict(value="A faded green timetable by the last departure board. "*6)])]
+            elif item == "t2-1":
+                lines = [dict(lang="eng", synced=False, line=[dict(value="Live from the north pier.")])]
+            return reply(lyricsList=dict(structuredLyrics=lines))
         if method=="getCoverArt" and item in {a.get("coverArt") for a in albums}:
             return self.send_data(200,"image/png",colour_tile(int(item[1:])-1))
         if method=="stream" and find(tracks):

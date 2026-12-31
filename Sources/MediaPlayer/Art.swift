@@ -322,7 +322,7 @@ struct Hero<Art: View>: View {
                                 .background(.white, in: Capsule())
                             #endif
                     } else {
-                        playAction.buttonStyle(.glass)
+                        playAction.playbackButtonStyle()
                             .background(.black.opacity(0.55), in: Capsule())
                     }
                     if let pages {

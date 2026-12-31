@@ -7,6 +7,24 @@ import Observation
 /// await restore before choosing the initial destination. Restoration is local.
 @MainActor @Observable
 final class MusicAccounts {
+    #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS))))
+    let downloads = MusicDownloadController()
+
+    func downloadStore(_ scope: LibraryScope) async throws -> MusicDownloads {
+        guard let vault, let source = connections.first(where: { $0.scope == scope }),
+              let store = try await vault.downloadLibrary(source, profile: profile, create: true),
+              connections.contains(source) else { throw CancellationError() }
+        return store
+    }
+    #endif
+
+    func stream(_ track: MediaCore.MusicTrack, using client: OpenSubsonic) async throws -> ListeningStream {
+        #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS))))
+        if track.localCopy != nil { return try await downloads.play(track, using: client) }
+        #endif
+        return try await client.stream(track)
+    }
+
     private(set) var connections: [MusicConnection] = []
     private(set) var selectedID: UUID?
     private(set) var loading = false
@@ -94,6 +112,9 @@ final class MusicAccounts {
     }
 
     func deactivate() {
+        #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS))))
+        downloads.reset()
+        #endif
         endCatalogue()
         revision = UUID()
         cancelOperation?()
@@ -140,6 +161,10 @@ final class MusicAccounts {
             pruneEditors()
             connections = accounts.map(\.connection)
             if selected == nil { selectedID = connections.first?.id }
+            #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS))))
+            await downloads.restore(connections, vault: vault, profile: profile)
+            guard revision == current else { return }
+            #endif
             issue = nil
         } catch is CancellationError {
             return
@@ -188,6 +213,10 @@ final class MusicAccounts {
             throw PlaybackIssue.rejected
         }
         let current = revision
+        #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS))))
+        if let scope = connections.first(where: { $0.id == id })?.scope { await downloads.pause(scope) }
+        guard revision == current else { throw CancellationError() }
+        #endif
         let account = try await edit { vault, profile, expected in
             try await vault.connectMusic(profile: profile, service: service, address: address, credential: credential,
                                          name: name, replacing: id, expected: expected)
@@ -200,6 +229,9 @@ final class MusicAccounts {
         let connection = account.connection
         if let id, let index = connections.firstIndex(where: { $0.id == id }) {
             clients.removeValue(forKey: id)?.cancel()
+            #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS))))
+            downloads.forget(connections[index].scope)
+            #endif
             connections[index] = connection
         } else {
             connections.append(connection)
@@ -239,12 +271,19 @@ final class MusicAccounts {
     func remove(_ id: UUID) async throws {
         guard clients[id] != nil else { throw PlaybackIssue.rejected }
         let current = revision
+        #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS))))
+        if let scope = clients[id]?.scope { await downloads.pause(scope) }
+        guard revision == current else { throw CancellationError() }
+        #endif
         try await edit { vault, profile, expected in
             try await vault.removeMusic(profile: profile, id: id, expected: expected)
         }
         guard revision == current else { throw CancellationError() }
         clients.removeValue(forKey: id)?.cancel()
         endCatalogue()
+        #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS))))
+        if let source = connections.first(where: { $0.id == id }) { downloads.forget(source.scope) }
+        #endif
         connections.removeAll { $0.id == id }
         pruneEditors()
         if selectedID == id { selectedID = connections.first?.id }

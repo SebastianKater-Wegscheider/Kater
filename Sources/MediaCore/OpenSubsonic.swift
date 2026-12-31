@@ -309,6 +309,15 @@ public struct OpenSubsonic: MusicLibraryProvider {
         let searchResult3: Results?
         #if !KATER_IOS15 && (KATER_TEST || DEBUG)
         let starred2: Results?
+        let lyricsList: MusicLyrics.Payload?
+        #if !os(tvOS)
+        struct User: Decodable {
+            let username: String
+            let downloadRole: Bool
+        }
+        let user: User?
+        let song: Song?
+        #endif
         #endif
         let playlists: Playlists?
         let playlist: Playlist?
@@ -349,6 +358,15 @@ public struct OpenSubsonic: MusicLibraryProvider {
 
 #if !KATER_IOS15 && (KATER_TEST || DEBUG)
 extension OpenSubsonic {
+    public func lyrics(for entry: MusicQueue.Entry, approval: MusicLyrics.Approval?) async throws -> MusicLyrics? {
+        guard let approval, approval.matches(entry, on: self) else { return nil }
+        let id = try checked(entry.track.id, .track)
+        guard try await extensions().contains(where: { $0.name == "songLyrics" && $0.versions.contains(1) })
+        else { return nil }
+        let answer = try await call("getLyricsBySongId", ["id": id])
+        return answer.lyricsList?.preferred(duration: entry.track.seconds)
+    }
+
     public func favouriteSongs() async throws -> [MusicTrack] {
         guard let favourites = try await call("getStarred2").starred2 else { throw MusicLibraryError.invalidResponse }
         return try (favourites.song ?? []).map(track)
@@ -414,6 +432,34 @@ extension OpenSubsonic {
             return try id(playlist.id, .playlist)
         }
         return nil
+    }
+}
+#endif
+
+#if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || DEBUG)
+extension OpenSubsonic {
+    /// An API key alone does not identify a username for getUser.
+    public func downloadPermission(for connection: MusicConnection) async throws -> Bool {
+        guard connection.scope == scope, let username = connection.username else { return false }
+        let profile = try await call("getUser", ["username": username]).user
+        guard let profile, profile.username == username else { throw MusicLibraryError.invalidResponse }
+        return profile.downloadRole
+    }
+
+    /// Download is a separate permission and operation. Never turn a
+    /// working stream into a download or use it as a fallback.
+    func downloadRequest(_ selected: MusicTrack) async throws -> URLRequest {
+        let value = try checked(selected.id, .track)
+        guard let source = try await call("getSong", ["id": value]).song else { throw MusicLibraryError.missing }
+        let current = try track(source)
+        guard current.id == selected.id, current.album == selected.album,
+              current.musicBrainzID == selected.musicBrainzID,
+              current.size == selected.size, current.suffix == selected.suffix,
+              current.seconds == selected.seconds,
+              selected.musicBrainzID != nil || (current.title == selected.title && current.artist == selected.artist
+                  && current.disc == selected.disc && current.number == selected.number)
+        else { throw DownloadError.changed }
+        return try request("download", ["id": value])
     }
 }
 #endif

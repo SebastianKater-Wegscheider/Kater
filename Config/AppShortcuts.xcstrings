@@ -1,0 +1,39 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Play an album in ${applicationName}": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spiele ein Album in ${applicationName} ab"
+          }
+        }
+      }
+    },
+    "Play a playlist in ${applicationName}": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spiele eine Playlist in ${applicationName} ab"
+          }
+        }
+      }
+    },
+    "Resume my audiobook in ${applicationName}": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setze mein Hörbuch in ${applicationName} fort"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

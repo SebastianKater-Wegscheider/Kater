@@ -10,7 +10,7 @@ To keep Kater on the App Store update path, use [Kater Test](KATER-TEST.md) on i
 
 ## Try it on Mac
 
-The app targets macOS 26 or later. For this build we used Xcode 27.2 and Swift 6.4.2. The [source build](../README.md#building-and-testing) runs directly from the checkout. To install a local copy, use the installer below. From the repository root, run
+The [development build](OLDER-MOBILE.md#mac-and-apple-tv) targets macOS 15 or later. The distribution build still requires macOS 26. The [source build](../README.md#building-and-testing) runs directly from the checkout. To install a local copy, use the installer below. From the repository root, run
 
 ```sh
 scripts/install-mac.py

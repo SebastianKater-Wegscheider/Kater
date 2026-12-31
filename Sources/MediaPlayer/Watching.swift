@@ -384,7 +384,7 @@ struct NextEpisodeView: View {
                     }
                     NextActions(film: film, credits: false)
                     Button("Close") { playback.stop() }
-                        .buttonStyle(.glass).controlSize(.large).accessibilityIdentifier("playback.close")
+                        .playbackButtonStyle().controlSize(.large).accessibilityIdentifier("playback.close")
                 }
                 .padding(24).frame(maxWidth: 620, alignment: .leading).frame(maxWidth: .infinity)
             }.defaultScrollAnchor(.center, for: .alignment)
@@ -460,7 +460,7 @@ extension Playback {
                     }
                 }
             }
-            .buttonStyle(.glass)
+            .playbackButtonStyle()
             .controlSize(.large)
             .task(id: controls || voiceOver ? nil : action) {
                 // AVKit and the transport relinquish focus as the controls fade.
@@ -504,7 +504,7 @@ struct NextActions: View {
                         if credits {
                             Image(systemName: "xmark").accessibilityLabel("Cancel Autoplay")
                         } else { Text("Cancel Autoplay") }
-                    }.buttonStyle(.glass).controlSize(.large).accessibilityIdentifier("next.cancel")
+                    }.playbackButtonStyle().controlSize(.large).accessibilityIdentifier("next.cancel")
                 }
             }
             .task(id: running) {

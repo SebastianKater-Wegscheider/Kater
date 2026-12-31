@@ -1,6 +1,6 @@
 # A single launch on older iPhones and iPads
 
-[Issue 91](https://github.com/SebastianKater-Wegscheider/Kater/issues/91) · Open review
+[Issue 91](https://github.com/SebastianKater-Wegscheider/Kater/issues/91) · [Mac and TV controls and updated mobile build checks](OLDER-DISPLAYS.md)
 
 ## Task and review before implementation
 

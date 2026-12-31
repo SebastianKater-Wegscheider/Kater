@@ -18,7 +18,10 @@ extension OpenSubsonic {
     }
 
     public func stream(_ track: MusicTrack) async throws -> ListeningStream {
-        try await stream(track.id, suffix: track.suffix)
+        #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || DEBUG)
+        guard track.localCopy == nil else { throw MusicLibraryError.missing }
+        #endif
+        return try await stream(track.id, suffix: track.suffix)
     }
 
     private func stream(_ id: MusicID, suffix: String?) async throws -> ListeningStream {
@@ -43,7 +46,7 @@ extension OpenSubsonic {
             try transport.check()
             let url = try await relay.start(source: source, path: "", size: size, filename: "track." + ext)
             try transport.check()
-            return ListeningStream(url: url, relay: relay)
+            return ListeningStream(url: url, relay: relay, song: (id, readerID))
         } catch {
             await relay.stop()
             throw error
@@ -53,10 +56,11 @@ extension OpenSubsonic {
 
 /// A range-capable original file. Never hand a credential to AVFoundation.
 /// A probe checks the actual length, even when a catalogue supplies a size.
-private struct MusicFile: FileSource {
+struct MusicFile: FileSource {
     let transport: MusicTransport
     let request: URLRequest
     let size: Int64
+    var revision: String?
 
     static func range(_ transport: MusicTransport, _ input: URLRequest, offset: Int64,
                       count: Int) async throws -> MusicTransport.Reply {
@@ -81,7 +85,11 @@ private struct MusicFile: FileSource {
 
     func read(_ path: String, from offset: Int64, count: Int) async throws -> Data {
         do {
-            let reply = try await Self.range(transport, request, offset: offset, count: count)
+            try validateRead(offset, count)
+            guard offset < size else { return Data() }
+            let remaining = Int(min(Int64(count), size - offset))
+            let reply = try await Self.range(transport, request, offset: offset, count: remaining)
+            if let revision, reply.response.value(forHTTPHeaderField: "ETag") != revision { throw DownloadError.changed }
             guard reply.size == size else { throw PlaybackIssue.invalidData }
             return reply.data
         } catch MusicLibraryError.reauthenticate { throw PlaybackIssue.rejected }
@@ -126,3 +134,38 @@ private final class MusicXMLFailure: NSObject, XMLParserDelegate {
         if name == "error", let value = attributes["code"] { code = Int(value) }
     }
 }
+
+#if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || DEBUG)
+extension OpenSubsonic {
+    private func revision(_ probe: MusicTransport.Reply, of track: MusicTrack) throws -> String {
+        guard probe.response.statusCode == 206, probe.size == track.size,
+              let tag = probe.response.value(forHTTPHeaderField: "ETag"),
+              tag.utf8.count <= 255, tag.first == "\"", tag.last == "\"", tag.count > 2,
+              tag.utf8.dropFirst().dropLast().allSatisfy({ $0 == 33 || (35...126).contains($0) })
+        else { throw DownloadError.version }
+        return tag
+    }
+
+    /// Check support before offering a transfer. HEAD asks for metadata
+    /// only. A streaming lease or a 200 response with no ranges cannot qualify.
+    public func supportsDownload(_ track: MusicTrack) async throws -> Bool {
+        guard let transport else { return false }
+        var request = try await downloadRequest(track)
+        request.httpMethod = "HEAD"
+        request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+        let probe = try await transport.receive(request, limit: 1)
+        _ = try revision(probe, of: track)
+        return true
+    }
+
+    func original(_ track: MusicTrack) async throws -> MusicFile {
+        guard let transport else { throw MusicLibraryError.invalidRequest }
+        var request = try await downloadRequest(track)
+        let probe = try await MusicFile.range(transport, request, offset: 0, count: 1)
+        let tag = try revision(probe, of: track)
+        guard let size = probe.size else { throw DownloadError.version }
+        request.setValue(tag, forHTTPHeaderField: "If-Match")
+        return MusicFile(transport: transport, request: request, size: size, revision: tag)
+    }
+}
+#endif

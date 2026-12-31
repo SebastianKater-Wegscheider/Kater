@@ -274,6 +274,8 @@ struct MusicLanding: View {
             MusicRecovery(issue: issue, scope: accounts.selected?.scope) { retry = UUID() }
         } else if loading {
             ProgressView("Checking library…")
+        } else if albums.isEmpty && scopeSelection != nil && (!library.accounts.isEmpty || library.hasListening) {
+            EmptyView()
         } else if albums.isEmpty {
             VStack(alignment: .leading, spacing: MusicLayout.headingGap) {
                 Text("No albums yet").font(.title2.bold()).accessibilityAddTraits(.isHeader)
@@ -656,6 +658,7 @@ struct MusicTracks: View {
     let tracks: [MediaCore.MusicTrack]
     let collection: MusicCollection?
     var artist: MusicCollection?
+    var shelfInset: CGFloat? = nil
     @Environment(Library.self) private var library
     @State private var replace: Int?
     #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
@@ -672,6 +675,14 @@ struct MusicTracks: View {
     private func begin(_ index: Int, confirmed: Bool = false) {
         if !confirmed && music.queue.upcoming.contains(where: \.added) {
             replace = index
+            return
+        }
+        if shelfInset != nil, tracks.indices.contains(index) {
+            // Search can show multiple accounts. Build a queue only from
+            // the selected account and retain the tapped occurrence.
+            let scope = tracks[index].id.scope
+            let offset = tracks.prefix(index).filter { $0.id.scope == scope }.count
+            music.start(tracks.filter { $0.id.scope == scope }, at: offset, collection: nil)
             return
         }
         music.start(tracks, at: max(0, index), collection: collection, artist: artist, shuffle: index == -1)
@@ -694,50 +705,17 @@ struct MusicTracks: View {
                         .buttonStyle(.bordered)
                 }.controlSize(.large).padding(.bottom)
             }
-            ForEach(tracks.indices, id: \.self) { index in
-                let track = tracks[index]
-                if let disc = track.disc, disc > 1, (index == 0 || tracks[index - 1].disc != disc), collection?.id.kind == .album {
-                    Text("Disc \(disc)").font(.headline).padding(.top)
-                }
-                HStack(spacing: 14) {
-                    Button { begin(index) } label: {
-                        HStack(spacing: 12) {
-                            if collection?.id.kind == .album {
-                                Text(verbatim: String(track.number ?? (index + 1))).foregroundStyle(.secondary).monospacedDigit()
-                            } else {
-                                MusicCover(artwork: track.artwork).frame(width: 50)
-                            }
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(verbatim: track.title).lineLimit(2)
-                                if let artist = track.artist {
-                                    Text(verbatim: artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                }
-                            }
-                            Spacer()
-                            #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
-                            if music.accounts.favourites[track.id.scope]?.contains(track.id) == true {
-                                Image(systemName: "star.fill").foregroundStyle(.secondary).accessibilityLabel("Favourite")
-                            }
-                            #endif
-                            if let seconds = track.seconds {
-                                Text(verbatim: musicTime(Double(seconds))).font(.callout).monospacedDigit().foregroundStyle(.secondary)
-                            }
-                        }.frame(minHeight: 44).contentShape(Rectangle())
+            if let shelfInset {
+                CatalogueRail(inset: shelfInset, spacing: 20, fitCaptions: tracks.count <= 30) {
+                    ForEach(Array(stride(from: 0, to: tracks.count, by: 3)), id: \.self) { start in
+                        VStack(alignment: .leading, spacing: 8) {
+                            rows(start..<min(start + 3, tracks.count))
+                        }
+                        .shelfTile(preferred: 330, spacing: 20)
                     }
-                    #if !os(tvOS)
-                        .buttonStyle(.plain)
-                    #endif
-                    .contextMenu { actions(track, index: index) }
-                    Menu { actions(track, index: index) } label: {
-                        Label("More", systemImage: "ellipsis").labelStyle(.iconOnly).frame(minWidth: 40, minHeight: 44)
-                    }
-                    .accessibilityIdentifier("music.more.\(index)")
-                    #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
-                    .focused($menuFocus, equals: index)
-                    .accessibilityFocused($spokenMenu, equals: index)
-                    #endif
                 }
-                Divider()
+            } else {
+                rows(tracks.indices)
             }
         }
         #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
@@ -763,6 +741,54 @@ struct MusicTracks: View {
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("Starting this collection removes the songs you added to Playing Next.")
+        }
+    }
+
+    @ViewBuilder private func rows(_ indices: Range<Int>) -> some View {
+        ForEach(indices, id: \.self) { index in
+            let track = tracks[index]
+            if let disc = track.disc, disc > 1, (index == 0 || tracks[index - 1].disc != disc), collection?.id.kind == .album {
+                Text("Disc \(disc)").font(.headline).padding(.top)
+            }
+            HStack(spacing: 14) {
+                Button { begin(index) } label: {
+                    HStack(spacing: 12) {
+                        if collection?.id.kind == .album {
+                            Text(verbatim: String(track.number ?? (index + 1))).foregroundStyle(.secondary).monospacedDigit()
+                        } else {
+                            MusicCover(artwork: track.artwork).frame(width: 50)
+                        }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(verbatim: track.title).lineLimit(shelfInset == nil ? 2 : 1)
+                            if let artist = track.artist {
+                                Text(verbatim: artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                        Spacer()
+                        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+                        if music.accounts.favourites[track.id.scope]?.contains(track.id) == true {
+                            Image(systemName: "star.fill").foregroundStyle(.secondary).accessibilityLabel("Favourite")
+                        }
+                        #endif
+                        if shelfInset == nil, let seconds = track.seconds {
+                            Text(verbatim: musicTime(Double(seconds))).font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                    }.frame(minHeight: 44).contentShape(Rectangle())
+                }
+                #if !os(tvOS)
+                    .buttonStyle(.plain)
+                #endif
+                .contextMenu { actions(track, index: index) }
+                Menu { actions(track, index: index) } label: {
+                    Label("More", systemImage: "ellipsis").labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityIdentifier("music.more.\(index)")
+                #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+                .focused($menuFocus, equals: index)
+                .accessibilityFocused($spokenMenu, equals: index)
+                #endif
+            }
+            if shelfInset == nil || index < indices.upperBound - 1 { Divider() }
         }
     }
 
@@ -831,3 +857,103 @@ struct MusicSearchResults: View {
         }
     }
 }
+
+#if os(iOS)
+    /// This view is keyed by the local query and its readers. Arrival order
+    /// cannot change shelf order, or carry a result into a different profile.
+    struct PhoneMusicResults: View {
+        struct Query: Hashable {
+            let term: String
+            let readers: [UUID]
+        }
+
+        let term: String
+        let sources: [MusicConnection]
+        let hasOtherResults: Bool
+        let inset: CGFloat
+        let filtered: Bool
+        let reset: () -> Void
+        @Environment(Library.self) private var library
+        @State private var pages = [UUID: MusicResults]()
+        @State private var issues = [UUID: MusicLibraryError]()
+        @State private var loading = true
+        @State private var limit = 12
+        @State private var revision = UUID()
+
+        var body: some View {
+            let hits = sources.compactMap { pages[$0.id] }
+            let artists = hits.flatMap(\.artists)
+            let albums = hits.flatMap(\.albums)
+            let tracks = hits.flatMap(\.tracks)
+            Group {
+                MusicShelf(title: "Artists", items: artists.map(MusicCollection.artist))
+                MusicShelf(title: "Albums", items: albums.map(MusicCollection.album))
+                if !tracks.isEmpty {
+                    VStack(alignment: .leading, spacing: MusicLayout.headingGap) {
+                        Text("Songs").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                        MusicTracks(tracks: tracks, collection: nil, shelfInset: inset)
+                    }
+                }
+                if loading && !sources.isEmpty {
+                    ProgressView().accessibilityLabel("Searching…")
+                        .task(id: revision) { await search() }
+                } else if issues.isEmpty && !hasOtherResults && artists.isEmpty && albums.isEmpty && tracks.isEmpty {
+                    ContentUnavailableView {
+                        Label("No results for “\(term)”", systemImage: "magnifyingglass")
+                    } actions: {
+                        if filtered { Button("Reset Filters", action: reset) }
+                    }
+                }
+                ForEach(sources) { source in
+                    if let issue = issues[source.id] {
+                        VStack(alignment: .leading, spacing: MusicLayout.headingGap) {
+                            if sources.count > 1 { Text(verbatim: source.name).font(.headline) }
+                            MusicRecovery(issue: issue, scope: source.scope) {
+                                loading = true
+                                revision = UUID()
+                            }
+                        }
+                    }
+                }
+                if !loading && limit < 500 && hits.contains(where: {
+                    max($0.tracks.count, $0.albums.count, $0.artists.count) >= limit
+                }) {
+                    Button("Show More") {
+                        limit = min(500, limit + 30)
+                        loading = true
+                        revision = UUID()
+                    }
+                }
+            }
+        }
+
+        private func search() async {
+            guard loading else { return }
+            do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+            typealias Page = (UUID, Result<MusicResults, MusicLibraryError>)
+            let request = revision
+            await withTaskGroup(of: Page.self) { group in
+                for source in sources {
+                    let client = library.music.accounts.client(for: source.id)
+                    group.addTask { [term, limit] in
+                        guard let client else { return (source.id, .failure(.reauthenticate)) }
+                        do { return (source.id, .success(try await client.search(term, offset: 0, limit: limit))) }
+                        catch { return (source.id, .failure(error as? MusicLibraryError ?? .offline)) }
+                    }
+                }
+                for await (id, result) in group {
+                    guard !Task.isCancelled, request == revision else { return }
+                    switch result {
+                    case .success(let page):
+                        pages[id] = page
+                        issues[id] = nil
+                    case .failure(let issue):
+                        issues[id] = issue
+                        if issue == .reauthenticate || issue == .forbidden { pages[id] = nil }
+                    }
+                }
+            }
+            if !Task.isCancelled && request == revision { loading = false }
+        }
+    }
+#endif

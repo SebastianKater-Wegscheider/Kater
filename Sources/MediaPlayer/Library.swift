@@ -751,6 +751,7 @@ final class Library {
             let video = try Account(source: .jellyfin, address: "http://127.0.0.1:18957/video", username: "Alex", name: "Studio")
             let empty = ProcessInfo.processInfo.arguments.contains("--empty-mixed-music")
             let dated = ProcessInfo.processInfo.arguments.contains("--library-additions")
+            let illustrated = ProcessInfo.processInfo.arguments.contains("--mixed-artwork")
             var shelf = Shelf()
             let titles = ["Blue Line", "North Shore", "Half Light", "Northern Run", "Harbour Lights",
                           "North Passage", "Desert Sky", "Tidal Pool", "Harbour Lights", "Undated"]
@@ -760,6 +761,11 @@ final class Library {
                     "id": video.mediaID(item), "itemID": item, "title": title,
                     "overview": "", "position": index < 3 ? 410 : 0, "duration": 1800,
                 ]
+                if illustrated && index != 9 {
+                    json["imageID"] = item
+                    json["backdropID"] = item
+                    json["stillID"] = item
+                }
                 if dated && index < 9 {
                     json["added"] = "2026-03-1" + String(9 - index) + "T20:04:00Z"
                     json["year"] = 2026 - index
@@ -767,6 +773,7 @@ final class Library {
                 if [2, 3, 5, 8].contains(index) {
                     json["series"] = index == 2 ? "A very long series title far beyond the first visible card" : title
                     json["title"] = index == 2 ? "The last ferry home after a long, bright and particularly windy night" : "Arrival"
+                    if illustrated && index == 8 { json["title"] = "Harbour Lights" }
                     json["episode"] = "S2 E1"
                     json["seriesID"] = "show-" + item
                     json["seasonNumber"] = 2
@@ -782,7 +789,8 @@ final class Library {
             libraries[video.id] = emptyLibrary ? Shelf() : shelf
             if ProcessInfo.processInfo.arguments.contains("--stale-additions") { failures[video.id] = .offline }
             indexFilms()
-            try listening.installMixedPreview(dated: dated, empty: emptyLibrary)
+            if illustrated { startArtwork(video) }
+            try await listening.installMixedPreview(dated: dated, empty: emptyLibrary, illustrated: illustrated)
             listening.music = music
             music.library = self
             let preview = Vault(service: empty ? "test.kater.ui.empty-mixed" : "test.kater.ui.mixed-home")

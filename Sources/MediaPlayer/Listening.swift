@@ -1013,7 +1013,7 @@ extension Listening {
 
 #if DEBUG && targetEnvironment(simulator) && !KATER_IOS15
     extension Listening {
-        func installMixedPreview(dated: Bool, empty: Bool) throws {
+        func installMixedPreview(dated: Bool, empty: Bool, illustrated: Bool) async throws {
             if empty { enabled = true; books = []; return }
             let data = Data(#"{"id":"ferry","title":"The Glass Ferry","author":"Elin West","duration":12000,"hasCover":false}"#.utf8)
             var book = try JSONDecoder().decode(Audiobook.self, from: data)
@@ -1023,13 +1023,21 @@ extension Listening {
                 var recent = try items.enumerated().map { index, title -> Audiobook in
                     let item: [String: Any] = [
                         "id": index == 0 ? book.id : "book-\(index)", "title": title,
-                        "author": index == 0 ? "Elin West" : "Kai Lee", "hasCover": false, "duration": 12000,
+                        "author": index == 0 ? "Elin West" : "Kai Lee", "hasCover": illustrated, "duration": 12000,
                         "addedAt": 780_000_000 - index * 1000,
                     ]
                     return try JSONDecoder().decode(Audiobook.self, from: JSONSerialization.data(withJSONObject: item))
                 }
                 recent[0].progress = book.progress
                 books = recent
+                if illustrated {
+                    let preview = Vault(service: "test.kater.ui.mixed-books")
+                    let client = try await Audiobookshelf.login(address: "http://127.0.0.1:18957/books",
+                                                               username: "demo", password: "demo")
+                    let previous = try await preview.listeningState(includeBooks: false)
+                    _ = try await client.save(in: preview, books: recent, replacing: previous?.connection)
+                    connection = try await preview.listeningState(includeBooks: false)
+                }
             } else {
                 books = [book]
             }

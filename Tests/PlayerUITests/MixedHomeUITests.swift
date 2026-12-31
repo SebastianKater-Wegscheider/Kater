@@ -251,5 +251,160 @@ final class MixedHomeUITests: XCTestCase {
             app.terminate()
         }
     }
+
+    @MainActor func testMixedQueryGerman() async throws { try await search(de: true) }
+    @MainActor func testMixedQueryEnglish() async throws { try await search(de: false) }
+
+    @MainActor private func search(de: Bool) async throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        let address = URL(string: "http://127.0.0.1:18957/fixture/personal")!
+        let result = try? await URLSession.shared.data(from: address)
+        try XCTSkipUnless(result?.0 == Data("Kater fictional service".utf8), "Requires the local music fixture")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let find = de ? "Suche" : "Search"
+        app.launchArguments = ["-AppleLanguages", de ? "(en)" : "(de)", "-language.interface", de ? "de" : "en",
+                               "--lineup-fixture", "--mixed-home-fixture", "--library-additions", "--mixed-artwork"]
+        app.launch()
+        func snap(_ name: String) {
+            let item = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            item.name = name
+            item.lifetime = .keepAlways
+            add(item)
+        }
+        let tab = app.buttons[find].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 15))
+        tab.tap()
+        for name in ["Continue", "Fortfahren"] where app.buttons[name].firstMatch.exists {
+            app.buttons[name].firstMatch.tap()
+        }
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
+        func enter(_ term: String) {
+            field.tap()
+            if field.buttons.firstMatch.exists && field.buttons.firstMatch.isHittable { field.buttons.firstMatch.tap() }
+            field.typeText(term + "\n")
+            sleep(2)
+        }
+        let films = app.staticTexts[de ? "Filme" : "Movies"].firstMatch
+        let series = app.staticTexts[de ? "Serien" : "TV Shows"].firstMatch
+        let books = app.staticTexts[de ? "Hörbücher" : "Audiobooks"].firstMatch
+        let albums = app.staticTexts[de ? "Alben" : "Albums"].firstMatch
+        let songs = app.staticTexts[de ? "Titel" : "Songs"].firstMatch
+        let service = app.staticTexts["DroppedNeedle"].firstMatch
+        enter("Harbour Lights")
+        XCTAssertTrue(films.waitForExistence(timeout: 4))
+        XCTAssertTrue(series.exists)
+        XCTAssertFalse(service.exists)
+        XCTAssertLessThan(films.frame.maxY, series.frame.minY)
+        snap("AllMedia")
+        let scope = app.buttons["search.scope"].firstMatch
+        let reset = app.buttons["search.reset"].firstMatch
+        scope.tap()
+        let bookFilter = app.buttons[de ? "Hörbücher" : "Audiobooks"].firstMatch
+        XCTAssertTrue(bookFilter.waitForExistence(timeout: 5))
+        bookFilter.tap()
+        XCTAssertTrue(reset.waitForExistence(timeout: 5))
+        XCTAssertTrue(books.exists)
+        XCTAssertFalse(films.exists)
+        XCTAssertFalse(albums.exists)
+        snap("Books")
+        let jacket = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Harbour Lights")).firstMatch
+        XCTAssertTrue(jacket.isHittable)
+        jacket.tap()
+        let chapter = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Departure")).firstMatch
+        XCTAssertTrue(chapter.waitForExistence(timeout: 6))
+        snap("BookDetail")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(reset.waitForExistence(timeout: 4))
+        reset.tap()
+        XCTAssertTrue(films.waitForExistence(timeout: 5))
+        app.buttons["search.connection"].firstMatch.tap()
+        let musicSource = app.buttons["DroppedNeedle"].firstMatch
+        XCTAssertTrue(musicSource.waitForExistence(timeout: 5))
+        musicSource.tap()
+        XCTAssertTrue(albums.waitForExistence(timeout: 6))
+        XCTAssertFalse(films.exists)
+        snap("MusicSource")
+        let album = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Harbour Lights")).firstMatch
+        XCTAssertTrue(album.isHittable)
+        album.tap()
+        XCTAssertTrue(app.buttons["music.play"].firstMatch.waitForExistence(timeout: 6))
+        snap("AlbumDetail")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(reset.waitForExistence(timeout: 5))
+        reset.tap()
+        XCTAssertTrue(films.waitForExistence(timeout: 5))
+        let title = app.buttons.matching(NSPredicate(format: "label == %@", "Harbour Lights")).firstMatch
+        XCTAssertTrue(title.exists)
+        if title.isHittable {
+            title.tap()
+            sleep(1)
+            snap("Film")
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssertTrue(films.waitForExistence(timeout: 5))
+            XCTAssertEqual(field.value as? String, "Harbour Lights")
+        }
+        app.swipeUp()
+        sleep(1)
+        snap("Lower")
+        XCTAssertTrue(books.exists)
+        XCTAssertTrue(albums.waitForExistence(timeout: 5))
+        XCTAssertLessThan(books.frame.maxY, albums.frame.minY)
+        app.swipeUp()
+        sleep(1)
+        snap("Songs")
+        XCTAssertTrue(songs.waitForExistence(timeout: 5))
+        XCTAssertLessThan(albums.frame.maxY, songs.frame.minY)
+        if app.buttons["music.more.0"].isHittable {
+            app.buttons["music.more.0"].swipeLeft(velocity: 400)
+            sleep(1)
+            snap("Scrolled")
+            XCTAssertTrue(app.buttons["music.more.3"].isHittable)
+        }
+        enter("Blue Line")
+        XCTAssertTrue(films.exists)
+        for hidden in [series, books, albums, songs, service] { XCTAssertFalse(hidden.exists) }
+        XCTAssertFalse(app.staticTexts[de ? "Keine Treffer" : "No results"].exists)
+        snap("FilmOnly")
+        enter("Unfindable Name")
+        snap("Nothing")
+        XCTAssertFalse(service.exists)
+        for hidden in [films, series, books, albums, songs] { XCTAssertFalse(hidden.exists) }
+        enter("Passage")
+        snap("Partial")
+        XCTAssertTrue(series.exists)
+        XCTAssertFalse(app.staticTexts[de ? "Folgen" : "Episodes"].exists)
+        let retry = app.buttons[de ? "Erneut versuchen" : "Retry"].firstMatch
+        XCTAssertTrue(retry.waitForExistence(timeout: 5))
+        if !retry.isHittable { app.swipeUp() }
+        retry.tap()
+        XCTAssertTrue(retry.waitForNonExistence(timeout: 6))
+        XCTAssertTrue(series.exists)
+        enter("Field 7")
+        snap("Channels")
+        XCTAssertTrue(app.staticTexts[de ? "Live-TV" : "Live TV"].exists)
+        XCTAssertFalse(films.exists)
+        enter("North")
+        snap("North")
+        XCTAssertTrue(scope.exists)
+        scope.tap()
+        let button = app.buttons[de ? "Filme" : "Movies"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 4))
+        button.tap()
+        sleep(1)
+        snap("Filtered")
+        XCTAssertFalse(series.exists)
+        XCTAssertTrue(films.exists)
+        app.buttons["search.reset"].firstMatch.tap()
+        XCTAssertTrue(series.waitForExistence(timeout: 6))
+        enter("Mara Vale")
+        snap("MusicOnly")
+        XCTAssertTrue(app.staticTexts[de ? "Interpreten" : "Artists"].firstMatch.exists)
+        XCTAssertFalse(films.exists)
+        XCTAssertFalse(series.exists)
+        XCTAssertTrue(albums.exists)
+        XCTAssertFalse(service.exists)
+    }
 }
 #endif

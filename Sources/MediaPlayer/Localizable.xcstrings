@@ -14828,6 +14828,39 @@
           }
         }
       }
+    },
+    "Artist unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Künstler nicht verfügbar"
+          }
+        }
+      }
+    },
+    "Singles & EPs": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Singles und EPs"
+          }
+        }
+      }
+    },
+    "Track list unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titelliste nicht verfügbar"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

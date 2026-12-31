@@ -19,6 +19,16 @@ struct MusicCatalogueTests {
     private let context = CatalogueAccess.Context(library: LibraryScope(connectionID: UUID(), profileID: UUID()),
         account: UUID(), server: URL(string: "https://studio.example/music")!)
 
+    @Test func favourOnlyMatchingKindsForSongsAndAlbums() throws {
+        let song = try MusicCatalogue(data: Data(fixture.utf8), query: "Red Ferry")
+        #expect(!song.artistsFirst && !song.albumsFirst)
+        let album = try MusicCatalogue(data: Data(fixture.utf8), query: "  harbour   lights  ")
+        #expect(album.albumsFirst && !album.artistsFirst)
+        let artist = try MusicCatalogue(data: Data(fixture.utf8), query: "mára vale")
+        #expect(artist.artistsFirst && !artist.albumsFirst)
+        #expect(artist.artists.first?.identity == nil)
+    }
+
     @Test func separatesMembershipIdentityAndPartialResponses() throws {
         let page = try MusicCatalogue(data: Data(fixture.utf8))
         #expect(page.incomplete)

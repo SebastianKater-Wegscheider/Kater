@@ -56,7 +56,7 @@ public actor DroppedNeedle {
     private var active: (credential: Credential, profile: Profile)?
     private var pending: (approval: Approval, grant: Grant)?
     private var generation = UUID()
-    var seen = Set<MusicCatalogue.Hit>()
+    var seen = [MusicCatalogue.Hit]()
     var confirmation: Confirmation?
     var sent = Set<RequestID>()
 

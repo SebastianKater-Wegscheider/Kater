@@ -201,6 +201,11 @@ class API(BaseHTTPRequestHandler):
             return self.json({}, 401)
         query = parse_qs(url.query)
         artists, albums, songs, _ = self.server.library
+        if prefix.startswith("/artist/"):
+            # Two artists share a name with many unrelated songs. Give the
+            # selected band a distinct discography in this test account only.
+            albums = [dict(a, artist="Harbour Lights") if a["id"] in ("a3", "a4") else a for a in albums]
+            songs = [dict(t, artist="Harbour Lights") if t["albumId"] in ("a3", "a4") else t for t in songs]
         admin = prefix == "/operator"
         if route == "me":
             return self.json(dict(id="listener", role="admin" if admin else "user", username="demo"))
@@ -252,6 +257,32 @@ class API(BaseHTTPRequestHandler):
                 if imported != active:
                     items.append(dict(item, status="imported" if imported else "awaiting_approval"))
             return self.json(dict(items=items, count=len(items), total=len(items), total_pages=1, page=1, page_size=100))
+        if route.startswith("artists/") and route.endswith("/releases"):
+            by_id = {identity_for(3, 9): [3, 4], identity_for(3, 10): [5]}
+            by_id.update({identity_for(3, i+1): [n for n, a in enumerate(albums, 1)
+                                                 if a["artistId"] == artist["id"]] for i, artist in enumerate(artists)})
+            band = route.split("/")[1]
+            if band not in by_id or query.get("offset") != ["0"] or query.get("limit") != ["48"]:
+                return self.json({}, 400)
+            def release(index):
+                a = albums[index-1]
+                return dict(id=a["musicBrainzId"], title=a["name"], year=a["year"], in_library=False,
+                            type="EP" if index == 4 else "Album", place="not_held", requested=False)
+            ids = by_id[band]
+            print("Discography", len(ids), flush=True)
+            return self.json(dict(albums=[release(n) for n in ids if n != 4], singles=[],
+                                  eps=[release(n) for n in ids if n == 4], offset=0, limit=48,
+                                  returned_count=len(ids), has_more=False, warming=False))
+        if route.startswith("albums/") and route.endswith("/tracks"):
+            album_id = route.split("/")[1]
+            album = next((a for a in albums if a["musicBrainzId"] == album_id), None)
+            if album is None:
+                return self.json({}, 404)
+            rows = [dict(title=t["title"], position=t["track"], disc_number=t["discNumber"],
+                         recording_id=t["musicBrainzId"], length=t["duration"]*1000)
+                    for t in songs if t["albumId"] == album["id"]]
+            return self.json(dict(tracks=rows, total_tracks=len(rows),
+                                  selected_release_mbid=identity_for(4, int(album["id"][1:]))))
         if route.startswith("covers/"):
             index = int(route.split("/")[-1][-4:])
             return self.send_data(200, "image/png", colour_tile(index-1))
@@ -274,6 +305,13 @@ class API(BaseHTTPRequestHandler):
                             in_library=False, place="not_held", **extra)
             def selected(rows):
                 return [r for r in rows if term in (r["title"] + " " + (r["artist"] or "")).casefold()]
+            if term == "harbour lights" and prefix.startswith("/artist/"):
+                other = hit({}, "Harbour Lights", "artist", identity_for(3, 10), disambiguation="UK folk duo", score=91)
+                band = hit({}, "Harbour Lights", "artist", identity_for(3, 9), disambiguation="Canadian rock band", score=100)
+                titles = [hit({"artist": artists[i%4]["name"]}, "Harbour Lights", "track", identity_for(2, 701+i), year=1990+i)
+                          for i in range(24)]
+                return self.json(dict(artists=[other, band], top_artist=band, top_track=titles[0], tracks=titles, albums=[],
+                                      artist_status="ok", track_status="ok", album_status="ok"))
             performers = [hit(a, a["name"], "artist", identity_for(3, i)) for i, a in enumerate(artists, 1)]
             releases = [hit(a, a["name"], "album", a["musicBrainzId"], year=a["year"]) for a in albums]
             recordings = []
@@ -306,6 +344,9 @@ class API(BaseHTTPRequestHandler):
             paired = self.server.observed.get(root, set())
             if self.server.attempts.get(root) != 1:
                 return self.send_data(400, "text/plain", b"unexpected write count")
+            if (root.startswith("/artist/") and len(rows) == 1 and rows[0]["request_kind"] == "album"
+                    and rows[0]["musicbrainz_id"] == identity_for(1, 3) and rows[0]["artist_name"] == "Harbour Lights"):
+                return self.send_data(200, "text/plain", b"one album by the selected band")
             if root.startswith("/lost/") and len(rows) == 1:
                 return self.send_data(200, "text/plain", b"one write after disconnect")
             if (len(rows) == 1 and rows[0]["request_kind"] == "track" and

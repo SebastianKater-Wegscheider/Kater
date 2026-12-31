@@ -50,14 +50,17 @@ public struct MusicCatalogue: Sendable {
 
     private struct Reply: Decodable {
         let artists, tracks, albums: [Hit]
+        let topArtist: Hit?
         let artistStatus, trackStatus, albumStatus: Status
     }
 
     public let artists, tracks, albums: [Hit]
+    public let artistsFirst: Bool
+    public let albumsFirst: Bool
     public let artistStatus, trackStatus, albumStatus: Status
     public var incomplete: Bool { [artistStatus, trackStatus, albumStatus].contains { $0 != .ok } }
 
-    public init(data: Data) throws {
+    public init(data: Data, query: String = "") throws {
         guard data.count <= 2_000_000 else { throw CocoaError(.fileReadTooLarge) }
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -66,7 +69,30 @@ public struct MusicCatalogue: Sendable {
             guard hits.allSatisfy({ $0.kind == kind }) else { throw CocoaError(.fileReadCorruptFile) }
             return hits.filter { $0.inLibrary } + hits.filter { !$0.inLibrary }
         }
-        artists = try checked(reply.artists, kind: .artist)
+        guard reply.artists.allSatisfy({ $0.kind == .artist }) else { throw CocoaError(.fileReadCorruptFile) }
+        // Keep provider order for homonyms. A song called by a band's name
+        // should never push the band below a full page of unrelated titles.
+        func normalized(_ value: String) -> String {
+            value.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
+                         locale: Locale(identifier: "en_US_POSIX"))
+        }
+        let term = normalized(query)
+        func exact(_ hit: Hit) -> Bool { !term.isEmpty && normalized(hit.title) == term }
+        let top = reply.topArtist.flatMap { $0.kind == .artist ? $0.identity : nil }
+        let ranked = reply.artists.enumerated().sorted { lhs, rhs in
+            func key(_ hit: Hit, _ index: Int) -> (Int, Int, Int) {
+                let rank = exact(hit) ? 0 : 1
+                let priority = hit.identity == nil ? 2 : (hit.identity == top ? 0 : 1)
+                return (rank, priority, index)
+            }
+            return key(lhs.element, lhs.offset) < key(rhs.element, rhs.offset)
+        }
+        artists = ranked.map(\.element)
+        artistsFirst = artists.contains(where: exact) ||
+            (!reply.tracks.contains(where: exact) && !reply.albums.contains(where: exact) &&
+             top != nil && artists.contains { $0.identity == top })
+        albumsFirst = reply.albums.contains(where: exact) && !reply.tracks.contains(where: exact)
         tracks = try checked(reply.tracks, kind: .track)
         albums = try checked(reply.albums, kind: .album)
         artistStatus = reply.artistStatus

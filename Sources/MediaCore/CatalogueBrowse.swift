@@ -39,9 +39,13 @@ extension DroppedNeedle {
         return rows
     }
 
-    private func remember(_ rows: [MusicCatalogue.Hit]) {
-        if seen.count + rows.count > 512 { seen.removeAll() }
-        seen.formUnion(rows.prefix(128))
+    func remember(_ rows: [MusicCatalogue.Hit]) {
+        // Periodic activity refreshes must not evict an active artist
+        // just because the same items have been seen many times.
+        let recent = Set(rows.prefix(128))
+        seen.removeAll { recent.contains($0) }
+        seen.append(contentsOf: recent)
+        if seen.count > 512 { seen.removeFirst(seen.count - 512) }
     }
 
     public func search(_ input: String) async throws -> MusicCatalogue {
@@ -49,8 +53,8 @@ extension DroppedNeedle {
         guard !query.isEmpty, query.utf8.count <= 512 else { throw Failure.invalid }
         let data = try await read(.search, query: ["q": query, "scope": "all", "limit_artists": "12",
                                                    "limit_albums": "24", "limit_tracks": "24"])
-        guard let page = try? MusicCatalogue(data: data) else { throw Failure.invalid }
-        remember(page.tracks + page.albums)
+        guard let page = try? MusicCatalogue(data: data, query: query) else { throw Failure.invalid }
+        remember(page.artists + page.tracks + page.albums)
         return page
     }
 

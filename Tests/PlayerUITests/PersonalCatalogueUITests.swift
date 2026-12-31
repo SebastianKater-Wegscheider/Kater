@@ -3,21 +3,26 @@
 import XCTest
 
 /// Use a fresh simulator and scripts/music_fixture.py --personal --port 18950.
+/// The artist tasks use the same service on port 18956.
 /// The simulator runs the production user flow. Only the server is a fixture.
 final class PersonalCatalogueUITests: XCTestCase {
     @MainActor func testEnglish() async throws { try await exercise(de: false) }
     @MainActor func testGerman() async throws { try await exercise(de: true) }
+
+    @MainActor func testArtistEnglish() async throws { try await exercise(de: false, artist: true) }
+    @MainActor func testArtistGerman() async throws { try await exercise(de: true, artist: true) }
 
     #if os(iOS)
     @MainActor func testMissedAcknowledgement() async throws { try await exercise(de: false, interrupted: true) }
     @MainActor func testPairedLibrary() async throws { try await exercise(de: false, paired: true) }
     #endif
 
-    @MainActor private func exercise(de: Bool, paired: Bool = false, interrupted: Bool = false) async throws {
-        let base = "http://127.0.0.1:18950"
+    @MainActor private func exercise(de: Bool, paired: Bool = false, interrupted: Bool = false,
+                                     artist: Bool = false) async throws {
+        let base = artist ? "http://127.0.0.1:18956" : "http://127.0.0.1:18950"
         let check = try? await URLSession.shared.data(from: URL(string: base + "/fixture/personal")!)
         try XCTSkipUnless(check?.0 == Data("Kater fictional service".utf8), "Requires the local music fixture")
-        let path = (interrupted ? "/lost/s" : "/s") + String(Int.random(in: 10000...99999))
+        let path = (artist ? "/artist/s" : interrupted ? "/lost/s" : "/s") + String(Int.random(in: 10000...99999))
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", de ? "(en)" : "(de)", "-language.interface", de ? "de" : "en"]
@@ -40,9 +45,11 @@ final class PersonalCatalogueUITests: XCTestCase {
                 func focused() -> Bool { item.hasFocus || (cell.exists && cell.hasFocus) }
                 for _ in 0..<12 {
                     if focused() { break }
-                    if name == "catalogue.search" {
+                    if name == "catalogue.artist", app.buttons.matching(identifier: name).element(boundBy: 1).hasFocus {
+                        XCUIRemote.shared.press(.left)
+                    } else if name == "catalogue.search" {
                         XCUIRemote.shared.press(.right)
-                    } else if name == "catalogue.request" && find("catalogue.refresh").hasFocus {
+                    } else if name == "catalogue.request" && (artist || find("catalogue.refresh").hasFocus) {
                         XCUIRemote.shared.press(.up)
                     } else if name == "catalogue.query" && find("catalogue.activity").hasFocus {
                         XCUIRemote.shared.press(.up)
@@ -155,11 +162,85 @@ final class PersonalCatalogueUITests: XCTestCase {
             hit("Clear Search")
         }
         hit("catalogue.query")
-        find("catalogue.query").typeText("Red Ferry")
+        find("catalogue.query").typeText(artist ? "Harbour Lights" : "Red Ferry")
         #if os(tvOS)
             XCUIRemote.shared.press(.menu)
         #endif
         hit("catalogue.search")
+        if artist {
+            let band = find("catalogue.artist")
+            XCTAssertTrue(band.waitForExistence(timeout: 8))
+            sleep(1)
+            snap("Results")
+            #if os(iOS)
+                XCTAssertTrue(band.label.contains("Canadian rock band") || find("Canadian rock band").exists)
+                XCTAssertLessThan(band.frame.minY, find("catalogue.result").frame.minY)
+                let second = app.buttons.matching(identifier: "catalogue.artist").element(boundBy: 1)
+                XCTAssertTrue(second.exists)
+                second.tap()
+                XCTAssertTrue(find("catalogue.tile").waitForExistence(timeout: 7))
+                XCTAssertTrue(app.debugDescription.contains("遠い波"))
+                XCTAssertFalse(app.debugDescription.contains("Night Windows"))
+                snap("Other")
+                app.navigationBars.buttons.firstMatch.tap()
+            #endif
+            #if os(tvOS)
+                XCUIRemote.shared.press(.down)
+                sleep(1)
+                let artists = app.buttons.matching(identifier: "catalogue.artist")
+                if artists.element(boundBy: 1).hasFocus { XCUIRemote.shared.press(.left) }
+                XCTAssertTrue(band.hasFocus)
+                XCUIRemote.shared.press(.right)
+                XCTAssertTrue(artists.element(boundBy: 1).hasFocus)
+                XCUIRemote.shared.press(.left)
+                XCTAssertTrue(band.hasFocus)
+                snap("FocusedArtist")
+            #endif
+            hit("catalogue.artist")
+            XCTAssertTrue(find("catalogue.tile").waitForExistence(timeout: 7))
+            XCTAssertTrue(app.debugDescription.contains("Night Windows"))
+            XCTAssertTrue(app.debugDescription.contains("Saltwater"))
+            sleep(1)
+            snap("Releases")
+            hit("catalogue.tile")
+            XCTAssertTrue(find("catalogue.albumSong").waitForExistence(timeout: 7))
+            XCTAssertTrue(app.debugDescription.contains("Clear Sky"))
+            XCTAssertTrue(find("catalogue.request").waitForExistence(timeout: 7))
+            snap("Record")
+            #if os(iOS)
+                hit("catalogue.albumSong")
+                XCTAssertTrue(find("catalogue.request").waitForExistence(timeout: 8))
+                snap("Song")
+                app.navigationBars.buttons.firstMatch.tap()
+            #endif
+            hit("catalogue.request")
+            sleep(1)
+            snap("Confirm")
+            hit("catalogue.cancel")
+            hit("catalogue.request")
+            hit("catalogue.send")
+            XCTAssertTrue(find("catalogue.status").waitForExistence(timeout: 8))
+            let report = try await URLSession.shared.data(from: URL(string: base + "/fixture/observed" + path)!)
+            XCTAssertEqual(String(decoding: report.0, as: UTF8.self), "one album by the selected band")
+            snap("Sent")
+            #if os(tvOS)
+                XCUIRemote.shared.press(.menu)
+                XCTAssertTrue(find("catalogue.tile").waitForExistence(timeout: 7))
+                XCUIRemote.shared.press(.menu)
+                XCTAssertTrue(find("catalogue.artist").waitForExistence(timeout: 7))
+                snap("Back")
+            #endif
+            #if os(iOS)
+                app.navigationBars.buttons.firstMatch.tap()
+                app.navigationBars.buttons.firstMatch.tap()
+                XCTAssertTrue(find("catalogue.artist").waitForExistence(timeout: 7))
+                XCTAssertEqual(find("catalogue.query").value as? String, "Harbour Lights")
+                hit("catalogue.moreSongs")
+                XCTAssertFalse(find("catalogue.moreSongs").exists)
+                snap("Expanded")
+            #endif
+            return
+        }
         sleep(1)
         snap("Results")
         hit("catalogue.result")

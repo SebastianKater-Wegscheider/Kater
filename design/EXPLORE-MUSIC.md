@@ -20,7 +20,7 @@ Use the local editable **Explore Music.figcraft**. The first number in each pair
 | [Apple TV](previews/explore-tv.png) | D132 / D154 | D140 / D162 | D152 / D174 | D153 / D175 |
 
 1. In Discover, refresh the empty library. Select Explore Catalogue. Read the [separate sign-in explanation](previews/explore-consent-de.png) and cancel. Check that Library still opens without another sign-in.
-2. Repeat and simulate refusal. Try again. The study substitutes a decision for browser approval on phone, tablet and Mac and a [fictional short code](previews/explore-tv-approval.png) on TV. Choose the loading label to advance. No credential is created. The official approval, device selection, expiry and revocation paths still need a separate walkthrough.
+2. Repeat and simulate refusal. Try again. The study substitutes a decision for browser approval on phone, tablet and Mac and a [fictional short code](previews/explore-tv-approval.png) on TV. Choose the loading label to advance. No credential is created. The [device walkthrough](CONNECT-CATALOGUE.md) covers separate approval, expiry and local disconnection. Server-side revocation is managed by the service.
 3. Choose *Harbour Lights* or the portrait of Mara Vale. Select the search field to simulate searching for that artist. Save the studio album, return to its originating list and reopen the same album. Confirm it remains saved. Use Library to return. Other albums and unrelated tabs illustrate context.
 4. Start from the empty response or unavailable service. Retry returns to loading and Library preserves the existing sign-in. These starts deliberately keep an unavailable catalogue separate from an empty personal library.
 

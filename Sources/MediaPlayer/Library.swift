@@ -117,8 +117,7 @@ final class Library {
         guard let actual = profiles.first(where: { $0.id == target.id }),
             editing.isEmpty, playback.choice == nil else { throw PlaybackIssue.busy }
         #if !KATER_IOS15
-            cloud.invalidate()
-            cloud = CloudSession()
+            cloud = cloud.changingProfile()
         #endif
         selectingProfile = true
         #if !KATER_IOS15

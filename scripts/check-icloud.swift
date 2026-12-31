@@ -1,5 +1,6 @@
 import AppKit
 import MediaCore
+import Security
 
 /// Two local installations against a private in-memory store. No Apple Account required.
 private actor Mock: CloudStore {
@@ -48,6 +49,18 @@ private struct CheckCloud {
             try await wait()
             return task
         }
+        func cleanup() {
+            defaults.removePersistentDomain(forName: suite)
+            let services = [suite] + library.profiles.compactMap { profile in
+                profile.scopeID.map { suite + ".profile." + $0.uuidString }
+            }
+            for service in services {
+                SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrService: service] as CFDictionary)
+                for root in [URL.applicationSupportDirectory, URL.cachesDirectory] {
+                    try? FileManager.default.removeItem(at: root.appending(component: service))
+                }
+            }
+        }
         func wait() async throws {
             for _ in 0..<250 {
                 if cloud.loaded && !cloud.working { return }
@@ -75,6 +88,69 @@ private struct CheckCloud {
             }
             throw CloudFailure.unavailable
         }
+    }
+
+    static func checkHousehold() async throws {
+        let db = Mock()
+        let device = Device(db)
+        defer { device.cleanup() }
+        let first = try await device.boot()
+        defer { first.cancel() }
+        let library = device.library
+        let audio = "playback.audio"
+        device.defaults.set("de", forKey: audio)
+        try await device.act(.preview)
+        let candidate = CloudProfile(name: "Robin")
+        guard let stale = device.cloud.review(library, profile: candidate) else { throw CloudFailure.locked }
+        try await device.act(.preview)
+        let reads = await db.reads
+        try await device.act(.confirm(stale), expecting: .changed)
+        guard await db.reads == reads, await db.writes == 0,
+            let initial = device.cloud.review(library, profile: candidate) else { throw CloudFailure.changed }
+        try await device.act(.confirm(initial))
+        guard let primary = device.cloud.current else { throw CloudFailure.changed }
+
+        try await library.editProfile(existing: false, name: "Casey", currentPIN: "", pin: "")
+        guard let other = library.profiles.first(where: { $0 != .primary }) else { throw CloudFailure.locked }
+        try await library.switchProfile(to: other, pin: "", playback: device.playback)
+        let second = try await device.boot()
+        defer { second.cancel() }
+        device.defaults.set("en", forKey: audio)
+        try await device.act(.preview)
+        guard device.cloud.candidates.isEmpty, device.cloud.review(library, profile: primary) == nil,
+            let new = device.cloud.review(library, profile: CloudProfile(name: "Robin")) else { throw CloudFailure.locked }
+        try await device.act(.confirm(new))
+        guard let peer = device.cloud.current, peer.id != primary.id,
+            let old = device.cloud.review(library, profile: peer) else { throw CloudFailure.changed }
+
+        try await library.editProfile(existing: true, name: other.name, currentPIN: "", pin: "1234")
+        try await device.checkPaused()
+        let before = await db.reads
+        try await device.act(.preview)
+        guard await db.reads == before, try await device.vault.cloudLinks()[HouseholdProfile.primary.id]?.suspended == false
+        else { throw CloudFailure.changed }
+        try await library.editProfile(existing: true, name: other.name, currentPIN: "1234", pin: "")
+        try await device.act(.preview)
+        try await device.act(.confirm(old), expecting: .changed)
+        try await device.join(peer)
+
+        // Change accounts and switch profiles before the suspension reaches disk.
+        let prior = await db.reads
+        device.cloud.pause(library, accountChanged: true)
+        try await library.switchProfile(to: .primary, pin: "", playback: device.playback)
+        let resumed = try await device.boot()
+        defer { resumed.cancel() }
+        let saved = try await device.vault.cloudLinks()
+        guard !device.cloud.active, await db.reads == prior, await db.writes == 2,
+            saved.count == 2, saved.values.allSatisfy(\.suspended), device.defaults.string(forKey: audio) == "de"
+        else { throw CloudFailure.changed }
+        try await device.act(.preview)
+        guard device.cloud.candidates == [primary] else { throw CloudFailure.locked }
+        try await device.join(primary)
+        try await device.act(.remove)
+        guard await db.data.profiles == [peer.id: peer], try await device.vault.cloudLinks()[other.id]?.suspended == true
+        else { throw CloudFailure.changed }
+        print("Two local profiles stayed isolated across protection, stale review, account change and deletion")
     }
 
     static func checkFileRewind(_ device: Device) async throws {
@@ -141,6 +217,7 @@ private struct CheckCloud {
 
     static func main() async throws {
         NSApplication.shared.setActivationPolicy(.prohibited)
+        try await checkHousehold()
         let db = Mock()
         let key = "playback.audio"
         let one = Device(db)
@@ -150,7 +227,7 @@ private struct CheckCloud {
         defer {
             a.cancel()
             b.cancel()
-            for device in [one, two] { device.defaults.removePersistentDomain(forName: device.suite) }
+            for device in [one, two] { device.cleanup() }
         }
         one.defaults.set("de", forKey: key)
         two.defaults.set("de", forKey: "language.interface")

@@ -41,13 +41,17 @@
     }
 
     private struct RemoteGuide: View {
-        @State private var offset = 0
+        private func earlier(_ window: GuideWindow) {
+            let time = window.start.addingTimeInterval(-window.end.timeIntervalSince(window.start))
+            selection.guideDate = time > now ? time : nil
+        }
         @Environment(\.locale) private var locale
         @Environment(Library.self) private var library
         @Environment(Playback.self) private var playback
         let selection: GuideSelection
         let group: String
         @FocusState private var focused: String?
+        @State private var entered = false
         private var now: Date { selection.now }
 
         private var nextChange: Date? {
@@ -73,7 +77,7 @@
             let request = SearchRequest(query: query, revision: library.stations.revision, scope: library.live.scope)
             let snapshot = completedSearch == request ? matches : []
             let stations = query.isEmpty ? options : snapshot.map(\.channel)
-            let window = GuideWindow(at: now.addingTimeInterval(Double(offset) * 7200), columns: 4)
+            let window = GuideWindow(at: max(selection.guideDate ?? now, now), columns: 4)
             let later = (library.stations.end ?? now) > window.end
             VStack(alignment: .leading, spacing: 22) {
                 HStack(spacing: 36) {
@@ -88,13 +92,13 @@
                         Label(searching ? "Close search" : "Find a channel", systemImage: searching ? "xmark" : "magnifyingglass")
                             .labelStyle(.iconOnly)
                     }.accessibilityIdentifier("guide.search").focused($findFocused)
-                    Button("Earlier") { offset -= 1 }.disabled(offset == 0)
+                    Button("Earlier") { earlier(window) }.disabled(window.start <= now)
                     Button("Now") {
                         selection.now = .now
-                        offset = 0
+                        selection.guideDate = nil
                         query = ""
                     }.accessibilityIdentifier("guide.now")
-                    Button("Later") { offset += 1 }.disabled(!later).accessibilityIdentifier("guide.later")
+                    Button("Later") { selection.guideDate = window.end }.disabled(!later).accessibilityIdentifier("guide.later")
                 }
                 if searching {
                     LiveSearchField(prompt: "Channels and programmes", text: $query, identifier: "guide.query")
@@ -140,8 +144,8 @@
                                 .id(station.id)
                                 .onMoveCommand { direction in
                                     switch direction {
-                                    case .left: offset = max(0, offset - 1)
-                                    case .right where later: offset += 1
+                                    case .left: earlier(window)
+                                    case .right where later: selection.guideDate = window.end
                                     default: break
                                     }
                                 }
@@ -158,7 +162,9 @@
                         }
                         .task(id: playback.choice != nil) {
                             guard playback.choice == nil else { return }
-                            let target = selection.stationToRestore(in: stations, playback: playback) ?? stations.first?.id
+                            let previous = selection.guideRow.flatMap { id in stations.first { $0.id == id }?.id }
+                            let target = (entered ? nil : previous) ?? selection.stationToRestore(in: stations, playback: playback)
+                                ?? stations.first?.id
                             if let target {
                                 selection.lastChannel = target
                                 reader.scrollTo(target, anchor: .center)
@@ -166,9 +172,16 @@
                             // Wait for the navigation stack to become focusable after the dismissal.
                             try? await Task.sleep(for: .milliseconds(260))
                             guard !Task.isCancelled, playback.choice == nil else { return }
+                            entered = true
                             if let target { focused = target }
                             else if !searching { findFocused = true }
                         }
+                }
+                .onChange(of: focused) { _, id in
+                    if entered, let id, query.isEmpty, playback.choice == nil {
+                        selection.guideRow = id
+                        selection.lastChannel = id
+                    }
                 }
                 if let id = focused, let station = library.stations[id] {
                     let current = station.current(at: now)?.title ?? locale.label("No listings")

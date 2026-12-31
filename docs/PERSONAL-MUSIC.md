@@ -50,3 +50,9 @@ The development editor uses the library session and requires the OpenSubsonic fo
 - These endpoints have no atomic conditional write. A change between the last read and submission remains possible. A mismatch or lost response requires another read. Never automatically repeat a write. Read-only and incomplete lists may still be played.
 
 Compare the server contracts for [DroppedNeedle 3.5.0](https://github.com/DroppedNeedle/DroppedNeedle/blob/v3.5.0/server/compat/src/subsonic/playlists.rs) and [Navidrome 0.66.0](https://github.com/navidrome/navidrome/blob/v0.66.0/server/subsonic/playlists.go). Start the local service with `python3 scripts/music_fixture.py --personal --port 18952`. Each MusicEditUITests method needs a fresh simulator and a separate library path. The fixture serves only fictional data on loopback.
+
+## Choosing a library for a song
+
+Search all connected libraries to compare a recording. More shows a source picker only for verified copies of the same recording and edition. Initially the selected library wins where available. Choosing a source affects that search row until you change the search or its connections. It does not interrupt playback. Start the song to use that library for playback and subsequent actions.
+
+Kater compares provider-supplied identifiers, release, year, disc, position, duration, artist and titles on the device. Missing or conflicting metadata leaves separate results. Ordered playlists retain every occurrence. Before a personal catalogue request, Kater checks the libraries connected to the active profile again. A library that cannot be checked does not establish that the music is missing.

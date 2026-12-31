@@ -35,7 +35,9 @@ struct PlayerApp: App {
         private var locale: Locale { Languages.locale(Languages.interface(interface)) }
         private var canBrowse: Bool {
             (playback.choice == nil || navigation.detached) && reportSheet == nil && !navigation.managing
-                && (!library.accounts.isEmpty || library.hasListening) && !library.listening.expanded
+                && library.restored && !library.selectingProfile && !library.switching
+                && (!library.accounts.isEmpty || library.hasListening || library.hasMusic)
+                && !library.listening.expanded && !library.music.expanded
         }
     #endif
     #if os(iOS)
@@ -68,12 +70,11 @@ struct PlayerApp: App {
                     .disabled(reportSheet != nil || NSApp?.keyWindow?.sheetParent != nil)
                 }
                 CommandMenu(locale.label("Go")) {
-                    Button(locale.label("Home")) { navigation.open(.home) }
-                        .keyboardShortcut("1").disabled(!canBrowse)
-                    Button(locale.label("Library")) { navigation.open(.library) }
-                        .keyboardShortcut("2").disabled(!canBrowse)
-                    Button(locale.label("Live TV")) { navigation.open(.live) }
-                        .keyboardShortcut("3").disabled(!canBrowse)
+                    ForEach(Array(library.destinations.filter { $0 != .search }.enumerated()), id: \.element) { index, tab in
+                        Button(locale.label(tab.rawValue)) { navigation.open(tab) }
+                            .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
+                            .disabled(!canBrowse)
+                    }
                     Divider()
                     Button(locale.label("Search")) { navigation.open(.search) }
                         .keyboardShortcut("f").disabled(!canBrowse)

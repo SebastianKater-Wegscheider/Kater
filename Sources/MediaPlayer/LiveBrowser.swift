@@ -18,7 +18,10 @@ struct LiveBrowser: View {
         @State private var openedGuide = false
         private var guide: Bool { route.selection != nil }
     #else
-        @State private var guide = false
+        private var guide: Bool {
+            get { selection.guideVisible }
+            nonmutating set { selection.guideVisible = newValue }
+        }
     #endif
     @State private var groups = false
     @State private var searching = false
@@ -138,6 +141,11 @@ struct LiveBrowser: View {
         searching = false
         query = ""
         if scope != key {
+            selection.guideDate = nil
+            selection.guideRow = nil
+            #if !os(tvOS)
+                selection.guideSearch = ""
+            #endif
             top = nil
             library.updateLive { $0.scope = key }
         }

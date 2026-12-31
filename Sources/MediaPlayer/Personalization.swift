@@ -64,6 +64,16 @@ struct BrowseSettings: View {
     @Environment(\.locale) private var locale
     @AppStorage("browse.hideSpoilers") private var hideSpoilers = false
     @AppStorage("browse.search") private var scope = SearchScope.all
+    #if !KATER_IOS15
+        @AppStorage(Destination.openOnKey) private var openOn = ""
+        private var selection: Binding<String> {
+            Binding {
+                if openOn.isEmpty { return library.defaultTab.rawValue }
+                if openOn == Destination.lastUsed { return openOn }
+                return library.startTabs.first { $0.rawValue == openOn }?.rawValue ?? Destination.home.rawValue
+            } set: { openOn = $0 }
+        }
+    #endif
     private var mixedPhone: Bool {
         #if os(iOS) && !KATER_IOS15
             library.usesMusicTabs && (!library.accounts.isEmpty || library.hasListening)
@@ -85,6 +95,21 @@ struct BrowseSettings: View {
                 } footer: {
                     Text(shelfHint)
                         .foregroundStyle(.white.opacity(0.90)).font(.callout)
+                }
+            #endif
+            #if !KATER_IOS15
+                Section {
+                    Picker("Open on", selection: selection) {
+                        Text("Home").tag(Destination.home.rawValue)
+                        Text("Last Used Tab").tag(Destination.lastUsed)
+                        ForEach(library.startTabs.filter { $0 != .home }) { tab in
+                            let music = library.usesMusicTabs && tab == .listen
+                            Text(music ? "Music" : LocalizedStringKey(tab.rawValue)).tag(tab.rawValue)
+                        }
+                    }
+                    .accessibilityIdentifier("settings.openOn")
+                } footer: {
+                    Text("Only for this profile.")
                 }
             #endif
             Section("Search") {

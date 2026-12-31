@@ -3,6 +3,51 @@ import MediaCore
 import SwiftUI
 
 extension Library {
+    var destinations: [Destination] {
+        let legacy = Destination.allCases.filter { $0 != .watch && $0 != .listen && $0 != .discover }
+        guard hasMusic else { return legacy }
+        if usesMusicTabs {
+            let video = !servers.isEmpty
+            let live = accounts[.playlist] != nil || accounts[.xtream] != nil
+            let mixed = video || live || hasListening
+            var tabs: [Destination] = [.home, .library]
+            if live { tabs.append(.live) }
+            if mixed { tabs.append(.listen) }
+            return tabs + [.search]
+        }
+        if accounts.isEmpty {
+            return [.home, .discover, .library, .search]
+        }
+        return [.home, .watch, .listen, .discover, .search]
+    }
+
+    /// Store stable destination names in the active profile’s browse preferences.
+    /// Neither tab order nor a translated title is a durable identifier.
+    var startTabs: [Destination] {
+        destinations.filter { tab in
+            #if os(tvOS)
+                if tab == .settings { return false }
+            #endif
+            if tab == .live { return accounts[.playlist] != nil || accounts[.xtream] != nil }
+            return true
+        }
+    }
+
+    var defaultTab: Destination {
+        #if !os(tvOS)
+            // Preserve the single-purpose audiobook shortcut until the viewer chooses a tab.
+            if hasListening && accounts.isEmpty && !hasMusic { return .library }
+        #endif
+        return .home
+    }
+
+    var initialTab: Destination {
+        let choice = defaults.string(forKey: Destination.openOnKey) ?? ""
+        if choice.isEmpty { return defaultTab }
+        let raw = choice == Destination.lastUsed ? defaults.string(forKey: Destination.previousKey) : choice
+        return startTabs.first { $0.rawValue == raw } ?? .home
+    }
+
     /// Keep a phone's destinations stable through rotation and temporary outages.
     var usesMusicTabs: Bool {
         #if os(iOS)
@@ -14,6 +59,10 @@ extension Library {
 }
 
 enum Destination: String, CaseIterable, Identifiable {
+    static let openOnKey = "browse.openOn"
+    static let previousKey = "browse.previousTab"
+    static let lastUsed = "lastUsed"
+
     case home = "Home"
     case library = "Library"
     case live = "Live TV"
@@ -133,10 +182,59 @@ enum Destination: String, CaseIterable, Identifiable {
 
         func open(_ destination: Destination, folder: String = "") {
             // A sidebar shortcut opens the grid. The grid's own picker keeps its filters and stack.
-            if destination == .library && self.folder != folder { libraryRequest = UUID() }
-            self.folder = folder
+            if destination == .library && self.folder != folder {
+                libraryRequest = UUID()
+                self.folder = folder
+            }
             self.destination = destination
             if destination == .search { searchRequest = UUID() }
+        }
+    }
+
+    /// Rebuild the selected stack from its own path without keeping inactive
+    /// readers alive. Root recreates this window content on a profile switch.
+    private struct MacBrowser: View {
+        @Environment(MacNavigation.self) private var mac
+        @Environment(Library.self) private var library
+        @State private var paths: [Destination: NavigationPath] = [:]
+        @State private var filters = BrowseFilters()
+        @State private var guide = GuideSelection()
+        let title: String
+        let manage: (Source?) -> Void
+        let renew: (UUID) -> Void
+
+        var body: some View {
+            let tab = mac.destination
+            let path = Binding(get: { paths[tab] ?? NavigationPath() }, set: {
+                // SwiftUI clears the previous stack as its view leaves the split view.
+                guard mac.destination == tab else { return }
+                paths[tab] = $0
+            })
+            NavigationStack(path: path) {
+                Browse(filters: tab == .search ? filters : BrowseFilters(),
+                       selection: tab == .live ? guide : GuideSelection(),
+                       destination: tab, manage: manage, renew: renew, searchRequest: mac.searchRequest)
+                    .navigationTitle(title)
+                    .navigationDestination(for: Destination.self) { target in
+                        Browse(selection: target == .live ? guide : GuideSelection(),
+                               destination: target, manage: manage, renew: renew)
+                            .navigationTitle(LocalizedStringKey(target.rawValue))
+                    }
+            }
+            .id(tab)
+            .onChange(of: mac.libraryRequest) {
+                paths[.library] = nil
+            }
+            .onChange(of: Set(library.connections.keys)) { previous, current in
+                if !previous.isSubset(of: current) {
+                    paths.removeAll()
+                    guide = GuideSelection()
+                    mac.folder = ""
+                }
+            }
+            .onChange(of: Set(library.music.accounts.connections.map(\.scope))) { previous, current in
+                if !previous.isSubset(of: current) { paths.removeAll() }
+            }
         }
     }
 
@@ -316,7 +414,6 @@ struct Root: View {
         // parent-owned queries here even if the new profile has no music.
         .onChange(of: library.profile.id) {
             phoneSearch = PhoneSearch()
-            destination = .home
         }
         .onChange(of: library.hasMusic) {
             if !library.hasMusic { phoneSearch = PhoneSearch() }
@@ -325,6 +422,22 @@ struct Root: View {
         .onReceive(NotificationCenter.default.publisher(for: .CKAccountChanged)) { _ in
             library.cloud.pause(library, accountChanged: true)
         }
+    }
+
+    private var selectedTab: Destination {
+        #if os(macOS)
+            mac.destination
+        #else
+            destination
+        #endif
+    }
+
+    private func select(_ tab: Destination) {
+        #if os(macOS)
+            mac.open(tab)
+        #else
+            destination = tab
+        #endif
     }
 
     private var content: some View {
@@ -359,13 +472,24 @@ struct Root: View {
         .onChange(of: library.accounts.isEmpty, initial: true) { _, empty in
             if !empty { hasConnectedSource = true }
         }
-        .onChange(of: destinations, initial: true) { _, available in
-            if library.hasMusic { hasConnectedSource = true }
-            #if os(macOS)
-                if !available.contains(mac.destination) { mac.open(.home) }
-            #else
-                if !available.contains(destination) { destination = .home }
+        .onChange(of: library.restored, initial: true) { _, restored in
+            guard restored else { return }
+            #if DEBUG && targetEnvironment(simulator)
+                if ProcessInfo.processInfo.arguments.contains("--live-tab") { return }
             #endif
+            select(library.initialTab)
+        }
+        .onChange(of: library.startTabs, initial: true) { previous, available in
+            if library.hasMusic { hasConnectedSource = true }
+            guard library.restored else { return }
+            if !library.destinations.contains(selectedTab) || (previous.contains(selectedTab) && !available.contains(selectedTab)) {
+                select(.home)
+            }
+        }
+        .onChange(of: selectedTab) { _, tab in
+            guard library.restored, !library.switching, !library.selectingProfile,
+                  library.startTabs.contains(tab) else { return }
+            library.defaults.set(tab.rawValue, forKey: Destination.previousKey)
         }
         .onChange(of: playback.choice != nil) { _, active in
             if !active { entered = false }
@@ -384,12 +508,8 @@ struct Root: View {
         .onChange(of: library.restored && library.hasListening, initial: true) { _, enabled in
             guard enabled else { return }
             hasConnectedSource = true
-            if library.accounts.isEmpty && !library.hasMusic {
-                #if os(macOS)
-                    mac.open(.library)
-                #elseif os(iOS)
-                    destination = .library
-                #endif
+            if library.defaultTab == .library && library.defaults.string(forKey: Destination.openOnKey) == nil {
+                select(.library)
             }
         }
         #if os(iOS)
@@ -561,31 +681,13 @@ struct Root: View {
         }
     #endif
 
-    private var destinations: [Destination] {
-        let legacy = Destination.allCases.filter { $0 != .watch && $0 != .listen && $0 != .discover }
-        guard library.hasMusic else { return legacy }
-        if library.usesMusicTabs {
-            let video = !library.servers.isEmpty
-            let live = library.accounts[.playlist] != nil || library.accounts[.xtream] != nil
-            let mixed = video || live || library.hasListening
-            var tabs: [Destination] = [.home, .library]
-            if live { tabs.append(.live) }
-            if mixed { tabs.append(.listen) }
-            return tabs + [.search]
-        }
-        if library.accounts.isEmpty {
-            return [.home, .discover, .library, .search]
-        }
-        return [.home, .watch, .listen, .discover, .search]
-    }
-
     @ViewBuilder private var navigation: some View {
         #if os(macOS)
             @Bindable var mac = mac
             NavigationSplitView {
                 List(selection: $mac.destination) {
                     Section("Browse") {
-                        ForEach(destinations) { tab in Label(LocalizedStringKey(tab.rawValue), systemImage: tab.symbol).tag(tab) }
+                        ForEach(library.destinations) { tab in Label(LocalizedStringKey(tab.rawValue), systemImage: tab.symbol).tag(tab) }
                     }
                     if !library.folders.isEmpty && !library.hasMusic {
                         Section("Libraries", isExpanded: $librariesOpen) {
@@ -623,18 +725,10 @@ struct Root: View {
                         }
                     }
                 }
-                .onChange(of: mac.destination) { _, value in
-                    if value != .library { mac.folder = "" }
-                }
                 .navigationSplitViewColumnWidth(min: 185, ideal: 215, max: 270)
             } detail: {
-                NavigationStack {
-                    Browse(
-                        destination: mac.destination, manage: manage, renew: renew,
-                        searchRequest: mac.searchRequest
-                    )
-                    .navigationTitle(inline ? playback.choice?.title ?? "Kater" : locale.label(mac.destination.rawValue))
-                }.id(mac.destination).id(mac.libraryRequest)
+                MacBrowser(title: inline ? playback.choice?.title ?? "Kater" : locale.label(mac.destination.rawValue),
+                           manage: manage, renew: renew)
             }
             .modifier(ListeningAccessory(audio: library.listening))
         #else
@@ -685,7 +779,7 @@ struct Root: View {
     #if !os(macOS)
         private var sections: some View {
             TabView(selection: $destination) {
-                ForEach(destinations.filter { !library.usesMusicTabs || $0 != .search }) { tab in
+                ForEach(library.destinations.filter { !library.usesMusicTabs || $0 != .search }) { tab in
                     let music = library.usesMusicTabs && tab == .listen
                     let title: LocalizedStringKey = music ? "Music" : LocalizedStringKey(tab.rawValue)
                     Tab(title, systemImage: music ? "music.note" : tab.symbol, value: tab, role: tab.role) {

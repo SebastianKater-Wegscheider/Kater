@@ -69,7 +69,7 @@ public struct MusicMatches: Sendable {
         sources.removeAll { $0 == scope }
     }
 
-    public func rows(preferred: LibraryScope? = nil, selection: MusicID? = nil) -> [Row] {
+    public func rows(preferred: LibraryScope? = nil, selection: MusicID? = nil, choices: [Row.ID: MusicID] = [:]) -> [Row] {
         var order: [Key] = []
         var groups: [Key: [MusicTrack]] = [:]
         for source in sources {
@@ -80,11 +80,92 @@ public struct MusicMatches: Sendable {
         }
         return order.compactMap { key in
             guard var copies = groups[key], !copies.isEmpty else { return nil }
-            let index = copies.firstIndex { $0.id == selection }
+            let id = Row.ID(profile: profile, key: key)
+            let index = copies.firstIndex { $0.id == (choices[id] ?? selection) }
                 ?? copies.firstIndex { $0.id.scope == preferred } ?? 0
             let chosen = copies.remove(at: index)
-            return Row(id: .init(profile: profile, key: key), selected: chosen, alternatives: copies)
+            return Row(id: id, selected: chosen, alternatives: copies)
         }
+    }
+
+    /// Resolve only possible cross-library copies. Album details provide
+    /// evidence for matching, never additional visible search results.
+    public static func resolve(_ pages: [(OpenSubsonic, MusicResults)], profile: UUID?) async throws
+        -> (matches: MusicMatches, issues: [LibraryScope: MusicLibraryError]) {
+        var seen = Set<LibraryScope>()
+        let allowed = pages.filter { $0.0.scope.profileID == profile && seen.insert($0.0.scope).inserted }
+        var owners: [UUID: Set<LibraryScope>] = [:]
+        for (reader, page) in allowed {
+            for track in page.tracks where track.id.scope == reader.scope {
+                if let id = track.musicBrainzID { owners[id, default: []].insert(reader.scope) }
+            }
+        }
+        let shared = Set(owners.compactMap { $1.count > 1 ? $0 : nil })
+        var matches = MusicMatches(profile: profile)
+        var issues = [LibraryScope: MusicLibraryError]()
+        typealias Update = (Refresh, Result<MusicResults, MusicLibraryError>)
+        await withTaskGroup(of: Update.self) { tasks in
+            for (client, page) in allowed {
+                guard let token = matches.begin(client.scope) else { continue }
+                tasks.addTask {
+                    do {
+                        let result = try await enriched(page, client: client, shared: shared)
+                        return (token, .success(result))
+                    } catch { return (token, .failure(error as? MusicLibraryError ?? .offline)) }
+                }
+            }
+            for await (token, outcome) in tasks {
+                switch outcome {
+                case .success(let page): matches.finish(token, with: page)
+                case .failure(let issue):
+                    matches.finish(token, with: nil)
+                    issues[token.scope] = issue
+                }
+            }
+        }
+        try Task.checkCancellation()
+        return (matches, issues)
+    }
+
+    private static func enriched(_ page: MusicResults, client: OpenSubsonic, shared: Set<UUID>) async throws -> MusicResults {
+        guard !shared.isEmpty else { return page }
+        let known = Set(page.albums.map(\.id))
+        var missing = [MusicID: [MusicTrack]]()
+        var order = [MusicID]()
+        for song in page.tracks {
+            guard song.id.scope == client.scope, song.id.kind == .track,
+                  let recording = song.musicBrainzID, shared.contains(recording),
+                  let album = song.album, album.scope == client.scope, album.kind == .album,
+                  !known.contains(album), song.disc != nil, song.number != nil, song.seconds != nil else { continue }
+            if missing[album] == nil { order.append(album) }
+            missing[album, default: []].append(song)
+        }
+        guard !order.isEmpty else { return page }
+        // Keep a large library from generating one lookup per search hit.
+        // On timeout or unconfirmed metadata prefer separate rows.
+        let candidates = order.prefix(12).map { ($0, missing[$0] ?? []) }
+        let details = try await withThrowingTaskGroup(of: [MusicAlbum].self) { tasks in
+            defer { tasks.cancelAll() }
+            tasks.addTask {
+                var details = [MusicAlbum]()
+                for (id, tracks) in candidates {
+                    try Task.checkCancellation()
+                    do {
+                        if let album = try await client.edition(id, containing: tracks) { details.append(album) }
+                    } catch let error as MusicLibraryError {
+                        if error == .reauthenticate || error == .forbidden { throw error }
+                        if error != .missing && error != .invalidResponse { break }
+                    }
+                }
+                return details
+            }
+            tasks.addTask {
+                try await Task.sleep(nanoseconds: 1_200_000_000)
+                return []
+            }
+            return try await tasks.next() ?? []
+        }
+        return MusicResults(artists: page.artists, albums: page.albums + details, tracks: page.tracks)
     }
 
     /// A track identifier alone cannot disambiguate a release. Require exact

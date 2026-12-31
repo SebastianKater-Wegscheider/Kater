@@ -1010,3 +1010,15 @@ extension Listening {
         try await vault.saveCheckpoints(checkpoints, connection: connection.connection)
     }
 }
+
+#if DEBUG && targetEnvironment(simulator) && !KATER_IOS15
+    extension Listening {
+        func installMixedPreview() throws {
+            let data = Data(#"{"id":"ferry","title":"The Glass Ferry","author":"Elin West","duration":12000,"hasCover":false}"#.utf8)
+            var book = try JSONDecoder().decode(Audiobook.self, from: data)
+            book.progress = ListeningPosition(seconds: 3210, finished: false)
+            books = [book]
+            enabled = true
+        }
+    }
+#endif

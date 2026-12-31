@@ -2,6 +2,17 @@ import CloudKit
 import MediaCore
 import SwiftUI
 
+extension Library {
+    /// Keep a phone's destinations stable through rotation and temporary outages.
+    var usesMusicTabs: Bool {
+        #if os(iOS)
+            hasMusic && UIDevice.current.userInterfaceIdiom == .phone
+        #else
+            false
+        #endif
+    }
+}
+
 enum Destination: String, CaseIterable, Identifiable {
     case home = "Home"
     case library = "Library"
@@ -20,7 +31,7 @@ enum Destination: String, CaseIterable, Identifiable {
             #if os(tvOS)
                 self == .search ? .search : nil
             #else
-                // Keep the search field in the navigation bar even in compact layouts.
+                // Profiles with the traditional layout retain their navigation bar search.
                 nil
             #endif
         }
@@ -167,10 +178,48 @@ enum Destination: String, CaseIterable, Identifiable {
     }
 #endif
 
+#if os(iOS)
+    /// SwiftUI attaches the system search field to TabView. Never share
+    /// the text entered in a library with a separate catalogue session.
+    @MainActor @Observable
+    final class PhoneSearch {
+        var presentation = UUID()
+        var local = ""
+        var catalogue = ""
+        var external = false {
+            didSet {
+                if external != oldValue { catalogue = "" }
+            }
+        }
+
+        var text: String {
+            get { external ? catalogue : local }
+            set {
+                if external { catalogue = newValue } else { local = newValue }
+            }
+        }
+
+        func showCatalogue() {
+            external = true
+            catalogue = ""
+            presentation = UUID()
+        }
+
+        func submit(_ accounts: MusicAccounts) {
+            #if KATER_TEST || (DEBUG && targetEnvironment(simulator))
+                guard external, let model = accounts.discovery, model.ready else { return }
+                model.query = catalogue
+                model.search()
+            #endif
+        }
+    }
+#endif
+
 struct Root: View {
     @Environment(\.scenePhase) private var cloudPhase
     #if os(iOS)
         @Environment(\.horizontalSizeClass) private var windowWidth
+        @State private var phoneSearch = PhoneSearch()
     #endif
     @Environment(\.locale) private var locale
     @Environment(Library.self) private var library
@@ -262,6 +311,17 @@ struct Root: View {
         .task(id: library.restored && !library.switching && !library.profile.protected && cloudPhase == .active) {
             if cloudPhase == .active, !library.switching { await library.cloud.run(library, playback: playback) }
         }
+        #if os(iOS)
+        // The tab view is replaced during profile selection. Reset its
+        // parent-owned queries here even if the new profile has no music.
+        .onChange(of: library.profile.id) {
+            phoneSearch = PhoneSearch()
+            destination = .home
+        }
+        .onChange(of: library.hasMusic) {
+            if !library.hasMusic { phoneSearch = PhoneSearch() }
+        }
+        #endif
         .onReceive(NotificationCenter.default.publisher(for: .CKAccountChanged)) { _ in
             library.cloud.pause(library, accountChanged: true)
         }
@@ -504,6 +564,15 @@ struct Root: View {
     private var destinations: [Destination] {
         let legacy = Destination.allCases.filter { $0 != .watch && $0 != .listen && $0 != .discover }
         guard library.hasMusic else { return legacy }
+        if library.usesMusicTabs {
+            let video = !library.servers.isEmpty
+            let live = library.accounts[.playlist] != nil || library.accounts[.xtream] != nil
+            let mixed = video || live || library.hasListening
+            var tabs: [Destination] = [.home, .library]
+            if live { tabs.append(.live) }
+            if mixed { tabs.append(.listen) }
+            return tabs + [.search]
+        }
         if library.accounts.isEmpty {
             return [.home, .discover, .library, .search]
         }
@@ -614,17 +683,16 @@ struct Root: View {
     }
 
     #if !os(macOS)
-        private var tabs: some View {
+        private var sections: some View {
             TabView(selection: $destination) {
-                ForEach(destinations) { tab in
-                    Tab(
-                        LocalizedStringKey(tab.rawValue), systemImage: tab.symbol, value: tab,
-                        role: tab.role
-                    ) {
+                ForEach(destinations.filter { !library.usesMusicTabs || $0 != .search }) { tab in
+                    let music = library.usesMusicTabs && tab == .listen
+                    let title: LocalizedStringKey = music ? "Music" : LocalizedStringKey(tab.rawValue)
+                    Tab(title, systemImage: music ? "music.note" : tab.symbol, value: tab, role: tab.role) {
                         NavigationStack {
                             Browse(destination: tab, manage: manage, renew: renew)
                                 #if !os(tvOS)
-                                    .navigationTitle(LocalizedStringKey(tab.rawValue))
+                                    .navigationTitle(title)
                                 #endif
                         }
                         #if os(iOS)
@@ -633,7 +701,48 @@ struct Root: View {
                         #endif
                     }
                 }
+                #if os(iOS)
+                    if library.usesMusicTabs {
+                        Tab("Search", systemImage: "magnifyingglass", value: Destination.search, role: .search) {
+                            @Bindable var search = phoneSearch
+                            NavigationStack {
+                                Browse(phoneSearch: phoneSearch, destination: .search, manage: manage, renew: renew)
+                                    .navigationTitle("Discover")
+                            }
+                            .id(search.presentation)
+                            .searchable(text: $search.text, prompt: search.external ? "Search the catalogue" : "Search")
+                            .onSubmit(of: .search) {
+                                if destination == .search { search.submit(library.music.accounts) }
+                            }
+                        }
+                    }
+                #endif
             }
+        }
+
+        @ViewBuilder private var tabs: some View {
+            #if os(iOS)
+                if library.usesMusicTabs {
+                    @Bindable var search = phoneSearch
+                    sections
+                        .tabViewSearchActivation(.searchTabSelection)
+                        .environment(search)
+                        .onChange(of: search.presentation) { destination = .search }
+                        .onChange(of: search.catalogue) {
+                            if search.catalogue.isEmpty { search.submit(library.music.accounts) }
+                        }
+                        .onChange(of: library.music.accounts.selectedID) { search.external = false }
+                        .modifier(ListeningAccessory(audio: library.listening))
+                } else {
+                    regularTabs
+                }
+            #else
+                regularTabs
+            #endif
+        }
+
+        private var regularTabs: some View {
+            sections
             .tabViewStyle(.sidebarAdaptable)
             #if os(iOS)
                 // Only the tab strip uses the bottom placement. Each stack keeps its real window width.

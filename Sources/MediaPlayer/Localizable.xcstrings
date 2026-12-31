@@ -639,6 +639,17 @@
         }
       }
     },
+    "Albums in your library will appear here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier erscheinen die Alben aus deiner Mediathek."
+          }
+        }
+      }
+    },
     "All Audiobooks": {
       "extractionState": "manual",
       "localizations": {

@@ -438,9 +438,11 @@ class API(BaseHTTPRequestHandler):
         # A per-test subpath expires at the first album. Rejected requests
         # stay rejected until the user signs in again with the new secret.
         changing = mode.startswith("rotate") and self.server.personal
-        if changing and method == "getAlbum" and mode not in self.server.expired:
+        during_playback = mode.startswith("rotatequeue")
+        expire = method == "stream" and field("id") == "t1-2" if during_playback else method == "getAlbum"
+        if changing and expire and mode not in self.server.expired:
             self.server.expired.add(mode)
-            print("Expired at album", flush=True)
+            print("Expired at second song" if during_playback else "Expired at album", flush=True)
         password = "again" if changing and mode in self.server.expired else "demo"
         if "apiKey" in fields:
             if field("apiKey")!=password or mode=="legacy" or any(k in fields for k in ["p","u","s","t"]):

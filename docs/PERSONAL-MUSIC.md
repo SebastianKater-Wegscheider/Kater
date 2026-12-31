@@ -4,7 +4,7 @@ This is a technical review of the development client. Check the [service decisio
 
 ## Library playback
 
-[OpenSubsonic](https://opensubsonic.netlify.app/docs/endpoints/) is the only library protocol. The configured host receives the player identifier, username and salted login proof or a supported API key. A DroppedNeedle connection uses the [music app password](https://droppedneedle.com/docs/how-music-apps-connect) and the server’s Subsonic base. Navidrome has its own connection. Never send credentials between them.
+[OpenSubsonic](https://opensubsonic.netlify.app/docs/endpoints/) is the only library protocol. The configured host receives the player identifier, username and salted login proof or a supported API key. See [the paired server checks](MUSIC-PROVIDERS.md) for the supported URL suffixes. A DroppedNeedle connection uses the [music app password](https://droppedneedle.com/docs/how-music-apps-connect) and the server’s Subsonic base. Navidrome has its own connection. Never send credentials between them.
 
 - Ping and extension discovery check the connection. Browse sends paging or item IDs for artists, albums and playlists. Search sends the submitted words. Cover and original stream requests send item IDs and may include byte ranges. Even a server with no playback reporting can infer activity from these reads.
 - The transport creates private sessions without a shared HTTP cache, cookie jar or credential store. It refuses redirects. The local playback lease supplies the player with a short-lived URL on the device. Never put its URL, the upstream query, credentials or a provider error body in diagnostics, saved queues or sync.

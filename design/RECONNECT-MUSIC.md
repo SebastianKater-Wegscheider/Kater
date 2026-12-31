@@ -30,3 +30,25 @@ Compare the [expired album](native/renew-album.png) with the [restored album](na
 The simulator runs used a fictional service under a URL prefix, with a different system and app language. They exercised expiry at album load, Cancel or remote Back, a bad login, a successful login and relaunch in English and German on iPhone and Apple TV and in English on iPad. German on iPhone also covered cancelling and confirming replacement of a Navidrome API key. After integrating the music editor changes the German phone and TV tasks and English tablet task passed again. The storage tests exercised both providers, competing changes, cancellation, queue preservation and profile isolation.
 
 Open review items include independent viewer observation, VoiceOver, larger text, increased contrast, reduced motion, Mac keyboard interaction, a live queue interruption and versioned provider instances. These captures demonstrate simulator behaviour with fictional data. Hardware and public service compatibility have separate evidence requirements.
+
+## Restore a visible sign-in action in Now Playing
+
+31 December 2026 · [#190](https://github.com/SebastianKater-Wegscheider/Kater/issues/190) · [#191](https://github.com/SebastianKater-Wegscheider/Kater/issues/191)
+
+Start *Red Ferry* from *Harbour Lights* and move to *Soundings*. The server rejects the stream because the device password has expired. From the mini-player, open Now Playing and identify the one sign-in action. Cancel, try a rejected credential and replace it. Keep the second selection paused. Press Play deliberately, pause, minimise and reopen the app. Next should play *Outer Bay*.
+
+The [starting capture](native/renew-stream-before.png) showed a white capsule with a white label. The automation could identify the button by name, but a listener could not read it. The album screen already has a legible sign-in action. The transport controls should stay white against their artwork. Restore the native tint on just the recovery region, including the credential form. Do not recolour the whole player or change the error, navigation or account selection.
+
+Reused the exact paused track and replacement flow in **Reconnect Music.figcraft**. The pre-change Present walk starts at R009/R037 on iPhone, R065/R093 on iPad, R121/R149 on Mac and R177/R205 on Apple TV. Each has an English and German version. Follow the next five frames to edit the password, verify, return paused and press Play. Cancel and Back preserve the queue. The simulated named login, rejected credential, missing item and separate key replacement remain in the same walkthrough. The [primary sign-in action](previews/renew-paused.png) uses a native contrasting accent. The server, username and device password belong to one library. Neither the catalogue nor CarPlay has a role here.
+
+The repeat Present check reached all 568 links on 224 frames.
+
+The first contrast check flagged the secondary artist name on the dark player. The first remote pass jumped from the seek controls past the recovery action to Minimise. Follow the readable artist treatment in R009 and let the existing action take focus across the width of the Apple TV controls (R177). The player still uses native buttons and a single action.
+
+The first native comparison on iPad showed the system blue could become too light at increased contrast. Updated the linked paused, ready and playing frames before the next implementation pass. The revised player uses white for the artist and a black sign-in label on the same white material as the primary playback controls. The eight Present routes from pause to playback retained the selected recording. The native form keeps the system button style.
+
+| iPhone | Large German text on iPad | Apple TV | Paused after replacement |
+| --- | --- | --- | --- |
+| ![Restored primary action](native/renew-stream-phone.png) | ![Named login](native/renew-stream-pad.png) | ![Remote navigation](native/renew-stream-tv.png) | ![Same second song](native/renew-stream-return.png) |
+
+MusicRecoveryUITests on fresh simulators used the fictional service on port 18954. The stream rejected the second song. The listener cancelled, entered a rejected credential and signed back in. The selection remained paused until explicit playback. Relaunch restored the same song. iPhone and iPad continued to the third song. Apple TV used directional focus, Back and Play/Pause. The first remote run skipped over sign-in from the seek controls. Giving recovery its own focus section fixed it. The repeated linked prototype passed all 568 actions. See the [versioned server checks](../docs/MUSIC-PROVIDERS.md) for the separate isolated service runs.

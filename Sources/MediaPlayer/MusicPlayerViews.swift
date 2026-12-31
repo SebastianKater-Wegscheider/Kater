@@ -134,7 +134,7 @@ struct MusicPlayerView: View {
                     .background {
                         ZStack {
                             Color.black
-                            if !solid {
+                            if !solid && music.issue == nil {
                                 MusicCover(artwork: track.artwork).scaledToFill().scaleEffect(1.3).blur(radius: 80)
                                 LinearGradient(colors: [.black.opacity(0.4), .black.opacity(0.92)], startPoint: .top, endPoint: .bottom)
                             }
@@ -172,12 +172,18 @@ struct MusicPlayerView: View {
     private func songTitle(_ track: MediaCore.MusicTrack) -> some View {
         VStack(spacing: 6) {
             Text(verbatim: track.title).font(.title2.bold())
-            if let artist = track.artist { Text(verbatim: artist).foregroundStyle(.secondary) }
+            if let artist = track.artist { Text(verbatim: artist).foregroundStyle(.white) }
         }.multilineTextAlignment(.center)
     }
 
     @ViewBuilder private func actions(_ track: MediaCore.MusicTrack) -> some View {
-        if let issue = music.issue { MusicRecovery(issue: issue, scope: track.id.scope, player: true) { music.play() } }
+        if let issue = music.issue {
+            MusicRecovery(issue: issue, scope: track.id.scope, player: true) { music.play() }
+                #if os(tvOS)
+                .frame(maxWidth: .infinity)
+                .focusSection()
+                #endif
+        }
         if music.storageIssue { Text("Could not save your listening position.").font(.callout) }
         timeline
         transport
@@ -236,7 +242,7 @@ struct MusicPlayerView: View {
                 Text(verbatim: musicTime(seeking ?? music.elapsed))
                 Spacer()
                 Text(verbatim: "−" + musicTime(music.duration - (seeking ?? music.elapsed)))
-            }.monospacedDigit().font(.caption).foregroundStyle(.secondary)
+            }.monospacedDigit().font(.caption.weight(.medium)).foregroundStyle(.white)
         }.onChange(of: music.queue.current?.id) { seeking = nil }
     }
 

@@ -4,6 +4,8 @@
 
 See [Finding a band in the catalogue](CATALOGUE-ARTISTS.md) for artist identity and discography navigation.
 
+See [Reconnect Music](RECONNECT-MUSIC.md) for recovery from an expired library login.
+
 See [Personal music catalogue](PERSONAL-CATALOGUE.md) for the development client and simulated service review.
 
 See the [catalogue simulation review](CATALOGUE-SIMULATION.md) for the retired prototype.

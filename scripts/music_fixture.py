@@ -395,17 +395,24 @@ class API(BaseHTTPRequestHandler):
             if editing:
                 options.append(dict(name="formPost", versions=[1]))
             return reply(openSubsonicExtensions=options)
+        # A per-test subpath expires at the first album. Rejected requests
+        # stay rejected until the user signs in again with the new secret.
+        changing = mode.startswith("rotate") and self.server.personal
+        if changing and method == "getAlbum" and mode not in self.server.expired:
+            self.server.expired.add(mode)
+            print("Expired at album", flush=True)
+        password = "again" if changing and mode in self.server.expired else "demo"
         if "apiKey" in fields:
-            if field("apiKey")!="demo" or mode=="legacy" or any(k in fields for k in ["p","u","s","t"]):
+            if field("apiKey")!=password or mode=="legacy" or any(k in fields for k in ["p","u","s","t"]):
                 return reply(44)
-        elif not (field("u")=="demo" and field("s") and field("t")==hashlib.md5(("demo"+field("s")).encode()).hexdigest()):
+        elif not (field("u")=="demo" and field("s") and field("t")==hashlib.md5((password+field("s")).encode()).hexdigest()):
             return reply(40)
         if mode == "denied":
             return reply(50)
         if method == "ping":
             return reply()
         artists, albums, tracks, playlists = ([],[],[],[]) if mode=="empty" else self.server.library
-        if self.server.personal and dropped and mode != "full" and not editing:
+        if self.server.personal and dropped and mode != "full" and not changing and not editing:
             artists, albums, tracks, playlists = self.indexed(url.path.partition("/subsonic/rest/")[0])
         if self.server.personal and method in ("search3", "stream"):
             prefix = url.path.partition("/rest/")[0].removesuffix("/subsonic").removeprefix("/empty")
@@ -512,6 +519,7 @@ if __name__=="__main__":
     with Fixture(("127.0.0.1",args.port),API) as server:
         server.library = catalogue()
         server.personal = args.personal
+        server.expired = set()
         server.requests = {}
         server.collections = {}
         server.observed = {}

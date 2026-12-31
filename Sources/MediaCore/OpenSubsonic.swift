@@ -16,6 +16,8 @@ public struct OpenSubsonic: MusicLibraryProvider {
 
     typealias Read = @Sendable (URLRequest) async throws -> Reply
 
+    /// Live reader identity. Copies share it, a renewed sign-in cannot.
+    public let readerID = UUID()
     public let scope: LibraryScope
     let transport: MusicTransport?
     private let root: URL

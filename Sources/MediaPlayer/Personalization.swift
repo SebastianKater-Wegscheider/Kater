@@ -210,6 +210,9 @@ struct FilmActions: View {
                 Label(saved ? "Remove from Watchlist" : "Add to Watchlist", systemImage: saved ? "minus" : "plus")
             }
             .disabled(library.saving.contains(title.id))
+            #if !KATER_IOS15
+                SaveForLaterButton(film: film)
+            #endif
             #if !os(tvOS) && !KATER_IOS15
                 if let link = CatalogueLink(action: .open, connection: account.id, item: film.itemID) {
                     ShareLink(item: link.url) { Label("Share Local Link", systemImage: "link") }

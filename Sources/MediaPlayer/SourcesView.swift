@@ -308,6 +308,13 @@ struct SourcesView: View {
         } label: {
             ListeningSourceLabel(audio: library.listening)
         }.accessibilityIdentifier("source.provider.Audiobookshelf")
+        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        if !library.requestTargets.isEmpty {
+            NavigationLink { RequestDirectory { dismiss() } } label: {
+                Label("Request Services", systemImage: "tray.and.arrow.down")
+            }.accessibilityIdentifier("request.services")
+        }
+        #endif
     }
 
     @ViewBuilder private var preferenceRows: some View {

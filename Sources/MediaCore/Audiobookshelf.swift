@@ -170,15 +170,20 @@ public actor Audiobookshelf: AudiobookProvider {
             struct Media: Decodable {
                 struct Metadata: Decodable {
                     let title, authorName, narratorName, seriesName: String?
+                    let asin, language: String?
+                    let abridged: Bool?
                     let series: [SeriesReference]?
 
-                    private enum CodingKeys: CodingKey { case title, authorName, narratorName, seriesName, series }
+                    private enum CodingKeys: CodingKey { case title, authorName, narratorName, seriesName, series, asin, language, abridged }
 
                     init(from decoder: Decoder) throws {
                         let fields = try decoder.container(keyedBy: CodingKeys.self)
                         title = try fields.decodeIfPresent(String.self, forKey: .title)
                         authorName = try fields.decodeIfPresent(String.self, forKey: .authorName)
                         narratorName = try fields.decodeIfPresent(String.self, forKey: .narratorName)
+                        asin = try? fields.decode(String.self, forKey: .asin)
+                        language = try? fields.decode(String.self, forKey: .language)
+                        abridged = try? fields.decode(Bool.self, forKey: .abridged)
                         seriesName = try? fields.decode(String.self, forKey: .seriesName)
                         series = try? fields.decode([SeriesReference].self, forKey: .series)
                     }
@@ -240,10 +245,16 @@ public actor Audiobookshelf: AudiobookProvider {
                   item.isInvalid != true, item.isMissing != true, let media = item.media,
                   (media.numAudioFiles ?? 1) > 0, let duration = media.duration, duration > 0, duration < 1e9,
                   let title = media.metadata.title, !title.isEmpty else { return nil }
-            return Audiobook(id: item.id, title: title, author: media.metadata.authorName,
+            var book = Audiobook(id: item.id, title: title, author: media.metadata.authorName,
                              narrator: media.metadata.narratorName, duration: duration, hasCover: media.coverPath != nil,
                              series: media.metadata.membership(in: library, group: groups[item.id]),
                              addedAt: item.addedAt?.date, fileCount: media.numAudioFiles)
+            #if !KATER_IOS15 && (KATER_TEST || DEBUG)
+            book.asin = media.metadata.asin
+            book.language = media.metadata.language
+            book.abridged = media.metadata.abridged
+            #endif
+            return book
         }
         return (books, page.total, page.results.count)
     }

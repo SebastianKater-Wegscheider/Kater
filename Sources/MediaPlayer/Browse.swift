@@ -148,6 +148,7 @@ struct Browse: View {
         @AppStorage("browse.hideSpoilers") private var hideSearchSpoilers = false
         var phoneSearch: PhoneSearch? = nil
     #endif
+    @State private var catalogueOpen = false
     @State private var mediaResults = LibraryDiscovery.Results()
     @State private var stationResults = [StationIndex.Match]()
     @State private var completedSearch: SearchRequest?
@@ -255,6 +256,9 @@ struct Browse: View {
             }
         }
         .musicInset()
+        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        .task(id: library.requestTargets) { try? await library.readRequestPairs() }
+        #endif
         #if os(iOS)
             .toolbarTitleDisplayMode(titleMode)
         #elseif os(macOS)
@@ -754,10 +758,9 @@ struct Browse: View {
             if phoneSearch?.external != true {
                 if searching {
                     phoneResults
+                    requestLinks(lookup.term)
                 } else {
-                    posterRow(.picks, library.discovery.recommendations)
-                    posterRow(.movies, library.discovery.movies)
-                    posterRow(.shows, library.discovery.shows)
+                    discoveryRows
                 }
             }
         }
@@ -901,10 +904,8 @@ struct Browse: View {
                     case .listen:
                         MusicLanding(page: .listen)
                     case .discover:
-                        MusicLanding(page: .discover)
-                        posterRow(.picks, library.discovery.recommendations)
-                        posterRow(.movies, library.discovery.movies)
-                        posterRow(.shows, library.discovery.shows)
+                        MusicLanding(page: .discover, scopeSelection: $catalogueOpen)
+                        if !catalogueOpen { discoveryRows }
                     case .home:
                         if library.hasMusic {
                             musicHome
@@ -1016,10 +1017,8 @@ struct Browse: View {
                 case .listen:
                     MusicLanding(page: .listen)
                 case .discover:
-                    MusicLanding(page: .discover)
-                    if !library.discovery.recommendations.isEmpty {
-                        TVShelf(title: "For You") { PosterRail(titles: library.discovery.recommendations) }
-                    }
+                    MusicLanding(page: .discover, scopeSelection: $catalogueOpen)
+                    if !catalogueOpen { discoveryRows }
                 case .library where library.hasMusic && library.accounts.isEmpty:
                     MusicLanding(page: .library)
                 case .home:
@@ -1289,6 +1288,49 @@ struct Browse: View {
                     }
             }
         }
+    }
+
+    @ViewBuilder private var discoveryRows: some View {
+        let audio = library.listening
+        let books = library.hasListening && audio.catalogueIssue != .rejected ? audio.shelf.recentlyAdded : []
+        let next = library.nextUp.filter { film in
+            guard let source = library.account(for: film) else { return false }
+            return library.failures[source.id] != .rejected
+        }
+        #if os(tvOS)
+            if !books.isEmpty {
+                TVShelf(title: "New Audiobooks") {
+                    BookGrid(audio: audio, series: [], singles: Array(books.prefix(5)))
+                }
+            }
+            if !next.isEmpty {
+                TVShelf(title: ShelfRow.next.rawValue) { TVFilmRail(films: next, play: play) }
+            }
+            if !library.discovery.recommendations.isEmpty {
+                TVShelf(title: "For You") { PosterRail(titles: library.discovery.recommendations) }
+            }
+        #else
+            if !books.isEmpty {
+                VStack(alignment: .leading, spacing: MusicLayout.headingGap) {
+                    heading("New Audiobooks")
+                    #if os(macOS)
+                        BookGrid(audio: audio, series: [], singles: Array(books.prefix(5)))
+                    #else
+                        BookGrid(audio: audio, series: [], singles: books, shelfInset: catalogueInset)
+                    #endif
+                }
+            }
+            if !next.isEmpty {
+                VStack(alignment: .leading, spacing: MusicLayout.headingGap) {
+                    heading(ShelfRow.next.rawValue)
+                    rail(next)
+                }
+            }
+            posterRow(.picks, library.discovery.recommendations)
+            posterRow(.movies, library.discovery.movies)
+            posterRow(.shows, library.discovery.shows)
+        #endif
+        requestLinks("", usingFilters: false)
     }
 
     @ViewBuilder private func posterRow(_ row: ShelfRow, _ titles: [Catalogue.Title]) -> some View {
@@ -1628,6 +1670,20 @@ struct Browse: View {
         } label: { Label("Music Sources", systemImage: "music.note.list") }
     }
 
+    @ViewBuilder private func requestLinks(_ term: String, usingFilters: Bool = true) -> some View {
+        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        if !library.requestPairs.isEmpty {
+            if !usingFilters {
+                RequestLinks(search: term)
+            } else if filters.bookSearchOnly {
+                RequestLinks(search: term, booksOnly: true)
+            } else if !filters.musicSearchOnly, [.all, .movies, .series, .episodes].contains(scope) {
+                RequestLinks(search: term, videoOnly: scope != .all, connection: filters.searchConnection)
+            }
+        }
+        #endif
+    }
+
     @ViewBuilder private var results: some View {
         let request = lookup
         let term = request.term
@@ -1661,6 +1717,7 @@ struct Browse: View {
         if !(library.hasMusic && (musicOnly || filters.musicSearchOnly)) {
             if !library.usesMusicTabs { searchFilters }
             catalogueResults(term: term, request: request, showMusic: showMusic)
+            requestLinks(term)
         } else if term.isEmpty {
             empty("Search your music library")
         }

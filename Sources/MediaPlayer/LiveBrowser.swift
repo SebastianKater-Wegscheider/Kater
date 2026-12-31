@@ -605,6 +605,7 @@ private struct LiveStationRow: View {
                 #endif
                 .contextMenu {
                     Button(action: details) { Label("Programme details", systemImage: "info.circle") }
+                    SaveForLaterButton(channel: channel)
                     if !versions.isEmpty {
                         Section("Watch another version") {
                             ForEach(versions) { stream in
@@ -673,6 +674,7 @@ private struct LiveInfo: View {
                     Text(channel.name).font(.headline)
                     if let account = library.account(for: channel) { Text(account.label) }
                     if !channel.group.isEmpty { Text(channel.group) }
+                    SaveForLaterButton(channel: channel)
                 }
                 if let key = library.stations.family(of: channel) {
                     Section("Preferred version") {
@@ -712,6 +714,7 @@ private struct LiveInfo: View {
             Text(show.title).font(.headline)
             Text((show.start..<show.end).formatted(.interval.hour().minute().locale(locale)))
             if let summary = show.summary { Text(summary) }
+            SaveForLaterButton(channel: channel, show: show)
             #if !os(tvOS)
                 if show.start > now, let account = library.account(for: channel), !library.isTemporary(account.id) {
                     Button(library.reminder(channel, show) == nil ? "Remind me" : "Remove reminder") {

@@ -36,7 +36,7 @@ Use the separate development ID `cloud.kater.player.test`. Only for an existing 
 
 ## Boundaries
 
-- Kater Test registers `kater-test://`. The regular app keeps `kater://`. Local libraries and Keychain entries stay separate. Optional [iCloud sync](CLOUD.md) uses the development database. The same account on a media server can still share watch history across apps.
+- Kater Test registers `kater-test://`. The regular app keeps `kater://`. Local libraries and Keychain entries stay separate. Optional [iCloud sync](../design/ICLOUD-SYNC.md) uses the development database. The same account on a media server can still share watch history across apps.
 - Leave existing regular copies in place. A locally signed copy does not become an App Store install by running this command. Use the store where Kater is available.
 - Use this command for hardware. The ordinary Xcode project uses release identifiers. Regenerate it after setup to enable the personal checkout guard. Old projects, other worktrees and scripts outside the checkout can still target those identifiers. Use simulators for regular Xcode runs.
 - See the [launcher comparison](../design/KATER-TEST.md) for the visual checks. This workflow covers the main iOS, tvOS and macOS targets. The separate iOS 15 compatibility project retains its own development ID.

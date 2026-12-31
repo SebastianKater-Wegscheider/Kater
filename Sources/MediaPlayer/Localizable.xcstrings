@@ -4390,6 +4390,28 @@
         }
       }
     },
+    "Only the bookmark is removed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur das Lesezeichen wird entfernt."
+          }
+        }
+      }
+    },
+    "Only on this device for this profile.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur auf diesem Gerät und in diesem Profil."
+          }
+        }
+      }
+    },
     "Only for this profile.": {
       "extractionState": "manual",
       "localizations": {
@@ -15397,6 +15419,479 @@
           "stringUnit": {
             "state": "translated",
             "value": "Titelliste nicht verfügbar"
+          }
+        }
+      }
+    },
+    "Abridged": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gekürzt"
+          }
+        }
+      }
+    },
+    "Abridgement unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kürzung unbekannt"
+          }
+        }
+      }
+    },
+    "Account": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account"
+          }
+        }
+      }
+    },
+    "Already available or requested. Check your library and requests.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereits verfügbar oder angefragt. Prüfe deine Mediathek und deine Anfragen."
+          }
+        }
+      }
+    },
+    "Approved": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Genehmigt"
+          }
+        }
+      }
+    },
+    "Available": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verfügbar"
+          }
+        }
+      }
+    },
+    "Check request status": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anfragestatus prüfen"
+          }
+        }
+      }
+    },
+    "Check the service address, account and supported version.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe die Adresse des Dienstes, den Account und die unterstützte Version."
+          }
+        }
+      }
+    },
+    "Choose a separate account for requests. Your library credentials stay with your playback server.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle für Anfragen einen eigenen Account. Deine Zugangsdaten zur Mediathek bleiben beim Wiedergabeserver."
+          }
+        }
+      }
+    },
+    "Couldn’t reach the request service. Try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Anfragedienst ist nicht erreichbar. Versuche es erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t remove the connection.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Verbindung konnte nicht entfernt werden."
+          }
+        }
+      }
+    },
+    "Declined": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgelehnt"
+          }
+        }
+      }
+    },
+    "Duration": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dauer"
+          }
+        }
+      }
+    },
+    "Language unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprache unbekannt"
+          }
+        }
+      }
+    },
+    "Narrator unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erzählstimme unbekannt"
+          }
+        }
+      }
+    },
+    "No seasons available": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Staffeln verfügbar"
+          }
+        }
+      }
+    },
+    "Partially available": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teilweise verfügbar"
+          }
+        }
+      }
+    },
+    "Personal API token": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Persönliches API-Token"
+          }
+        }
+      }
+    },
+    "Play a Different Edition?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere Ausgabe abspielen?"
+          }
+        }
+      }
+    },
+    "Remove Connection?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindung entfernen?"
+          }
+        }
+      }
+    },
+    "Removing this connection won’t cancel requests on the server or change your playback library.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn du die Verbindung entfernst, bleiben deine Anfragen beim Dienst und deine Mediathek erhalten."
+          }
+        }
+      }
+    },
+    "Request Services": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anfragedienste"
+          }
+        }
+      }
+    },
+    "Request fulfilled": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anfrage erfüllt"
+          }
+        }
+      }
+    },
+    "Requests remaining": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbleibende Anfragen"
+          }
+        }
+      }
+    },
+    "Search ReadMeABook": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In ReadMeABook suchen"
+          }
+        }
+      }
+    },
+    "Search Seerr": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Seerr suchen"
+          }
+        }
+      }
+    },
+    "Seasons": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Staffeln"
+          }
+        }
+      }
+    },
+    "Seerr account email": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-Mail-Adresse für Seerr"
+          }
+        }
+      }
+    },
+    "Selected": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgewählt"
+          }
+        }
+      }
+    },
+    "Send Request?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anfrage senden?"
+          }
+        }
+      }
+    },
+    "Sign in again to check your requests.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melde dich erneut an, um deine Anfragen zu prüfen."
+          }
+        }
+      }
+    },
+    "Status unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status nicht verfügbar"
+          }
+        }
+      }
+    },
+    "TV Show": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serie"
+          }
+        }
+      }
+    },
+    "The selection has changed. Check again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Auswahl hat sich geändert. Prüfe sie erneut."
+          }
+        }
+      }
+    },
+    "The service may start processing this request immediately.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Dienst kann diese Anfrage sofort bearbeiten."
+          }
+        }
+      }
+    },
+    "This account cannot make that request.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Account darf diese Anfrage nicht stellen."
+          }
+        }
+      }
+    },
+    "This item is no longer available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Titel ist nicht mehr verfügbar."
+          }
+        }
+      }
+    },
+    "Unabridged": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ungekürzt"
+          }
+        }
+      }
+    },
+    "Upcoming release": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erscheint bald"
+          }
+        }
+      }
+    },
+    "Use a local Seerr account. Only searches you choose are sent to Seerr.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwende einen lokalen Seerr-Account. Nur wenn du in Seerr suchst, wird dein Suchbegriff dorthin gesendet."
+          }
+        }
+      }
+    },
+    "Use an HTTPS address without credentials or a query.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwende eine HTTPS-Adresse ohne Zugangsdaten oder Suchparameter."
+          }
+        }
+      }
+    },
+    "Use your ReadMeABook token. Only searches you choose are sent to ReadMeABook.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwende dein ReadMeABook-Token. Nur wenn du in ReadMeABook suchst, wird dein Suchbegriff dorthin gesendet."
+          }
+        }
+      }
+    },
+    "You’ve reached the request limit for this account.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du hast das Anfragelimit für diesen Account erreicht."
           }
         }
       }

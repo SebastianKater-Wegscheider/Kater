@@ -404,6 +404,9 @@ public actor Vault {
         if FileManager.default.fileExists(atPath: cache(id).appendingPathExtension("downloads").path) {
             try? store(Data(), at: removalMarker(id))
         }
+        #if !KATER_IOS15 && (KATER_TEST || DEBUG)
+        if account.source == .jellyfin { try delete(requestSlot(id)) }
+        #endif
         try delete(slot(id))
         discard(account)
     }
@@ -792,6 +795,9 @@ extension Vault {
                 } catch CocoaError.fileReadNoSuchFile { continue }
             }
         }
+        #if !KATER_IOS15 && (KATER_TEST || DEBUG)
+        if let current, current != access.connection { try delete(requestSlot(current)) }
+        #endif
         try writeListening(books, id: access.connection, part: "books")
         try put(JSONEncoder().encode(access), in: listeningSlot, updating: current != nil)
     }
@@ -871,6 +877,9 @@ extension Vault {
             let path = listeningFile(id, part)
             if FileManager.default.fileExists(atPath: path.path) { try FileManager.default.removeItem(at: path) }
         }
+        #if !KATER_IOS15 && (KATER_TEST || DEBUG)
+        try delete(requestSlot(id))
+        #endif
         try delete(listeningKey)
         try delete(listeningSlot)
     }
@@ -1223,3 +1232,100 @@ extension Vault {
         try store(sealed, at: url)
     }
 }
+
+#if !KATER_IOS15 && (KATER_TEST || DEBUG)
+extension Vault {
+    private func requestSlot(_ library: UUID) -> String { "requests/v1/" + library.uuidString }
+
+    private func acceptsRequests(_ pair: RequestPair) throws -> Bool {
+        switch pair.service {
+        case .books: return try listeningAccess()?.connection == pair.library
+        case .seerr: return try entry(pair.library)?.account.source == .jellyfin
+        }
+    }
+
+    private func requestSession(_ library: UUID) throws -> RequestSession? {
+        guard let bytes = try data(requestSlot(library)) else { return nil }
+        let stored = try PropertyListDecoder().decode(RequestSession.self, from: bytes)
+        guard stored.pair.library == library, try acceptsRequests(stored.pair) else { throw RequestFailure.changed }
+        return stored
+    }
+
+    public func requestPair(library: UUID, profile: UUID) throws -> RequestPair? {
+        guard let pair = try requestSession(library)?.pair, pair.profile == profile else { return nil }
+        return pair
+    }
+
+    public func saveRequestLogin(_ login: PersonalCatalogue.SignIn, replacing old: RequestPair?, profile: UUID) throws {
+        var session = login.session
+        let pair = session.pair
+        let current = try requestSession(pair.library)
+        guard pair.profile == profile, current?.pair == old, try acceptsRequests(pair) else { throw RequestFailure.changed }
+        if let old, old.userID == pair.userID, old.root == pair.root, old.profile == pair.profile, old.service == pair.service {
+            session.pending = current?.pending ?? []
+            session.editions = current?.editions
+        }
+        try Task.checkCancellation()
+        try put(PropertyListEncoder().encode(session), in: requestSlot(pair.library), updating: current != nil)
+    }
+
+    public func requestCatalogue(_ pair: RequestPair, profile: UUID) throws -> PersonalCatalogue {
+        guard profile == pair.profile, let session = try requestSession(pair.library),
+              session.pair == pair else { throw RequestFailure.changed }
+        let transport = try RequestTransport(service: pair.service, address: pair.root.absoluteString, secret: session.secret)
+        return PersonalCatalogue(session: session, vault: self, transport: transport)
+    }
+
+    func verifyRequestPair(_ pair: RequestPair) throws {
+        guard try requestSession(pair.library)?.pair == pair else { throw RequestFailure.changed }
+    }
+
+    // Compare and update in one actor turn. Two windows cannot both reserve
+    // the same request, including while its first response is still in flight.
+    func reserveRequest(_ item: PersonalRequest, from pair: RequestPair) throws {
+        guard var session = try requestSession(pair.library), session.pair == pair else { throw RequestFailure.changed }
+        guard !session.pending.contains(where: { $0.overlaps(item.item, seasons: item.seasons) }) else {
+            throw RequestFailure.duplicate
+        }
+        guard session.pending.count < 64 else { throw RequestFailure.unavailable }
+        session.pending.append(item)
+        try Task.checkCancellation()
+        try put(PropertyListEncoder().encode(session), in: requestSlot(pair.library), updating: true)
+    }
+
+    func reconcileRequests(_ pair: RequestPair, replacing ids: Set<String>, with reply: PersonalRequest?) throws {
+        guard var session = try requestSession(pair.library), session.pair == pair else { throw RequestFailure.changed }
+        let original = session.pending
+        session.pending.removeAll { ids.contains($0.id) }
+        if let reply, original.count != session.pending.count { session.pending.append(reply) }
+        if original != session.pending {
+            try put(PropertyListEncoder().encode(session), in: requestSlot(pair.library), updating: true)
+        }
+    }
+
+    /// Reconcile both windows against the latest journal, including a request
+    /// accepted by the server just before a response was lost or the app quit.
+    func personalActivity(_ pair: RequestPair, rows: [PersonalRequest]) throws -> [PersonalRequest] {
+        guard var session = try requestSession(pair.library), session.pair == pair else { throw RequestFailure.changed }
+        let original = session.pending
+        var editions = session.editions ?? [:]
+        session.pending.removeAll { local in
+            guard let confirmed = rows.first(where: { row in
+                row.id == local.id || (local.state == .uncertain && row.overlaps(local.item, seasons: local.seasons))
+            }) else { return false }
+            if local.item.kind == .audiobook { editions[confirmed.id] = local.item }
+            return true
+        }
+        if original != session.pending {
+            session.editions = editions.isEmpty ? nil : editions
+            try put(PropertyListEncoder().encode(session), in: requestSlot(pair.library), updating: true)
+        }
+        return session.pending + rows.map { $0.preserving(editions[$0.id]) }
+    }
+
+    public func disconnectRequests(_ pair: RequestPair) throws {
+        try verifyRequestPair(pair)
+        try delete(requestSlot(pair.library))
+    }
+}
+#endif

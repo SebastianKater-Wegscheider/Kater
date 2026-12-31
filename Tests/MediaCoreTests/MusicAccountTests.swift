@@ -121,6 +121,9 @@ func personalCatalogueIsDeviceOnlyAndIndependentOfPlayback() async throws {
     """.utf8))
     try await vault.rememberSubmission(journal, credential: key, connection: first, profile: profile)
     let reopened = Vault(service: service)
+    let renewed = try await reopened.renewMusicPassword(for: first, password: UUID().uuidString,
+                                                        profile: profile, expected: [first.id]) { _ in }
+    #expect(renewed.connection == first)
     let result = try #require(await reopened.catalogueAccount(first, profile: profile))
     #expect(result.submissions == [journal])
     let restored = try server.make(scope: first.scope)
@@ -145,5 +148,61 @@ func personalCatalogueIsDeviceOnlyAndIndependentOfPlayback() async throws {
     }
     #expect(try await reopened.catalogueAccount(replacement.connection, profile: profile) == nil)
     try await reopened.removeMusic(profile: profile, id: replacement.connection.id, expected: [replacement.connection.id])
+}
+#endif
+
+#if os(macOS)
+@Test(.enabled(if: ProcessInfo.processInfo.environment["PLAYER_STORAGE_FIXTURES"] == "1"),
+      arguments: MusicService.allCases)
+func renewingOnlyTheNamedAccountKeepsItsQueue(_ provider: MusicService) async throws {
+    let service = "test.kater.renew." + UUID().uuidString
+    let directory = URL.applicationSupportDirectory.appending(component: service)
+    defer {
+        SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrService: service] as CFDictionary)
+        try? FileManager.default.removeItem(at: directory)
+    }
+    let vault = Vault(service: service)
+    let profile = HouseholdProfile.primary
+    let other = try await vault.editProfile(name: "Other")
+    let first = try await vault.connectMusic(profile: profile, service: provider, address: "https://music.example/sub",
+        credential: .password(username: "Mara", password: UUID().uuidString), name: "Studio",
+        replacing: nil, expected: []) { _ in }.connection
+    let key = try await vault.connectMusic(profile: profile, service: .navidrome, address: "https://music.example/sub",
+        credential: .apiKey(UUID().uuidString), name: "Study", replacing: nil, expected: [first.id]) { _ in }.connection
+    let ids = [first.id, key.id]
+    let queue = Data("private playback".utf8)
+    try await vault.saveMusicSession(queue, profile: profile, expected: ids)
+    let password = UUID().uuidString
+    await #expect(throws: PlaybackIssue.rejected) {
+        try await vault.renewMusicPassword(for: first, password: password, profile: other, expected: ids) { _ in }
+    }
+    await #expect(throws: PlaybackIssue.rejected) {
+        try await vault.renewMusicPassword(for: key, password: password, profile: profile, expected: ids) { _ in }
+    }
+    await #expect(throws: MusicLibraryError.reauthenticate) {
+        try await vault.renewMusicPassword(for: first, password: password, profile: profile, expected: ids) { _ in
+            throw MusicLibraryError.reauthenticate
+        }
+    }
+    let cancelled = Task {
+        try await vault.renewMusicPassword(for: first, password: password, profile: profile, expected: ids) { _ in
+            withUnsafeCurrentTask { $0?.cancel() }
+        }
+    }
+    await #expect(throws: CancellationError.self) { try await cancelled.value }
+    let renewed = try await vault.renewMusicPassword(for: first, password: password, profile: profile, expected: ids) {
+        #expect($0.scope == first.scope)
+    }
+    #expect(renewed.connection == first)
+    await #expect(throws: PlaybackIssue.rejected) {
+        try await vault.renewMusicPassword(for: first, password: UUID().uuidString, profile: profile, expected: ids) { _ in
+            _ = try await vault.renewMusicPassword(for: first, password: UUID().uuidString,
+                                                    profile: profile, expected: ids) { _ in }
+        }
+    }
+    let reopened = Vault(service: service)
+    #expect(try await reopened.musicAccounts(for: profile).map(\.connection) == [first, key])
+    #expect(try await reopened.loadMusicSession(profile: profile, expected: ids) == queue)
+    #expect(try await reopened.musicAccounts(for: other).isEmpty)
 }
 #endif

@@ -14828,6 +14828,50 @@
           }
         }
       }
+    },
+    "A new API key may belong to another account. Replacing it clears this library’s saved items and queue.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein neuer API-Schlüssel kann zu einem anderen Konto gehören. Beim Ersetzen werden die gespeicherten Titel und die Warteschlange dieser Mediathek gelöscht."
+          }
+        }
+      }
+    },
+    "Replace this API key?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-Schlüssel ersetzen?"
+          }
+        }
+      }
+    },
+    "Replace Key": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlüssel ersetzen"
+          }
+        }
+      }
+    },
+    "This clears the saved items and queue for this library on this profile.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die gespeicherten Titel und die Warteschlange dieser Mediathek werden aus diesem Profil entfernt."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

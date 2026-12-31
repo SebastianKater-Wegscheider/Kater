@@ -117,6 +117,14 @@ final class MusicPlayback {
         library = nil
     }
 
+    func renewed(_ account: MusicConnection) {
+        if queue.scope == account.scope && issue == .reauthenticate {
+            // Keep the queue and elapsed time. Only Play starts another stream.
+            issue = nil
+        }
+        accountsChanged()
+    }
+
     func accountsChanged() {
         let active = Set(accounts.connections.map(\.scope))
         if let scope = queue.scope, !active.contains(scope) { stop() }

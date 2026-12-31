@@ -261,3 +261,37 @@ extension Jellyfin {
             post: played ? Data("{}".utf8) : nil, delete: !played)
     }
 }
+
+/// A short mixed Home should offer different works on each shelf. Keep a
+/// series together even across episodes and explicitly matched server copies.
+public struct HomeSuggestions: Sendable {
+    public let next: [Film]
+    public let saved, picks, movies, shows, undated: [Catalogue.Title]
+    public let episodes, history: [Film]
+
+    public init(catalogue: Catalogue, discovery: LibraryDiscovery, matches: TitleMatches,
+                continuing: [Film], next: [Film], saved: [Catalogue.Title], history: [Film],
+                available: (Film) -> Bool) {
+        var seen = Set(continuing.map { matches.group(for: $0) })
+        func accept(_ item: Film) -> Bool {
+            available(item) && seen.insert(matches.group(for: item)).inserted
+        }
+        self.next = next.filter(accept)
+        self.saved = saved.filter { accept($0.suggested) }
+        picks = discovery.recommendations.filter { accept($0.suggested) }
+        movies = discovery.movies.filter { accept($0.suggested) }
+        shows = discovery.shows.filter { accept($0.suggested) }
+        episodes = discovery.episodes.filter(accept)
+        self.history = history.filter(accept)
+
+        // A server can omit both genre and import dates. Keep browsing
+        // possible without describing an arbitrary work as new or personal.
+        if picks.isEmpty && movies.isEmpty && shows.isEmpty {
+            undated = catalogue.shelfSuggestions(recommendations: []) { film in
+                catalogue.title(for: film)?.finished == false && accept(film)
+            }.compactMap { catalogue.title(for: $0) }
+        } else {
+            undated = []
+        }
+    }
+}

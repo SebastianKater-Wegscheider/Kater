@@ -1092,77 +1092,143 @@ struct Browse: View {
 
     /// Empty horizontal previews must not contribute a second section gap.
     private var previewClient: OpenSubsonic? {
-        guard library.usesMusicTabs, library.music.recent.isEmpty,
-              library.hasListening || !library.continueWatching.isEmpty else { return nil }
+        guard library.usesMusicTabs, library.music.recent.isEmpty else { return nil }
         return library.music.accounts.client
     }
+
+    #if os(iOS)
+        @ViewBuilder private func homeTitles(_ title: String, _ items: [Catalogue.Title], featured: Bool) -> some View {
+            if !items.isEmpty {
+                VStack(alignment: .leading, spacing: MusicLayout.headingGap) {
+                    heading(title)
+                    if featured {
+                        CatalogueRail(inset: catalogueInset, spacing: 14, fitCaptions: true) {
+                            ForEach(items) { item in
+                                HomeBackdrop(title: item)
+                                    .containerRelativeFrame(.horizontal) { width, _ in
+                                        min(440, width - (items.count == 1 || largeText ? 0 : 32))
+                                    }
+                            }
+                        }
+                    } else {
+                        PosterRail(titles: items, inset: catalogueInset, compact: true)
+                    }
+                }
+            }
+        }
+
+        @ViewBuilder private func homeVideos(_ row: ShelfRow, _ films: [Film]) -> some View {
+            if !films.isEmpty {
+                VStack(alignment: .leading, spacing: MusicLayout.headingGap) {
+                    heading(row.rawValue)
+                    rail(films)
+                }
+            }
+        }
+
+        private var personalHome: some View {
+            let resume = library.continueWatching.filter(canReach)
+            let selection = HomeSuggestions(
+                catalogue: library.catalogue, discovery: library.discovery, matches: library.matches,
+                continuing: resume, next: library.nextUp, saved: library.watchlist, history: library.recentlyWatched,
+                available: { canReach($0) && !library.isDismissed($0) })
+            let order = ShelfRow.ordered(rowOrder, listening: true, mixedPhone: true)
+            return ForEach(order) { row in
+                switch row {
+                case .resume: homeVideos(row, resume)
+                case .listening:
+                    if library.hasListening && library.listening.catalogueIssue != .rejected {
+                        if library.listening.resumeBook != nil {
+                            HomeListening(audio: library.listening, keepCover: true)
+                        } else if !library.listening.shelf.recentlyAdded.isEmpty {
+                            librarySection(.audiobooks, heading: "New Audiobooks", all: "All Audiobooks", key: "home.books") {
+                                BookGrid(audio: library.listening, series: [], singles: library.listening.shelf.recentlyAdded,
+                                         shelfInset: catalogueInset)
+                            }
+                        } else if !library.listening.books.isEmpty {
+                            HomeListening(audio: library.listening)
+                        }
+                    }
+                    if let previewClient {
+                        let albums = newAlbums.filter { $0.id.scope == previewClient.scope }
+                        MusicShelf(title: "Recently Added", items: albums.map(MusicCollection.album))
+                    } else {
+                        MusicShelf(title: "Recently Played in Music", items: library.music.recent)
+                    }
+                case .picks:
+                    homeTitles(row.rawValue, selection.picks, featured: true)
+                    homeTitles("Library", selection.undated, featured: true)
+                case .movies:
+                    homeTitles(row.rawValue, selection.movies, featured: selection.picks.isEmpty)
+                case .shows:
+                    homeTitles(row.rawValue, selection.shows, featured: selection.picks.isEmpty && selection.movies.isEmpty)
+                case .next: homeVideos(row, selection.next)
+                case .saved: homeTitles(row.rawValue, selection.saved, featured: false)
+                case .live: favouritePreview
+                case .episodes: homeVideos(row, selection.episodes)
+                case .history: homeVideos(row, selection.history)
+                }
+            }
+        }
+    #endif
 
     @ViewBuilder private var musicHome: some View {
         if library.accounts.isEmpty && !(library.usesMusicTabs && library.hasListening) {
             MusicLanding(page: .home)
         } else {
             VStack(alignment: .leading, spacing: musicHomeSpacing) {
-                ForEach(ShelfRow.ordered(rowOrder, listening: true)) { row in
-                    switch row {
-                    case .resume:
-                        let films = library.continueWatching
-                        if !films.isEmpty {
-                            #if os(tvOS)
-                                TVShelf(title: row.rawValue) { TVFilmRail(films: films, play: play) }
-                            #else
-                                VStack(alignment: .leading, spacing: MusicLayout.headingGap) {
-                                    heading(row.rawValue)
-                                    rail(films)
-                                }
-                            #endif
-                        }
-                    case .listening:
-                        if library.hasListening { HomeListening(audio: library.listening) }
-                        if let previewClient {
-                            let albums = newAlbums.filter { $0.id.scope == previewClient.scope }
-                            if !albums.isEmpty {
-                                MusicShelf(title: "Recently Added", items: albums.map(MusicCollection.album))
+                if library.usesMusicTabs {
+                    #if os(iOS)
+                        personalHome
+                    #endif
+                } else {
+                    ForEach(ShelfRow.ordered(rowOrder, listening: true)) { row in
+                        switch row {
+                        case .resume:
+                            let films = library.continueWatching
+                            if !films.isEmpty {
+                                #if os(tvOS)
+                                    TVShelf(title: row.rawValue) { TVFilmRail(films: films, play: play) }
+                                #else
+                                    VStack(alignment: .leading, spacing: MusicLayout.headingGap) {
+                                        heading(row.rawValue)
+                                        rail(films)
+                                    }
+                                #endif
                             }
-                        } else {
+                        case .listening:
+                            if library.hasListening { HomeListening(audio: library.listening) }
                             MusicShelf(title: "Recently Played in Music", items: library.music.recent)
-                        }
-                    case .live:
-                        #if os(tvOS)
-                            if !library.favourites.isEmpty {
-                                TVShelf(title: row.title) {
-                                    TVRail {
-                                        ForEach(library.favourites) { channel in
-                                            Button { tune(channel, within: library.favourites) } label: {
-                                                HStack {
-                                                    StationMark(channel: channel)
-                                                    Text(verbatim: channel.name)
+                        case .live:
+                            #if os(tvOS)
+                                if !library.favourites.isEmpty {
+                                    TVShelf(title: row.title) {
+                                        TVRail {
+                                            ForEach(library.favourites) { channel in
+                                                Button { tune(channel, within: library.favourites) } label: {
+                                                    HStack {
+                                                        StationMark(channel: channel)
+                                                        Text(verbatim: channel.name)
+                                                    }
                                                 }
                                             }
                                         }
                                     }
                                 }
-                            }
-                        #else
-                            favouritePreview
-                        #endif
-                    default: EmptyView()
-                    }
-                }
-                if library.music.recent.isEmpty && library.continueWatching.isEmpty && !library.hasListening {
-                    MusicLanding(page: .home)
-                }
-                if library.usesMusicTabs && !library.nextUp.isEmpty {
-                    #if os(iOS)
-                        VStack(alignment: .leading, spacing: MusicLayout.headingGap) {
-                            heading(ShelfRow.next.rawValue)
-                            rail(library.nextUp)
+                            #else
+                                favouritePreview
+                            #endif
+                        default: EmptyView()
                         }
-                    #endif
-                }
-                if !library.usesMusicTabs, library.favourites.isEmpty, !library.channels.isEmpty {
-                    NavigationLink {
-                        Browse(destination: .live, manage: manage, renew: renew).navigationTitle("Live TV")
-                    } label: { Label("Live TV", systemImage: "tv") }
+                    }
+                    if library.music.recent.isEmpty && library.continueWatching.isEmpty && !library.hasListening {
+                        MusicLanding(page: .home)
+                    }
+                    if library.favourites.isEmpty, !library.channels.isEmpty {
+                        NavigationLink {
+                            Browse(destination: .live, manage: manage, renew: renew).navigationTitle("Live TV")
+                        } label: { Label("Live TV", systemImage: "tv") }
+                    }
                 }
             }
             .task(id: previewClient?.readerID) {

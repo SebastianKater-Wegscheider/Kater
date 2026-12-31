@@ -127,3 +127,60 @@ private func movie(_ id: String, played: Bool = false) -> Film {
         }
     }
 }
+
+@Test func homeSuggestionsGiveEachWorkOnePlace() throws {
+    var resumed = movie("Coast")
+    resumed.position = 120
+    var related = movie("Mountain")
+    related.added = "2026-03-16T12:00:00Z"
+    var saved = movie("Estuary")
+    saved.added = "2026-03-18T12:00:00Z"
+    var recent = movie("Desert")
+    recent.added = "2026-03-15T12:00:00Z"
+    let unavailable = movie("Closed")
+    let films = [resumed, related, saved, recent, unavailable]
+    let catalogue = Catalogue(films)
+    let genre = TitleMetadata(genres: ["Travel"], people: [], rating: 7, year: nil, logo: nil, added: nil, alias: nil)
+    let discovery = LibraryDiscovery(catalogue: catalogue, films: films,
+        metadata: ["Coast": genre, "Mountain": genre, "Closed": genre], saved: ["Estuary"])
+    let home = HomeSuggestions(catalogue: catalogue, discovery: discovery, matches: TitleMatches(),
+        continuing: [resumed], next: [resumed], saved: [try #require(catalogue.title(for: saved))],
+        history: films, available: { $0.id != unavailable.id })
+    #expect(home.next.isEmpty)
+    #expect(home.saved.map(\.itemID) == ["Estuary"])
+    #expect(home.picks.map(\.itemID) == ["Mountain"])
+    #expect(home.movies.map(\.itemID) == ["Desert"])
+    #expect(home.shows.isEmpty && home.episodes.isEmpty && home.history.isEmpty && home.undated.isEmpty)
+}
+
+@Test func undatedLibraryIsBrowsableWithoutClaimingRecency() {
+    let films = (0..<22).map { movie(String($0), played: $0 == 0) }
+    let catalogue = Catalogue(films)
+    let discovery = LibraryDiscovery(catalogue: catalogue, films: films)
+    let home = HomeSuggestions(catalogue: catalogue, discovery: discovery, matches: TitleMatches(),
+        continuing: [films[1]], next: [], saved: [], history: [], available: { $0.id != films[2].id })
+    #expect(home.movies.isEmpty && home.shows.isEmpty && home.picks.isEmpty)
+    #expect(home.undated.count == 6)
+    #expect(Set(home.undated.map(\.itemID)).isDisjoint(with: ["0", "1", "2"]))
+}
+
+@Test func continuingSeriesReservesItsOtherEpisodesAndMatchedCopies() {
+    func episode(_ source: String, _ index: Int) -> Film {
+        Film(id: "\(source)/\(index)", itemID: String(index), title: "Departure", series: "North Lake",
+             seriesID: "show", episode: "S1 E\(index)", overview: "", position: 0, duration: 7200,
+             imageID: nil, year: 2026)
+    }
+    let current = episode("a", 1)
+    let following = episode("a", 2)
+    let alternate = episode("b", 2)
+    let independent = episode("c", 1)
+    let films = [current, following, alternate, independent]
+    let catalogue = Catalogue(films)
+    let link = UUID()
+    let matches = TitleMatches(catalogue: catalogue, corrections: ["a/show": .group(link), "b/show": .group(link)])
+    let home = HomeSuggestions(catalogue: catalogue, discovery: LibraryDiscovery(catalogue: catalogue, films: films),
+        matches: matches, continuing: [current], next: [following, alternate, independent], saved: [],
+        history: [alternate], available: { _ in true })
+    #expect(home.next.map(\.id) == [independent.id])
+    #expect(home.shows.isEmpty && home.episodes.isEmpty && home.history.isEmpty && home.undated.isEmpty)
+}

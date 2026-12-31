@@ -19,9 +19,12 @@ enum ShelfRow: String, CaseIterable, Identifiable {
     // Keep the original raw value in saved row orders.
     var title: String { self == .live ? "Favourite Channels" : rawValue }
 
-    static func ordered(_ setting: String, listening: Bool = false) -> [Self] {
+    static func ordered(_ setting: String, listening: Bool = false, mixedPhone: Bool = false) -> [Self] {
         var seen = Set<String>()
         var list = setting.split(separator: "|").compactMap { Self(rawValue: String($0)) }
+        // Preserve every explicit preference. With no saved order, keep a
+        // new choice near the top of mixed Home below the active sessions.
+        if list.isEmpty && mixedPhone { list = [.resume, .listening, .picks, .movies, .shows] }
         // Place the new row alongside Continue Watching in an older saved order.
         if listening, !list.contains(.listening), let resume = list.firstIndex(of: .resume) {
             list.insert(.listening, at: resume + 1)
@@ -61,6 +64,13 @@ struct BrowseSettings: View {
     @Environment(\.locale) private var locale
     @AppStorage("browse.hideSpoilers") private var hideSpoilers = false
     @AppStorage("browse.search") private var scope = SearchScope.all
+    private var mixedPhone: Bool {
+        #if os(iOS) && !KATER_IOS15
+            library.usesMusicTabs && (!library.accounts.isEmpty || library.hasListening)
+        #else
+            false
+        #endif
+    }
     @AppStorage("browse.rows") private var order = ""
     @AppStorage("browse.rotate") private var rotate = true
     var body: some View {
@@ -90,7 +100,7 @@ struct BrowseSettings: View {
                 Text("Home")
             }
             Section {
-                let rows = ShelfRow.ordered(order, listening: library.hasListening)
+                let rows = ShelfRow.ordered(order, listening: library.hasListening, mixedPhone: mixedPhone)
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     HStack {
                         Text(LocalizedStringKey(row.title))
@@ -130,7 +140,7 @@ struct BrowseSettings: View {
         #endif
     }
     private func move(_ source: Int, _ offset: Int) {
-        let visible = ShelfRow.ordered(order, listening: library.hasListening)
+        let visible = ShelfRow.ordered(order, listening: library.hasListening, mixedPhone: mixedPhone)
         // Keep a previously positioned, now hidden listening row in its saved slot.
         var rows = visible
         if !library.hasListening, order.split(separator: "|").contains(Substring(ShelfRow.listening.rawValue)) {
@@ -409,4 +419,61 @@ struct Highlights: View {
         }
     }
 }
+#endif
+
+#if os(iOS) && !KATER_IOS15
+    /// The cover opens the title. A direct playback action belongs on the resume row.
+    struct HomeBackdrop: View {
+        let title: Catalogue.Title
+        @Environment(\.locale) private var locale
+        @Environment(\.dynamicTypeSize) private var type
+        @Environment(\.colorSchemeContrast) private var contrast
+        @AppStorage("browse.hideSpoilers") private var hideSpoilers = false
+
+        private var detail: String {
+            if title.series { return locale.detail(title) }
+            return [locale.label("Movie"), title.year.map(String.init)].compactMap { $0 }.joined(separator: " · ")
+        }
+
+        private var artwork: some View {
+            let film = title.artwork
+            return LibraryImage(film: film, keys: ArtworkKey.images(for: film, cinematic: true, hideSpoilers: hideSpoilers),
+                                seed: film.titleItemID, symbol: title.series ? "tv" : "film", fitBackdrop: true)
+                .aspectRatio(16 / 9, contentMode: .fit)
+        }
+
+        var body: some View {
+            NavigationLink(value: TitleRoute(id: title.id)) {
+                if type > .xLarge {
+                    VStack(alignment: .leading, spacing: 6) {
+                        artwork.clipShape(RoundedRectangle(cornerRadius: 16))
+                        Text(title.name).font(.title3.bold()).lineLimit(3, reservesSpace: false)
+                        Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                } else {
+                    artwork
+                        .overlay {
+                            LinearGradient(stops: [
+                                .init(color: .clear, location: 0.18),
+                                .init(color: .black.opacity(contrast == .increased ? 0.88 : 0.65), location: 0.73),
+                                .init(color: .black.opacity(0.86), location: 1),
+                            ], startPoint: .top, endPoint: .bottom)
+                        }
+                        .overlay(alignment: .bottomLeading) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(title.name).font(.title2.bold()).lineLimit(2)
+                                Text(detail).font(.subheadline).lineLimit(1)
+                            }
+                            .foregroundStyle(.white).padding(16)
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                }
+            }
+            .buttonStyle(.plain)
+            .multilineTextAlignment(.leading)
+            .accessibilityLabel(title.name)
+            .accessibilityValue(detail)
+            .contextMenu { FilmActions(film: title.suggested) }
+        }
+    }
 #endif

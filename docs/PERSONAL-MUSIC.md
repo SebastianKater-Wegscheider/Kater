@@ -32,3 +32,9 @@ The private client implements two writes under the [3.5 request contract](https:
 - Store an uncertain attempt before a confirmed write. Keep personal decisions separate from playback checks. Never automatically repeat a POST after timeout, cancellation, quota refusal or missing acknowledgement. An imported status still needs a library check. The app does not search for a download source, operate transfers or edit server approval policy.
 
 The [development decision](https://github.com/SebastianKater-Wegscheider/Kater/issues/187#issuecomment-8248896078) applies across all four platforms. Keep public distribution excluded. Run `scripts/test.sh --filter MusicRequestTransport` to exercise the client without a live submission.
+
+## Choosing a playback library
+
+With both providers connected, a listener can leave Navidrome selected and choose a DroppedNeedle catalogue separately. The service receives the request. Both selected libraries can receive a lookup for that item. Each result needs its own library ID and version match. An artist search cannot subscribe to releases. Missing membership, a different edition, a history entry or an unavailable server never proves playback access. A request can cover a release group without guaranteeing a specific pressing.
+
+The app reads the first 100 history rows alongside active requests. The private journal keeps up to eight recent submissions on this device. A missing reply does not cause resubmission. Check the owning service if a status stays uncertain. The [simulator comparison](../design/PERSONAL-CATALOGUE.md) distinguishes these checks from an external service or hardware trial.

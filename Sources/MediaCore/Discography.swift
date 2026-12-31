@@ -25,6 +25,55 @@ extension DroppedNeedle {
         let serviceStatus: [String: String]?
     }
 
+    private struct TopAlbums: Decodable {
+        struct Item: Decodable {
+            let artistId, musicbrainzId: String?
+        }
+        let configured: Bool
+        let albums: [Item]
+    }
+
+    /// The optional chart may only order confirmed releases of this artist.
+    /// Ignore titles, cover URLs, counts and library state in its response.
+    private func ranked(_ albums: [MusicCatalogue.Hit], for artist: UUID) async throws -> [MusicCatalogue.Hit] {
+        let chart = try await withThrowingTaskGroup(of: [UUID].self) { group in
+            defer { group.cancelAll() }
+            group.addTask {
+                do {
+                    let data = try await self.read(.topAlbums(artist), query: ["count": "24"])
+                    let reply = try Self.decode(TopAlbums.self, data)
+                    guard reply.configured else { return [] }
+                    return reply.albums.prefix(24).compactMap { item in
+                        if let owner = item.artistId, UUID(uuidString: owner) != artist { return nil }
+                        return item.musicbrainzId.flatMap(UUID.init(uuidString:))
+                    }
+                } catch Failure.reconnect {
+                    throw Failure.reconnect
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    return []
+                }
+            }
+            // Never make the listener wait for a chart provider to recover.
+            // Publish one order and leave it alone as additional pages arrive.
+            group.addTask {
+                try await Task.sleep(for: .milliseconds(850))
+                return []
+            }
+            return try await group.next() ?? []
+        }
+        try Task.checkCancellation()
+        _ = try session()
+        guard !chart.isEmpty else { return albums }
+        var rank = [UUID: Int]()
+        for id in chart where rank[id] == nil { rank[id] = rank.count }
+        func position(_ album: MusicCatalogue.Hit) -> Int {
+            album.identity.flatMap { rank[$0] } ?? rank.count
+        }
+        return albums.sorted { position($0) < position($1) }
+    }
+
     /// The release-group identity is the only link from a discography to
     /// an album. The artist name is displayed, never used as a search term.
     public func releases(by artist: MusicCatalogue.Hit, offset: Int = 0) async throws -> Discography {
@@ -49,9 +98,12 @@ extension DroppedNeedle {
                                       musicbrainzId: item.id, remoteTrack: nil, typeInfo: item.type,
                                       requested: item.requested, artMissing: nil)
         }
-        let albums = page.albums.compactMap(release)
+        var albums = page.albums.compactMap(release)
         let singles = (page.eps + page.singles).compactMap(release)
         try Task.checkCancellation()
+        if offset == 0 && albums.count > 1 {
+            albums = try await ranked(albums, for: id)
+        }
         remember([artist] + albums + singles)
         return Discography(albums: albums, singles: singles, nextOffset: page.nextOffset, incomplete: incomplete)
     }

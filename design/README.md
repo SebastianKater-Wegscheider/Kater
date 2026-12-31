@@ -10,6 +10,8 @@ See [Personal Home](PERSONAL-HOME.md) for recommendations and additions on mixed
 
 See [Compact destinations and Home spacing](HOME-SPACING.md) for mixed profiles and search.
 
+See [Album order](ARTIST-ORDER.md) for a ranked artist page and its fallback.
+
 See [Finding a band in the catalogue](CATALOGUE-ARTISTS.md) for artist identity and discography navigation.
 
 See [Reconnect Music](RECONNECT-MUSIC.md) for recovery from an expired library login.

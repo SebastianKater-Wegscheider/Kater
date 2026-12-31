@@ -209,6 +209,13 @@ class API(BaseHTTPRequestHandler):
             # selected band a distinct discography in this test account only.
             albums = [dict(a, artist="Harbour Lights") if a["id"] in ("a3", "a4") else a for a in albums]
             songs = [dict(t, artist="Harbour Lights") if t["albumId"] in ("a3", "a4") else t for t in songs]
+            # Newest first in the catalogue. The optional chart has a different order.
+            for n, name, track in [(7, "Outer Bay", "The Shore"), (8, "In Oslo", "Northbound")]:
+                albums.append(dict(albums[2], id=f"a{n}", musicBrainzId=identity_for(1, n), name=name,
+                                   coverArt=f"c{n}", year=2016+n, songCount=1, duration=DURATION))
+                songs.append(dict(songs[0], id=f"t{n}-1", musicBrainzId=identity_for(2, n*100+1),
+                                  albumId=f"a{n}", title=track, album=name, artist="Harbour Lights",
+                                  coverArt=f"c{n}", artistId=albums[2]["artistId"]))
         admin = prefix == "/operator"
         if route == "me":
             return self.json(dict(id="listener", role="admin" if admin else "user", username="demo"))
@@ -260,8 +267,16 @@ class API(BaseHTTPRequestHandler):
                 if imported != active:
                     items.append(dict(item, status="imported" if imported else "awaiting_approval"))
             return self.json(dict(items=items, count=len(items), total=len(items), total_pages=1, page=1, page_size=100))
+        if route == f"artists/{identity_for(3, 9)}/top-albums" and prefix.startswith("/artist/"):
+            if query.get("count") != ["24"]:
+                return self.json({}, 400)
+            return self.json(dict(configured=True, albums=[
+                dict(artist_id=identity_for(3, 9), musicbrainz_id=identity_for(1, n)) for n in (3, 7, 8)
+            ]))
         if route.startswith("artists/") and route.endswith("/releases"):
             by_id = {identity_for(3, 9): [3, 4], identity_for(3, 10): [5]}
+            if prefix.startswith("/artist/"):
+                by_id[identity_for(3, 9)] = [8, 7, 3, 4]
             by_id.update({identity_for(3, i+1): [n for n, a in enumerate(albums, 1)
                                                  if a["artistId"] == artist["id"]] for i, artist in enumerate(artists)})
             band = route.split("/")[1]

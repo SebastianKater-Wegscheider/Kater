@@ -251,7 +251,9 @@ final class PersonalCatalogueUITests: XCTestCase {
             #endif
             hit("catalogue.artist")
             XCTAssertTrue(find("catalogue.tile").waitForExistence(timeout: 7))
-            XCTAssertTrue(app.debugDescription.contains("Night Windows"))
+            // The release endpoint lists In Oslo first. Only the selected band's chart
+            // puts Night Windows (the record with Clear Sky) at the front.
+            XCTAssertTrue(find("catalogue.tile").label.contains("Night Windows"))
             XCTAssertTrue(app.debugDescription.contains("Saltwater"))
             sleep(1)
             snap("Releases")

@@ -8,7 +8,7 @@ import Synchronization
 final class CatalogueTransport: Sendable {
     enum Route {
         case start, token, me, albums, artists, search
-        case artistImage(UUID), albumImage(UUID), releases(UUID), tracks(UUID)
+        case artistImage(UUID), albumImage(UUID), releases(UUID), topAlbums(UUID), tracks(UUID)
         case active, history, askTrack, askAlbum, events
 
         var path: String {
@@ -25,6 +25,7 @@ final class CatalogueTransport: Sendable {
             case .askAlbum: "requests/albums"
             case .events: "events/stream"
             case .releases(let id): "artists/" + id.uuidString.lowercased() + "/releases"
+            case .topAlbums(let id): "artists/" + id.uuidString.lowercased() + "/top-albums"
             case .tracks(let id): "albums/" + id.uuidString.lowercased() + "/tracks"
             case .artistImage(let id): "covers/artist/" + id.uuidString.lowercased()
             case .albumImage(let id): "covers/release-group/" + id.uuidString.lowercased()

@@ -4,11 +4,15 @@ A film started on an iPhone should be ready to resume on Apple TV with the same 
 
 These are the principles behind our [designs](design/README.md) and [roadmap](ROADMAP.md).
 
+**Home** should feel like coming back to your own collection. Show the episode you paused, the book you are halfway through and albums, playlists or artists you have returned to lately. Help people find something else they might like in their own library. Leave room for a title, remaining time and progress without crowding the artwork.
+
 **Watch** should open close to the next episode, the live match or the film saved for the train. Keep a favourite channel one action away and make the guide easy to find.
 
 **Listen** should give music and audiobooks equal care. Browse an artist’s releases, play the live edition and put a song next. Collapse the player to keep browsing. Start a book at the saved chapter and come back to the same music queue. The lock screen should always control what is playing.
 
-**Discover** should start with the libraries a person already has. Make it easy to find an unheard album or the next book in a series. Search should work from anywhere. Keep the query and selection when someone comes back.
+**Discover** begins in Search. Give each kind of media its own row of matches. Omit empty rows and keep the query and selection when someone comes back. An unheard album, a new series and the next book in a collection should be easy to find before opening an outside catalogue.
+
+On an iPhone with a mixed library, give Home, Library, Live TV and Music familiar places beside a separate magnifying glass. Put new films, series and audiobooks side by side in importance and give each a direct route to the whole collection. A music-only profile needs fewer destinations.
 
 ## One library, many sources
 

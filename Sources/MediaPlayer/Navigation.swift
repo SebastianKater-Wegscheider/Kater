@@ -215,6 +215,7 @@ enum Destination: String, CaseIterable, Identifiable {
                        selection: tab == .live ? guide : GuideSelection(),
                        destination: tab, manage: manage, renew: renew, searchRequest: mac.searchRequest)
                     .navigationTitle(title)
+                    .librarySaves(tab == .library)
                     .navigationDestination(for: Destination.self) { target in
                         Browse(selection: target == .live ? guide : GuideSelection(),
                                destination: target, manage: manage, renew: renew)
@@ -785,6 +786,7 @@ struct Root: View {
                     Tab(title, systemImage: music ? "music.note" : tab.symbol, value: tab, role: tab.role) {
                         NavigationStack {
                             Browse(destination: tab, manage: manage, renew: renew)
+                                .librarySaves(tab == .library)
                                 #if !os(tvOS)
                                     .navigationTitle(title)
                                 #endif

@@ -11,6 +11,7 @@ In the local editable `Profile Start.figcraft`, open Home & Search in D000 (phon
 See [Search by media type](MEDIA-SEARCH.md) for the iPhone search tab.
 See [Choosing a song source](SONG-SOURCES.md) for multi-library searches.
 
+See [Personal requests](PERSONAL-REQUESTS.md) for film, season and book requests.
 See [New additions in the mixed Library](LIBRARY-ADDITIONS.md) for browsing on iPhone.
 
 See [Personal Home](PERSONAL-HOME.md) for recommendations and additions on mixed iPhone profiles.

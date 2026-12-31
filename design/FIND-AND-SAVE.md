@@ -12,6 +12,20 @@ Start in Discover. Choose the studio album *Harbour Lights* by Mara Vale, then S
 
 Keep the entry private to this profile and device. Store the library reference and check availability before opening it. Saving must never download media, edit a server favourite, change a playlist, sync a watchlist or send a request. Deleting the reference leaves library media alone. The illustration covers one album. Check a song, multiple saved entries, unavailable media and profile removal separately in the app.
 
+## Returning to a private list across media
+
+For [#198](https://github.com/SebastianKater-Wegscheider/Kater/issues/198), open the local editable `Private Saves.figcraft`. The English and German starts are S000/S021 on iPhone, S042/S063 on iPad, S084/S105 on Mac and S126/S147 on Apple TV. Start one frame later for Library. The [existing mixed search](MEDIA-SEARCH.md) and [album flow](#discover-and-saved-for-later) give the starting comparison.
+
+Open a film, episode, recording, artist, playlist or station. Save it, return to Discover or Library and open Saved for Later. Check the programme time before tuning. Switch to a different profile and verify the previous profile's titles are absent. Return, cancel removal, then remove the reference. The media should remain in the library. Keep an unavailable reference removable without showing the old title or image. Keep the normal search field clearable and discard its text on profile changes. There is no stored query log.
+
+In Present, all 536 links reached their intended frames. The drawings compress the existing media browsing screens and use one example for playback. Keep native menus for video and channels, the usual controls in book and music details, and one removal action per saved row. Preserve TV Back and Mac keyboard navigation. The list belongs to this profile on this device. A guest has a separate list. There is no transfer to a favourite, a playlist, a watchlist or a request service.
+
+## New books and next episodes
+
+Use the local editable `Discover Shelves.figcraft` to review the two additional sections in Discover, also available before entering a phone search. Start at D000/D011 on iPhone, D022/D033 on iPad, D044/D055 on Mac and D066/D077 on Apple TV. Open *The Glass Ferry*, start listening and return to the same shelf. Choose the next *Night Pier* episode and go back. Reuse the app's native book covers and episode cards with their normal captions and remote focus. Keep the existing type and source filters when searching.
+
+The study isolates the two rows. With no dated books, no next episode or neither, omit each missing row and its heading. Start four, six or nine frames later to try these states. Present followed all 112 links, including each return. An explicit catalogue selection replaces these local rows. There is no catalogue request to populate them.
+
 ## Search a connected library
 
 | Kater · current iPhone | FigCraft · four distinct results | One library offline |

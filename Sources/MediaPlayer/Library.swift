@@ -45,6 +45,10 @@ final class Library {
     #endif
     let rootVault: Vault
     private var vault: Vault
+    #if !KATER_IOS15 && (KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS))))
+    var requestVault: Vault { vault }
+    var requestPairs: [UUID: RequestPair] = [:]
+    #endif
     var subtitleVault: Vault { vault }
     private(set) var trakt: TraktSession
     let defaults: UserDefaults

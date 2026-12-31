@@ -1318,6 +1318,7 @@ struct TitleOptions: ViewModifier {
                     .disabled(library.saving.contains(title.id))
                     .accessibilityHint("Updates Jellyfin favourites")
                     .accessibilityIdentifier("title.watchlist")
+                    SaveForLaterButton(film: film)
                     #endif
                     if film.isEpisode {
                         Section { mediaActions } header: { Text(verbatim: film.subtitle) }

@@ -49,7 +49,7 @@ struct BookCover: View {
                     Image(uiImage: artwork).resizable().scaledToFit()
                 #endif
             } else {
-                Image(systemName: "headphones").font(.system(size: size * 0.37)).foregroundStyle(.secondary)
+                Image(systemName: "headphones").font(.system(size: max(1, size * 0.37))).foregroundStyle(.secondary)
             }
         }
         .frame(width: size, height: size)
@@ -196,6 +196,9 @@ struct BookDetail: View {
                     Text("Narrated by \(narrator)").frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if playable { ListenButton(audio: audio, book: recording) }
+                #if !KATER_IOS15
+                    if !saved { SaveForLaterButton(book: recording) }
+                #endif
                 #if !os(tvOS)
                     BookDownloadControls(audio: audio, book: recording)
                         .id(recording.recording).id(audio.connection?.connection)
@@ -551,6 +554,13 @@ struct BookEpisodes: View {
     let id: AudiobookSeries.ID
     @AppStorage(Listening.advanceKey) private var advance = false
 
+    #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+    private func missingVolume(_ group: AudiobookSeries) -> Bool {
+        let numbers = Set(group.episodes.compactMap { $0.series?.sequence.flatMap(Int.init) }.filter { $0 > 0 })
+        return (numbers.max() ?? 0) > numbers.count
+    }
+    #endif
+
     var body: some View {
         let group = audio.shelf.series.first { $0.id == id }
         ScrollView {
@@ -572,6 +582,11 @@ struct BookEpisodes: View {
                             Divider()
                         }
                     }
+                    #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+                    if missingVolume(group) {
+                        RequestLinks(search: group.name, booksOnly: true).padding(.top, 16)
+                    }
+                    #endif
                 }
                 #if os(tvOS)
                     .padding(.horizontal, TVLayout.margin).padding(.vertical, 60)

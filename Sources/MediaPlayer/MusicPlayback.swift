@@ -37,6 +37,7 @@ final class MusicPlayback {
     private(set) var recent: [MusicCollection] = []
     private(set) var saved: [MediaCore.MusicTrack] = []
     private(set) var savedAlbums: [MusicAlbum] = []
+    private(set) var savedGroups: [MusicCollection] = []
     private(set) var playing = false
     private(set) var loading = false
     private(set) var issue: MusicLibraryError?
@@ -86,6 +87,7 @@ final class MusicPlayback {
         var recent: [MusicCollection]
         var saved: [MediaCore.MusicTrack]
         var albums: [MusicAlbum]?
+        var groups: [MusicCollection]?
         var selected: UUID?
     }
 
@@ -103,6 +105,7 @@ final class MusicPlayback {
             recent = state.recent.filter { scopes.contains($0.id.scope) }
             saved = state.saved.filter { scopes.contains($0.id.scope) }
             savedAlbums = (state.albums ?? []).filter { scopes.contains($0.id.scope) }
+            savedGroups = (state.groups ?? []).filter { scopes.contains($0.id.scope) }
             if let selected = state.selected { accounts.select(selected) }
             if let snapshot = state.queue, let scope = snapshot.scope, scopes.contains(scope),
                let restored = MusicQueue.restore(try JSONEncoder().encode(snapshot), in: scope) {
@@ -122,7 +125,7 @@ final class MusicPlayback {
         guard restoring != generation, !accounts.connections.isEmpty else { return }
         if let id = queue.current?.id { queue.record(elapsed, for: id) }
         let state = Snapshot(queue: current == nil ? nil : queue, recent: recent, saved: saved,
-                             albums: savedAlbums, selected: accounts.selectedID)
+                             albums: savedAlbums, groups: savedGroups, selected: accounts.selectedID)
         let previous = writing
         let target = accounts.connections.map(\.id)
         writing = Task { [weak self] in
@@ -143,6 +146,7 @@ final class MusicPlayback {
         queue = MusicQueue()
         saved = []
         savedAlbums = []
+        savedGroups = []
         recent = []
         elapsed = 0
         duration = 0
@@ -175,6 +179,7 @@ final class MusicPlayback {
         if let scope = queue.scope, !active.contains(scope) { stop() }
         recent.removeAll { !active.contains($0.id.scope) }
         savedAlbums.removeAll { !active.contains($0.id.scope) }
+        savedGroups.removeAll { !active.contains($0.id.scope) }
         saved.removeAll { !active.contains($0.id.scope) }
         checkpoint()
     }
@@ -192,10 +197,19 @@ final class MusicPlayback {
         checkpoint()
     }
 
-    func toggleSaved(_ album: MusicAlbum) {
-        guard accounts.client(for: album.id.scope.id) != nil else { return }
-        if savedAlbums.contains(where: { $0.id == album.id }) { savedAlbums.removeAll { $0.id == album.id } }
-        else { savedAlbums.insert(album, at: 0) }
+    func isSaved(_ collection: MusicCollection) -> Bool {
+        savedAlbums.contains { $0.id == collection.id } || savedGroups.contains { $0.id == collection.id }
+    }
+
+    func toggleSaved(_ collection: MusicCollection) {
+        guard accounts.client(for: collection.id.scope.id) != nil else { return }
+        if case .album(let album) = collection {
+            if isSaved(collection) { savedAlbums.removeAll { $0.id == album.id } }
+            else { savedAlbums.insert(album, at: 0) }
+        } else {
+            if isSaved(collection) { savedGroups.removeAll { $0.id == collection.id } }
+            else { savedGroups.insert(collection, at: 0) }
+        }
         checkpoint()
     }
 

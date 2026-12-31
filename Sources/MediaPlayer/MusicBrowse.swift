@@ -91,17 +91,17 @@ private struct MusicTarget: Hashable {
 }
 
 private enum MusicRoute: Hashable {
-    case library, saved(LibraryScope?), section(MusicSection), detail(MusicTarget)
+    case library, section(MusicSection), detail(MusicTarget)
 }
 
 extension View {
     func musicDestinations() -> some View {
         navigationDestination(for: MusicRoute.self) { MusicDestination(route: $0) }
+            .navigationDestination(for: SavedListRoute.self) { _ in SavedForLater() }
     }
 }
 
 private struct MusicDestination: View {
-    @Environment(Library.self) private var library
     let route: MusicRoute
     var body: some View {
         switch route {
@@ -114,21 +114,6 @@ private struct MusicDestination: View {
                 MusicLanding(page: .library)
                     .padding(.horizontal, MusicLayout.inset).padding(.vertical, MusicLayout.gap)
             }.navigationTitle("Library").musicInset()
-        case .saved(let scope):
-            let music = library.music
-            ScrollView {
-                VStack(alignment: .leading, spacing: MusicLayout.gap) {
-                    let albums = music.savedAlbums.filter { $0.id.scope == scope }
-                    let songs = music.saved.filter { $0.id.scope == scope }
-                    MusicShelf(title: "Albums", items: albums.map(MusicCollection.album))
-                    if !songs.isEmpty {
-                        Text("Songs").font(.title2.bold())
-                        MusicTracks(tracks: songs, collection: nil)
-                    } else if albums.isEmpty {
-                        ContentUnavailableView("No results", systemImage: "bookmark")
-                    }
-                }.padding()
-            }.navigationTitle("Saved for Later").musicInset()
         }
     }
 }
@@ -339,18 +324,13 @@ struct MusicLanding: View {
                     HomeListening(audio: library.listening)
                 }
             }
-            let scope = accounts.selected?.scope
-            if music.saved.contains(where: { $0.id.scope == scope }) || music.savedAlbums.contains(where: { $0.id.scope == scope }) {
-                NavigationLink(value: MusicRoute.saved(scope)) {
-                    Label("Saved for Later", systemImage: "bookmark")
-                }
-            }
+            SavedForLaterLink()
         }
         if let issue {
             MusicRecovery(issue: issue, scope: accounts.selected?.scope) { retry = UUID() }
         } else if loading {
             ProgressView("Checking library…")
-        } else if albums.isEmpty && scopeSelection != nil && (!library.accounts.isEmpty || library.hasListening) {
+        } else if albums.isEmpty && library.usesMusicTabs && scopeSelection != nil && (!library.accounts.isEmpty || library.hasListening) {
             EmptyView()
         } else if albums.isEmpty {
             VStack(alignment: .leading, spacing: MusicLayout.headingGap) {
@@ -422,7 +402,7 @@ struct MusicLanding: View {
                     }
                     if catalogue {
                         if let discovery = accounts.discovery {
-                            MusicCataloguePanel(model: discovery, systemSearch: scopeSelection != nil) { catalogue = false }
+                            MusicCataloguePanel(model: discovery, systemSearch: library.usesMusicTabs) { catalogue = false }
                                 .id(discovery.source.id)
                         } else {
                             Text("Choose a DroppedNeedle catalogue").font(.title2.bold())
@@ -448,6 +428,9 @@ struct MusicLanding: View {
         }
         #endif
         #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        .onChange(of: services.isEmpty) {
+            if page == .discover && services.isEmpty { catalogue = false }
+        }
         .onChange(of: accounts.selected.flatMap { accounts.listRevisions[$0.scope] }) {
             if showCollections { retry = UUID() }
         }
@@ -624,7 +607,7 @@ struct MusicDetail: View {
     let item: MusicCollection
     var artist: MusicCollection?
     @Environment(Library.self) private var library
-    @State private var removingAlbum = false
+    @State private var removing = false
     @State private var artistsAlbums: [MusicAlbum] = []
     @State private var tracks: [MediaCore.MusicTrack] = []
     @State private var incomplete = false
@@ -651,19 +634,17 @@ struct MusicDetail: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                if case .album(let album) = item {
-                    let saved = music.savedAlbums.contains { $0.id == album.id }
-                    Button {
-                        if saved { removingAlbum = true } else { music.toggleSaved(album) }
-                    } label: {
-                        if saved { Label("Remove from Saved", systemImage: "bookmark.fill") }
-                        else { Label("Save for Later", systemImage: "bookmark") }
-                    }
-                    .accessibilityIdentifier("music.saveAlbum")
-                    .confirmationDialog("Remove from Saved", isPresented: $removingAlbum, titleVisibility: .visible) {
-                        Button("Remove", role: .destructive) { if saved { music.toggleSaved(album) } }
-                        Button("Cancel", role: .cancel) {}
-                    }
+                let saved = music.isSaved(item)
+                Button {
+                    if saved { removing = true } else { music.toggleSaved(item) }
+                } label: {
+                    if saved { Label("Remove from Saved", systemImage: "bookmark.fill") }
+                    else { Label("Save for Later", systemImage: "bookmark") }
+                }
+                .accessibilityIdentifier(item.id.kind == .album ? "music.saveAlbum" : "music.saveCollection")
+                .confirmationDialog("Remove from Saved", isPresented: $removing, titleVisibility: .visible) {
+                    Button("Remove", role: .destructive) { if music.isSaved(item) { music.toggleSaved(item) } }
+                    Button("Cancel", role: .cancel) {}
                 }
                 if let issue {
                     MusicRecovery(issue: issue, scope: item.id.scope) { retry = UUID() }

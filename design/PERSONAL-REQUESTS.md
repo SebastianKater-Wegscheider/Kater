@@ -1,0 +1,7 @@
+# Personal requests for films, seasons and audiobooks
+
+The current [search](MEDIA-SEARCH.md) and [request preview](REQUEST-PREVIEW.md) provide the starting points. Libraries must remain independent. A viewer chooses a second service, confirms a pairing, looks up one title and confirms a specific edition or selected seasons. A service decision and permission to play are separate.
+
+Walked **Personal Requests.figcraft** locally in Present, including all 1,096 links in 368 frames. Start with R000/R046 on iPhone, R092/R138 on iPad, R184/R230 on Mac or R276/R322 on TV for English/German. Open Sources, check the account and return to the service list. From there, open a catalogue or personal activity. [Select only Season 2](previews/requests-season.png), back out, then confirm. [Review a recording](previews/requests-book.png) before submitting. Check [personal activity](previews/requests-activity.png), retry, unavailable metadata, a quota or rejection, an uncertain response and local disconnect. Check the original profile before allowing the viewer to choose a different narrator or resume an episode. Back preserves search and selection. A destructive action is reserved for removing local credentials.
+
+Use native forms, lists, confirmation alerts and buttons. A press on a service is deliberate. Never send text just because a viewer is typing into local search. No requests from CarPlay, locked profiles or distribution targets. The drafts and test services contain fictional titles only.

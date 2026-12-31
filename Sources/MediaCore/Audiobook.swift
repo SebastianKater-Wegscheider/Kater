@@ -16,6 +16,11 @@ public struct Audiobook: Codable, Identifiable, Equatable, Sendable {
     public internal(set) var addedAt: Date?
     var fileCount: Int?
     var files: Recording.Files?
+    #if !KATER_IOS15 && (KATER_TEST || DEBUG)
+    public internal(set) var asin: String?
+    public internal(set) var language: String?
+    public internal(set) var abridged: Bool?
+    #endif
 
     /// Downloads and their retained checkpoints need expanded file metadata.
     /// Older catalogues have neither the ordered manifest nor a track count.

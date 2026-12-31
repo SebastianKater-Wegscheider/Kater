@@ -1,14 +1,14 @@
 # ![Kater](docs/images/kater.png)
 
-**Kater is a free, open-source media client for Jellyfin, Audiobookshelf, live TV and your own files.**
+**Kater is a free, open-source media player for iPhone, iPad, Mac and Apple TV.**
 
 **[Download Kater on the App Store](https://apps.apple.com/app/id6850197414)** for iPhone, iPad and Apple TV. Requires iOS 26, iPadOS 26 or tvOS 26 or later.
 
-Resume a Jellyfin episode, listen to an audiobook or check what’s on live TV. Kater connects directly to your sources, with no ads, in-app analytics or Kater account.
+Resume a Jellyfin episode, continue an audiobook, watch live TV or play your own files. [Kater Test](#inside-kater-test) adds music libraries, discovery and optional media requests. Kater connects directly to your sources, with no ads, in-app analytics or Kater account.
 
-[Build the native Mac app from source](#building-and-testing). Some screenshots below show development builds.
+[See what’s new in Kater Test](#inside-kater-test) · [Build the native Mac app from source](#building-and-testing)
 
-Connect your own files or a lawful source that permits third-party players. Kater supplies no movies, playable TV channels, subscriptions or credentials. The guide preview uses fictional listings.
+Connect your own files or a lawful source that permits third-party players. You bring the media, subscriptions and credentials. The guide preview uses fictional listings.
 
 Check permission for replay, simultaneous streams and offline copies separately. A server setting alone cannot establish those rights. We do not recommend sellers or host shared playlists.
 
@@ -51,6 +51,54 @@ Select **Watch → Custom → Releases** on GitHub to get notified about future 
 
 These are app captures with fictional media and original artwork. The iPhone menu and download examples use an isolated test library. Media titles can keep their original language when the interface is in English. [Design walkthroughs](design/FEATURE-JOURNEYS.md)
 
+## Inside Kater Test
+
+**[Kater Test](docs/KATER-TEST.md) is a private development build.** The 0.1.3 builds explore the [0.2.0 roadmap](ROADMAP.md). They install alongside the App Store app and keep their own accounts, settings and downloads. The features below describe this development work. Availability in the store varies by version and platform.
+
+<p align="center">
+  <a href="design/native/personal-mixed.png"><img src="design/native/personal-mixed.png" width="23%" alt="Home with Continue Watching, an audiobook with time left and a film recommendation"></a>
+  <a href="design/native/compact-albums.png"><img src="design/native/compact-albums.png" width="23%" alt="Music with recent albums, playlists and artists"></a>
+  <a href="design/native/media-rows-top.png"><img src="design/native/media-rows-top.png" width="23%" alt="Library search for Harbour Lights with separate rows for films and series"></a>
+  <a href="design/native/music-iphone-player.png"><img src="design/native/music-iphone-player.png" width="23%" alt="Now Playing with album artwork, playback controls and Playing Next"></a>
+</p>
+
+*Home, Music, Search and Now Playing on iPhone, using fictional libraries in English and German.*
+
+### Find something to play
+
+On an iPhone with a mixed collection, **Home**, **Library**, **Live TV** and **Music** sit beside a separate **Search** button. With a music library alone, Home, Library and Search cover the whole collection. Choose a starting tab for each profile or reopen the last one you used.
+
+- **Home** brings together widescreen previews for unfinished videos, a book cover with time left, recent music and suggestions from your collection. Jump straight to all audiobooks or a favourite channel.
+- **Library** puts new movies, shows and audiobooks on equal footing. Open the full collection from its heading. Downloads and personal files stay within reach.
+- **Live TV** lets you return to your station and place in the programme guide. On Apple TV, use the remote to move between stations and time slots.
+- **Search** doubles as Discover. Browse suggestions before typing. Search across sources or narrow the results to a media type. Each matching group gets a horizontal row on iPhone. Empty groups disappear.
+- **[Saved for Later](design/FIND-AND-SAVE.md)** keeps private bookmarks on this device for the current profile. Save a film, episode, recording, channel, programme or music collection. Removing a bookmark leaves the original and the server's watchlist untouched.
+
+### Set up another device
+
+Each household member can use a separate profile. With [optional iCloud sync](design/ICLOUD-SYNC.md), choose a profile and review which sources, preferences, favourite channels and library choices to bring over. You can also sync playback positions for matching files. Sign in to your media sources on the new device. Passwords, PINs and downloads stay on the original device. Switching Apple Accounts pauses sync until you review the connection again.
+
+### Listen to music
+
+Connect [DroppedNeedle or Navidrome](docs/PERSONAL-MUSIC.md) through OpenSubsonic. Either can be your only source. Browse artists, albums, discs and playlists. When two libraries carry the same recording, [choose which one to play](design/SONG-SOURCES.md). Live performances and other editions stay separate.
+
+- Expand the mini-player to **Now Playing**. Reorder [Playing Next](design/PLAYING-NEXT.md), shuffle, repeat or return to an earlier song. A book keeps its own chapter and position when you switch back to music.
+- [Favourite songs and edit playlists](docs/PERSONAL-MUSIC.md#favourite-songs-and-playlists-in-kater-test) on a connected server that allows changes. Neither action requests new music.
+- [Save authorised albums and playlists offline](design/DOWNLOADED-MUSIC.md) on iPhone, iPad and Mac. Resume interrupted saves and play verified originals. Music on Apple TV is streaming only.
+- On supported setups, use [CarPlay, Siri and Shortcuts](design/LISTENING-ON-THE-GO.md) to start an album or playlist or continue an audiobook. The car shares the phone's playback session. [Plain or timed lyrics](design/SONG-LYRICS.md) require a supported library and permission to display the text.
+
+### Discover and request missing titles
+
+**Start with your own library.** A separate request account is optional. Choose a wider catalogue explicitly to send a search there. For example, an empty music library can still explore an artist's releases once the DroppedNeedle catalogue is connected.
+
+| What you want | Where to request it | Where it plays |
+| --- | --- | --- |
+| A song or album | [DroppedNeedle catalogue](docs/PERSONAL-MUSIC.md#optional-catalogue-in-kater-test) with separate device approval | The chosen DroppedNeedle or Navidrome library |
+| A film or selected missing seasons | [Seerr](docs/PERSONAL-SERVICES.md) with a personal login | The paired Jellyfin library, one accessible episode at a time |
+| A particular audiobook recording | [ReadMeABook](docs/PERSONAL-SERVICES.md) with a personal token | The paired Audiobookshelf library, with a choice if another edition arrives |
+
+Check the account and version before confirming. A server may begin processing immediately. Follow progress in **My Requests**. If the service has finished but the library is still indexing, check again later. Kater offers playback when the selected library can open the item. These [optional services](docs/OPTIONAL-SERVICES.md) have separate permissions and distribution requirements.
+
 ## What works today
 
 The table describes the current source tree. Features and platforms can differ from the [App Store version](https://apps.apple.com/app/id6850197414).
@@ -58,6 +106,7 @@ The table describes the current source tree. Features and platforms can differ f
 | Source | What you can do |
 | --- | --- |
 | [Jellyfin](docs/GUIDE.md#jellyfin-quick-connect) | Connect with Quick Connect or credentials, resume playback and save permitted [original files](docs/GUIDE.md#jellyfin-downloads) on iPhone, iPad and Mac. |
+| [DroppedNeedle and Navidrome](docs/PERSONAL-MUSIC.md) | Browse and stream a personal music library through OpenSubsonic in the development build. [Wider discovery and requests](#discover-and-request-missing-titles) need a separate connection in Kater Test. |
 | [Audiobookshelf](docs/GUIDE.md#audiobookshelf) | Experimental on iPhone, iPad, Mac and Apple TV. Stream books with chapters, a sleep timer and listening progress. Save permitted books for offline use on iPhone, iPad and Mac. |
 | [Live TV](docs/GUIDE.md#live-tv-and-the-programme-guide) | Use M3U or Xtream independently of Jellyfin. Search stations, groups, versions and programmes. Open the guide or use catch-up where supported. |
 | [Files and folders](docs/GUIDE.md#files-and-downloads) | Open local files and browse read-only SMB, NFSv3 or WebDAV libraries. The [build guide](#building-and-testing) explains which builds include SMB. |

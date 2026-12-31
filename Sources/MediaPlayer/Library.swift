@@ -750,15 +750,22 @@ final class Library {
         private func mixedPreview() async throws {
             let video = try Account(source: .jellyfin, address: "http://127.0.0.1:18957/video", username: "Alex", name: "Studio")
             let empty = ProcessInfo.processInfo.arguments.contains("--empty-mixed-music")
+            let dated = ProcessInfo.processInfo.arguments.contains("--library-additions")
             var shelf = Shelf()
-            for (index, title) in ["Blue Line", "North Shore", "Half Light", "Northern Run"].enumerated() {
+            let titles = ["Blue Line", "North Shore", "Half Light", "Northern Run", "Harbour Lights",
+                          "North Passage", "Desert Sky", "Tidal Pool", "Harbour Lights", "Undated"]
+            for (index, title) in titles.prefix(dated ? titles.count : 4).enumerated() {
                 let item = String(index)
                 var json: [String: Any] = [
                     "id": video.mediaID(item), "itemID": item, "title": title,
-                    "overview": "", "position": index == 3 ? 0 : 410, "duration": 1800,
+                    "overview": "", "position": index < 3 ? 410 : 0, "duration": 1800,
                 ]
-                if index == 2 || index == 3 {
-                    json["series"] = index == 2 ? "A very long series title far beyond the first visible card" : "Northern Run"
+                if dated && index < 9 {
+                    json["added"] = "2026-03-1" + String(9 - index) + "T20:04:00Z"
+                    json["year"] = 2026 - index
+                }
+                if [2, 3, 5, 8].contains(index) {
+                    json["series"] = index == 2 ? "A very long series title far beyond the first visible card" : title
                     json["title"] = index == 2 ? "The last ferry home after a long, bright and particularly windy night" : "Arrival"
                     json["episode"] = "S2 E1"
                     json["seriesID"] = "show-" + item
@@ -771,9 +778,11 @@ final class Library {
             shelf.nextIDs = [video.mediaID("3")]
             temporary.insert(video.id)
             connections[video.id] = video
-            libraries[video.id] = shelf
+            let emptyLibrary = ProcessInfo.processInfo.arguments.contains("--empty-additions")
+            libraries[video.id] = emptyLibrary ? Shelf() : shelf
+            if ProcessInfo.processInfo.arguments.contains("--stale-additions") { failures[video.id] = .offline }
             indexFilms()
-            try listening.installMixedPreview()
+            try listening.installMixedPreview(dated: dated, empty: emptyLibrary)
             listening.music = music
             music.library = self
             let preview = Vault(service: empty ? "test.kater.ui.empty-mixed" : "test.kater.ui.mixed-home")

@@ -12,6 +12,8 @@ public struct Audiobook: Codable, Identifiable, Equatable, Sendable {
     public let hasCover: Bool
     public var progress: ListeningPosition?
     public var series: AudiobookSeries.Membership?
+    /// Library metadata only. An import or rescan does not change the recording.
+    public internal(set) var addedAt: Date?
     var fileCount: Int?
     var files: Recording.Files?
 
@@ -118,8 +120,21 @@ public struct AudiobookSeries: Identifiable, Sendable {
 public struct AudiobookShelf: Sendable {
     public let series: [AudiobookSeries]
     public let singles: [Audiobook]
+    public let recentlyAdded: [Audiobook]
 
     public init(books: [Audiobook]) {
+        // Keep only the newest 18 while indexing a potentially very large shelf.
+        // Equal timestamps have a stable order even if pages arrive differently.
+        var newest: [(date: Date, id: String, book: Audiobook)] = []
+        for book in books {
+            guard let date = book.addedAt else { continue }
+            if newest.count == 18, let last = newest.last,
+               date < last.date || (date == last.date && book.id >= last.id) { continue }
+            let index = newest.firstIndex { date > $0.date || (date == $0.date && book.id < $0.id) }
+            newest.insert((date, book.id, book), at: index ?? newest.endIndex)
+            if newest.count > 18 { newest.removeLast() }
+        }
+        recentlyAdded = newest.map { $0.book }
         let groups = Dictionary(grouping: books, by: { $0.series?.id })
         singles = groups[nil] ?? []
         series = groups.compactMap { key, members -> AudiobookSeries? in

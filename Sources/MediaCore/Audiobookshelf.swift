@@ -150,6 +150,21 @@ public actor Audiobookshelf: AudiobookProvider {
         let results: [Item]
     }
 
+    /// Optional metadata from the library item, independent of file dates and
+    /// listening progress. A malformed field must not discard the entire page.
+    private struct Addition: Decodable {
+        let date: Date?
+
+        init(from decoder: Decoder) throws {
+            if let ms = try? decoder.singleValueContainer().decode(Int64.self),
+               ms > 0, ms < 253_402_300_800_000 {
+                date = Date(timeIntervalSince1970: Double(ms) / 1000)
+            } else {
+                date = nil
+            }
+        }
+    }
+
     private struct Page: Decodable {
         struct Item: Decodable {
             struct Media: Decodable {
@@ -193,6 +208,7 @@ public actor Audiobookshelf: AudiobookProvider {
             let mediaType: String?
             let media: Media?
             let isMissing, isInvalid: Bool?
+            let addedAt: Addition?
         }
         let total: Int
         let results: [Item]
@@ -227,7 +243,7 @@ public actor Audiobookshelf: AudiobookProvider {
             return Audiobook(id: item.id, title: title, author: media.metadata.authorName,
                              narrator: media.metadata.narratorName, duration: duration, hasCover: media.coverPath != nil,
                              series: media.metadata.membership(in: library, group: groups[item.id]),
-                             fileCount: media.numAudioFiles)
+                             addedAt: item.addedAt?.date, fileCount: media.numAudioFiles)
         }
         return (books, page.total, page.results.count)
     }

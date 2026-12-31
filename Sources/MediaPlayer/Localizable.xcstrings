@@ -661,6 +661,28 @@
         }
       }
     },
+    "All Movies": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Filme"
+          }
+        }
+      }
+    },
+    "All TV Shows": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Serien"
+          }
+        }
+      }
+    },
     "All Favourite Channels": {
       "extractionState": "manual",
       "localizations": {
@@ -5497,6 +5519,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neue Filme"
+          }
+        }
+      }
+    },
+    "New Audiobooks": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Hörbücher"
           }
         }
       }

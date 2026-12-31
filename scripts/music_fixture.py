@@ -336,6 +336,13 @@ class API(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
+        if self.server.personal and url.path in ("/video/Items", "/video/UserItems/Resume", "/video/UserViews"):
+            # A mixed-library retry reads this snapshot through the real Jellyfin client.
+            movies = parse_qs(url.query).get("includeItemTypes") == ["Movie,Episode"]
+            items = [dict(Id="recovered", Type="Movie", Name="Back on the Water", ProductionYear=2026,
+                          DateCreated="2026-03-26T14:00:00Z", RunTimeTicks=27000000000)] if movies else []
+            page = dict(Items=items, TotalRecordCount=len(items))
+            return self.send_data(200, "application/json", json.dumps(page).encode())
         if url.path == "/fixture/personal" and self.server.personal:
             return self.send_data(200, "text/plain", b"Kater fictional service")
         if url.path.startswith("/fixture/observed/") and self.server.personal:

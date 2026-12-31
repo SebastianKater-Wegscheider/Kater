@@ -68,6 +68,9 @@ extension View {
         case audiobooks
         case downloads
         case book(UUID)
+        #if os(iOS)
+            case movies, shows
+        #endif
 
         @MainActor func link(_ title: LocalizedStringKey) -> some View {
             NavigationLink(value: self) {
@@ -94,7 +97,7 @@ extension View {
                     Spacer(minLength: 12)
                     link().fixedSize()
                 }
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 4) {
                     heading
                     link()
                 }
@@ -248,6 +251,15 @@ struct Browse: View {
         #if !os(tvOS)
             .navigationDestination(for: HomeCollection.self) { collection in
                 switch collection {
+                #if os(iOS)
+                    case .movies, .shows:
+                        let shows = collection == .shows
+                        CatalogueScrollView {
+                            LibraryGrid(shows: shows, fixedCategory: true).padding(catalogueInset)
+                        }
+                        .navigationTitle(shows ? Text("TV Shows") : Text("Movies"))
+                        .musicInset()
+                #endif
                 case .downloads:
                     DownloadsView()
                 case .book(let id):
@@ -322,7 +334,9 @@ struct Browse: View {
         .task { await updateTime() }
         #if !os(tvOS)
             .task(id: library.listening.connection?.connection) {
-                if destination == .home { await library.listening.refresh() }
+                if destination == .home || (library.usesMusicTabs && destination == .library) {
+                    await library.listening.refresh()
+                }
             }
             .toolbar {
                 #if os(macOS)
@@ -615,33 +629,65 @@ struct Browse: View {
             .padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
         }
 
-        @ViewBuilder private var combinedLibrary: some View {
-            if !library.servers.isEmpty || library.hasListening {
+        @ViewBuilder private func libraryDirectory(movies: Bool, shows: Bool, books: Bool) -> some View {
+            if movies || shows || books {
                 VStack(spacing: 0) {
-                    if !library.servers.isEmpty {
-                        ForEach([false, true], id: \.self) { shows in
-                            if shows { Divider().padding(.leading, 54) }
-                            NavigationLink {
-                                CatalogueScrollView {
-                                    LibraryGrid(shows: shows).padding(catalogueInset)
-                                }
-                                .navigationTitle(shows ? Text("TV Shows") : Text("Movies"))
-                                .musicInset()
-                            } label: {
-                                directoryLabel(shows ? "TV Shows" : "Movies", shows ? "tv" : "film")
-                            }
-                        }
+                    if movies {
+                        NavigationLink(value: HomeCollection.movies) { directoryLabel("Movies", "film") }
+                            .accessibilityIdentifier("library.movies")
                     }
-                    if library.hasListening {
-                        if !library.servers.isEmpty { Divider().padding(.leading, 54) }
-                        NavigationLink(value: HomeCollection.audiobooks) {
-                            directoryLabel("Audiobooks", "headphones")
-                        }.accessibilityIdentifier("library.books")
+                    if shows {
+                        if movies { Divider().padding(.leading, 54) }
+                        NavigationLink(value: HomeCollection.shows) { directoryLabel("TV Shows", "tv") }
+                            .accessibilityIdentifier("library.shows")
+                    }
+                    if books {
+                        if movies || shows { Divider().padding(.leading, 54) }
+                        NavigationLink(value: HomeCollection.audiobooks) { directoryLabel("Audiobooks", "headphones") }
+                            .accessibilityIdentifier("library.books")
                     }
                 }
                 .buttonStyle(.plain)
                 .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 16))
             }
+        }
+
+        private func librarySection<Preview: View>(
+            _ section: HomeCollection, heading: LocalizedStringKey, all: LocalizedStringKey, key: String,
+            @ViewBuilder preview: () -> Preview
+        ) -> some View {
+            VStack(alignment: .leading, spacing: 6) {
+                HomeSectionHeading(title: heading) {
+                    section.link(all).accessibilityIdentifier(key)
+                }
+                preview()
+            }
+        }
+
+        @ViewBuilder private var combinedLibrary: some View {
+            let video = !library.servers.isEmpty
+            let films = video ? library.matches.unique(library.discovery.movies) : []
+            let shows = video ? library.matches.unique(library.discovery.shows) : []
+            let audio = library.listening
+            let listening = library.hasListening && audio.catalogueIssue != .rejected
+            let books = listening ? audio.shelf.recentlyAdded : []
+            if !films.isEmpty {
+                librarySection(.movies, heading: "New Movies", all: "All Movies", key: "library.movies") {
+                    PosterRail(titles: films, inset: catalogueInset, compact: true)
+                }
+            }
+            if !shows.isEmpty {
+                librarySection(.shows, heading: "New TV Shows", all: "All TV Shows", key: "library.shows") {
+                    PosterRail(titles: shows, inset: catalogueInset, compact: true)
+                }
+            }
+            if !books.isEmpty {
+                librarySection(.audiobooks, heading: "New Audiobooks", all: "All Audiobooks", key: "library.books") {
+                    BookGrid(audio: audio, series: [], singles: books, shelfInset: catalogueInset)
+                }
+            }
+            if library.hasListening && !listening { ListeningSourceButton() }
+            libraryDirectory(movies: video && films.isEmpty, shows: video && shows.isEmpty, books: listening && books.isEmpty)
             VStack(spacing: 0) {
                 NavigationLink(value: HomeCollection.downloads) {
                     directoryLabel("Downloads", "arrow.down.circle")
@@ -663,8 +709,6 @@ struct Browse: View {
                     }
                 }
                 posterRow(.saved, library.watchlist)
-                posterRow(.movies, library.discovery.movies)
-                posterRow(.shows, library.discovery.shows)
                 if !library.recentlyWatched.isEmpty {
                     VStack(alignment: .leading, spacing: MusicLayout.headingGap) {
                         heading(ShelfRow.history.rawValue)

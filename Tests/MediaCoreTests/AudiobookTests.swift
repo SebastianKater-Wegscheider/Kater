@@ -211,6 +211,47 @@ struct AudiobookTests {
         #expect(!book.hasCover)
     }
 
+    @Test func additionsUseItemDatesAndSurviveTheCache() throws {
+        let page = Data("""
+            {"total":8,"results":[
+             {"id":"a","addedAt":1690000000123,"media":{"metadata":{"title":"First"},"duration":600}},
+             {"id":"b","addedAt":1700000000000,"media":{"metadata":{"title":"Later"},"duration":500}},
+             {"id":"c","updatedAt":1700100000000,"media":{"metadata":{"title":"Old"},"duration":500}},
+             {"id":"d","addedAt":null,"media":{"metadata":{"title":"Missing"},"duration":500}},
+             {"id":"e","addedAt":"yesterday","media":{"metadata":{"title":"Unknown"},"duration":500}},
+             {"id":"f","addedAt":0,"media":{"metadata":{"title":"Unset"},"duration":500}},
+             {"id":"g","addedAt":9223372036854775807,"media":{"metadata":{"title":"Overflow"},"duration":500}},
+             {"id":"h","isMissing":true,"addedAt":1800000000000,"media":{"metadata":{"title":"Gone"},"duration":500}}]}
+            """.utf8)
+        let books = try Audiobookshelf.decodePage(page).books
+        #expect(books.count == 7)
+        let cached = try JSONDecoder().decode([Audiobook].self, from: JSONEncoder().encode(books))
+        #expect(cached == books)
+        #expect(cached[0].addedAt == Date(timeIntervalSince1970: 1690000000.123))
+        #expect(cached.dropFirst(2).allSatisfy { $0.addedAt == nil })
+        #expect(AudiobookShelf(books: cached).recentlyAdded.map(\.id) == ["b", "a"])
+        var old = try JSONDecoder().decode(Audiobook.self, from: Data(
+            #"{"id":"a","title":"First","duration":600,"hasCover":false}"#.utf8))
+        #expect(old.addedAt == nil)
+        #expect(old.recording.matches(cached[0].recording))
+        old.progress = ListeningPosition(seconds: 108, finished: false)
+        #expect(Audiobook.lastInProgress(in: [cached[1], old])?.id == "a")
+        #expect(AudiobookShelf(books: [old]).recentlyAdded.isEmpty)
+    }
+
+    @Test func newestBooksStayBoundedWithStableTies() {
+        let books = (10...61).map { value -> Audiobook in
+            var book = Audiobook(id: String(value), title: "North", author: nil, narrator: nil,
+                                 duration: 930, hasCover: false)
+            book.addedAt = Date(timeIntervalSince1970: Double(value / 2))
+            return book
+        }
+        let newest = AudiobookShelf(books: books).recentlyAdded
+        #expect(newest.count == 18)
+        #expect(newest.prefix(4).map(\.id) == ["60", "61", "58", "59"])
+        #expect(newest == AudiobookShelf(books: books.reversed()).recentlyAdded)
+    }
+
     @Test func membershipIsScopedAndOldCataloguesRemainReadable() throws {
         let old = Data(#"{"id":"old","title":"A","duration":20,"hasCover":false}"#.utf8)
         #expect(try JSONDecoder().decode(Audiobook.self, from: old).series == nil)

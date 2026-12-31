@@ -318,6 +318,11 @@ struct MusicLanding: View {
             #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        .onChange(of: accounts.selected.flatMap { accounts.listRevisions[$0.scope] }) {
+            if page == .discover { retry = UUID() }
+        }
+        #endif
         .task(id: [accounts.selectedID, retry]) {
             issue = nil
             albums = []
@@ -362,8 +367,14 @@ private struct AlbumGrid: View {
 
 private enum MusicSection: String, CaseIterable {
     case artists = "Artists", albums = "Albums", songs = "Songs", playlists = "Playlists"
+    #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+    case favourites = "Favourite Songs"
+    #endif
     var icon: String {
         switch self {
+        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        case .favourites: "star"
+        #endif
         case .artists: "music.mic"
         case .albums: "square.stack"
         case .songs: "music.note"
@@ -419,6 +430,14 @@ private struct MusicIndex: View {
         }
         .musicInset()
         .navigationTitle(LocalizedStringKey(section.rawValue))
+        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        .onChange(of: source.flatMap { library.music.accounts.listRevisions[$0] }) {
+            if section == .playlists { request = UUID() }
+        }
+        .onChange(of: source.flatMap { library.music.accounts.favourites[$0] }) {
+            if section == .favourites { request = UUID() }
+        }
+        #endif
         .task(id: [source?.id, request]) {
             if source != scope { tracks = []; collections = []; scope = source; completed = nil }
             guard request != completed else { return }
@@ -430,6 +449,13 @@ private struct MusicIndex: View {
             do {
                 let limit = 60
                 switch section {
+                #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+                case .favourites:
+                    let result = try await client.favouriteSongs()
+                    try Task.checkCancellation()
+                    tracks = result
+                    library.music.accounts.recordFavourites(result, for: client.scope)
+                #endif
                 case .artists:
                     let result = try await client.artists()
                     try Task.checkCancellation()
@@ -469,6 +495,7 @@ struct MusicDetail: View {
     @State private var removingAlbum = false
     @State private var artistsAlbums: [MusicAlbum] = []
     @State private var tracks: [MediaCore.MusicTrack] = []
+    @State private var incomplete = false
     @State private var loading = true
     @State private var issue: MusicLibraryError?
     @State private var retry = UUID()
@@ -510,7 +537,7 @@ struct MusicDetail: View {
                 } else if tracks.isEmpty {
                     ContentUnavailableView("No songs available", systemImage: "music.note")
                 } else {
-                    if case .playlist(let playlist) = item, let count = playlist.reportedCount, count > tracks.count {
+                    if incomplete {
                         Text("Only the available songs are shown.").foregroundStyle(.secondary)
                     }
                     MusicTracks(tracks: tracks, collection: item, artist: artist)
@@ -521,9 +548,14 @@ struct MusicDetail: View {
         .onChange(of: music.accounts.connections) {
             if music.accounts.client(for: item.id.scope.id) == nil { dismiss() }
         }
+        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        .onChange(of: music.accounts.listRevisions[item.id.scope]) {
+            if item.id.kind == .playlist { retry = UUID() }
+        }
+        #endif
         .task(id: retry) {
             guard let client = music.accounts.client(for: item.id.scope.id) else { issue = .missing; return }
-            loading = true
+            loading = tracks.isEmpty
             issue = nil
             defer { if !Task.isCancelled { loading = false } }
             do {
@@ -537,9 +569,20 @@ struct MusicDetail: View {
                     try Task.checkCancellation()
                     tracks = songs
                 case .playlist:
-                    let entries = try await client.entries(in: item.id)
-                    try Task.checkCancellation()
-                    tracks = entries.map(\.track)
+                    #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+                        guard let editor = music.accounts.writer(for: item.id.scope) else { throw MusicLibraryError.missing }
+                        let snapshot = try await editor.list(item.id)
+                        try Task.checkCancellation()
+                        incomplete = (snapshot.count ?? 0) > snapshot.tracks.count
+                        tracks = snapshot.tracks
+                    #else
+                        let entries = try await client.entries(in: item.id)
+                        try Task.checkCancellation()
+                        tracks = entries.map(\.track)
+                        if case .playlist(let playlist) = item {
+                            incomplete = (playlist.reportedCount ?? 0) > tracks.count
+                        }
+                    #endif
                 }
             } catch {
                 if !Task.isCancelled { issue = error as? MusicLibraryError ?? .offline }
@@ -559,6 +602,12 @@ struct MusicTracks: View {
     var artist: MusicCollection?
     @Environment(Library.self) private var library
     @State private var replace: Int?
+    #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+    @State private var tool: MusicToolSelection?
+    @FocusState private var menuFocus: Int?
+    @AccessibilityFocusState private var spokenMenu: Int?
+    @State private var restore: Int?
+    #endif
     #if os(tvOS)
         @FocusState private var playFocused: Bool
     #endif
@@ -609,6 +658,11 @@ struct MusicTracks: View {
                                 }
                             }
                             Spacer()
+                            #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+                            if music.accounts.favourites[track.id.scope]?.contains(track.id) == true {
+                                Image(systemName: "star.fill").foregroundStyle(.secondary).accessibilityLabel("Favourite")
+                            }
+                            #endif
                             if let seconds = track.seconds {
                                 Text(verbatim: musicTime(Double(seconds))).font(.callout).monospacedDigit().foregroundStyle(.secondary)
                             }
@@ -617,14 +671,35 @@ struct MusicTracks: View {
                     #if !os(tvOS)
                         .buttonStyle(.plain)
                     #endif
-                    .contextMenu { actions(track) }
-                    Menu { actions(track) } label: {
+                    .contextMenu { actions(track, index: index) }
+                    Menu { actions(track, index: index) } label: {
                         Label("More", systemImage: "ellipsis").labelStyle(.iconOnly).frame(minWidth: 40, minHeight: 44)
                     }
+                    .accessibilityIdentifier("music.more.\(index)")
+                    #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+                    .focused($menuFocus, equals: index)
+                    .accessibilityFocused($spokenMenu, equals: index)
+                    #endif
                 }
                 Divider()
             }
         }
+        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        .songOptions($tool, accounts: music.accounts)
+        .onChange(of: collection.flatMap { music.accounts.listRevisions[$0.id.scope] }) {
+            guard let list = collection?.id, let row = music.accounts.editedRows[list.scope], row.list == list else { return }
+            restore = row.index
+        }
+        .task(id: tool == nil ? restore : nil) {
+            guard tool == nil, let index = restore else { return }
+            // Give the native sheet transition time to restore its presenter first.
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled, tracks.indices.contains(index) else { return }
+            restore = nil
+            menuFocus = index
+            spokenMenu = index
+        }
+        #endif
         .confirmationDialog("Replace Playing Next?", isPresented: Binding(
             get: { replace != nil }, set: { if !$0 { replace = nil } }
         ), titleVisibility: .visible, presenting: replace) { index in
@@ -635,7 +710,16 @@ struct MusicTracks: View {
         }
     }
 
-    @ViewBuilder private func actions(_ track: MediaCore.MusicTrack) -> some View {
+    @ViewBuilder private func actions(_ track: MediaCore.MusicTrack, index: Int) -> some View {
+        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        Button("Song Options", systemImage: "music.note.list") {
+            if let playlist = collection?.id, playlist.kind == .playlist {
+                tool = .init(track: track, occurrence: .init(playlist: playlist, index: index), displayed: tracks.map(\.id))
+            } else {
+                tool = .init(track: track)
+            }
+        }.accessibilityIdentifier("music.options")
+        #endif
         if music.queue.scope == track.id.scope {
             Button("Play Next", systemImage: "text.insert") { music.edit { $0.insert(track, next: true) } }
             Button("Add to Queue", systemImage: "text.append") { music.edit { $0.insert(track, next: false) } }

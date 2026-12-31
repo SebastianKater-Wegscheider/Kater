@@ -12,6 +12,8 @@ See the [Kater Test music review](MUSIC-CANDIDATE.md) for connected listening an
 
 See [Connect Catalogue](CONNECT-CATALOGUE.md) for private device approval and a single music request.
 
+See [Editing a song or playlist](EDIT-MUSIC.md) for connected favourites, repeated entries and conflict recovery.
+
 See [Manage Music](MANAGE-MUSIC.md) for scoped playlist edits and simulated storage.
 
 See [Request Preview](REQUEST-PREVIEW.md) for a fictional consent, selection and status walkthrough.
@@ -35,6 +37,8 @@ See [four-inch iPod touch](IPOD-TOUCH.md) for compact playback, onboarding and t
 See [searching inside the schedule](GUIDE-SEARCH.md) for a programme change while reading the timetable.
 
 See [entering an existing Xtream password](XTREAM-SIGN-IN.md) for iPhone and iPad sign-in and the optional guide address.
+
+See [opening Kater on older systems](OLDER-SYSTEMS.md) for automatic mobile interface selection.
 
 See [taking media on a trip](DOWNLOADS.md) for downloaded playback and source availability, including [switching apps during a download](BACKGROUND-DOWNLOADS.md).
 

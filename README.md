@@ -73,7 +73,7 @@ Kater uses Trakt but is not endorsed or certified by Trakt. This product uses TM
 
 ## Building and testing
 
-The app targets iOS, iPadOS, macOS and tvOS 26 or later. The full build requires Swift 6.4 or newer. We tested with Xcode 27.2 and Swift 6.4.2. Run these commands from a fresh clone on a Mac.
+The default projects target iOS, iPadOS, macOS and tvOS 26 or later. An [experimental mobile build](docs/OLDER-MOBILE.md) pairs the compact iOS 15 interface with the current interface in one app. Older systems still need device testing. The full build requires Swift 6.4 or newer. We tested with Xcode 27.2 and Swift 6.4.2. Run these commands from a fresh clone on a Mac.
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer

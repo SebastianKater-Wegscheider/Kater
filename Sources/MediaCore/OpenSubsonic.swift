@@ -87,8 +87,11 @@ public struct OpenSubsonic: MusicLibraryProvider {
     }
 
     private func call(_ method: String, _ parameters: [String: String] = [:]) async throws -> Response {
+        try await exchange(request(method, parameters), method: method)
+    }
+
+    private func exchange(_ input: URLRequest, method: String) async throws -> Response {
         try Task.checkCancellation()
-        let input = try request(method, parameters)
         let reply: Reply
         do {
             reply = try await read(input)
@@ -281,6 +284,9 @@ public struct OpenSubsonic: MusicLibraryProvider {
         let albumList2: Albums?
         let album: Album?
         let searchResult3: Results?
+        #if !KATER_IOS15 && (KATER_TEST || DEBUG)
+        let starred2: Results?
+        #endif
         let playlists: Playlists?
         let playlist: Playlist?
     }
@@ -311,5 +317,80 @@ public struct OpenSubsonic: MusicLibraryProvider {
         let songCount: Int?
         let coverArt: String?
         let entry: [Song]?
+        #if !KATER_IOS15 && (KATER_TEST || DEBUG)
+        let readonly: Bool?
+        let changed, owner: String?
+        #endif
     }
 }
+
+#if !KATER_IOS15 && (KATER_TEST || DEBUG)
+extension OpenSubsonic {
+    public func favouriteSongs() async throws -> [MusicTrack] {
+        guard let favourites = try await call("getStarred2").starred2 else { throw MusicLibraryError.invalidResponse }
+        return try (favourites.song ?? []).map(track)
+    }
+
+    func playlistSnapshot(_ playlist: MusicID) async throws -> MusicListSnapshot {
+        let value = try checked(playlist, .playlist)
+        guard let detail = try await call("getPlaylist", ["id": value]).playlist, detail.id == value
+        else { throw MusicLibraryError.invalidResponse }
+        let entries = try (detail.entry ?? []).map(track)
+        return MusicListSnapshot(id: playlist, name: detail.name, tracks: entries, count: detail.songCount,
+                                 owner: detail.owner, revision: detail.changed, readOnly: detail.readonly)
+    }
+
+    enum Change {
+        case favourite(MusicID, Bool)
+        case create(String, MusicID)
+        case append(MusicID, MusicID)
+        case remove(MusicID, Int)
+        case order(MusicID, [MusicID])
+    }
+
+    /// Keep library writes out of signed URLs. Repeated songId fields carry
+    /// the exact sequence, including two occurrences with the same song ID.
+    func post(_ change: Change) async throws -> MusicID? {
+        var fields = [URLQueryItem(name: "c", value: "Kater"), .init(name: "f", value: "json"),
+                      .init(name: "v", value: "1.16.1")]
+        func add(_ name: String, _ value: String) { fields.append(.init(name: name, value: value)) }
+        let method: String
+        switch change {
+        case .favourite(let song, let on):
+            method = on ? "star" : "unstar"
+            add("id", try checked(song, .track))
+        case .create(let name, let song):
+            method = "createPlaylist"
+            add("name", name)
+            add("songId", try checked(song, .track))
+        case .append(let playlist, let song):
+            method = "updatePlaylist"
+            add("playlistId", try checked(playlist, .playlist))
+            add("songIdToAdd", try checked(song, .track))
+        case .remove(let playlist, let index):
+            method = "updatePlaylist"
+            add("playlistId", try checked(playlist, .playlist))
+            add("songIndexToRemove", String(index))
+        case .order(let playlist, let songs):
+            method = "createPlaylist"
+            add("playlistId", try checked(playlist, .playlist))
+            for song in songs { add("songId", try checked(song, .track)) }
+        }
+        var form = URLComponents()
+        form.queryItems = fields
+        guard let body = form.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B"),
+              body.utf8.count <= 256 * 1024 else { throw MusicLibraryError.invalidRequest }
+        var message = URLRequest(url: root.appendingPathComponent("rest").appendingPathComponent(method + ".view"))
+        message.httpMethod = "POST"
+        message.httpBody = Data(body.utf8)
+        message.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        message.setValue("Kater", forHTTPHeaderField: "User-Agent")
+        let result = try await exchange(message, method: method)
+        if case .create = change {
+            guard let playlist = result.playlist else { throw MusicEditFailure.uncertain }
+            return try id(playlist.id, .playlist)
+        }
+        return nil
+    }
+}
+#endif

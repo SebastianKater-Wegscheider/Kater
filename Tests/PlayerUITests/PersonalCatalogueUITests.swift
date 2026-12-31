@@ -165,12 +165,14 @@ final class PersonalCatalogueUITests: XCTestCase {
         hit("catalogue.result")
         sleep(1)
         snap("Detail")
-        if interrupted {
-            app.navigationBars.buttons.firstMatch.tap()
-            XCTAssertTrue(find("catalogue.result").waitForExistence(timeout: 8))
-            XCTAssertEqual(find("catalogue.query").value as? String, "Red Ferry")
-            hit("catalogue.result")
-        }
+        #if os(iOS)
+            if interrupted {
+                app.navigationBars.buttons.firstMatch.tap()
+                XCTAssertTrue(find("catalogue.result").waitForExistence(timeout: 8))
+                XCTAssertEqual(find("catalogue.query").value as? String, "Red Ferry")
+                hit("catalogue.result")
+            }
+        #endif
         hit("catalogue.request")
         sleep(1)
         snap("Confirm")

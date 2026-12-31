@@ -105,15 +105,25 @@ final class MusicTransport: Sendable {
 
     func receive(_ input: URLRequest, limit: Int) async throws -> Reply {
         try check()
-        guard input.httpMethod == "GET", let url = input.url, var base = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        guard let url = input.url, var base = URLComponents(url: url, resolvingAgainstBaseURL: false)
         else { throw MusicLibraryError.invalidRequest }
         base.query = nil
         let method = url.lastPathComponent
-        guard base.url == root.appendingPathComponent("rest").appendingPathComponent(method),
-              ["ping.view", "getOpenSubsonicExtensions.view", "getArtists.view", "getArtist.view",
-               "getAlbumList2.view", "getAlbum.view", "getPlaylists.view", "getPlaylist.view",
-               "search3.view", "getCoverArt.view", "stream.view"].contains(method)
+        guard base.url == root.appendingPathComponent("rest").appendingPathComponent(method)
         else { throw MusicLibraryError.invalidRequest }
+        var allowed = input.httpMethod == "GET" && input.httpBody == nil &&
+            ["ping.view", "getOpenSubsonicExtensions.view", "getArtists.view", "getArtist.view",
+             "getAlbumList2.view", "getAlbum.view", "getPlaylists.view", "getPlaylist.view",
+             "search3.view", "getCoverArt.view", "stream.view"].contains(method)
+        #if !KATER_IOS15 && (KATER_TEST || DEBUG)
+        if method == "getStarred2.view" {
+            allowed = input.httpMethod == "GET" && input.httpBody == nil
+        } else if ["star.view", "unstar.view", "createPlaylist.view", "updatePlaylist.view"].contains(method) {
+            allowed = input.httpMethod == "POST" && url.query == nil && input.httpBody?.isEmpty == false &&
+                input.value(forHTTPHeaderField: "Content-Type") == "application/x-www-form-urlencoded"
+        }
+        #endif
+        guard allowed else { throw MusicLibraryError.invalidRequest }
         var request = input
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
@@ -125,7 +135,19 @@ final class MusicTransport: Sendable {
             guard let current else { throw CancellationError() }
             if method != "getOpenSubsonicExtensions.view" {
                 guard let credential = current.credential else { throw MusicLibraryError.reauthenticate }
+                #if !KATER_IOS15 && (KATER_TEST || DEBUG)
+                if request.httpMethod == "POST" {
+                    let signed = try HTTP.query(url, credential.parameters())
+                    guard let query = signed.query(percentEncoded: true), var body = request.httpBody
+                    else { throw MusicLibraryError.invalidRequest }
+                    body.append(contentsOf: ("&" + query).utf8)
+                    request.httpBody = body
+                } else {
+                    request.url = try HTTP.query(url, credential.parameters())
+                }
+                #else
                 request.url = try HTTP.query(url, credential.parameters())
+                #endif
             }
             return session.dataTask(with: request)
         }

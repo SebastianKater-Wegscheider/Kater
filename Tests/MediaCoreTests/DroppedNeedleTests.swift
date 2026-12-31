@@ -11,6 +11,7 @@ final class CatalogueFixture: URLProtocol, @unchecked Sendable {
         var status = 200
         var type = "application/json"
         var body = "{}"
+        var failure: URLError.Code?
     }
 
     typealias Handler = @Sendable (URLRequest, String) -> Response
@@ -32,6 +33,10 @@ final class CatalogueFixture: URLProtocol, @unchecked Sendable {
         let handler = Self.handlers.withLock { $0[url.host()!] }
         let route = String(url.path.dropFirst("/studio/api/v3/".count))
         let reply = handler?(request, route) ?? Response(status: 500)
+        if let failure = reply.failure {
+            client?.urlProtocol(self, didFailWithError: URLError(failure))
+            return
+        }
         let fields = ["Content-Type": reply.type]
         let response = HTTPURLResponse(url: url, statusCode: reply.status, httpVersion: nil, headerFields: fields)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)

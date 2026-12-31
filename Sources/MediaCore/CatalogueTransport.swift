@@ -9,6 +9,7 @@ final class CatalogueTransport: Sendable {
     enum Route {
         case start, token, me, albums, artists, search
         case artistImage(UUID), albumImage(UUID)
+        case active, history, askTrack, askAlbum, events
 
         var path: String {
             switch self {
@@ -18,6 +19,11 @@ final class CatalogueTransport: Sendable {
             case .albums: "home/popular/albums"
             case .artists: "home/trending/artists"
             case .search: "search"
+            case .active: "requests/active"
+            case .history: "requests/history"
+            case .askTrack: "requests/tracks"
+            case .askAlbum: "requests/albums"
+            case .events: "events/stream"
             case .artistImage(let id): "covers/artist/" + id.uuidString.lowercased()
             case .albumImage(let id): "covers/release-group/" + id.uuidString.lowercased()
             }
@@ -26,7 +32,7 @@ final class CatalogueTransport: Sendable {
 
     let root: URL
     private let reader = MusicReader(checksSubsonicStatus: false)
-    private let session: URLSession
+    private let session, events: URLSession
     private let closed = Mutex(false)
 
     init(address: String, configuration: URLSessionConfiguration) throws {
@@ -48,6 +54,8 @@ final class CatalogueTransport: Sendable {
         configuration.timeoutIntervalForRequest = 18
         configuration.timeoutIntervalForResource = 35
         session = URLSession(configuration: configuration, delegate: reader, delegateQueue: nil)
+        configuration.timeoutIntervalForResource = 90
+        events = URLSession(configuration: configuration)
     }
 
     deinit { cancel() }
@@ -57,7 +65,10 @@ final class CatalogueTransport: Sendable {
             defer { value = true }
             return !value
         }
-        if wasOpen { session.invalidateAndCancel() }
+        if wasOpen {
+            session.invalidateAndCancel()
+            events.invalidateAndCancel()
+        }
     }
 
     func check() throws {
@@ -66,7 +77,7 @@ final class CatalogueTransport: Sendable {
     }
 
     func receive(_ route: Route, bearer: String? = nil, query: [String: String] = [:],
-                 form: [String: String]? = nil, image: Bool = false) async throws -> MusicTransport.Reply {
+                 form: [String: String]? = nil, image: Bool = false, json: Data? = nil) async throws -> MusicTransport.Reply {
         try check()
         let url = root.appendingPathComponent("api/v3").appendingPathComponent(route.path)
         var request = URLRequest(url: query.isEmpty ? url : try HTTP.query(url, query))
@@ -75,6 +86,15 @@ final class CatalogueTransport: Sendable {
         request.setValue(image ? "image/*" : "application/json", forHTTPHeaderField: "Accept")
         if let bearer {
             request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
+        }
+        switch route {
+        case .askAlbum, .askTrack:
+            guard let json, bearer != nil, query.isEmpty, form == nil else { throw DroppedNeedle.Failure.invalid }
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = json
+        default:
+            guard json == nil else { throw DroppedNeedle.Failure.invalid }
         }
         if let form {
             request.httpMethod = "POST"
@@ -107,6 +127,56 @@ final class CatalogueTransport: Sendable {
             // Never propagate an NSError containing the request or query.
             throw DroppedNeedle.Failure.offline
         }
+    }
+}
+
+extension CatalogueTransport {
+    /// Treat a relevant event as a hint only. Skip the data payload,
+    /// including any administrative fields. Bound time, line and byte count.
+    func waitForChange(_ token: String) async throws {
+        try check()
+        let url = root.appendingPathComponent("api/v3").appendingPathComponent(Route.events.path)
+        var request = URLRequest(url: url)
+        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        do {
+            let (bytes, response) = try await events.bytes(for: request, delegate: reader)
+            defer { bytes.task.cancel() }
+            guard let http = response as? HTTPURLResponse, http.url == url else { throw DroppedNeedle.Failure.invalid }
+            if http.statusCode == 401 { throw DroppedNeedle.Failure.reconnect }
+            guard http.statusCode == 200, http.mimeType == "text/event-stream" else { throw DroppedNeedle.Failure.unavailable }
+            var line: [UInt8] = []
+            var count = 0
+            for try await byte in bytes {
+                count += 1
+                if count > 2_000_000 { break }
+                if byte == 10 || byte == 13 {
+                    if line.count < 96, line.starts(with: "event:".utf8) {
+                        let name = String(decoding: line.dropFirst(6), as: UTF8.self).trimmingCharacters(in: .whitespaces)
+                        if ["requests_decided", "request_imported", "library_changed", "activity.changed"].contains(name) {
+                            try check()
+                            return
+                        }
+                    }
+                    line.removeAll(keepingCapacity: true)
+                } else if line.count < 96 {
+                    line.append(byte)
+                }
+            }
+            throw DroppedNeedle.Failure.unavailable
+        } catch {
+            try check()
+            if let error = error as? DroppedNeedle.Failure { throw error }
+            throw DroppedNeedle.Failure.offline
+        }
+    }
+}
+
+extension DroppedNeedle {
+    /// Use only while an authenticated activity view is in the foreground.
+    public func waitForActivity() async throws {
+        try await transport.waitForChange(session().credential.token)
     }
 }
 #endif

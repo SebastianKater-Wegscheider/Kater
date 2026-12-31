@@ -56,6 +56,9 @@ public actor DroppedNeedle {
     private var active: (credential: Credential, profile: Profile)?
     private var pending: (approval: Approval, grant: Grant)?
     private var generation = UUID()
+    var seen = Set<MusicCatalogue.Hit>()
+    var confirmation: Confirmation?
+    var sent = Set<RequestID>()
 
     public init(scope: LibraryScope, address: String, username: String) throws {
         try self.init(scope: scope, address: address, username: username, configuration: HTTP.privateConfiguration(),

@@ -14619,6 +14619,215 @@
           }
         }
       }
+    },
+    "Favourite": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorit"
+          }
+        }
+      }
+    },
+    "Favourite Songs": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lieblingstitel"
+          }
+        }
+      }
+    },
+    "Song Options": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titeloptionen"
+          }
+        }
+      }
+    },
+    "Only songs from this library.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Titel aus dieser Mediathek."
+          }
+        }
+      }
+    },
+    "Add to Playlist": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zur Playlist hinzufügen"
+          }
+        }
+      }
+    },
+    "New Playlist": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Playlist"
+          }
+        }
+      }
+    },
+    "Create": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erstellen"
+          }
+        }
+      }
+    },
+    "Remove from Playlist": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus Playlist entfernen"
+          }
+        }
+      }
+    },
+    "This music library is no longer connected.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Musikmediathek ist nicht mehr verbunden."
+          }
+        }
+      }
+    },
+    "Change Playlist?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlist ändern?"
+          }
+        }
+      }
+    },
+    "Only this entry in the selected playlist will change. Other copies and the library file will stay in place.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur dieser Eintrag in der ausgewählten Playlist wird geändert. Weitere Einträge und die Musikdatei bleiben erhalten."
+          }
+        }
+      }
+    },
+    "Read only. Some songs are missing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Lesen. Einige Titel fehlen."
+          }
+        }
+      }
+    },
+    "This playlist is read only.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Playlist ist schreibgeschützt."
+          }
+        }
+      }
+    },
+    "The playlist has changed. Open it again before editing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Playlist hat sich geändert. Öffne sie vor dem Bearbeiten erneut."
+          }
+        }
+      }
+    },
+    "Playlist name": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name der Playlist"
+          }
+        }
+      }
+    },
+    "This server doesn’t support library edits.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Server kannst du die Mediathek nicht bearbeiten."
+          }
+        }
+      }
+    },
+    "The server may have saved the change. Check the library before trying again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Änderung wurde eventuell gespeichert. Prüfe die Mediathek, bevor du es erneut versuchst."
+          }
+        }
+      }
+    },
+    "This account can’t edit this item.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du darfst diesen Eintrag mit diesem Konto nicht bearbeiten."
+          }
+        }
+      }
+    },
+    "Reconnect this music library.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbinde diese Musikmediathek erneut."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

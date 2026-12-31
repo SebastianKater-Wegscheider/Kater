@@ -92,6 +92,9 @@ struct MusicPlayerView: View {
     #endif
     @State private var seeking: Double?
     @State private var queue = false
+    #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+    @State private var tool: MusicToolSelection?
+    #endif
     @Environment(\.accessibilityReduceTransparency) private var solid
 
     var body: some View {
@@ -178,7 +181,7 @@ struct MusicPlayerView: View {
         if music.storageIssue { Text("Could not save your listening position.").font(.callout) }
         timeline
         transport
-        HStack(spacing: 24) {
+        HStack(spacing: 16) {
             #if os(iOS)
                 MusicRoutes().frame(width: 44, height: 44).accessibilityLabel("Audio")
             #endif
@@ -194,6 +197,14 @@ struct MusicPlayerView: View {
                     Label("Remove from Saved", systemImage: "bookmark.fill")
                 } else { Label("Save for Later", systemImage: "bookmark") }
             }.labelStyle(.iconOnly)
+            #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+            Button { tool = .init(track: track) } label: {
+                Label("Song Options", systemImage: "ellipsis.circle")
+            }
+            .labelStyle(.iconOnly)
+            .accessibilityIdentifier("music.options")
+            .songOptions($tool, accounts: music.accounts)
+            #endif
         }
         #if os(tvOS)
             .frame(maxWidth: .infinity)

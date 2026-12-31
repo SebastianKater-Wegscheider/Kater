@@ -4,6 +4,8 @@
 
 Kater works with your existing accounts. It has no separate Kater account, analytics service or advertising SDK. Open **Privacy in Kater** before signing in or from the services settings to read the in-app summary offline. The information below describes the current source build. Features depend on the platform and selected player.
 
+For the personal development client see [music data flows](PERSONAL-MUSIC.md) and [the service review](OPTIONAL-SERVICES.md). A library password only connects the music library. Optional catalogue sign-in authorises a separate general session with that account’s permissions. Searches may be forwarded. The device keeps the credential and up to eight recent submission records with the music connection in Keychain. Disconnecting the catalogue removes these local records. The server may retain its own history and continue processing a confirmed request. Revoke the session there to end remote access.
+
 ## What stays on the device
 
 - Remembered connections use Keychain for access details. The [local store](../Sources/MediaCore/Vault.swift) encrypts saved listings and pending playback updates. You can connect for one session instead. Household profiles keep separate libraries and preferences. A profile PIN is an access control inside the app.

@@ -58,6 +58,11 @@ final class PersonalCatalogueUITests: XCTestCase {
                 if !focused() { snap("Failed"); XCTFail("Focus " + name); return }
                 XCUIRemote.shared.press(.select)
             #else
+                // A partially visible control can still report hittable under
+                // the floating tab bar. Bring its centre clear of that bar.
+                if item.frame.midY > app.frame.maxY - 96, item.frame.minY < app.frame.maxY {
+                    app.swipeUp()
+                }
                 item.tap()
             #endif
         }
@@ -81,7 +86,7 @@ final class PersonalCatalogueUITests: XCTestCase {
                     sleep(1)
                     if name == "music.username" { snap("Entered") }
                     field.typeText(value)
-                    if name != "music.password" && app.keyboards.buttons["Return"].isHittable {
+                    if app.keyboards.buttons["Return"].isHittable {
                         app.keyboards.buttons["Return"].tap()
                         sleep(1)
                     }
@@ -94,6 +99,7 @@ final class PersonalCatalogueUITests: XCTestCase {
                 #endif
             }
             hit("music.save")
+            XCTAssertTrue(find("music.server").waitForNonExistence(timeout: 8))
         }
         sleep(3)
         snap("Library")
@@ -162,11 +168,15 @@ final class PersonalCatalogueUITests: XCTestCase {
             hit("Clear Search")
         }
         hit("catalogue.query")
-        find("catalogue.query").typeText(artist ? "Harbour Lights" : "Red Ferry")
+        let field = find("catalogue.query")
+        field.typeText(artist ? "Harbour Lights" : "Red Ferry")
         #if os(tvOS)
             XCUIRemote.shared.press(.menu)
+            hit("catalogue.search")
+        #else
+            if artist && de { field.typeText("\n") }
+            else { hit("catalogue.search") }
         #endif
-        hit("catalogue.search")
         if artist {
             let band = find("catalogue.artist")
             XCTAssertTrue(band.waitForExistence(timeout: 8))

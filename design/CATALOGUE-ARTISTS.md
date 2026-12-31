@@ -18,4 +18,12 @@ Open the local editable **Catalogue Artists.figcraft**. English and German start
 
 ## Native review
 
-Implementation and native comparisons are in progress.
+| German results | Artist | Larger text | iPad discs | TV focus |
+| --- | --- | --- | --- | --- |
+| ![Band above songs](native/band-artists.png) | ![Release groups](native/band-catalogue.png) | ![Larger English text](native/band-text.png) | ![An album across two discs](native/band-discs.png) | ![Remote on the chosen artist](native/band-focus.png) |
+
+In the fictional service, the first two hits share a name and have different identifiers. Opening each in turn produced distinct releases. The first band's two-disc record supported song inspection, cancellation and a single confirmed request. Back retained the query and the other 20 songs expanded in place. The Swift tests cover malformed and unobserved identities, paging, provider failures, pending state and source boundaries.
+
+The first TV run skipped the artist row. Grouping it as a native focus section restored directional access. Subsequent German and English runs reached the album and returned by remote. On iPad the keyboard needed an explicit Return in the setup test. On iPhone the larger-text run exposed a partially visible target near the system bar. The UI test scrolls it fully into view before activating it.
+
+German iPhone with keyboard submission, English iPhone with a German system, dark appearance, larger text and increased contrast, English iPad, and German and English Apple TV passed in simulators. The macOS target compiled. Checked extracted strings for all four builds. Live server delivery, a Mac keyboard walkthrough, spoken VoiceOver, Reduce Motion and an independent viewer remain unverified. These captures use synthetic data only.

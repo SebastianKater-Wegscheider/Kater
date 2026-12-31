@@ -125,6 +125,9 @@ struct Browse: View {
     @State private var selectedScope: SearchScope?
     @State private var searchConnection: UUID?
     @State private var query = ""
+    #if os(iOS)
+        var phoneSearch: PhoneSearch? = nil
+    #endif
     @State private var mediaResults = LibraryDiscovery.Results()
     @State private var stationResults = [StationIndex.Match]()
     @State private var completedSearch: SearchRequest?
@@ -138,8 +141,13 @@ struct Browse: View {
         let stations: UUID
     }
     private var lookup: SearchRequest {
-        SearchRequest(
-            term: query.trimmingCharacters(in: .whitespacesAndNewlines), scope: scope, connection: searchConnection,
+        #if os(iOS)
+            let term = phoneSearch?.external == true ? "" : phoneSearch?.local ?? query
+        #else
+            let term = query
+        #endif
+        return SearchRequest(
+            term: term.trimmingCharacters(in: .whitespacesAndNewlines), scope: scope, connection: searchConnection,
             media: library.filmGeneration, stations: library.stations.revision)
     }
     #if os(macOS)
@@ -153,6 +161,9 @@ struct Browse: View {
         @Environment(\.accessibilityReduceTransparency) private var solid
         private var layout = BrowseLayout()
         private var titleMode: ToolbarTitleDisplayMode {
+            if library.usesMusicTabs && !largeText {
+                return .inlineLarge
+            }
             if destination == .search { return largeText ? .inline : .automatic }
             return layout.titleMode
         }
@@ -178,9 +189,7 @@ struct Browse: View {
         @FocusState private var searching: Bool
     #endif
 
-    var body: some View {
-        let request = lookup
-        let timed = destination == .search && !request.term.isEmpty && request.scope.includes(.programmes)
+    private var destinationView: some View {
         Group {
             if library.accounts.isEmpty && library.issues.isEmpty && !library.hasListening && !library.hasMusic {
                 #if os(tvOS)
@@ -192,9 +201,13 @@ struct Browse: View {
                 #endif
             } else if destination == .search {
                 #if os(iOS)
-                    content.searchable(
-                        text: $query, placement: .navigationBarDrawer(displayMode: .always),
-                        prompt: "Search")
+                    if phoneSearch != nil {
+                        content
+                    } else {
+                        content.searchable(
+                            text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                            prompt: "Search")
+                    }
                 #else
                     content.searchable(text: $query, prompt: library.hasListening || library.hasMusic ? "Search" : "Films, episodes and channels")
                         #if os(macOS)
@@ -252,6 +265,12 @@ struct Browse: View {
                 }
             }
         #endif
+    }
+
+    var body: some View {
+        let request = lookup
+        let timed = destination == .search && !request.term.isEmpty && request.scope.includes(.programmes)
+        destinationView
         .task(id: library.servers.map { library.libraries[$0.id]?.updated }) {
             if destination == .home, library.restored { await library.updateHome() }
         }
@@ -261,6 +280,11 @@ struct Browse: View {
         .onChange(of: library.music.accounts.connections.map(\.id)) { _, ids in
             if let musicSearchSource, !ids.contains(musicSearchSource) { self.musicSearchSource = nil }
             if ids.isEmpty { musicSearchOnly = false }
+            #if os(iOS)
+                if !hasMusicCatalogue {
+                    phoneSearch?.external = false
+                }
+            #endif
         }
         .onChange(of: destination) { _, _ in
             query = ""
@@ -301,6 +325,9 @@ struct Browse: View {
                 if destination == .home { await library.listening.refresh() }
             }
             .toolbar {
+                #if os(macOS)
+                    if destination == .watch { watchTools }
+                #endif
                 if destination == .home {
                     NavigationLink(value: HomeCollection.downloads) {
                         Label("Downloads", systemImage: "arrow.down.circle")
@@ -327,19 +354,44 @@ struct Browse: View {
             #if os(iOS)
                 .toolbar {
                     // Keep Sources on the outside of the tab-specific tools.
-                    ToolbarItem(placement: .primaryAction) { sourcesButton }
+                    if destination == .watch {
+                        ToolbarItemGroup(placement: .primaryAction) { watchTools }
+                    } else {
+                        ToolbarItem(placement: .primaryAction) { sourcesButton }
+                    }
                 }
             #endif
         #endif
     }
 
     #if !os(tvOS)
+        @ViewBuilder private var watchTools: some View {
+            if !library.servers.isEmpty {
+                NavigationLink {
+                    Browse(destination: .library, manage: manage, renew: renew).navigationTitle("Library")
+                } label: { Label("Library", systemImage: "books.vertical") }
+            }
+            NavigationLink {
+                Browse(destination: .live, manage: manage, renew: renew).navigationTitle("Live TV")
+            } label: { Label("Live TV", systemImage: "tv") }
+            Menu {
+                NavigationLink(value: HomeCollection.downloads) {
+                    Label("Downloads", systemImage: "arrow.down.circle")
+                }
+                Button { library.showFiles = true } label: { Label("Files & Folders", systemImage: "folder") }
+                #if os(iOS)
+                    sourcesButton
+                #endif
+            } label: { Label("More", systemImage: "ellipsis") }
+        }
+
         private var sourcesButton: some View {
             Button {
                 manage(nil)
             } label: {
                 Label("Sources", systemImage: "externaldrive.connected.to.line.below")
             }
+            .accessibilityIdentifier("browse.sources")
         }
     #endif
 
@@ -523,11 +575,105 @@ struct Browse: View {
 
     private var catalogueInset: CGFloat {
         #if os(iOS)
-            destination == .search ? 24 : layout.inset
+            library.usesMusicTabs ? 20 : (destination == .search ? 24 : layout.inset)
         #else
             compact ? 16 : 24
         #endif
     }
+
+    #if os(iOS)
+        private var hasMusicCatalogue: Bool {
+            library.music.accounts.connections.contains { source in
+                source.service == .droppedNeedle && source.username != nil
+            }
+        }
+
+        @ViewBuilder private var discoverySearch: some View {
+            let searching = !lookup.term.isEmpty
+            if let phoneSearch {
+                @Bindable var search = phoneSearch
+                MusicLanding(page: .discover, scopeSelection: $search.external, showingResults: searching)
+            }
+            if phoneSearch?.external != true {
+                if searching {
+                    results
+                } else {
+                    posterRow(.picks, library.discovery.recommendations)
+                    posterRow(.movies, library.discovery.movies)
+                    posterRow(.shows, library.discovery.shows)
+                }
+            }
+        }
+
+        private func directoryLabel(_ title: LocalizedStringKey, _ symbol: String) -> some View {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).frame(width: 26).foregroundStyle(.tint)
+                Text(title)
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 16).frame(minHeight: 50).contentShape(Rectangle())
+        }
+
+        @ViewBuilder private var combinedLibrary: some View {
+            if !library.servers.isEmpty || library.hasListening {
+                VStack(spacing: 0) {
+                    if !library.servers.isEmpty {
+                        ForEach([false, true], id: \.self) { shows in
+                            if shows { Divider().padding(.leading, 54) }
+                            NavigationLink {
+                                CatalogueScrollView {
+                                    LibraryGrid(shows: shows).padding(catalogueInset)
+                                }
+                                .navigationTitle(shows ? Text("TV Shows") : Text("Movies"))
+                                .musicInset()
+                            } label: {
+                                directoryLabel(shows ? "TV Shows" : "Movies", shows ? "tv" : "film")
+                            }
+                        }
+                    }
+                    if library.hasListening {
+                        if !library.servers.isEmpty { Divider().padding(.leading, 54) }
+                        NavigationLink(value: HomeCollection.audiobooks) {
+                            directoryLabel("Audiobooks", "headphones")
+                        }.accessibilityIdentifier("library.books")
+                    }
+                }
+                .buttonStyle(.plain)
+                .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 16))
+            }
+            VStack(spacing: 0) {
+                NavigationLink(value: HomeCollection.downloads) {
+                    directoryLabel("Downloads", "arrow.down.circle")
+                }.accessibilityIdentifier("library.downloads")
+                Divider().padding(.leading, 54)
+                Button { library.showFiles = true } label: {
+                    directoryLabel("Files & Folders", "folder")
+                }
+            }
+            .buttonStyle(.plain)
+            .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 16))
+            notices
+            QueueButton()
+            if !library.servers.isEmpty {
+                if !library.nextUp.isEmpty {
+                    VStack(alignment: .leading, spacing: MusicLayout.headingGap) {
+                        heading(ShelfRow.next.rawValue)
+                        rail(library.nextUp)
+                    }
+                }
+                posterRow(.saved, library.watchlist)
+                posterRow(.movies, library.discovery.movies)
+                posterRow(.shows, library.discovery.shows)
+                if !library.recentlyWatched.isEmpty {
+                    VStack(alignment: .leading, spacing: MusicLayout.headingGap) {
+                        heading(ShelfRow.history.rawValue)
+                        rail(library.recentlyWatched)
+                    }
+                }
+            }
+        }
+    #endif
 
     private var catalogue: some View {
         #if os(tvOS)
@@ -538,7 +684,7 @@ struct Browse: View {
             #if os(tvOS)
                 television(featuredFilm: featuredFilm)
             #else
-                VStack(alignment: .leading, spacing: library.hasMusic ? 32 : compact ? 15 : 22) {
+                VStack(alignment: .leading, spacing: library.hasMusic ? MusicLayout.gap : compact ? 15 : 22) {
                     let mode = library.downloadHome
                     if destination == .home, mode != .normal {
                         DeviceShelf(mode: mode, play: play)
@@ -562,7 +708,6 @@ struct Browse: View {
                     if destination != .home && destination != .library { notices }
                     switch destination {
                     case .watch:
-                        watchLinks
                         QueueButton()
                         if mode != .normal { DeviceShelf(mode: mode, play: play) }
                         home
@@ -597,6 +742,10 @@ struct Browse: View {
                             if library.failures.values.contains(where: { $0 != .offline }) { notices }
                         }
                     case .live: live
+                    #if os(iOS)
+                        case .library where library.usesMusicTabs && (!library.accounts.isEmpty || library.hasListening):
+                            combinedLibrary
+                    #endif
                     case .library where library.hasMusic && library.accounts.isEmpty:
                         MusicLanding(page: .library)
                     case .library:
@@ -622,12 +771,20 @@ struct Browse: View {
                                 LibraryGrid().id(library.servers.first?.id)
                             #endif
                         }
-                    case .search: results
+                    case .search:
+                        #if os(iOS)
+                            if library.usesMusicTabs { discoverySearch } else { results }
+                        #else
+                            results
+                        #endif
                     }
                 }
+                // Let the viewport supply any trailing space. A horizontal
+                // scroll view must not stretch to fill a short Home page.
+                .fixedSize(horizontal: false, vertical: library.hasMusic && destination != .live)
                 .padding([.horizontal, .bottom], catalogueInset)
                 #if os(iOS)
-                    .padding(.top, destination == .search ? catalogueInset : layout.top)
+                    .padding(.top, library.usesMusicTabs ? 18 : (destination == .search ? catalogueInset : layout.top))
                 #else
                     .padding(.top, catalogueInset)
                 #endif
@@ -740,39 +897,46 @@ struct Browse: View {
         return favourites.first
     }
 
-    @ViewBuilder private var watchLinks: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 24) {
-                if !library.servers.isEmpty {
+    #if os(tvOS)
+        @ViewBuilder private var watchLinks: some View {
+            ScrollView(.horizontal) {
+                HStack(spacing: 24) {
+                    if !library.servers.isEmpty {
+                        NavigationLink {
+                            Browse(destination: .library, manage: manage, renew: renew).navigationTitle("Library")
+                        } label: { Label("Library", systemImage: "books.vertical") }
+                    }
                     NavigationLink {
-                        Browse(destination: .library, manage: manage, renew: renew).navigationTitle("Library")
-                    } label: { Label("Library", systemImage: "books.vertical") }
-                }
-                NavigationLink {
-                    Browse(destination: .live, manage: manage, renew: renew).navigationTitle("Live TV")
-                } label: { Label("Live TV", systemImage: "tv") }
-                #if os(tvOS)
+                        Browse(destination: .live, manage: manage, renew: renew).navigationTitle("Live TV")
+                    } label: { Label("Live TV", systemImage: "tv") }
                     NavigationLink {
                         Browse(destination: .watchlist, manage: manage, renew: renew)
                     } label: { Label("Watchlist", systemImage: "bookmark") }
-                #else
-                    DownloadLink()
-                #endif
-                Button { library.showFiles = true } label: { Label("Files & Folders", systemImage: "folder") }
-            }
-        }.scrollIndicators(.hidden).scrollClipDisabled()
-    }
+                    Button { library.showFiles = true } label: { Label("Files & Folders", systemImage: "folder") }
+                }
+            }.scrollIndicators(.hidden).scrollClipDisabled()
+        }
+    #endif
 
     private var musicHomeSpacing: CGFloat {
         #if os(tvOS)
             72
         #else
-            32
+            MusicLayout.gap
         #endif
     }
 
+    @State private var newAlbums: [MusicAlbum] = []
+
+    /// Empty horizontal previews must not contribute a second section gap.
+    private var previewClient: OpenSubsonic? {
+        guard library.usesMusicTabs, library.music.recent.isEmpty,
+              library.hasListening || !library.continueWatching.isEmpty else { return nil }
+        return library.music.accounts.client
+    }
+
     @ViewBuilder private var musicHome: some View {
-        if library.accounts.isEmpty {
+        if library.accounts.isEmpty && !(library.usesMusicTabs && library.hasListening) {
             MusicLanding(page: .home)
         } else {
             VStack(alignment: .leading, spacing: musicHomeSpacing) {
@@ -784,7 +948,7 @@ struct Browse: View {
                             #if os(tvOS)
                                 TVShelf(title: row.rawValue) { TVFilmRail(films: films, play: play) }
                             #else
-                                VStack(alignment: .leading, spacing: 14) {
+                                VStack(alignment: .leading, spacing: MusicLayout.headingGap) {
                                     heading(row.rawValue)
                                     rail(films)
                                 }
@@ -792,7 +956,14 @@ struct Browse: View {
                         }
                     case .listening:
                         if library.hasListening { HomeListening(audio: library.listening) }
-                        MusicShelf(title: "Recently Played in Music", items: library.music.recent)
+                        if let previewClient {
+                            let albums = newAlbums.filter { $0.id.scope == previewClient.scope }
+                            if !albums.isEmpty {
+                                MusicShelf(title: "Recently Added", items: albums.map(MusicCollection.album))
+                            }
+                        } else {
+                            MusicShelf(title: "Recently Played in Music", items: library.music.recent)
+                        }
                     case .live:
                         #if os(tvOS)
                             if !library.favourites.isEmpty {
@@ -818,11 +989,26 @@ struct Browse: View {
                 if library.music.recent.isEmpty && library.continueWatching.isEmpty && !library.hasListening {
                     MusicLanding(page: .home)
                 }
-                if library.favourites.isEmpty, !library.channels.isEmpty {
+                if library.usesMusicTabs && !library.nextUp.isEmpty {
+                    #if os(iOS)
+                        VStack(alignment: .leading, spacing: MusicLayout.headingGap) {
+                            heading(ShelfRow.next.rawValue)
+                            rail(library.nextUp)
+                        }
+                    #endif
+                }
+                if !library.usesMusicTabs, library.favourites.isEmpty, !library.channels.isEmpty {
                     NavigationLink {
                         Browse(destination: .live, manage: manage, renew: renew).navigationTitle("Live TV")
                     } label: { Label("Live TV", systemImage: "tv") }
                 }
+            }
+            .task(id: previewClient?.readerID) {
+                newAlbums = []
+                guard let client = previewClient,
+                      let items = try? await client.newestAlbums(limit: 12),
+                      !Task.isCancelled, previewClient?.readerID == client.readerID else { return }
+                newAlbums = items
             }
         }
         #if os(tvOS)
@@ -837,9 +1023,11 @@ struct Browse: View {
 
     private func rail(_ films: [Film]) -> some View {
         let detailLines = films.contains(where: \.isEpisode) ? 2 : 1
-        return CatalogueRail(inset: catalogueInset, spacing: 16) {
+        let fitCaptions = library.hasMusic && films.count <= 24
+        return CatalogueRail(inset: catalogueInset, spacing: 16, fitCaptions: fitCaptions) {
             ForEach(films) { film in
-                playable(film, shelfLines: detailLines).shelfTile(preferred: posterWidth, spacing: 16)
+                playable(film, shelfLines: fitCaptions ? nil : detailLines, compactCaption: library.usesMusicTabs)
+                    .shelfTile(preferred: posterWidth, spacing: 16)
                     .contextMenu {
                         FilmActions(film: film)
                         if let title = library.catalogue.title(for: film) {
@@ -852,8 +1040,10 @@ struct Browse: View {
 
     @ViewBuilder private func posterRow(_ row: ShelfRow, _ titles: [Catalogue.Title]) -> some View {
         if !titles.isEmpty {
-            heading(row.rawValue)
-            PosterRail(titles: library.matches.unique(titles), inset: catalogueInset)
+            VStack(alignment: .leading, spacing: library.hasMusic ? MusicLayout.headingGap : (compact ? 15 : 22)) {
+                heading(row.rawValue)
+                PosterRail(titles: library.matches.unique(titles), inset: catalogueInset)
+            }
         }
     }
 
@@ -878,17 +1068,21 @@ struct Browse: View {
         @ViewBuilder private var favouritePreview: some View {
             let favourites = library.favourites
             let visible = 3
-            if favourites.count > visible {
-                HomeSectionHeading(title: "Favourite Channels") {
-                    HomeCollection.favourites.link("All (\(favourites.count))")
-                        .accessibilityLabel("All Favourite Channels")
-                        .accessibilityValue(Text(favourites.count, format: .number))
-                        .accessibilityIdentifier("home.allFavourites")
+            if !favourites.isEmpty {
+                VStack(alignment: .leading, spacing: library.hasMusic ? MusicLayout.headingGap : (compact ? 15 : 22)) {
+                    if favourites.count > visible {
+                        HomeSectionHeading(title: "Favourite Channels") {
+                            HomeCollection.favourites.link("All (\(favourites.count))")
+                                .accessibilityLabel("All Favourite Channels")
+                                .accessibilityValue(Text(favourites.count, format: .number))
+                                .accessibilityIdentifier("home.allFavourites")
+                        }
+                    } else {
+                        heading(ShelfRow.live.title)
+                    }
+                    channels(favourites, visibleLimit: visible)
                 }
-            } else if !favourites.isEmpty {
-                heading(ShelfRow.live.title)
             }
-            if !favourites.isEmpty { channels(favourites, visibleLimit: visible) }
         }
 
         private func canReach(_ film: Film) -> Bool {
@@ -924,15 +1118,19 @@ struct Browse: View {
                 switch row {
                 case .resume:
                     if resume.count > (destination == .watch ? 0 : 1) {
-                        heading(row.rawValue)
-                        rail(Array(resume.dropFirst(destination == .watch ? 0 : 1)))
+                        VStack(alignment: .leading, spacing: library.hasMusic ? MusicLayout.headingGap : (compact ? 15 : 22)) {
+                            heading(row.rawValue)
+                            rail(Array(resume.dropFirst(destination == .watch ? 0 : 1)))
+                        }
                     }
                 case .listening:
                     HomeListening(audio: library.listening)
                 case .next:
                     if !upcoming.isEmpty {
-                        heading(row.rawValue)
-                        rail(upcoming)
+                        VStack(alignment: .leading, spacing: library.hasMusic ? MusicLayout.headingGap : (compact ? 15 : 22)) {
+                            heading(row.rawValue)
+                            rail(upcoming)
+                        }
                     }
                 case .live: favouritePreview
                 case .saved: posterRow(row, library.watchlist)
@@ -941,42 +1139,48 @@ struct Browse: View {
                 case .shows: posterRow(row, library.discovery.shows)
                 case .history:
                     if !library.recentlyWatched.isEmpty {
-                        heading(row.rawValue)
-                        rail(library.recentlyWatched)
+                        VStack(alignment: .leading, spacing: library.hasMusic ? MusicLayout.headingGap : (compact ? 15 : 22)) {
+                            heading(row.rawValue)
+                            rail(library.recentlyWatched)
+                        }
                     }
                 case .episodes:
                     if !library.discovery.episodes.isEmpty {
-                        heading(row.rawValue)
-                        rail(library.discovery.episodes)
+                        VStack(alignment: .leading, spacing: library.hasMusic ? MusicLayout.headingGap : (compact ? 15 : 22)) {
+                            heading(row.rawValue)
+                            rail(library.discovery.episodes)
+                        }
                     }
                 }
             }
-            heading("Your sources")
-            Button { library.showFiles = true } label: { Label("Files & Folders", systemImage: "folder") }
-            ForEach(Source.allCases) { source in
-                if library.accounts[source] != nil {
-                    Button {
-                        manage(source)
-                    } label: {
-                        StatusRow(source: source)
-                    }.buttonStyle(.plain)
+            VStack(alignment: .leading, spacing: library.hasMusic ? MusicLayout.headingGap : (compact ? 15 : 22)) {
+                heading("Your sources")
+                Button { library.showFiles = true } label: { Label("Files & Folders", systemImage: "folder") }
+                ForEach(Source.allCases) { source in
+                    if library.accounts[source] != nil {
+                        Button {
+                            manage(source)
+                        } label: {
+                            StatusRow(source: source)
+                        }.buttonStyle(.plain)
+                    }
                 }
+                if library.hasListening {
+                    ListeningSourceButton(identifier: "home.listeningSource").buttonStyle(.plain)
+                }
+                Button {
+                    manage(nil)
+                } label: {
+                    Label("Manage Sources", systemImage: "plus.circle")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                #if os(iOS)
+                    .buttonStyle(.plain)
+                #endif
             }
-            if library.hasListening {
-                ListeningSourceButton(identifier: "home.listeningSource").buttonStyle(.plain)
-            }
-            Button {
-                manage(nil)
-            } label: {
-                Label("Manage Sources", systemImage: "plus.circle")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(.primary)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            #if os(iOS)
-                .buttonStyle(.plain)
-            #endif
         }
     #endif
 
@@ -1020,9 +1224,11 @@ struct Browse: View {
         }
     }
 
-    private var filtered: Bool { scope != .all || searchConnection != nil }
+    private var filtered: Bool { scope != .all || searchConnection != nil || musicSearchOnly }
 
     private func clearFilters() {
+        musicSearchOnly = false
+        musicSearchSource = nil
         selectedScope = .all
         searchConnection = nil
     }
@@ -1042,18 +1248,30 @@ struct Browse: View {
         let sources = library.ordered
         let current = sources.first { $0.id == searchConnection }
         Menu {
-            Picker("Search in", selection: Binding<SearchScope>(get: { scope }, set: { value in
+            // The compact menu has exactly one selected type. A nil
+            // video scope means music and leaves the stored default alone.
+            Picker("Search in", selection: Binding<SearchScope?>(get: {
+                library.usesMusicTabs && musicSearchOnly ? nil : scope
+            }, set: { value in
+                guard let value else {
+                    clearFilters()
+                    musicSearchOnly = true
+                    return
+                }
+                musicSearchOnly = false
                 selectedScope = value
                 if let current, !value.accepts(current.source) { searchConnection = nil }
             })) {
-                ForEach(SearchScope.allCases) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
+                ForEach(SearchScope.allCases) { Text(LocalizedStringKey($0.rawValue)).tag(Optional($0)) }
+                if library.usesMusicTabs { Text("Music").tag(nil as SearchScope?) }
             }
         } label: {
-            filterLabel(locale.label(scope.rawValue), active: scope != .all)
+            filterLabel(locale.label(musicSearchOnly ? "Music" : scope.rawValue), active: musicSearchOnly || scope != .all)
         }
-        .accessibilityLabel("Search in").accessibilityValue(Text(LocalizedStringKey(scope.rawValue)))
+        .accessibilityLabel("Search in")
+        .accessibilityValue(musicSearchOnly ? Text("Music") : Text(LocalizedStringKey(scope.rawValue)))
         .accessibilityIdentifier("search.scope")
-        if sources.count > 1 {
+        if sources.count > 1 && !musicSearchOnly {
             Menu {
                 Picker("Source", selection: Binding<UUID?>(get: { searchConnection }, set: { value in
                     searchConnection = value
@@ -1106,9 +1324,10 @@ struct Browse: View {
         let term = request.term
         let musicOnly = library.hasMusic && library.accounts.isEmpty && !library.hasListening
         let showMusic = library.hasMusic && (musicSearchOnly || musicOnly || !filtered)
+        if library.usesMusicTabs && !musicOnly { searchFilters }
         if library.hasMusic {
             HStack {
-                if !musicOnly {
+                if !musicOnly && !library.usesMusicTabs {
                     Toggle("Music", isOn: $musicSearchOnly)
                         #if !os(tvOS)
                             .toggleStyle(.button)
@@ -1134,7 +1353,7 @@ struct Browse: View {
             }
         }
         if !(library.hasMusic && (musicOnly || musicSearchOnly)) {
-            searchFilters
+            if !library.usesMusicTabs { searchFilters }
             catalogueResults(term: term, request: request, showMusic: showMusic)
         } else if term.isEmpty {
             empty("Search your music library")
@@ -1272,7 +1491,7 @@ struct Browse: View {
         }
     }
 
-    private func playable(_ film: Film, shelfLines: Int? = nil) -> some View {
+    private func playable(_ film: Film, shelfLines: Int? = nil, compactCaption: Bool = false) -> some View {
         Button {
             play(film)
         } label: {
@@ -1289,7 +1508,12 @@ struct Browse: View {
                 if library.servers.count > 1, let account = library.account(for: film) {
                     Text(account.label).font(.caption).foregroundStyle(detailColor)
                 }
-                if let shelfLines {
+                if compactCaption {
+                    // A long title outside the visible part of a rail must not push
+                    // the following section down. VoiceOver gets the full label.
+                    Text(film.name).font(.headline).lineLimit(1)
+                    Text(film.subtitle).foregroundStyle(detailColor).lineLimit(1)
+                } else if let shelfLines {
                     ShelfCaption(title: film.name, detail: film.subtitle, detailLines: shelfLines, detailColor: detailColor)
                 } else {
                     Text(film.name).font(.headline).lineLimit(largeText ? nil : 2)

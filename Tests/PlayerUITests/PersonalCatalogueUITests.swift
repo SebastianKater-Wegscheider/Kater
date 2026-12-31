@@ -60,11 +60,49 @@ final class PersonalCatalogueUITests: XCTestCase {
             #else
                 // A partially visible control can still report hittable under
                 // the floating tab bar. Bring its centre clear of that bar.
-                if item.frame.midY > app.frame.maxY - 96, item.frame.minY < app.frame.maxY {
+                if artist, name.hasPrefix("catalogue."),
+                   item.frame.midY > app.frame.maxY - 96, item.frame.minY < app.frame.maxY {
                     app.swipeUp()
                 }
                 item.tap()
             #endif
+        }
+        #if os(iOS)
+            let phone = UIDevice.current.userInterfaceIdiom == .phone
+            func discover() {
+                if phone {
+                    hit(de ? "Suche" : "Search")
+                    for name in ["Continue", "Fortfahren"] where app.buttons[name].firstMatch.exists {
+                        app.buttons[name].firstMatch.tap()
+                    }
+                } else {
+                    hit(de ? "Entdecken" : "Discover")
+                }
+            }
+        #else
+            let phone = false
+        #endif
+        func search(_ term: String) {
+            #if os(iOS)
+                if phone {
+                    let field = app.searchFields.firstMatch
+                    field.tap()
+                    field.typeText(term + "\n")
+                    return
+                }
+            #endif
+            hit("catalogue.query")
+            let field = find("catalogue.query")
+            field.typeText(term)
+            #if os(tvOS)
+                XCUIRemote.shared.press(.menu)
+            #else
+                if artist && de {
+                    field.typeText("\n")
+                    return
+                }
+            #endif
+            hit("catalogue.search")
         }
         sleep(3)
         snap("Welcome")
@@ -115,14 +153,18 @@ final class PersonalCatalogueUITests: XCTestCase {
                 sleep(1)
             }
         #else
-            if !find("catalogue.explore").exists {
-                hit(de ? "Entdecken" : "Discover")
-            }
+            if !paired, !phone || !interrupted { discover() }
         #endif
         snap("Discover")
         #if os(iOS)
             if paired {
-                hit("music.connect")
+                hit("browse.sources")
+                let disclosure = app.collectionViews.buttons["Sources"].firstMatch
+                if disclosure.waitForExistence(timeout: 3) {
+                    disclosure.tap()
+                } else {
+                    app.cells.containing(.staticText, identifier: "Sources").firstMatch.tap()
+                }
                 hit("music.add.navidrome")
                 let option = app.switches["Use a player API key"].firstMatch
                 XCTAssertTrue(option.waitForExistence(timeout: 5))
@@ -141,10 +183,19 @@ final class PersonalCatalogueUITests: XCTestCase {
                 hit("music.save")
                 sleep(3)
                 snap("Preferred")
-                XCTAssertTrue(find("Navidrome").waitForExistence(timeout: 6))
+                discover()
             }
         #endif
-        hit("catalogue.explore")
+        if phone && interrupted {
+            hit("catalogue.explore")
+            #if os(iOS)
+                for name in ["Continue", "Fortfahren"] where app.buttons[name].firstMatch.exists {
+                    app.buttons[name].firstMatch.tap()
+                }
+            #endif
+        } else {
+            hit(phone ? (de ? "Katalog" : "Catalogue") : "catalogue.explore")
+        }
         if paired {
             XCTAssertTrue(find("Choose a DroppedNeedle catalogue").waitForExistence(timeout: 5))
             snap("Pair")
@@ -156,27 +207,19 @@ final class PersonalCatalogueUITests: XCTestCase {
         XCTAssertTrue(find("catalogue.code").waitForExistence(timeout: 5))
         XCTAssertEqual(find("catalogue.code").label, "KTR-6Z8")
         snap("Approval")
-        XCTAssertTrue(find("catalogue.query").waitForExistence(timeout: 15))
+        XCTAssertTrue(find(phone ? "catalogue.activity" : "catalogue.query").waitForExistence(timeout: 15))
         sleep(1)
         snap("Catalogue")
         if interrupted {
-            hit("catalogue.query")
-            find("catalogue.query").typeText("No such recording")
-            hit("catalogue.search")
+            search("No such recording")
             XCTAssertTrue(find("No results").waitForExistence(timeout: 8))
             snap("Empty")
-            hit("Clear Search")
+            #if os(iOS)
+                if phone { app.searchFields.firstMatch.buttons.firstMatch.tap() }
+                else { hit("Clear Search") }
+            #endif
         }
-        hit("catalogue.query")
-        let field = find("catalogue.query")
-        field.typeText(artist ? "Harbour Lights" : "Red Ferry")
-        #if os(tvOS)
-            XCUIRemote.shared.press(.menu)
-            hit("catalogue.search")
-        #else
-            if artist && de { field.typeText("\n") }
-            else { hit("catalogue.search") }
-        #endif
+        search(artist ? "Harbour Lights" : "Red Ferry")
         if artist {
             let band = find("catalogue.artist")
             XCTAssertTrue(band.waitForExistence(timeout: 8))
@@ -244,7 +287,7 @@ final class PersonalCatalogueUITests: XCTestCase {
                 app.navigationBars.buttons.firstMatch.tap()
                 app.navigationBars.buttons.firstMatch.tap()
                 XCTAssertTrue(find("catalogue.artist").waitForExistence(timeout: 7))
-                XCTAssertEqual(find("catalogue.query").value as? String, "Harbour Lights")
+                XCTAssertEqual((phone ? app.searchFields.firstMatch : find("catalogue.query")).value as? String, "Harbour Lights")
                 hit("catalogue.moreSongs")
                 XCTAssertFalse(find("catalogue.moreSongs").exists)
                 snap("Expanded")
@@ -260,7 +303,7 @@ final class PersonalCatalogueUITests: XCTestCase {
             if interrupted {
                 app.navigationBars.buttons.firstMatch.tap()
                 XCTAssertTrue(find("catalogue.result").waitForExistence(timeout: 8))
-                XCTAssertEqual(find("catalogue.query").value as? String, "Red Ferry")
+                XCTAssertEqual((phone ? app.searchFields.firstMatch : find("catalogue.query")).value as? String, "Red Ferry")
                 hit("catalogue.result")
             }
         #endif
@@ -300,9 +343,9 @@ final class PersonalCatalogueUITests: XCTestCase {
             app.terminate()
             app.launch()
             sleep(3)
-            hit(de ? "Entdecken" : "Discover")
-            hit("catalogue.explore")
-            XCTAssertTrue(find("catalogue.query").waitForExistence(timeout: 12))
+            discover()
+            hit(phone ? (de ? "Katalog" : "Catalogue") : "catalogue.explore")
+            XCTAssertTrue(find(phone ? "catalogue.activity" : "catalogue.query").waitForExistence(timeout: 12))
             XCTAssertFalse(find("catalogue.connect").exists)
             hit("catalogue.activity")
             XCTAssertTrue(find("catalogue.result").waitForExistence(timeout: 6))

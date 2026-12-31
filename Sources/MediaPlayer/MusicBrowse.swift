@@ -4,11 +4,13 @@ import SwiftUI
 
 enum MusicLayout {
     #if os(tvOS)
+        static let headingGap: CGFloat = 33
         static let gap: CGFloat = 66
         static let tile: CGFloat = 282
         static let inset: CGFloat = 0
     #else
-        static let gap: CGFloat = 32
+        static let headingGap: CGFloat = 12
+        static let gap: CGFloat = 30
         static let tile: CGFloat = 152
         static let inset: CGFloat = 18
     #endif
@@ -65,6 +67,8 @@ private struct MusicTile: View {
     let item: MusicCollection
     var artist: MusicCollection?
     var edge: CGFloat?
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(Library.self) private var library
     var body: some View {
         NavigationLink {
             MusicDetail(item: item, artist: artist)
@@ -83,7 +87,7 @@ private struct MusicTile: View {
                             else { Text("Album") }
                         }
                     }.font(.callout).foregroundStyle(.secondary)
-                }.lineLimit(2)
+                }.lineLimit(type.isAccessibilitySize && !library.usesMusicTabs ? 4 : 2)
             }.contentShape(Rectangle())
         }
         #if os(tvOS)
@@ -98,17 +102,34 @@ struct MusicShelf: View {
     let title: LocalizedStringKey
     let items: [MusicCollection]
 
+    @Environment(\.dynamicTypeSize) private var type
+    private var width: CGFloat {
+        #if os(tvOS)
+            MusicLayout.tile
+        #else
+            type.isAccessibilitySize ? 220 : MusicLayout.tile
+        #endif
+    }
+
+    private var tiles: some View {
+        ForEach(items) { item in
+            MusicTile(item: item, edge: width)
+                .frame(width: width).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     var body: some View {
         if !items.isEmpty {
-            VStack(alignment: .leading, spacing: MusicLayout.gap / 2) {
+            VStack(alignment: .leading, spacing: MusicLayout.headingGap) {
                 Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 ScrollView(.horizontal) {
-                    LazyHStack(alignment: .top, spacing: MusicLayout.gap / 2) {
-                        ForEach(items) { item in
-                            MusicTile(item: item, edge: MusicLayout.tile)
-                                .frame(width: MusicLayout.tile).fixedSize(horizontal: false, vertical: true)
-                        }
-                    }.scrollTargetLayout()
+                    // A lazy stack takes the height of its first caption. Measure
+                    // every caption in short previews so a wrapped name fits.
+                    if items.count <= 30 {
+                        HStack(alignment: .top, spacing: MusicLayout.gap / 2) { tiles }.scrollTargetLayout()
+                    } else {
+                        LazyHStack(alignment: .top, spacing: MusicLayout.gap / 2) { tiles }.scrollTargetLayout()
+                    }
                 }
                 .scrollIndicators(.hidden)
                 .scrollTargetBehavior(.viewAligned)
@@ -163,6 +184,12 @@ struct MusicRecovery: View {
 struct MusicLanding: View {
     enum Page { case home, listen, library, discover }
     let page: Page
+    var scopeSelection: Binding<Bool>? = nil
+    var showingResults = false
+    #if os(iOS)
+        @Environment(PhoneSearch.self) private var phoneSearch: PhoneSearch?
+    #endif
+    private var showCollections: Bool { page == .discover || (page == .listen && library.usesMusicTabs) }
     @Environment(Library.self) private var library
     @State private var albums: [MusicAlbum] = []
     @State private var playlists: [MusicPlaylist] = []
@@ -174,7 +201,25 @@ struct MusicLanding: View {
     private var accounts: MusicAccounts { music.accounts }
 
     #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
-        @State private var catalogue = false
+        @State private var localCatalogue = false
+        private var selection: Binding<Bool> { scopeSelection ?? $localCatalogue }
+        private var canExplore: Bool {
+            guard !services.isEmpty else { return false }
+            #if os(iOS)
+                if page == .home || page == .listen { return phoneSearch != nil }
+            #endif
+            return page == .discover
+        }
+        private func explore() {
+            #if os(iOS)
+                if page != .discover { phoneSearch?.showCatalogue(); return }
+            #endif
+            catalogue = true
+        }
+        private var catalogue: Bool {
+            get { selection.wrappedValue }
+            nonmutating set { selection.wrappedValue = newValue }
+        }
         private var services: [MusicConnection] {
             accounts.connections.filter { $0.service == .droppedNeedle && $0.username != nil }
         }
@@ -202,7 +247,9 @@ struct MusicLanding: View {
         } else {
             if page != .discover {
                 MusicShelf(title: "Recently Played in Music", items: music.recent.filter { $0.id.scope == accounts.selected?.scope })
-                if library.hasListening { HomeListening(audio: library.listening) }
+                if library.hasListening && !(library.usesMusicTabs && page == .listen) {
+                    HomeListening(audio: library.listening)
+                }
             }
             let scope = accounts.selected?.scope
             if music.saved.contains(where: { $0.id.scope == scope }) || music.savedAlbums.contains(where: { $0.id.scope == scope }) {
@@ -228,14 +275,16 @@ struct MusicLanding: View {
         } else if loading {
             ProgressView("Checking library…")
         } else if albums.isEmpty {
-            ContentUnavailableView {
-                Label("No albums yet", systemImage: "music.note")
-            } description: {
-                Text("Check the library and your access on the server.")
-            } actions: {
+            VStack(alignment: .leading, spacing: MusicLayout.headingGap) {
+                Text("No albums yet").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                if library.usesMusicTabs {
+                    Text("Albums in your library will appear here.").foregroundStyle(.secondary)
+                } else {
+                    Text("Check the library and your access on the server.").foregroundStyle(.secondary)
+                }
                 #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
-                    if page == .discover, !services.isEmpty {
-                        Button("Explore Catalogue") { catalogue = true }
+                    if canExplore {
+                        Button("Explore Catalogue", action: explore)
                             .buttonStyle(.borderedProminent)
                             .accessibilityIdentifier("catalogue.explore")
                     }
@@ -247,45 +296,47 @@ struct MusicLanding: View {
             AlbumGrid(albums: albums)
         } else {
             MusicShelf(title: "Recently Added", items: albums.map(MusicCollection.album))
-            if page == .discover {
+            if showCollections {
                 MusicShelf(title: "Playlists", items: playlists.map(MusicCollection.playlist))
                 MusicShelf(title: "Artists", items: artists.map(MusicCollection.artist))
             }
         }
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: MusicLayout.gap) {
-            HStack {
-                if accounts.connections.count > 1 {
-                    Menu {
-                        ForEach(accounts.connections) { source in
-                            Button {
-                                accounts.select(source.id)
-                                music.checkpoint()
-                            } label: {
-                                if source.id == accounts.selectedID { Label(source.name, systemImage: "checkmark") }
-                                else { Text(verbatim: source.name) }
-                            }
-                        }
+    @ViewBuilder private var tools: some View {
+        if accounts.connections.count > 1 {
+            Menu {
+                ForEach(accounts.connections) { source in
+                    Button {
+                        accounts.select(source.id)
+                        music.checkpoint()
                     } label: {
-                        Label(accounts.selected?.name ?? "", systemImage: "music.note.list")
+                        if source.id == accounts.selectedID { Label(source.name, systemImage: "checkmark") }
+                        else { Text(verbatim: source.name) }
                     }
                 }
-                if page != .library && page != .discover {
-                    NavigationLink {
-                        ScrollView {
-                            MusicLanding(page: .library)
-                                .padding(.horizontal, MusicLayout.inset).padding(.vertical, MusicLayout.gap)
-                        }.navigationTitle("Library").musicInset()
-                    } label: { Label("Library", systemImage: "books.vertical") }
-                }
-                Spacer()
-                MusicSourceButton()
+            } label: {
+                Label(accounts.selected?.name ?? "", systemImage: "music.note.list")
             }
+        }
+        if page == .listen || (page == .home && !library.usesMusicTabs) {
+            NavigationLink {
+                ScrollView {
+                    MusicLanding(page: .library)
+                        .padding(.horizontal, MusicLayout.inset).padding(.vertical, MusicLayout.gap)
+                }.navigationTitle("Library").musicInset()
+            } label: { Label("Library", systemImage: "books.vertical") }
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MusicLayout.gap) {
+            #if os(tvOS)
+                HStack { tools; Spacer(); MusicSourceButton() }
+            #endif
             #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
                 if page == .discover, let source = accounts.selected, !services.isEmpty {
-                    Picker("Search scope", selection: $catalogue) {
+                    Picker("Search scope", selection: selection) {
                         Text("Library").tag(false)
                         Text("Catalogue").tag(true)
                     }
@@ -298,7 +349,7 @@ struct MusicLanding: View {
                     }
                     if catalogue {
                         if let discovery = accounts.discovery {
-                            MusicCataloguePanel(model: discovery) { catalogue = false }
+                            MusicCataloguePanel(model: discovery, systemSearch: scopeSelection != nil) { catalogue = false }
                                 .id(discovery.source.id)
                         } else {
                             Text("Choose a DroppedNeedle catalogue").font(.title2.bold())
@@ -311,16 +362,21 @@ struct MusicLanding: View {
                             }
                             Button("Cancel") { catalogue = false }
                         }
-                    } else { shelves }
-                } else { shelves }
+                    } else if !showingResults { shelves }
+                } else if !showingResults { shelves }
             #else
-                shelves
+                if !showingResults { shelves }
             #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        #if !os(tvOS)
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) { tools }
+        }
+        #endif
         #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
         .onChange(of: accounts.selected.flatMap { accounts.listRevisions[$0.scope] }) {
-            if page == .discover { retry = UUID() }
+            if showCollections { retry = UUID() }
         }
         #endif
         .task(id: [accounts.selectedID, retry]) {
@@ -336,7 +392,7 @@ struct MusicLanding: View {
                 guard !Task.isCancelled, client.scope == accounts.selected?.scope else { return }
                 albums = items
                 loading = false
-                if page == .discover {
+                if showCollections {
                     // Both shelves are optional. Never fetch the complete artist index for discovery.
                     if let picks = try? await client.search("", offset: 0, limit: 18), !Task.isCancelled,
                        client.scope == accounts.selected?.scope {

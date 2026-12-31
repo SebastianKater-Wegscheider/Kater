@@ -744,6 +744,49 @@ final class Library {
         }
     #endif
 
+    #if DEBUG && targetEnvironment(simulator) && !KATER_IOS15
+        /// A local menu and layout fixture. Do not load any existing
+        /// sources, checkpoints or credentials from the simulator.
+        private func mixedPreview() async throws {
+            let video = try Account(source: .jellyfin, address: "http://127.0.0.1:18957/video", username: "Alex", name: "Studio")
+            let empty = ProcessInfo.processInfo.arguments.contains("--empty-mixed-music")
+            var shelf = Shelf()
+            for (index, title) in ["Blue Line", "North Shore", "Half Light", "Northern Run"].enumerated() {
+                let item = String(index)
+                var json: [String: Any] = [
+                    "id": video.mediaID(item), "itemID": item, "title": title,
+                    "overview": "", "position": index == 3 ? 0 : 410, "duration": 1800,
+                ]
+                if index == 2 || index == 3 {
+                    json["series"] = index == 2 ? "A very long series title far beyond the first visible card" : "Northern Run"
+                    json["title"] = index == 2 ? "The last ferry home after a long, bright and particularly windy night" : "Arrival"
+                    json["episode"] = "S2 E1"
+                    json["seriesID"] = "show-" + item
+                    json["seasonNumber"] = 2
+                    json["episodeNumber"] = 1
+                }
+                shelf.films.append(try JSONDecoder().decode(Film.self, from: JSONSerialization.data(withJSONObject: json)))
+            }
+            shelf.resumeIDs = shelf.films.prefix(3).map(\.id)
+            shelf.nextIDs = [video.mediaID("3")]
+            temporary.insert(video.id)
+            connections[video.id] = video
+            libraries[video.id] = shelf
+            indexFilms()
+            try listening.installMixedPreview()
+            listening.music = music
+            music.library = self
+            let preview = Vault(service: empty ? "test.kater.ui.empty-mixed" : "test.kater.ui.mixed-home")
+            music.accounts.activate(profile: profile, vault: preview)
+            await music.accounts.restore()
+            if music.accounts.connections.isEmpty {
+                let path = empty ? "quiet" : "editsdemo"
+                _ = try await music.accounts.save(service: .droppedNeedle, address: "http://127.0.0.1:18957/" + path,
+                    credential: .password(username: "demo", password: "demo"))
+            }
+        }
+    #endif
+
     func restore() async {
         guard !restored, !restoring else { return }
         restoring = true
@@ -757,6 +800,9 @@ final class Library {
                 let sample = await Task.detached { GuidePreview.largeLineup(input, changeAt: boundary) }.value
                 libraries[input.id] = sample
                 await reindex(.playlist)
+                #if targetEnvironment(simulator) && !KATER_IOS15
+                    if ProcessInfo.processInfo.arguments.contains("--mixed-home-fixture") { try? await mixedPreview() }
+                #endif
                 if let group = stations.visibleGroups.first {
                     live.scope = group.id
                     live.pinned = [group.id]

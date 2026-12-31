@@ -18,7 +18,7 @@ struct LibraryGrid: View {
     @Environment(\.locale) private var locale
     @Environment(Library.self) private var library
     @Environment(\.dynamicTypeSize) private var type
-    @State private var shows: Bool?
+    @State var shows: Bool? = nil
     @State private var listening = false
     private var showingBooks: Bool { library.hasListening && listening }
     @State private var randomSelection = false
@@ -598,13 +598,18 @@ extension View {
 struct CatalogueRail<Content: View>: View {
     let inset: CGFloat
     let spacing: CGFloat
+    var fitCaptions = false
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         ScrollView(.horizontal) {
-            LazyHStack(alignment: .top, spacing: spacing) {
-                content()
-            }.scrollTargetLayout()
+            if fitCaptions {
+                // Short rows can measure the actual tallest caption. Longer lists
+                // keep lazy loading and their reserved caption height.
+                HStack(alignment: .top, spacing: spacing) { content() }.scrollTargetLayout()
+            } else {
+                LazyHStack(alignment: .top, spacing: spacing) { content() }.scrollTargetLayout()
+            }
         }
         .scrollIndicators(.hidden)
         .scrollTargetBehavior(.viewAligned)

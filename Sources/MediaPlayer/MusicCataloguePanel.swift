@@ -5,6 +5,7 @@ import SwiftUI
 
 struct MusicCataloguePanel: View {
     @Bindable var model: MusicDiscovery
+    var systemSearch = false
     let close: () -> Void
     @State private var disconnecting = false
     @FocusState private var typing: Bool
@@ -34,7 +35,7 @@ struct MusicCataloguePanel: View {
                     Button("Library", action: close)
                 }
             case .ready:
-                search
+                if !systemSearch { search }
                 if model.searched.isEmpty { charts }
                 else if model.searching { ProgressView("Searching…") }
                 else if let reason = model.searchError {

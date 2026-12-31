@@ -135,7 +135,14 @@ final class MusicEditUITests: XCTestCase {
             sleep(1)
             app.navigationBars.buttons.firstMatch.tap()
             sleep(1)
-            hit(de ? "Entdecken" : "Discover")
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                hit(de ? "Suche" : "Search")
+                for name in ["Continue", "Fortfahren"] where app.buttons[name].firstMatch.exists {
+                    app.buttons[name].firstMatch.tap()
+                }
+            } else {
+                hit(de ? "Entdecken" : "Discover")
+            }
             sleep(2)
             snap("Discover")
             hit("After Hours")

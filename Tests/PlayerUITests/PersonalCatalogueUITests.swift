@@ -3,7 +3,7 @@
 import XCTest
 
 /// Use a fresh simulator and scripts/music_fixture.py --personal --port 18950.
-/// The artist tasks use the same service on port 18956.
+/// Use port 18956 for artist tasks and port 18960 for playing a shared recording.
 /// The simulator runs the production user flow. Only the server is a fixture.
 final class PersonalCatalogueUITests: XCTestCase {
     @MainActor func testEnglish() async throws { try await exercise(de: false) }
@@ -14,15 +14,16 @@ final class PersonalCatalogueUITests: XCTestCase {
 
     #if os(iOS)
     @MainActor func testMissedAcknowledgement() async throws { try await exercise(de: false, interrupted: true) }
+    @MainActor func testSameSongOnBothLibraries() async throws { try await exercise(de: false, paired: true, copies: true) }
     @MainActor func testPairedLibrary() async throws { try await exercise(de: false, paired: true) }
     #endif
 
     @MainActor private func exercise(de: Bool, paired: Bool = false, interrupted: Bool = false,
-                                     artist: Bool = false) async throws {
-        let base = artist ? "http://127.0.0.1:18956" : "http://127.0.0.1:18950"
+                                     artist: Bool = false, copies: Bool = false) async throws {
+        let base = artist ? "http://127.0.0.1:18956" : copies ? "http://127.0.0.1:18960" : "http://127.0.0.1:18950"
         let check = try? await URLSession.shared.data(from: URL(string: base + "/fixture/personal")!)
         try XCTSkipUnless(check?.0 == Data("Kater fictional service".utf8), "Requires the local music fixture")
-        let path = (artist ? "/artist/s" : interrupted ? "/lost/s" : "/s") + String(Int.random(in: 10000...99999))
+        let path = (artist ? "/artist/s" : interrupted ? "/lost/s" : copies ? "/full/s" : "/s") + String(Int.random(in: 10000...99999))
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", de ? "(en)" : "(de)", "-language.interface", de ? "de" : "en"]
@@ -170,7 +171,7 @@ final class PersonalCatalogueUITests: XCTestCase {
                 XCTAssertTrue(option.waitForExistence(timeout: 5))
                 option.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5)).tap()
                 XCTAssertFalse(find("music.username").waitForExistence(timeout: 1))
-                for (fieldName, value) in [("music.server", base + "/empty" + path), ("music.password", "demo")] {
+                for (fieldName, value) in [("music.server", base + (copies ? "" : "/empty") + path), ("music.password", "demo")] {
                     let field = find(fieldName)
                     field.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
                     sleep(1)
@@ -184,6 +185,28 @@ final class PersonalCatalogueUITests: XCTestCase {
                 sleep(3)
                 snap("Preferred")
                 discover()
+                if copies {
+                    search("Clear Sky")
+                    XCTAssertTrue(find("music.more.0").waitForExistence(timeout: 9))
+                    XCTAssertFalse(find("music.more.1").exists)
+                    snap("Both")
+                    hit("music.more.0")
+                    sleep(1)
+                    snap("More")
+                    XCTAssertTrue(find("Navidrome").exists)
+                    hit("DroppedNeedle")
+                    sleep(1)
+                    snap("Switched")
+                    XCTAssertTrue(find("Elin West · DroppedNeedle").exists)
+                    XCTAssertFalse(find("music.mini").exists)
+                    hit("Clear Sky")
+                    XCTAssertTrue(find("music.mini").waitForExistence(timeout: 8))
+                    sleep(2)
+                    snap("Playing")
+                    let report = try await URLSession.shared.data(from: URL(string: base + "/fixture/observed" + path)!)
+                    XCTAssertEqual(report.0, Data("selected copy only".utf8))
+                    return
+                }
             }
         #endif
         if phone && interrupted {

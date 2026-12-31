@@ -2,7 +2,14 @@
 
 > Apple template elements in these previews may only be used within UI mock-ups for eligible Apple platforms. Do not extract, reuse or redistribute individual elements. Keep this restriction with the previews and inform every recipient. See the [Apple Design Resources licence, section 2](https://developer.apple.com/support/downloads/terms/apple-design-resources/Apple-Design-Resources-License-20230621-English.pdf#page=2).
 
+In the local editable `Tab Return.figcraft`, begin at R000 (phone), R022 (tablet), R044 (Mac) or R066 (TV). Move the guide forward, open an album, search and go back. Reuse the same channel and time, including on return from playback. Now resets the clock and a different group can have no listings. Present covered 312 links in English and German. The controls stand in for native tabs, the Mac Go menu and remote Back.
+
+In the local editable `Album Labels.figcraft`, begin at A000, A018, A036 or A054 on phone, tablet, Mac or TV. Open a two-disc album and select a track. Compare the explicit and clean versions with an unmarked track, a partial album and an unavailable library. The English and German Present review covered all 200 links. Keep disc headings separate from song buttons, read the status with each title and play only available tracks in the supplied order.
+
+In the local editable `Profile Start.figcraft`, open Home & Search in D000 (phone), D036 (tablet), D072 (Mac) or D108 (TV). Pick a fixed tab or Last Used Tab and reopen Kater. Keep the choice within this profile and return Home when the tab no longer exists. The English and German Present review covered all 464 links, including Watch, a favourite and returning from playback. Reopen is a prototype action. The app uses the system picker and applies the setting at the next launch or profile switch.
+
 See [Search by media type](MEDIA-SEARCH.md) for the iPhone search tab.
+See [Choosing a song source](SONG-SOURCES.md) for multi-library searches.
 
 See [New additions in the mixed Library](LIBRARY-ADDITIONS.md) for browsing on iPhone.
 

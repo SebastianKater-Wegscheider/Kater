@@ -5,6 +5,85 @@ import XCTest
 /// A dedicated simulator with scripts/music_fixture.py --personal --port 18957.
 /// The local video, book and live station examples are for navigation only.
 final class MixedHomeUITests: XCTestCase {
+    @MainActor func testRememberGuide() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(de)", "-language.interface", "en", "--lineup-fixture", "--live-tab"]
+        app.launch()
+        let open = app.buttons["guide.open"].firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 20))
+        open.tap()
+        let later = app.buttons["guide.later"].firstMatch
+        let earlier = app.buttons["guide.earlier"].firstMatch
+        XCTAssertTrue(later.waitForExistence(timeout: 5))
+        XCTAssertFalse(earlier.isEnabled)
+        later.tap()
+        XCTAssertTrue(earlier.isEnabled)
+        app.buttons["guide.close"].firstMatch.tap()
+        app.buttons["Library"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 6))
+        app.buttons["Live TV"].firstMatch.tap()
+        XCTAssertTrue(open.waitForExistence(timeout: 6))
+        open.tap()
+        XCTAssertTrue(earlier.waitForExistence(timeout: 5))
+        XCTAssertTrue(earlier.isEnabled)
+        app.buttons["guide.now"].firstMatch.tap()
+        XCTAssertFalse(earlier.isEnabled)
+    }
+
+    @MainActor func testStartTab() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let args = ["-AppleLanguages", "(de)", "-language.interface", "en", "--lineup-fixture"]
+        app.launchArguments = args + ["-browse.openOn", "Listen"]
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Home"].waitForExistence(timeout: 15))
+        app.terminate()
+        app.launchArguments = args + ["-browse.openOn", "Live TV"]
+        app.launch()
+        XCTAssertTrue(app.buttons["guide.open"].waitForExistence(timeout: 15))
+        app.terminate()
+        app.launchArguments = args + ["-browse.openOn", "lastUsed"]
+        app.launch()
+        XCTAssertTrue(app.buttons["guide.open"].waitForExistence(timeout: 15))
+        app.buttons["Library"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 6))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 15))
+    }
+
+    @MainActor func testChooseStartPage() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-language.interface", "de", "--lineup-fixture"]
+        app.launch()
+        func choose(_ label: String) {
+            let sources = app.buttons["browse.sources"].firstMatch
+            XCTAssertTrue(sources.waitForExistence(timeout: 15))
+            sources.tap()
+            let settings = app.buttons["Startseite und Suche"].firstMatch
+            for _ in 0..<4 where !settings.exists || !settings.isHittable { app.swipeUp() }
+            XCTAssertTrue(settings.waitForExistence(timeout: 5))
+            settings.tap()
+            let pick = app.buttons["settings.openOn"].firstMatch
+            XCTAssertTrue(pick.waitForExistence(timeout: 5))
+            pick.tap()
+            let start = app.buttons[label].firstMatch
+            XCTAssertTrue(start.waitForExistence(timeout: 5))
+            start.tap()
+            XCTAssertTrue(pick.waitForExistence(timeout: 5))
+        }
+        choose("Live-TV")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["guide.open"].waitForExistence(timeout: 15))
+        choose("Startseite")
+    }
+
     @MainActor func testEnglish() async throws { try await checkHome(de: false) }
     @MainActor func testGerman() async throws { try await checkHome(de: true) }
 
@@ -95,6 +174,16 @@ final class MixedHomeUITests: XCTestCase {
             return
         }
         XCTAssertTrue(app.staticTexts["Harbour Lights (Live in Oslo)"].firstMatch.waitForExistence(timeout: 6))
+        if !pad {
+            app.staticTexts["Harbour Lights (Live in Oslo)"].firstMatch.tap()
+            let play = app.buttons["music.play"].firstMatch
+            XCTAssertTrue(play.waitForExistence(timeout: 8))
+            select(watch)
+            select(listen)
+            XCTAssertTrue(play.waitForExistence(timeout: 6))
+            XCTAssertTrue(app.staticTexts["Harbour Lights (Live in Oslo)"].firstMatch.exists)
+            app.navigationBars.buttons.firstMatch.tap()
+        }
         if pad { select(discover) }
         select(search)
         if !pad {

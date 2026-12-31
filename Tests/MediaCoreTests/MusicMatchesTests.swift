@@ -99,4 +99,45 @@ struct MusicMatchesTests {
         let songs = try await reader.search("Ferry", offset: 0, limit: 3).tracks
         #expect(songs.map(\.musicBrainzID) == [trackID, nil, nil])
     }
+
+    private func reader(_ source: LibraryScope, duration: Int = 206, denied: Bool = false) throws -> OpenSubsonic {
+        let song = #"{"id":"7","albumId":"7","title":"Red Ferry","artist":"Mara Vale","discNumber":1,"track":2,"duration":\#(duration),"mediaType":"song","musicBrainzId":"\#(trackID)"}"#
+        let album = #"{"id":"7","name":"Harbour Lights","year":2011,"musicBrainzId":"\#(releaseID)","song":[\#(song)]}"#
+        return try OpenSubsonic(scope: source, root: URL(string: "https://music.example")!) { request in
+            #expect(request.url?.lastPathComponent == "getAlbum.view")
+            if denied { return .init(status: 403, data: Data()) }
+            let json = #"{"subsonic-response":{"status":"ok","version":"1.16.1","album":\#(album)}}"#
+            return .init(status: 200, data: Data(json.utf8))
+        }
+    }
+
+    @Test func searchFetchesMissingEditionContextAndKeepsTheChosenProvider() async throws {
+        let a = makeSource(), b = makeSource()
+        let hitA = MusicResults(artists: [], albums: [], tracks: page(a).tracks)
+        let hitB = MusicResults(artists: [], albums: [], tracks: page(b).tracks)
+        let (index, issues) = try await MusicMatches.resolve([(reader(a), hitA), (reader(b), hitB)], profile: profile)
+        #expect(issues.isEmpty)
+        let rows = index.rows(preferred: a)
+        #expect(rows.count == 1)
+        let row = try #require(rows.first)
+        let copy = try #require(row.alternatives.first)
+        #expect(copy.id.scope == b)
+        let switched = index.rows(preferred: a, choices: [row.id: copy.id])
+        #expect(switched.first?.id == row.id)
+        #expect(switched.first?.selected.id == copy.id)
+        #expect(switched.first?.alternatives.map(\.id) == [row.selected.id])
+    }
+
+    @Test func outdatedDetailsAndLostPermissionCannotCreateACopy() async throws {
+        let a = makeSource(), b = makeSource()
+        let missing = MusicResults(artists: [], albums: [], tracks: page(b).tracks)
+        let mismatch = try await MusicMatches.resolve([(reader(a), page(a)), (reader(b, duration: 200), missing)], profile: profile)
+        #expect(mismatch.matches.rows().count == 2)
+        let denied = try await MusicMatches.resolve([(reader(a), page(a)), (reader(b, denied: true), missing)], profile: profile)
+        #expect(denied.issues[b] == .forbidden)
+        #expect(denied.matches.rows().map(\.selected.id.scope) == [a])
+        let unknown = try await MusicMatches.resolve([(reader(a, denied: true), page(a)), (reader(b), missing)], profile: UUID())
+        #expect(unknown.matches.rows().isEmpty)
+        #expect(unknown.issues.isEmpty)
+    }
 }

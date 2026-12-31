@@ -16,10 +16,11 @@
         let selection: GuideSelection
         var preview = false
         var embedded = false
-        @State private var list = false
-        @State private var date: Date?
         @State private var now = Date()
-        @State private var search = ""
+        private var date: Date? {
+            get { selection.guideDate }
+            nonmutating set { selection.guideDate = newValue }
+        }
         @State private var matches: [StationIndex.Match] = []
         private struct SearchRequest: Hashable {
             let query: String
@@ -32,10 +33,11 @@
         @State private var pending: Channel?
         @State private var sample: [Channel] = []
         private let gutter: CGFloat = 88
-        private var useList: Bool { list || type.isAccessibilitySize }
-        private var query: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
+        private var useList: Bool { selection.guideList || type.isAccessibilitySize }
+        private var query: String { selection.guideSearch.trimmingCharacters(in: .whitespacesAndNewlines) }
 
         var body: some View {
+            @Bindable var selection = selection
             let stations = preview ? sample : selection.channels(in: library)
             let request = SearchRequest(
                 query: query, revision: library.stations.revision, count: stations.count, scope: library.live.scope)
@@ -71,21 +73,21 @@
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
-            .searchable(text: $search, prompt: "Channels and programmes")
+            .searchable(text: $selection.guideSearch, prompt: "Channels and programmes")
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     if !type.isAccessibilitySize && query.isEmpty {
                         Button {
-                            list.toggle()
+                            selection.guideList.toggle()
                         } label: {
                             Label(
-                                list ? "Timeline" : "List",
-                                systemImage: list ? "calendar.day.timeline.left" : "list.bullet")
+                                selection.guideList ? "Timeline" : "List",
+                                systemImage: selection.guideList ? "calendar.day.timeline.left" : "list.bullet")
                         }.accessibilityIdentifier("guide.layout")
                     }
                     Button("Now") {
                         date = nil
-                        search = ""
+                        selection.guideSearch = ""
                         now = Date()
                     }
                     .accessibilityIdentifier("guide.now")
@@ -183,7 +185,8 @@
         }
 
         private func grid(_ stations: [Channel], window: GuideWindow) -> some View {
-            ScrollViewReader { reader in
+            @Bindable var selection = selection
+            return ScrollViewReader { reader in
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(stations) { station in
@@ -210,10 +213,12 @@
                                 timeline(station, window: window)
                             }.frame(height: 92)
                         }
-                    }.padding(.horizontal, 12)
+                    }.scrollTargetLayout().padding(.horizontal, 12)
                 }
+                .scrollPosition(id: $selection.guideRow, anchor: .top)
                 .task(id: library.live.scope) {
-                    guard embedded, let target = library.live.positions[library.live.scope],
+                    guard embedded, selection.guideRow == nil,
+                        let target = library.live.positions[library.live.scope],
                         stations.contains(where: { $0.id == target }) else { return }
                     await Task.yield()
                     if !Task.isCancelled { reader.scrollTo(target, anchor: .top) }

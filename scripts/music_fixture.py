@@ -108,7 +108,7 @@ def colour_tile(code):
 def identity_for(kind, n):
     return f"00000000-0000-4000-8000-{kind:04}{n:08}"
 
-def catalogue():
+def catalogue(large=False):
     artists = [dict(id=f"r{i}", name=name, coverArt=f"c{i+1}",
                     albumCount=sum(1 for _, artist, _ in RELEASES if artist == i)) for i,name in enumerate(NAMES)]
     albums, tracks = [], []
@@ -126,6 +126,29 @@ def catalogue():
             if n != 6:
                 song["coverArt"] = f"c{n}"
             tracks.append(song)
+    if large:
+        # Keep the ordinary examples first and the same IDs in both libraries.
+        # The first extra album is a two-disc compilation missing its last song.
+        for artist in range(1000):
+            artists.append(dict(id=f"g{artist}", name=f"Quartet {artist:04}", albumCount=10))
+            for album in range(10):
+                number = 10 * artist + album
+                record = dict(id=f"l{number}", name=f"Tides {number:04}", year=2000 + number % 26,
+                              artist=artists[-1]["name"], artistId=artists[-1]["id"], songCount=12,
+                              coverArt=f"c{number % 5 + 1}", musicBrainzId=identity_for(1, 1000 + number))
+                if not number:
+                    record.update(artist="Various Artists", explicitStatus="explicit")
+                albums.append(record)
+                for k in range(12 if number else 11):
+                    song = dict(tracks[0], id=f"o{number}-{k}", albumId=record["id"], album=record["name"],
+                                title=f"Shore {k+1:02}", discNumber=1+k//6, track=1+k%6,
+                                artist=record["artist"], artistId=record["artistId"], coverArt=record["coverArt"],
+                                musicBrainzId=identity_for(2, 100000 + number * 12 + k))
+                    if not number:
+                        singer = k % len(NAMES)
+                        song.update(artist=NAMES[singer], artistId=f"r{singer}",
+                                    explicitStatus=("explicit", "clean", "")[k % 3])
+                    tracks.append(song)
     playlists = [dict(id=f"p{i}", name=name, songCount=len(ids) + (2 if i==3 else 0),
                       duration=len(ids)*DURATION, owner="Mara", public=False) for i,(name,ids) in enumerate(MIXES,1)]
     return artists, albums, tracks, playlists
@@ -382,6 +405,9 @@ class API(BaseHTTPRequestHandler):
             root = url.path.removeprefix("/fixture/observed")
             rows = list(self.server.requests.get(root, {}).values())
             paired = self.server.observed.get(root, set())
+            if (root.startswith("/full/") and not self.server.attempts.get(root)
+                    and paired == {"search-DroppedNeedle", "search-Navidrome", "stream-DroppedNeedle"}):
+                return self.send_data(200, "text/plain", b"selected copy only")
             if self.server.attempts.get(root) != 1:
                 return self.send_data(400, "text/plain", b"unexpected write count")
             if (root.startswith("/artist/") and len(rows) == 1 and rows[0]["request_kind"] == "album"
@@ -568,10 +594,11 @@ if __name__=="__main__":
     parser.add_argument("--port",default=18789,type=int)
     parser.add_argument("--duration",type=int,default=36,choices=range(1,121),metavar="SECONDS")
     parser.add_argument("--personal", action="store_true")
+    parser.add_argument("--large", action="store_true", help="Add 10,000 albums including a partial compilation")
     args = parser.parse_args()
     DURATION = args.duration
     with Fixture(("127.0.0.1",args.port),API) as server:
-        server.library = catalogue()
+        server.library = catalogue(args.large)
         server.personal = args.personal
         server.expired = set()
         server.requests = {}

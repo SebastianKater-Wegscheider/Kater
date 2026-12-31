@@ -192,10 +192,32 @@ public struct OpenSubsonic: MusicLibraryProvider {
     }
 
     public func tracks(in album: MusicID) async throws -> [MusicTrack] {
+        try await albumContents(album).tracks
+    }
+
+    /// Keep a partial response playable without substituting tracks from another edition.
+    public func albumContents(_ album: MusicID) async throws -> (tracks: [MusicTrack], incomplete: Bool, rating: MusicContentRating?) {
         let value = try checked(album, .album)
         guard let detail = try await call("getAlbum", ["id": value]).album, detail.id == value
         else { throw MusicLibraryError.invalidResponse }
-        return try (detail.song ?? []).map(track)
+        let songs = try (detail.song ?? []).map(track)
+        return (songs, (detail.songCount ?? 0) > songs.count, detail.explicitStatus.flatMap(MusicContentRating.init))
+    }
+
+    /// A song search often omits the album. Only trust the detail if it
+    /// actually contains the selected local recordings in the same positions.
+    func edition(_ id: MusicID, containing songs: [MusicTrack]) async throws -> MusicAlbum? {
+        let value = try checked(id, .album)
+        guard !songs.isEmpty, songs.allSatisfy({ $0.id.scope == scope && $0.album == id }),
+              let detail = try await call("getAlbum", ["id": value]).album, detail.id == value,
+              let tracks = detail.song else { return nil }
+        let byID = Dictionary(grouping: try tracks.map(track), by: \.id)
+        for song in songs {
+            guard let entries = byID[song.id], entries.count == 1, let copy = entries.first,
+                  copy.album == id, copy.musicBrainzID == song.musicBrainzID,
+                  copy.disc == song.disc, copy.number == song.number, copy.seconds == song.seconds else { return nil }
+        }
+        return try album(detail)
     }
 
     public func search(_ query: String, offset: Int, limit: Int) async throws -> MusicResults {
@@ -243,7 +265,8 @@ public struct OpenSubsonic: MusicLibraryProvider {
 
     private func album(_ item: Album) throws -> MusicAlbum {
         try MusicAlbum(id: id(item.id, .album), name: item.name, artist: item.artist, year: item.year,
-                       artwork: cover(item.coverArt), releaseID: item.musicBrainzId.flatMap(UUID.init(uuidString:)))
+                       artwork: cover(item.coverArt), releaseID: item.musicBrainzId.flatMap(UUID.init(uuidString:)),
+                       rating: item.explicitStatus.flatMap(MusicContentRating.init))
     }
 
     private func track(_ item: Song) throws -> MusicTrack {
@@ -251,7 +274,7 @@ public struct OpenSubsonic: MusicLibraryProvider {
                        album: item.albumId.map { try id($0, .album) }, artwork: cover(item.coverArt),
                        disc: item.discNumber, number: item.track, seconds: item.duration.flatMap { $0 > 0 ? $0 : nil },
                        musicBrainzID: item.mediaType == "song" ? item.musicBrainzId.flatMap(UUID.init(uuidString:)) : nil,
-                       suffix: item.suffix, size: item.size)
+                       suffix: item.suffix, size: item.size, rating: item.explicitStatus.flatMap(MusicContentRating.init))
     }
 
     private struct Envelope: Decodable {
@@ -299,14 +322,14 @@ public struct OpenSubsonic: MusicLibraryProvider {
 
     private struct Album: Decodable {
         let id, name: String
-        let artist, coverArt, musicBrainzId: String?
-        let year: Int?
+        let artist, coverArt, musicBrainzId, explicitStatus: String?
+        let year, songCount: Int?
         let song: [Song]?
     }
 
     private struct Song: Decodable {
         let id, title: String
-        let artist, albumId, coverArt, musicBrainzId, mediaType: String?
+        let artist, albumId, coverArt, musicBrainzId, mediaType, explicitStatus: String?
         let discNumber, track, duration: Int?
         let suffix: String?
         let size: Int64?

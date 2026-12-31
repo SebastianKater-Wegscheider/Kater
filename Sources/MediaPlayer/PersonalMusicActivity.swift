@@ -239,7 +239,12 @@ private struct CatalogueDetail: View {
     private var accounts: MusicAccounts { music.accounts }
     private var sending: Bool { model.sending != nil && model.sending == DroppedNeedle.RequestID(hit) }
     private var libraries: [MusicConnection] {
-        model.preferred == model.source ? [model.source] : [model.preferred, model.source]
+        let current = accounts.connections.filter { $0.scope.profileID == library.profile.scopeID }
+        return current.filter { $0 == model.preferred } + current.filter { $0 != model.preferred }
+    }
+
+    private var readers: [UUID] {
+        libraries.map { accounts.client(for: $0.id)?.readerID ?? $0.id }
     }
 
     var body: some View {
@@ -274,6 +279,13 @@ private struct CatalogueDetail: View {
             await model.observeChanges()
         }
         .task(id: cycle) { await checkLibrary() }
+        .onChange(of: readers) {
+            matches = []
+            releases = []
+            alternatives = []
+            selection = nil
+            cycle = UUID()
+        }
         .onChange(of: model.revision) {
             if matches.isEmpty && releases.isEmpty, let row = activity,
                [.imported, .checking, .indexed, .uncertain].contains(row.status) {
@@ -384,7 +396,15 @@ private struct CatalogueDetail: View {
                 problem = false
                 Task {
                     defer { preparing = false }
-                    do { selection = try await model.prepare(hit) }
+                    let current = cycle
+                    await checkLibrary()
+                    guard current == cycle, model.ready, !checking, !unavailable,
+                          matches.isEmpty, releases.isEmpty, activity == nil, !hit.inLibrary,
+                          hit.place != .yours, hit.place != .waiting, hit.requested != true else { return }
+                    do {
+                        let prepared = try await model.prepare(hit)
+                        if current == cycle, model.ready { selection = prepared }
+                    }
                     catch { if activity == nil { problem = true } }
                 }
             } label: { Label("Request", systemImage: "plus.circle") }
@@ -405,11 +425,13 @@ private struct CatalogueDetail: View {
         var tracks: [MediaCore.MusicTrack] = []
         var albums: [MusicAlbum] = []
         var other: [MusicAlbum] = []
-        var failed = false
+        let current = cycle
+        let expected = readers
+        var failed = !libraries.contains(model.source)
         if initial.place == .unknown, let identity = initial.identity, let client = model.client {
             resolved = nil
             let page = try? await client.search(initial.title)
-            guard !Task.isCancelled, client === model.client else { return }
+            guard !Task.isCancelled, client === model.client, current == cycle, readers == expected else { return }
             if initial.kind == .album {
                 resolved = page?.albums.first { $0.identity == identity }
             } else if let group = initial.remoteTrack?.releaseGroupMbid {
@@ -425,7 +447,8 @@ private struct CatalogueDetail: View {
             guard let client = accounts.client(for: library.id) else { failed = true; continue }
             do {
                 let result = try await client.search(hit.title, offset: 0, limit: 50)
-                guard !Task.isCancelled, model.ready, client.scope == library.scope else { return }
+                guard !Task.isCancelled, model.ready, client.scope == library.scope,
+                      current == cycle, readers == expected else { return }
                 if hit.kind == .track, let id = hit.identity {
                     tracks += result.tracks.filter { $0.id.scope == library.scope && $0.musicBrainzID == id }
                 } else if hit.kind == .album {
@@ -439,10 +462,11 @@ private struct CatalogueDetail: View {
                     }
                 }
             } catch {
-                if library == model.source { failed = true }
+                // A failed reader cannot prove this title is missing.
+                failed = true
             }
         }
-        guard !Task.isCancelled, model.ready else { return }
+        guard !Task.isCancelled, model.ready, current == cycle, readers == expected else { return }
         unavailable = failed
         matches = tracks
         releases = albums

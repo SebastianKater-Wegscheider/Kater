@@ -28,6 +28,11 @@ public struct MusicArtist: Identifiable, Codable, Sendable {
     }
 }
 
+/// Missing or unknown provider metadata must never imply a clean version.
+public enum MusicContentRating: String, Codable, Sendable {
+    case explicit, clean
+}
+
 public struct MusicAlbum: Identifiable, Codable, Sendable {
     public let id: MusicID
     public let name: String
@@ -35,15 +40,17 @@ public struct MusicAlbum: Identifiable, Codable, Sendable {
     public let year: Int?
     public let artwork: MusicID?
     public let releaseID: UUID?
+    public let rating: MusicContentRating?
 
     public init(id: MusicID, name: String, artist: String? = nil, year: Int? = nil,
-                artwork: MusicID? = nil, releaseID: UUID? = nil) {
+                artwork: MusicID? = nil, releaseID: UUID? = nil, rating: MusicContentRating? = nil) {
         self.id = id
         self.name = name
         self.artist = artist
         self.year = year
         self.artwork = artwork
         self.releaseID = releaseID
+        self.rating = rating
     }
 }
 
@@ -59,10 +66,11 @@ public struct MusicTrack: Identifiable, Codable, Sendable {
     public let musicBrainzID: UUID?
     public let suffix: String?
     public let size: Int64?
+    public let rating: MusicContentRating?
 
     public init(id: MusicID, title: String, artist: String? = nil, album: MusicID? = nil, artwork: MusicID? = nil,
                 disc: Int? = nil, number: Int? = nil, seconds: Int? = nil, musicBrainzID: UUID? = nil,
-                suffix: String? = nil, size: Int64? = nil) {
+                suffix: String? = nil, size: Int64? = nil, rating: MusicContentRating? = nil) {
         self.id = id
         self.title = title
         self.artist = artist
@@ -74,6 +82,7 @@ public struct MusicTrack: Identifiable, Codable, Sendable {
         self.musicBrainzID = musicBrainzID
         self.suffix = suffix
         self.size = size
+        self.rating = rating
     }
 }
 

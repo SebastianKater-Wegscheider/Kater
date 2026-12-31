@@ -4170,6 +4170,39 @@
         }
       }
     },
+    "Open on": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnen mit"
+          }
+        }
+      }
+    },
+    "Last Used Tab": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzter Tab"
+          }
+        }
+      }
+    },
+    "Only for this profile.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur für dieses Profil."
+          }
+        }
+      }
+    },
     "Home & Search": {
       "extractionState": "manual",
       "localizations": {
@@ -13450,6 +13483,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine Wiedergabeposition konnte nicht gesichert werden."
+          }
+        }
+      }
+    },
+    "Explicit content": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expliziter Inhalt"
+          }
+        }
+      }
+    },
+    "Clean version": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereinigte Version"
           }
         }
       }

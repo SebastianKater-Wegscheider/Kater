@@ -57,6 +57,16 @@ private final class MusicFixture: URLProtocol, @unchecked Sendable {
         switch method {
         case "ping":
             json(#"{"subsonic-response":{"status":"ok"}}"#)
+        case "getAlbum" where field("id") == "double":
+            json("""
+                {"subsonic-response":{"status":"ok","album":{"id":"double","name":"Flut","songCount":6,"explicitStatus":"explicit","song":[
+                    {"id":"1","title":"Fähre","artist":"Mara","discNumber":1,"track":1,"explicitStatus":"explicit"},
+                    {"id":"2","title":"Fähre","artist":"Mara","discNumber":1,"track":2,"explicitStatus":"clean"},
+                    {"id":"3","title":"Fluss","artist":"Elin","discNumber":2,"track":1,"explicitStatus":""},
+                    {"id":"4","title":"Meer","artist":"Elin","discNumber":2,"track":2,"explicitStatus":"unknown"},
+                    {"id":"5","title":"Land","artist":"Elin","discNumber":2,"track":3}
+                ]}}}
+                """)
         case "getAlbum":
             json(#"{"subsonic-response":{"status":"ok","album":{"id":"a","name":"Flut","song":[{"id":"7","title":"Fähre","suffix":"mp3","size":128}]}}}"#)
         case "getCoverArt":
@@ -163,6 +173,32 @@ struct MusicTransportTests {
         let (data, response) = try await HTTP.session.data(for: range)
         #expect((response as? HTTPURLResponse)?.statusCode == 206)
         #expect(data == MusicFixture.bytes.subdata(in: 11..<22))
+    }
+
+    @Test(arguments: MusicService.allCases)
+    func partialCompilationPreservesDiscsAndKnownRatings(_ service: MusicService) async throws {
+        let client = try provider(service)
+        defer { client.cancel() }
+        let album = MusicID(scope: client.scope, kind: .album, value: "double")
+        let contents = try await client.albumContents(album)
+        #expect(contents.incomplete && contents.rating == .explicit)
+        #expect(contents.tracks.map(\.rating) == [.explicit, .clean, nil, nil, nil])
+        #expect(contents.tracks.map(\.disc) == [1, 1, 2, 2, 2])
+        #expect(contents.tracks.map(\.number) == [1, 2, 1, 2, 3])
+        #expect(contents.tracks.map(\.artist) == ["Mara", "Mara", "Elin", "Elin", "Elin"])
+        #expect(contents.tracks.map(\.id.value) == ["1", "2", "3", "4", "5"])
+
+        var queue = MusicQueue()
+        queue.start(contents.tracks, at: 0)
+        #expect(queue.current?.track.id.value == "1")
+        queue.start(contents.tracks, at: 2)
+        #expect(queue.current?.track.id.value == "3")
+        #expect(queue.upcoming.map(\.track.id.value) == ["4", "5"])
+        queue.start(contents.tracks, at: 0, shuffle: true)
+        #expect(queue.shuffled && queue.index == 0)
+        #expect(queue.order.map(\.track.id.value).sorted() == ["1", "2", "3", "4", "5"])
+        queue.toggleShuffle()
+        #expect(queue.order.map(\.track.id) == contents.tracks.map(\.id))
     }
 
     @Test func refusesFailuresBeforePublishingImagesOrPlayback() async throws {

@@ -111,9 +111,17 @@ struct MusicTransportTests {
 
     @Test func musicEndpointAndSignInRestrictions() throws {
         for url in ["https://music.example/vault", "https://music.example/vault/",
-                    "https://music.example/vault/subsonic", "https://music.example/vault/subsonic/"] {
+                    "https://music.example/vault/subsonic", "https://music.example/vault/subsonic/",
+                    "https://music.example/vault/subsonic/rest", "https://music.example/vault/subsonic/rest/"] {
             #expect(try OpenSubsonic.address(url, service: .droppedNeedle).path == "/vault/subsonic")
             #expect(try OpenSubsonic.address(url, service: .navidrome).path == URL(string: url)?.path)
+        }
+        for prefix in ["", "/rest", "/music%20library/zone", "/nested/rest"] {
+            let base = "https://music.example" + prefix
+            let root = try OpenSubsonic.address(base, service: .droppedNeedle)
+            let endpoint = try OpenSubsonic.address(base + "/subsonic/rest/", service: .droppedNeedle)
+            #expect(root.path == URL(string: base + "/subsonic")?.path)
+            #expect(endpoint.path == root.path)
         }
         for url in ["http://music.example", "https://name@music.example", "https://music.example/a/../b",
                     "https://music.example/base?query=1", "https://music.example/#fragment"] {

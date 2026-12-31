@@ -154,10 +154,16 @@ struct MusicRecovery: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(issue.explanation).foregroundStyle(.secondary)
+            Text(issue.explanation)
+                .foregroundStyle(player ? Color.white : Color.secondary)
+                .fontWeight(player ? .medium : nil)
             if issue == .reauthenticate,
                let source = library.music.accounts.connections.first(where: { $0.scope == scope }) {
-                Button("Sign In Again") { renewing = source }
+                Button { renewing = source } label: {
+                    // Now Playing tints its prominent buttons white, even at increased contrast.
+                    if player { Text("Sign In Again").foregroundStyle(.black) }
+                    else { Text("Sign In Again") }
+                }
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("music.renew")
                     #if os(tvOS)

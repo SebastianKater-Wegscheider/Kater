@@ -50,10 +50,14 @@ extension OpenSubsonic {
         guard let url = try? HTTP.address(input), url.query == nil, !url.pathComponents.contains(".."),
               url.scheme?.lowercased() == "https" || url.host() == "127.0.0.1" || url.host() == "::1" || url.host() == "[::1]"
         else { throw MusicLibraryError.invalidRequest }
-        if service == .droppedNeedle, url.lastPathComponent != "subsonic" {
-            return url.appendingPathComponent("subsonic")
+        guard service == .droppedNeedle else { return url }
+        // Some clients display the REST endpoint instead of the service root.
+        // Leave an arbitrary proxy prefix (including a bare /rest) intact.
+        if url.lastPathComponent == "rest" {
+            let parent = url.deletingLastPathComponent()
+            if parent.lastPathComponent == "subsonic" { return parent }
         }
-        return url
+        return url.lastPathComponent == "subsonic" ? url : url.appendingPathComponent("subsonic")
     }
 }
 

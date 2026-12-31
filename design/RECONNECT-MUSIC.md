@@ -18,3 +18,15 @@ Use the local editable Reconnect Music.figcraft. English and German starts are R
 4. Use a standard form, secure field, progress view, native confirmation and standard navigation on compact and wide screens. On TV keep the prompt in a narrow column and let Back dismiss it. A keyboard can cancel on Mac. CarPlay has no credential entry.
 
 The first complete pass exercised 544 links. The review found that replacing an opaque key warranted a separate confirmation. The revision exercised 48 task routes and all 568 links across 224 frames. These are prototype checks, separate from simulator, keyboard, assistive technology or viewer observations.
+
+## Native comparison
+
+| Named account on iPad | Replace on iPhone | Return on iPhone | Return on Apple TV |
+| --- | --- | --- | --- |
+| ![The server and account stay fixed](native/renew-tablet.png) | ![Cancel or replace an opaque key](native/renew-key.png) | ![German album and playback actions](native/renew-german.png) | ![Album after Back, cancel and retry](native/renew-tv.png) |
+
+Compare the [expired album](native/renew-album.png) with the [restored album](native/renew-return.png). The form uses the native password field. Back or Cancel returns to the failed item. A rejected password leaves that item and the other libraries alone. The key confirmation sits above the form so cancellation preserves the entry. A named login returns to the same album without starting playback. A new opaque key takes the listener back to the library to choose an item under the new identity.
+
+The simulator runs used a fictional service under a URL prefix, with a different system and app language. They exercised expiry at album load, Cancel or remote Back, a bad login, a successful login and relaunch in English and German on iPhone and Apple TV and in English on iPad. German on iPhone also covered cancelling and confirming replacement of a Navidrome API key. After integrating the music editor changes the German phone and TV tasks and English tablet task passed again. The storage tests exercised both providers, competing changes, cancellation, queue preservation and profile isolation.
+
+Open review items include independent viewer observation, VoiceOver, larger text, increased contrast, reduced motion, Mac keyboard interaction, a live queue interruption and versioned provider instances. These captures demonstrate simulator behaviour with fictional data. Hardware and public service compatibility have separate evidence requirements.

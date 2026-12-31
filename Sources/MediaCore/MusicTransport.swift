@@ -5,7 +5,8 @@ import Foundation
 import Synchronization
 #endif
 
-public enum MusicService: String, Codable, CaseIterable, Sendable {
+public enum MusicService: String, Codable, CaseIterable, Sendable, Identifiable {
+    public var id: String { rawValue }
     case droppedNeedle, navidrome
 }
 
@@ -145,7 +146,15 @@ final class MusicTransport: Sendable {
     }
 }
 
-private final class MusicReader: NSObject, URLSessionDataDelegate {
+/// One bounded reader per ephemeral session. The catalogue needs the
+/// response body on OAuth errors. The library still checks status up front.
+final class MusicReader: NSObject, URLSessionDataDelegate {
+    private let checksSubsonicStatus: Bool
+
+    init(checksSubsonicStatus: Bool = true) {
+        self.checksSubsonicStatus = checksSubsonicStatus
+    }
+
     private struct Body {
         let completion: CheckedContinuation<MusicTransport.Reply, Error>
         let limit: Int
@@ -186,7 +195,7 @@ private final class MusicReader: NSObject, URLSessionDataDelegate {
                 guard let http = response as? HTTPURLResponse, let body = pending[id], body.response == nil
                 else { throw MusicLibraryError.invalidResponse }
                 ReadThrottle.shared.observe(http, permit: body.permit)
-                if http.statusCode != 206 {
+                if checksSubsonicStatus, http.statusCode != 206 {
                     try OpenSubsonic.checkStatus(http.statusCode, method: http.url?.deletingPathExtension().lastPathComponent ?? "")
                 }
                 guard http.expectedContentLength <= body.limit else { throw MusicLibraryError.invalidResponse }

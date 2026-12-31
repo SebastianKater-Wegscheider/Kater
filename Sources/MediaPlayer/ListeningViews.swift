@@ -99,6 +99,7 @@ private struct BookInfo: View {
                 ProgressView(value: start, total: book.duration)
                     #if os(tvOS)
                         .tint(.primary).background(.primary.opacity(0.18), in: Capsule())
+                        .padding(.top, prominent ? 12 : 4)
                     #endif
                     .accessibilityLabel("Listening progress")
             }
@@ -615,7 +616,7 @@ struct HomeListening: View {
                 NavigationLink {
                     ScrollView {
                         ListeningShelf(audio: audio).padding(.horizontal, TVLayout.margin).padding(.vertical, 60)
-                    }.navigationTitle("Audiobooks")
+                    }.navigationTitle("Audiobooks").musicInset()
                 } label: {
                     Label(title, systemImage: "headphones")
                 }.listeningRowStyle()
@@ -720,11 +721,18 @@ private func chapterTitle(_ chapter: ListeningSession.Chapter, number: Int, numb
 
 struct ListeningAccessory: ViewModifier {
     @Bindable var audio: Listening
+    @Environment(Library.self) private var library
+    private var music: MusicPlayback { library.music }
+    private var hasPlayer: Bool { audio.current != nil || music.visible }
+    private var presented: Binding<Bool> {
+        Binding(get: { music.expanded }, set: { music.expanded = $0 })
+    }
     @Environment(\.locale) private var locale
 
     func body(content: Content) -> some View {
         #if os(tvOS)
             content
+                .fullScreenCover(isPresented: presented) { MusicPlayerView(music: music).environment(\.locale, locale) }
                 .safeAreaInset(edge: .bottom) {
                     if let book = audio.current, !audio.expanded {
                         TVListeningBar(audio: audio, book: book)
@@ -745,22 +753,23 @@ struct ListeningAccessory: ViewModifier {
             Group {
                 #if os(iOS)
                     if #available(iOS 26.1, *) {
-                        content.tabViewBottomAccessory(isEnabled: audio.current != nil) { mini }
+                        content.tabViewBottomAccessory(isEnabled: hasPlayer) { mini }
                     } else {
                         content.safeAreaInset(edge: .bottom) {
-                            if audio.current != nil {
+                            if hasPlayer {
                                 mini.padding(.horizontal).background(.regularMaterial, in: Capsule()).padding(.horizontal)
                             }
                         }
                     }
                 #else
                     content.safeAreaInset(edge: .bottom, spacing: 0) {
-                        if audio.current != nil {
+                        if hasPlayer {
                             mini.padding(.horizontal, 12).padding(.vertical, 6).background(.bar)
                         }
                     }
                 #endif
             }
+            .sheet(isPresented: presented) { MusicPlayerView(music: music).environment(\.locale, locale) }
             .sheet(isPresented: $audio.expanded) {
                 if let book = audio.current {
                     ListeningPlayer(audio: audio, book: book)
@@ -775,7 +784,8 @@ struct ListeningAccessory: ViewModifier {
 
     #if !os(tvOS)
         @ViewBuilder private var mini: some View {
-            if let book = audio.current {
+            if music.visible { MusicMini(music: music) }
+            else if let book = audio.current {
                 let detail = audio.chapter.map { chapterLabel($0, in: audio.session) }
                     ?? book.author.map { Text(verbatim: $0) }
                 HStack(spacing: 4) {

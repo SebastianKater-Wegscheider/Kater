@@ -4,7 +4,7 @@ import Foundation
 /// Local presentation state for a single pairing. This type has no transport,
 /// credentials or authority to make a request or begin playback.
 public struct MediaRequest: Sendable {
-    public enum Subject: Hashable, Sendable {
+    public enum Subject: Hashable, Codable, Sendable {
         case recording(id: String)
         case album(edition: String)
         case film(id: String)
@@ -63,6 +63,7 @@ public struct MediaRequest: Sendable {
     public private(set) var access: Access = .unknown
     public private(set) var decision: Decision = .none
     public private(set) var reference: String?
+    private var currentScan: UUID?
     private var revision: UInt64?
     private var attempt: UUID?
     private var needsRefresh = true
@@ -74,9 +75,25 @@ public struct MediaRequest: Sendable {
         self.subject = subject
     }
 
-    /// The caller resolves the exact subject in the actual playback library.
+    /// Start a library lookup after an event, resume or manual refresh.
+    /// The same recording can be scanned twice while a server is indexing.
+    public mutating func beginScan() -> UUID? {
+        guard connected else { return nil }
+        let id = UUID()
+        currentScan = id
+        return id
+    }
+
+    /// Reject replies from superseded scans, even for the same subject.
+    public mutating func finishScan(_ scan: UUID, access: Access, for item: Subject, in scope: LibraryScope) {
+        guard scan == currentScan else { return }
+        resolve(access, for: item, in: scope)
+    }
+
+    /// A synchronous resolution supersedes any outstanding scan.
     public mutating func resolve(_ result: Access, for item: Subject, in scope: LibraryScope) {
         guard connected, scope == pairing.library, subject == item else { return }
+        currentScan = nil
         access = result
     }
 
@@ -139,6 +156,7 @@ public struct MediaRequest: Sendable {
 
     public mutating func disconnect() {
         connected = false
+        currentScan = nil
         attempt = nil
         reference = nil
         decision = .none

@@ -909,3 +909,236 @@ extension Vault {
         try store(data, at: directory.appending(component: "cloud.v1"))
     }
 }
+
+/// Only these display fields leave the protected account record. Replacing
+/// credentials creates a fresh identity, including when a key conceals the user.
+public struct MusicConnection: Identifiable, Codable, Equatable, Sendable {
+    public var id: UUID { scope.id }
+    public let scope: LibraryScope
+    public let service: MusicService
+    public let address: String
+    public let name: String
+    public let username: String?
+    public var usesAPIKey: Bool { username == nil }
+}
+
+extension Vault {
+    public struct MusicAccount: Sendable {
+        public let connection: MusicConnection
+        public let client: OpenSubsonic
+    }
+
+    private struct MusicRecord: Codable {
+        let connection: MusicConnection
+        let secret: String
+        #if !KATER_IOS15 && (KATER_TEST || DEBUG)
+        var catalogue: DroppedNeedle.Credential?
+        var submissions: [DroppedNeedle.Activity]?
+        #endif
+
+        func account() throws -> MusicAccount {
+            let credential: MusicCredential
+            if let username = connection.username {
+                credential = .password(username: username, password: secret)
+            } else {
+                credential = .apiKey(secret)
+            }
+            let client = try OpenSubsonic(scope: connection.scope, service: connection.service,
+                                          address: connection.address, credential: credential)
+            return MusicAccount(connection: connection, client: client)
+        }
+    }
+
+    // One device-only Keychain update commits the accounts and the active
+    // session key together. No secret goes into defaults or the queue file.
+    private struct MusicLibrary: Codable {
+        var records: [MusicRecord] = []
+        let session: UUID
+        let key: Data
+
+        init(records: [MusicRecord] = []) {
+            self.records = records
+            self.session = UUID()
+            self.key = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
+        }
+
+        var ids: [UUID] { records.map(\.connection.id) }
+    }
+
+    private func musicSlot(_ profile: HouseholdProfile) -> String { "music/v1/" + profile.id.uuidString }
+
+    private func musicLibrary(_ profile: HouseholdProfile) throws -> MusicLibrary? {
+        guard let bytes = try data(musicSlot(profile)) else { return nil }
+        guard let library = try? PropertyListDecoder().decode(MusicLibrary.self, from: bytes),
+              !library.records.isEmpty, library.key.count == 32, Set(library.ids).count == library.records.count,
+              library.records.allSatisfy({ $0.connection.scope.profileID == profile.scopeID })
+        else { throw PlaybackIssue.keychain }
+        return library
+    }
+
+    #if !KATER_IOS15 && (KATER_TEST || DEBUG)
+    public struct CatalogueAccount: Sendable {
+        public let credential: DroppedNeedle.Credential
+        public let submissions: [DroppedNeedle.Activity]
+    }
+
+    /// The caller can only open the same profile's existing DroppedNeedle
+    /// record. Rotating that connection discards both credentials together.
+    public func catalogueAccount(_ connection: MusicConnection, profile: HouseholdProfile) throws -> CatalogueAccount? {
+        try Task.checkCancellation()
+        guard connection.service == .droppedNeedle, connection.scope.profileID == profile.scopeID,
+              let record = try musicLibrary(profile)?.records.first(where: { $0.connection == connection })
+        else { throw PlaybackIssue.rejected }
+        guard let credential = record.catalogue else { return nil }
+        return CatalogueAccount(credential: credential, submissions: record.submissions ?? [])
+    }
+
+    public func setCatalogue(_ credential: DroppedNeedle.Credential?, connection: MusicConnection,
+                             profile: HouseholdProfile) throws {
+        guard connection.service == .droppedNeedle, connection.scope.profileID == profile.scopeID,
+              var library = try musicLibrary(profile),
+              let index = library.records.firstIndex(where: { $0.connection == connection })
+        else { throw PlaybackIssue.rejected }
+        if let credential {
+            guard credential.scope == connection.scope,
+                  credential.root == URL(string: connection.address)?.deletingLastPathComponent(),
+                  let login = connection.username?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  credential.username.caseInsensitiveCompare(login) == .orderedSame else { throw PlaybackIssue.rejected }
+        }
+        if credential == nil || library.records[index].catalogue?.userID != credential?.userID {
+            library.records[index].submissions = nil
+        }
+        library.records[index].catalogue = credential
+        try Task.checkCancellation()
+        try put(PropertyListEncoder().encode(library), in: musicSlot(profile), updating: true)
+    }
+
+    /// Keep a small acknowledgement journal for ambiguous replies across
+    /// relaunch. Full activity belongs to the service. Losing an old session
+    /// or reconnecting must never overwrite a new account's record.
+    public func rememberSubmission(_ item: DroppedNeedle.Activity, credential: DroppedNeedle.Credential,
+                                   connection: MusicConnection, profile: HouseholdProfile) throws {
+        guard var library = try musicLibrary(profile), connection.scope.profileID == profile.scopeID,
+              let index = library.records.firstIndex(where: { $0.connection == connection }),
+              library.records[index].catalogue?.token == credential.token, credential.scope == connection.scope
+        else { throw PlaybackIssue.rejected }
+        var entries = library.records[index].submissions ?? []
+        entries.removeAll { $0.id == item.id }
+        entries.insert(item, at: 0)
+        library.records[index].submissions = Array(entries.prefix(8))
+        try Task.checkCancellation()
+        try put(PropertyListEncoder().encode(library), in: musicSlot(profile), updating: true)
+    }
+    #endif
+
+    public func musicAccounts(for profile: HouseholdProfile) throws -> [MusicAccount] {
+        try Task.checkCancellation()
+        return try (musicLibrary(profile)?.records ?? []).map { try $0.account() }
+    }
+
+    public func connectMusic(profile: HouseholdProfile, service: MusicService, address: String, credential: MusicCredential,
+                             name: String, replacing id: UUID?, expected: [UUID]) async throws -> MusicAccount {
+        try await connectMusic(profile: profile, service: service, address: address, credential: credential,
+                               name: name, replacing: id, expected: expected) { try await $0.ping() }
+    }
+
+    func connectMusic(profile: HouseholdProfile, service: MusicService, address: String, credential: MusicCredential,
+                      name: String, replacing id: UUID?, expected: [UUID],
+                      validate: @Sendable (OpenSubsonic) async throws -> Void) async throws -> MusicAccount {
+        try Task.checkCancellation()
+        let root = try OpenSubsonic.address(address, service: service)
+        let username: String?
+        let secret: String
+        switch credential {
+        case .apiKey(let value): username = nil; secret = value
+        case .password(let user, let value): username = user; secret = value
+        }
+        let label = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallback = service == .droppedNeedle ? "DroppedNeedle" : "Navidrome"
+        let connection = MusicConnection(scope: LibraryScope(connectionID: UUID(), profileID: profile.scopeID),
+                                         service: service, address: root.absoluteString,
+                                         name: label.isEmpty ? fallback : label, username: username)
+        let record = MusicRecord(connection: connection, secret: secret)
+        let account = try record.account()
+        do {
+            try await validate(account.client)
+            try Task.checkCancellation()
+            try changeMusic(profile, record: record, replacing: id, expected: expected)
+            return account
+        } catch {
+            account.client.cancel()
+            throw error
+        }
+    }
+
+    public func removeMusic(profile: HouseholdProfile, id: UUID, expected: [UUID]) throws {
+        try changeMusic(profile, record: nil, replacing: id, expected: expected)
+    }
+
+    private func changeMusic(_ profile: HouseholdProfile, record: MusicRecord?, replacing id: UUID?,
+                             expected: [UUID]) throws {
+        let current = try musicLibrary(profile)
+        guard (current?.ids ?? []) == expected else { throw PlaybackIssue.rejected }
+        var library = current ?? MusicLibrary()
+        if let id {
+            guard let index = library.records.firstIndex(where: { $0.connection.id == id })
+            else { throw PlaybackIssue.rejected }
+            if let record {
+                guard record.connection.service == library.records[index].connection.service
+                else { throw PlaybackIssue.rejected }
+                library.records[index] = record
+            } else {
+                library.records.remove(at: index)
+            }
+            // Invalidate a previous user's queue in the same commit, even if
+            // an interrupted cleanup leaves the old ciphertext on disk.
+            library = MusicLibrary(records: library.records)
+        } else if let record {
+            library.records.append(record)
+        }
+        try Task.checkCancellation()
+        if library.records.isEmpty {
+            try delete(musicSlot(profile))
+        } else {
+            try put(PropertyListEncoder().encode(library), in: musicSlot(profile), updating: current != nil)
+        }
+        if let current, current.session != library.session {
+            try? FileManager.default.removeItem(at: musicSessionURL(current))
+        }
+    }
+
+    private func musicSessionURL(_ library: MusicLibrary) -> URL {
+        directory.appending(component: "music-" + library.session.uuidString + ".session")
+    }
+
+    private static let musicSessionLimit = 2 * 1024 * 1024
+
+    public func loadMusicSession(profile: HouseholdProfile, expected: [UUID]) throws -> Data? {
+        try Task.checkCancellation()
+        guard let library = try musicLibrary(profile) else { return nil }
+        guard library.ids == expected else { throw PlaybackIssue.rejected }
+        let url = musicSessionURL(library)
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize
+        guard let size, size <= Self.musicSessionLimit + 28 else { throw PlaybackIssue.invalidData }
+        let box = try AES.GCM.SealedBox(combined: Data(contentsOf: url))
+        return try AES.GCM.open(box, using: SymmetricKey(data: library.key),
+                                authenticating: Data(url.lastPathComponent.utf8))
+    }
+
+    public func saveMusicSession(_ bytes: Data?, profile: HouseholdProfile, expected: [UUID]) throws {
+        try Task.checkCancellation()
+        guard let library = try musicLibrary(profile), library.ids == expected else { throw PlaybackIssue.rejected }
+        let url = musicSessionURL(library)
+        guard let bytes else {
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            return
+        }
+        guard bytes.count <= Self.musicSessionLimit else { throw PlaybackIssue.invalidData }
+        let box = try AES.GCM.seal(bytes, using: SymmetricKey(data: library.key),
+                                   authenticating: Data(url.lastPathComponent.utf8))
+        guard let sealed = box.combined else { throw PlaybackIssue.keychain }
+        try Task.checkCancellation()
+        try store(sealed, at: url)
+    }
+}

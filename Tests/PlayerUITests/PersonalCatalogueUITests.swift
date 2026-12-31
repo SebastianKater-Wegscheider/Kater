@@ -1,0 +1,239 @@
+// SPDX-License-Identifier: MPL-2.0
+#if targetEnvironment(simulator)
+import XCTest
+
+/// Use a fresh simulator and scripts/music_fixture.py --personal --port 18950.
+/// The simulator runs the production user flow. Only the server is a fixture.
+final class PersonalCatalogueUITests: XCTestCase {
+    @MainActor func testEnglish() async throws { try await exercise(de: false) }
+    @MainActor func testGerman() async throws { try await exercise(de: true) }
+
+    #if os(iOS)
+    @MainActor func testMissedAcknowledgement() async throws { try await exercise(de: false, interrupted: true) }
+    @MainActor func testPairedLibrary() async throws { try await exercise(de: false, paired: true) }
+    #endif
+
+    @MainActor private func exercise(de: Bool, paired: Bool = false, interrupted: Bool = false) async throws {
+        let base = "http://127.0.0.1:18950"
+        let check = try? await URLSession.shared.data(from: URL(string: base + "/fixture/personal")!)
+        try XCTSkipUnless(check?.0 == Data("Kater fictional service".utf8), "Requires the local music fixture")
+        let path = (interrupted ? "/lost/s" : "/s") + String(Int.random(in: 10000...99999))
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", de ? "(en)" : "(de)", "-language.interface", de ? "de" : "en"]
+        app.launch()
+        func snap(_ name: String) {
+            let item = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            item.name = name
+            item.lifetime = .keepAlways
+            add(item)
+        }
+        func find(_ name: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ OR label == %@", name, name)).firstMatch
+        }
+        func hit(_ name: String) {
+            let item = find(name)
+            if !item.waitForExistence(timeout: 8) { snap("Failed"); XCTFail("Missing " + name); return }
+            #if os(tvOS)
+                sleep(1)
+                let cell = app.cells.containing(NSPredicate(format: "identifier == %@ OR label == %@", name, name)).firstMatch
+                func focused() -> Bool { item.hasFocus || (cell.exists && cell.hasFocus) }
+                for _ in 0..<12 {
+                    if focused() { break }
+                    if name == "catalogue.search" {
+                        XCUIRemote.shared.press(.right)
+                    } else if name == "catalogue.request" && find("catalogue.refresh").hasFocus {
+                        XCUIRemote.shared.press(.up)
+                    } else if name == "catalogue.query" && find("catalogue.activity").hasFocus {
+                        XCUIRemote.shared.press(.up)
+                    } else { XCUIRemote.shared.press(.down) }
+                }
+                if !focused() { snap("Failed"); XCTFail("Focus " + name); return }
+                XCUIRemote.shared.press(.select)
+            #else
+                item.tap()
+            #endif
+        }
+        sleep(3)
+        snap("Welcome")
+        #if os(tvOS)
+            try XCTSkipUnless(find(de ? "Willkommen bei Kater" : "Welcome to Kater").exists, "Use a fresh simulator")
+            hit("music.connect")
+            hit("music.add.droppedNeedle")
+        #else
+            try XCTSkipUnless(find("welcome.music").exists, "Use a fresh simulator")
+            hit("welcome.music")
+            hit("DroppedNeedle")
+        #endif
+        if find("music.server").waitForExistence(timeout: 3) {
+            snap("SignIn")
+            for (name, value) in [("music.server",base + path),("music.username","demo"),("music.password","demo")] {
+                #if os(iOS)
+                    let field = find(name)
+                    field.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
+                    sleep(1)
+                    if name == "music.username" { snap("Entered") }
+                    field.typeText(value)
+                    if name != "music.password" && app.keyboards.buttons["Return"].isHittable {
+                        app.keyboards.buttons["Return"].tap()
+                        sleep(1)
+                    }
+                #else
+                    hit(name)
+                    find(name).typeText(value)
+                #endif
+                #if os(tvOS)
+                    XCUIRemote.shared.press(.menu)
+                #endif
+            }
+            hit("music.save")
+        }
+        sleep(3)
+        snap("Library")
+        #if os(tvOS)
+            if !find("catalogue.explore").exists {
+                XCUIRemote.shared.press(.menu)
+                sleep(1)
+                snap("Sidebar")
+                XCUIRemote.shared.press(.down)
+                sleep(1)
+                snap("Selected")
+                XCUIRemote.shared.press(.select)
+                sleep(1)
+            }
+        #else
+            if !find("catalogue.explore").exists {
+                hit(de ? "Entdecken" : "Discover")
+            }
+        #endif
+        snap("Discover")
+        #if os(iOS)
+            if paired {
+                hit("music.connect")
+                hit("music.add.navidrome")
+                let option = app.switches["Use a player API key"].firstMatch
+                XCTAssertTrue(option.waitForExistence(timeout: 5))
+                option.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5)).tap()
+                XCTAssertFalse(find("music.username").waitForExistence(timeout: 1))
+                for (fieldName, value) in [("music.server", base + "/empty" + path), ("music.password", "demo")] {
+                    let field = find(fieldName)
+                    field.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
+                    sleep(1)
+                    field.typeText(value)
+                    if fieldName == "music.server", app.keyboards.buttons["Return"].isHittable {
+                        app.keyboards.buttons["Return"].tap()
+                        sleep(1)
+                    }
+                }
+                hit("music.save")
+                sleep(3)
+                snap("Preferred")
+                XCTAssertTrue(find("Navidrome").waitForExistence(timeout: 6))
+            }
+        #endif
+        hit("catalogue.explore")
+        if paired {
+            XCTAssertTrue(find("Choose a DroppedNeedle catalogue").waitForExistence(timeout: 5))
+            snap("Pair")
+            hit("DroppedNeedle")
+        }
+        sleep(1)
+        snap("Consent")
+        hit("catalogue.connect")
+        XCTAssertTrue(find("catalogue.code").waitForExistence(timeout: 5))
+        XCTAssertEqual(find("catalogue.code").label, "KTR-6Z8")
+        snap("Approval")
+        XCTAssertTrue(find("catalogue.query").waitForExistence(timeout: 15))
+        sleep(1)
+        snap("Catalogue")
+        if interrupted {
+            hit("catalogue.query")
+            find("catalogue.query").typeText("No such recording")
+            hit("catalogue.search")
+            XCTAssertTrue(find("No results").waitForExistence(timeout: 8))
+            snap("Empty")
+            hit("Clear Search")
+        }
+        hit("catalogue.query")
+        find("catalogue.query").typeText("Red Ferry")
+        #if os(tvOS)
+            XCUIRemote.shared.press(.menu)
+        #endif
+        hit("catalogue.search")
+        sleep(1)
+        snap("Results")
+        hit("catalogue.result")
+        sleep(1)
+        snap("Detail")
+        if interrupted {
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssertTrue(find("catalogue.result").waitForExistence(timeout: 8))
+            XCTAssertEqual(find("catalogue.query").value as? String, "Red Ferry")
+            hit("catalogue.result")
+        }
+        hit("catalogue.request")
+        sleep(1)
+        snap("Confirm")
+        hit("catalogue.cancel")
+        sleep(1)
+        hit("catalogue.request")
+        hit("catalogue.send")
+        sleep(1)
+        snap("Sent")
+        XCTAssertTrue(find("catalogue.status").waitForExistence(timeout: 5))
+        XCTAssertTrue(find("catalogue.play").waitForExistence(timeout: 28))
+        snap("Ready")
+        if paired {
+            XCTAssertTrue(find("DroppedNeedle").exists)
+            XCTAssertFalse(find("Navidrome").exists)
+            XCTAssertEqual(app.buttons.matching(identifier: "catalogue.play").count, 1)
+        }
+        hit("catalogue.play")
+        XCTAssertTrue(find("music.mini").waitForExistence(timeout: 8))
+        let toggle = find("music.toggle")
+        XCTAssertTrue(toggle.wait(for: \.label, toEqual: "Pause", timeout: 10))
+        sleep(3)
+        snap("Playing")
+        #if os(iOS)
+            hit("music.mini")
+            sleep(2)
+            snap("Player")
+            XCTAssertTrue(find("music.queue").waitForExistence(timeout: 8))
+            if paired {
+                let report = try await URLSession.shared.data(from: URL(string: base + "/fixture/observed" + path)!)
+                XCTAssertEqual(String(decoding: report.0, as: UTF8.self), "one recording, DroppedNeedle only")
+                return
+            }
+            app.terminate()
+            app.launch()
+            sleep(3)
+            hit(de ? "Entdecken" : "Discover")
+            hit("catalogue.explore")
+            XCTAssertTrue(find("catalogue.query").waitForExistence(timeout: 12))
+            XCTAssertFalse(find("catalogue.connect").exists)
+            hit("catalogue.activity")
+            XCTAssertTrue(find("catalogue.result").waitForExistence(timeout: 6))
+            snap("Restored")
+            hit("catalogue.result")
+            XCTAssertTrue(find("catalogue.play").waitForExistence(timeout: 8))
+            if interrupted {
+                XCTAssertFalse(find("catalogue.request").exists)
+                let report = try await URLSession.shared.data(from: URL(string: base + "/fixture/observed" + path)!)
+                XCTAssertEqual(String(decoding: report.0, as: UTF8.self), "one write after disconnect")
+                return
+            }
+            app.navigationBars.buttons.firstMatch.tap()
+            app.navigationBars.buttons.firstMatch.tap()
+            hit("catalogue.tile")
+            hit("catalogue.request")
+            sleep(1)
+            snap("AlbumConfirm")
+            hit("catalogue.send")
+            XCTAssertTrue(find("catalogue.album").waitForExistence(timeout: 28))
+            hit("catalogue.album")
+            XCTAssertTrue(find("music.play").waitForExistence(timeout: 8))
+            snap("Album")
+        #endif
+    }
+}
+#endif

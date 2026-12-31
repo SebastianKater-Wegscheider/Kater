@@ -47,9 +47,14 @@ struct OpenSubsonicTests {
                 #expect(fields["id"] == "7")
                 return Self.ok(#""artist":{"id":"7","name":"Mara Vé","album":[\#(album)]}"#)
             case "getAlbumList2.view":
-                #expect(fields["offset"] == "50")
-                #expect(fields["size"] == "25")
-                #expect(fields["type"] == "alphabeticalByName")
+                if fields["type"] == "newest" {
+                    #expect(fields["size"] == "30")
+                    #expect(fields["offset"] == nil)
+                } else {
+                    #expect(fields["offset"] == "50")
+                    #expect(fields["size"] == "25")
+                    #expect(fields["type"] == "alphabeticalByName")
+                }
                 return Self.ok(#""albumList2":{"album":[\#(album)]}"#)
             case "getAlbum.view":
                 #expect(fields["id"] == "7")
@@ -62,7 +67,7 @@ struct OpenSubsonicTests {
                 }
                 return Self.ok(#""searchResult3":{"album":[\#(album)],"song":[\#(track)]}"#)
             case "getPlaylists.view":
-                return Self.ok(#""playlists":{"playlist":[{"id":"7","name":"Water","songCount":3}]}"#)
+                return Self.ok(#""playlists":{"playlist":[{"id":"7","name":"Water","songCount":3,"coverArt":"mix"}]}"#)
             case "getPlaylist.view":
                 #expect(fields["id"] == "7")
                 return Self.ok(#""playlist":{"id":"7","name":"Water","entry":[\#(track),\#(track)]}"#)
@@ -83,6 +88,7 @@ struct OpenSubsonicTests {
         let artist = try #require(await client.artists().first)
         let album = try #require(await client.albums(offset: 50, limit: 25).first)
         #expect(try await client.albums(by: artist.id).first?.id == album.id)
+        #expect(try await client.newestAlbums(limit: 30).first?.id == album.id)
         #expect(artist.name == "Mara Vé")
         #expect(artist.id != album.id)
         #expect(album.releaseID == UUID(uuidString: "909cead6-3e86-46a8-88c8-aaaf802d24cf"))
@@ -100,6 +106,7 @@ struct OpenSubsonicTests {
         let playlist = try #require(await client.playlists().first)
         let entries = try await client.entries(in: playlist.id)
         #expect(playlist.reportedCount == 3)
+        #expect(playlist.artwork == MusicID(scope: scope, kind: .artwork, value: "mix"))
         #expect(entries.map(\.track.id) == [track.id, track.id])
         #expect(entries.map(\.id.index) == [0, 1])
         let cover = try client.artworkRequest(#require(track.artwork))
@@ -169,6 +176,27 @@ struct OpenSubsonicTests {
         for code in [URLError.timedOut, .notConnectedToInternet] {
             let client = try OpenSubsonic(scope: scope, root: Library.navidrome.root) { _ in throw URLError(code) }
             let expected: MusicLibraryError = code == .timedOut ? .timeout : .offline
+            await #expect(throws: expected) { try await client.ping() }
+        }
+    }
+
+    @Test func disabledMusicAccessIsDistinctFromBadCredentialsAndServerErrors() async throws {
+        let scope = LibraryScope(connectionID: UUID())
+        let disabled = "The Subsonic API is disabled on this server."
+        let cases: [(String, Int, String, MusicLibraryError)] = [
+            ("DroppedNeedle", 0, disabled, .musicAppsDisabled),
+            ("DroppedNeedle", 0, "Other failure", .server),
+            ("DroppedNeedle", 40, disabled, .reauthenticate),
+            ("Navidrome", 0, disabled, .server)
+        ]
+        for (service, code, message, expected) in cases {
+            let client = try OpenSubsonic(scope: scope, root: Library.droppedNeedle.root) { _ in
+                let json = """
+                {"subsonic-response":{"status":"failed","type":"\(service)",
+                  "error":{"code":\(code),"message":"\(message)"}}}
+                """
+                return .init(status: 200, data: Data(json.utf8))
+            }
             await #expect(throws: expected) { try await client.ping() }
         }
     }

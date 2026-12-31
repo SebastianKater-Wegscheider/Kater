@@ -15,6 +15,9 @@ import SwiftUI
 #endif
 @MainActor
 final class Listening {
+    #if !KATER_IOS15
+        @ObservationIgnored weak var music: MusicPlayback?
+    #endif
     #if KATER_IOS15
     @Published
     #endif
@@ -409,6 +412,9 @@ final class Listening {
             }
             return
         }
+        #if !KATER_IOS15
+            music?.relinquish()
+        #endif
         stop()
         current = copy?.finished == true ? copy?.savedBook : book
         current?.progress = book.progress

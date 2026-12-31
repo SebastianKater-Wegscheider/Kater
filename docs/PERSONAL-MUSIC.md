@@ -38,3 +38,15 @@ The [development decision](https://github.com/SebastianKater-Wegscheider/Kater/i
 With both providers connected, a listener can leave Navidrome selected and choose a DroppedNeedle catalogue separately. The service receives the request. Both selected libraries can receive a lookup for that item. Each result needs its own library ID and version match. An artist search cannot subscribe to releases. Missing membership, a different edition, a history entry or an unavailable server never proves playback access. A request can cover a release group without guaranteeing a specific pressing.
 
 The app reads the first 100 history rows alongside active requests. The private journal keeps up to eight recent submissions on this device. A missing reply does not cause resubmission. Check the owning service if a status stays uncertain. The [simulator comparison](../design/PERSONAL-CATALOGUE.md) distinguishes these checks from an external service or hardware trial.
+
+## Favourite songs and playlists in Kater Test
+
+The [song options walkthrough](../design/EDIT-MUSIC.md) covers a library write. Favourites live on the selected music server. Save for Later is local. Neither operation asks a catalogue for media. Closing a player or viewing an incomplete album never adds tracks to a server, and removing one entry from a playlist never deletes a media file.
+
+The development editor uses the library session and requires the OpenSubsonic formPost extension. It sends star, unstar, createPlaylist and updatePlaylist as URL-encoded POST bodies. The private transport refuses redirects. The server sees the affected IDs and, for creation, the chosen name. It can log them. There is no separate token for edits. Removing the library invalidates the session and its editor.
+
+- Read the current favourite songs before and after the change. A rejected write leaves the previous selection in place. A missing favourite permission must leave playlists usable.
+- Require an owner, revision, explicit writable response and a complete list before modifying it. Match the visible ordering on entry, confirm the occurrence, then compare its name, owner, revision and complete ordered IDs again immediately before sending. Use a single index for removal. A move sends the full sequence including duplicates. An append sends just the new track. Check the returned list before accepting a change.
+- These endpoints have no atomic conditional write. A change between the last read and submission remains possible. A mismatch or lost response requires another read. Never automatically repeat a write. Read-only and incomplete lists may still be played.
+
+Compare the server contracts for [DroppedNeedle 3.5.0](https://github.com/DroppedNeedle/DroppedNeedle/blob/v3.5.0/server/compat/src/subsonic/playlists.rs) and [Navidrome 0.66.0](https://github.com/navidrome/navidrome/blob/v0.66.0/server/subsonic/playlists.go). Start the local service with `python3 scripts/music_fixture.py --personal --port 18952`. Each MusicEditUITests method needs a fresh simulator and a separate library path. The fixture serves only fictional data on loopback.

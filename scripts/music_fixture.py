@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Local Kater integration fixture. No upstream network or request logging.
 Both roots: http://127.0.0.1:18789, username/password demo/demo or key demo.
+Use /edits plus a unique suffix for isolated favourite and playlist tests.
 Optional prefixes: /empty, /legacy, /offline, /denied, /slow, /proxy/music.
 Use --personal for a simulated device grant and a library that starts empty.
 Approval is simulated after the first poll. Request history and indexing lag the POST.
@@ -168,6 +169,8 @@ class API(BaseHTTPRequestHandler):
         self.send_data(status, "application/json", json.dumps(data, ensure_ascii=False).encode())
 
     def do_POST(self):
+        if "/rest/" in urlsplit(self.path).path:
+            return self.do_GET()
         self.catalogue_request(urlsplit(self.path))
 
     def catalogue_request(self, url):
@@ -319,7 +322,15 @@ class API(BaseHTTPRequestHandler):
         method = parts[-1].removesuffix(".view")
         mode = parts[1]
         dropped = parts[-3]=="subsonic"
-        fields = parse_qs(url.query, keep_blank_values=True, max_num_fields=40)
+        editing = mode.startswith("edits")
+        if self.command == "POST":
+            if (not editing or url.query or method not in ("star", "unstar", "updatePlaylist", "createPlaylist")
+                    or self.headers.get("Content-Type") != "application/x-www-form-urlencoded"):
+                return self.send_data(405, "text/plain")
+            body = self.rfile.read(min(262144, int(self.headers.get("Content-Length", "0"))))
+            fields = parse_qs(body.decode(), keep_blank_values=True)
+        else:
+            fields = parse_qs(url.query, keep_blank_values=True, max_num_fields=40)
         def field(name, default=""):
             return fields.get(name,[default])[0]
         def reply(code=None, **data):
@@ -339,7 +350,10 @@ class API(BaseHTTPRequestHandler):
         if method == "getOpenSubsonicExtensions":
             if mode=="legacy":
                 return self.send_data(404, "text/plain")
-            return reply(openSubsonicExtensions=[dict(name="apiKeyAuthentication",versions=[1])])
+            options = [dict(name="apiKeyAuthentication",versions=[1])]
+            if editing:
+                options.append(dict(name="formPost", versions=[1]))
+            return reply(openSubsonicExtensions=options)
         if "apiKey" in fields:
             if field("apiKey")!="demo" or mode=="legacy" or any(k in fields for k in ["p","u","s","t"]):
                 return reply(44)
@@ -350,7 +364,7 @@ class API(BaseHTTPRequestHandler):
         if method == "ping":
             return reply()
         artists, albums, tracks, playlists = ([],[],[],[]) if mode=="empty" else self.server.library
-        if self.server.personal and dropped and mode != "full":
+        if self.server.personal and dropped and mode != "full" and not editing:
             artists, albums, tracks, playlists = self.indexed(url.path.partition("/subsonic/rest/")[0])
         if self.server.personal and method in ("search3", "stream"):
             prefix = url.path.partition("/rest/")[0].removesuffix("/subsonic").removeprefix("/empty")
@@ -360,6 +374,56 @@ class API(BaseHTTPRequestHandler):
         item = field("id")
         def find(rows):
             return next((row for row in rows if row["id"]==item),None)
+        if editing:
+            library = self.server.collections.setdefault((mode, dropped), {
+                "songs": {row["id"]: list(mix[1]) for row, mix in zip(playlists, MIXES)},
+                "lists": [dict(row, changed="0", readonly=(row["id"] == "p2")) for row in playlists],
+                "stars": set(),
+            })
+            playlists = library["lists"]
+            orders = library["songs"]
+            by_id = {t["id"]: t for t in tracks}
+            if method == "getStarred2":
+                return reply(starred2={"song": [by_id[key] for key in sorted(library["stars"])]})
+            if method == "getPlaylist":
+                row = find(playlists)
+                if row is None:
+                    return reply(70)
+                return reply(playlist=dict(row, entry=[by_id[key] for key in orders[item]]))
+            if self.command == "POST":
+                if method in ("star", "unstar"):
+                    if item not in by_id:
+                        return reply(70)
+                    if method == "star":
+                        library["stars"].add(item)
+                    else:
+                        library["stars"].discard(item)
+                    print("Verified", method, flush=True)
+                    return reply()
+                key = field("playlistId")
+                if method == "createPlaylist" and not key and field("name").strip():
+                    key = f"p{len(playlists)+1}"
+                    row = dict(id=key, name=field("name"), readonly=False, changed="0", owner="Mara", songCount=0)
+                    playlists.append(row)
+                    orders[key] = []
+                row = next((p for p in playlists if p["id"] == key), None)
+                if not row or row["readonly"] or row["songCount"] != len(orders[key]):
+                    return reply(50)
+                proposed = list(orders[key])
+                if method == "createPlaylist":
+                    proposed = fields.get("songId", [])
+                elif field("songIdToAdd"):
+                    proposed.append(field("songIdToAdd"))
+                elif field("songIndexToRemove").isdigit() and int(field("songIndexToRemove")) < len(proposed):
+                    proposed.pop(int(field("songIndexToRemove")))
+                else:
+                    return reply(10)
+                if not all(token in by_id for token in proposed):
+                    return reply(70)
+                orders[key] = proposed
+                row.update(songCount=len(proposed), changed=str(int(row["changed"])+1))
+                print("Verified", method, len(proposed), flush=True)
+                return reply(playlist=row)
         if method=="getMusicFolders":
             return reply(musicFolders={"musicFolder":[dict(id=1,name="Music")]})
         if method=="getArtists":
@@ -408,6 +472,7 @@ if __name__=="__main__":
         server.library = catalogue()
         server.personal = args.personal
         server.requests = {}
+        server.collections = {}
         server.observed = {}
         server.attempts = {}
         server.token = secrets.token_urlsafe(27)

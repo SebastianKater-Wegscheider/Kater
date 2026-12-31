@@ -23,6 +23,35 @@ final class MusicAccounts {
     func client(for id: UUID) -> OpenSubsonic? { clients[id] }
 
     #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+    @ObservationIgnored private var writers: [LibraryScope: MusicEdits] = [:]
+    private(set) var favourites: [LibraryScope: Set<MusicID>] = [:]
+    private(set) var listRevisions: [LibraryScope: UUID] = [:]
+
+    struct Selection {
+        let list: MusicID
+        let index: Int
+    }
+    private(set) var editedRows: [LibraryScope: Selection] = [:]
+
+    func writer(for scope: LibraryScope) -> MusicEdits? {
+        guard let client = clients[scope.id], client.scope == scope else { return nil }
+        if let writer = writers[scope] { return writer }
+        let writer = MusicEdits(client: client)
+        writers[scope] = writer
+        return writer
+    }
+
+    func recordFavourites(_ tracks: [MediaCore.MusicTrack], for scope: LibraryScope) {
+        guard clients[scope.id]?.scope == scope else { return }
+        favourites[scope] = Set(tracks.map(\.id).filter { $0.scope == scope })
+    }
+
+    func playlistsChanged(_ scope: LibraryScope, selection: Selection? = nil) {
+        guard clients[scope.id]?.scope == scope else { return }
+        editedRows[scope] = selection
+        listRevisions[scope] = UUID()
+    }
+
     private(set) var discovery: MusicDiscovery?
 
     func openCatalogue(_ connection: MusicConnection) {
@@ -33,6 +62,16 @@ final class MusicAccounts {
         discovery = MusicDiscovery(source: connection, preferred: selected, profile: profile, vault: vault)
     }
     #endif
+
+    private func pruneEditors() {
+        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+            let live = Set(clients.values.map(\.scope))
+            writers = writers.filter { live.contains($0.key) }
+            favourites = favourites.filter { live.contains($0.key) }
+            editedRows = editedRows.filter { live.contains($0.key) }
+            listRevisions = listRevisions.filter { live.contains($0.key) }
+        #endif
+    }
 
     func endCatalogue() {
         #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
@@ -61,6 +100,7 @@ final class MusicAccounts {
         cancelOperation = nil
         for client in clients.values { client.cancel() }
         clients.removeAll()
+        pruneEditors()
         connections.removeAll()
         selectedID = nil
         issue = nil
@@ -97,6 +137,7 @@ final class MusicAccounts {
             if !remaining.isEmpty { endCatalogue() }
             for client in remaining.values { client.cancel() }
             clients = restored
+            pruneEditors()
             connections = accounts.map(\.connection)
             if selected == nil { selectedID = connections.first?.id }
             issue = nil
@@ -164,6 +205,7 @@ final class MusicAccounts {
             connections.append(connection)
         }
         clients[connection.id] = account.client
+        pruneEditors()
         selectedID = connection.id
         return connection
     }
@@ -178,6 +220,7 @@ final class MusicAccounts {
         clients.removeValue(forKey: id)?.cancel()
         endCatalogue()
         connections.removeAll { $0.id == id }
+        pruneEditors()
         if selectedID == id { selectedID = connections.first?.id }
     }
 

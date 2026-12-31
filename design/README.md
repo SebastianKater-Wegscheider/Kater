@@ -10,6 +10,8 @@ See the [Kater Test music review](MUSIC-CANDIDATE.md) for connected listening an
 
 See [Connect Catalogue](CONNECT-CATALOGUE.md) for private device approval and a single music request.
 
+See [Editing a song or playlist](EDIT-MUSIC.md) for connected favourites, repeated entries and conflict recovery.
+
 See [Manage Music](MANAGE-MUSIC.md) for scoped playlist edits and simulated storage.
 
 See [Request Preview](REQUEST-PREVIEW.md) for a fictional consent, selection and status walkthrough.

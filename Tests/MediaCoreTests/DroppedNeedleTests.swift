@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: MPL-2.0
+#if DEBUG && !KATER_IOS15
+import Foundation
+import Synchronization
+import Testing
+@testable import MediaCore
+
+/// Only handles the client's injected ephemeral session. No service is contacted.
+final class CatalogueFixture: URLProtocol, @unchecked Sendable {
+    struct Response: Sendable {
+        var status = 200
+        var type = "application/json"
+        var body = "{}"
+        var failure: URLError.Code?
+    }
+
+    typealias Handler = @Sendable (URLRequest, String) -> Response
+    static let handlers = Mutex<[String: Handler]>([:])
+    static let bearer = UUID().uuidString
+    static let device = UUID().uuidString + "+&="
+    static let recording = UUID().uuidString
+    static let group = UUID().uuidString
+    static let artist = UUID().uuidString
+    static let release = UUID().uuidString
+    static let code = "KTR-6Z8"
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let url = request.url!
+        let handler = Self.handlers.withLock { $0[url.host()!] }
+        let route = String(url.path.dropFirst("/studio/api/v3/".count))
+        let reply = handler?(request, route) ?? Response(status: 500)
+        if let failure = reply.failure {
+            client?.urlProtocol(self, didFailWithError: URLError(failure))
+            return
+        }
+        let fields = ["Content-Type": reply.type]
+        let response = HTTPURLResponse(url: url, statusCode: reply.status, httpVersion: nil, headerFields: fields)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(reply.body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    static func payload(_ request: URLRequest) -> Data {
+        if let data = request.httpBody { return data }
+        guard let stream = request.httpBodyStream else { return Data() }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var bytes = [UInt8](repeating: 0, count: 1024)
+        while true {
+            let count = stream.read(&bytes, maxLength: bytes.count)
+            guard count > 0 else { break }
+            data.append(contentsOf: bytes.prefix(count))
+        }
+        return data
+    }
+
+    static func grant(_ host: String) -> Response {
+        let page = "https://\(host)/studio/connect/device"
+        return Response(body: """
+        {"device_code":"\(device)","user_code":"\(code)","verification_uri":"\(page)",
+        "verification_uri_complete":"\(page)#code=\(code)","expires_in":300,"interval":5}
+        """)
+    }
+
+    static func approved() -> Response {
+        Response(body: """
+        {"access_token":"\(bearer)","token_type":"Bearer","credential_kind":"device_session","username":"mara"}
+        """)
+    }
+}
+
+final class CatalogueServer: Sendable {
+    typealias Fixture = CatalogueFixture
+    let scope = LibraryScope(connectionID: UUID(), profileID: UUID())
+    let host = UUID().uuidString.lowercased() + ".example"
+    private final class Log: Sendable {
+        let polls = Mutex<[Int]>([])
+        let routes = Mutex<[String]>([])
+    }
+    private let log = Log()
+    var polls: [Int] { log.polls.withLock { $0 } }
+    var routes: [String] { log.routes.withLock { $0 } }
+    var root: String { "https://\(host)/studio" }
+
+    init(role: String = "user", answer: @escaping @Sendable (URLRequest, String) -> Fixture.Response? = { _, _ in nil }) {
+        Fixture.handlers.withLock { handlers in
+            handlers[host] = { [host, log] request, route in
+                log.routes.withLock { $0.append(route) }
+                let url = request.url!
+                #expect(url.path.hasPrefix("/studio/api/v3/"))
+                #expect(!url.absoluteString.contains(Fixture.bearer))
+                #expect(!url.absoluteString.contains(Fixture.device))
+                #expect(request.value(forHTTPHeaderField: "Cookie") == nil)
+                #expect(request.value(forHTTPHeaderField: "Cache-Control") == "no-store")
+                let auth = request.value(forHTTPHeaderField: "Authorization")
+                if route.hasPrefix("auth/") {
+                    #expect(auth == nil)
+                    #expect(url.query == nil)
+                    #expect(request.httpMethod == "POST")
+                    #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/x-www-form-urlencoded")
+                    let fields = String(decoding: Fixture.payload(request), as: UTF8.self)
+                    #expect(fields.contains("client_id=cloud.kater.player.test"))
+                    if route.hasSuffix("/token") {
+                        #expect(fields.contains("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code"))
+                        #expect(fields.contains("device_code=" + Fixture.device.dropLast(3) + "%2B%26%3D"))
+                    } else {
+                        #expect(fields.contains("name=Kater%20Test"))
+                    }
+                } else {
+                    #expect(auth == "Bearer " + Fixture.bearer)
+                }
+                if let custom = answer(request, route) { return custom }
+                switch route {
+                case "auth/app-connect/device": return Fixture.grant(host)
+                case "auth/app-connect/token": return Fixture.approved()
+                case "me": return .init(body: #"{"id":"one","username":"mara","role":"\#(role)"}"#)
+                default:
+                    Issue.record("Unexpected route")
+                    return .init(status: 404)
+                }
+            }
+        }
+    }
+
+    deinit { _ = Fixture.handlers.withLock { $0.removeValue(forKey: host) } }
+
+    func make(scope: LibraryScope? = nil, address: String? = nil, username: String = "Mara") throws -> DroppedNeedle {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [Fixture.self]
+        return try DroppedNeedle(scope: scope ?? self.scope, address: address ?? root + "/subsonic",
+                                 username: username, configuration: config, pause: { [log] seconds in
+            log.polls.withLock { $0.append(seconds) }
+        })
+    }
+
+    func connected() async throws -> DroppedNeedle {
+        let client = try make()
+        _ = try await client.finish(client.begin())
+        return client
+    }
+}
+
+struct DroppedNeedleTests {
+    typealias Fixture = CatalogueFixture
+    typealias Failure = DroppedNeedle.Failure
+
+    @Test func grantIsSeparateSingleUseAndScopedToTheAccount() async throws {
+        let attempts = Mutex(0)
+        let server = CatalogueServer { _, route in
+            guard route == "auth/app-connect/token" else { return nil }
+            let poll = attempts.withLock { $0 += 1; return $0 }
+            if poll == 1 { return .init(status: 400, body: #"{"error":"authorization_pending"}"#) }
+            if poll == 2 { return .init(status: 400, body: #"{"error":"slow_down"}"#) }
+            return nil
+        }
+        let client = try server.make()
+        await #expect(throws: Failure.reconnect) { try await client.search("Mara") }
+        #expect(server.routes.isEmpty)
+        let code = try await client.begin()
+        #expect(code.code == Fixture.code)
+        #expect(code.link.absoluteString == server.root + "/connect/device#code=KTR-6Z8")
+        #expect(!String(reflecting: code).contains(Fixture.device))
+        let key = try await client.finish(code)
+        #expect(!String(reflecting: key).contains(Fixture.bearer))
+        #expect(server.polls == [5, 5, 10])
+        await #expect(throws: Failure.expired) { try await client.finish(code) }
+        let restored = try server.make(address: server.root)
+        try await restored.restore(key)
+        let count = server.routes.count
+        let other = LibraryScope(connectionID: server.scope.connectionID, profileID: UUID())
+        for different in [try server.make(scope: other), try server.make(username: "Lina"),
+                          try server.make(address: server.root + "/second")] {
+            await #expect(throws: Failure.wrongAccount) { try await different.restore(key) }
+        }
+        client.cancel()
+        await #expect(throws: CancellationError.self) { try await client.popularAlbums() }
+        #expect(server.routes.count == count)
+    }
+
+    @Test func blocksUnsafeGrantsAndSupersededCodes() async throws {
+        let server = CatalogueServer { _, route in
+            route == "auth/app-connect/device" ? Fixture.grant("other.example") : nil
+        }
+        #expect(throws: MusicLibraryError.invalidRequest) { try server.make(address: "http://insecure.example") }
+        let client = try server.make()
+        await #expect(throws: Failure.address) { try await client.begin() }
+        let replacement = CatalogueServer()
+        let next = try replacement.make(username: "lina")
+        let oldCode = try await next.begin()
+        let newCode = try await next.begin()
+        await #expect(throws: Failure.expired) { try await next.finish(oldCode) }
+        await #expect(throws: Failure.wrongAccount) { try await next.finish(newCode) }
+        #expect(!replacement.routes.contains("me"))
+    }
+
+    @Test(arguments: ["expired_token", "access_denied", "invalid_client", "invalid_grant"])
+    func denialLeavesNoSession(reason: String) async throws {
+        let server = CatalogueServer { _, route in
+            route.hasSuffix("/token") ? .init(status: 400, body: #"{"error":"\#(reason)"}"#) : nil
+        }
+        let client = try server.make()
+        let result: Failure = reason == "access_denied" ? .denied : reason == "invalid_client" ? .registration : .expired
+        await #expect(throws: result) { try await client.finish(client.begin()) }
+        await #expect(throws: Failure.reconnect) { try await client.trendingArtists() }
+    }
+
+    @Test func catalogueIsReadOnlyAndNeverFollowsArtworkURLs() async throws {
+        let server = CatalogueServer { request, route in
+            if !route.hasPrefix("auth/") { #expect(request.httpMethod == "GET") }
+            switch route {
+            case "search":
+                let fields = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!.queryItems!
+                #expect(fields.contains(URLQueryItem(name: "q", value: "Fähre + Mara & Vera")))
+                #expect(fields.contains(URLQueryItem(name: "scope", value: "all")))
+                return .init(body: """
+                {"artists":[],"tracks":[{"kind":"track","title":"Fähre","artist":"Mara","in_library":false,
+                "place":"not_held","musicbrainz_id":"\(Fixture.recording)","remote_track":{
+                "album_title":"River","release_group_mbid":"\(Fixture.group)","release_mbid":"\(Fixture.release)"}}],
+                "albums":[],"artist_status":"ok","album_status":"ok","track_status":"partial"}
+                """)
+            case "home/popular/albums":
+                return .init(body: """
+                {"items":[{"title":"River","artist_name":"Mara","year":2026,"in_library":false,
+                "musicbrainz_id":"\(Fixture.group)","cover_url":"https://other.example/image","requested":false}]}
+                """)
+            case "home/trending/artists":
+                return .init(body: """
+                {"items":[{"name":"Mara","in_library":false,"musicbrainz_id":"\(Fixture.artist)"}]}
+                """)
+            case "covers/release-group/" + Fixture.group.lowercased(),
+                 "covers/artist/" + Fixture.artist.lowercased(): return .init(type: "image/png", body: "bytes")
+            default: return nil
+            }
+        }
+        let client = try await server.connected()
+        let results = try await client.search(" Fähre + Mara & Vera  ")
+        #expect(results.incomplete)
+        let albums = try await client.popularAlbums()
+        let artists = try await client.trendingArtists()
+        #expect(albums.first?.candidate == nil)
+        #expect(results.tracks.first?.remoteTrack?.albumTitle == "River")
+        for hit in results.tracks + albums + artists {
+            let bytes = try await client.artwork(for: hit)
+            #expect(bytes == Data("bytes".utf8))
+        }
+        #expect(server.routes.count == 9)
+    }
+
+    @Test(arguments: [302, 401, 403, 404, 429, 503, 200])
+    func mapsCatalogueErrorsWithoutLeakingTheQuery(status: Int) async throws {
+        let server = CatalogueServer { _, route in
+            route == "search" ? .init(status: status, body: "private") : nil
+        }
+        let client = try await server.connected()
+        let error = [401: Failure.reconnect, 403: .denied, 404: .unavailable, 429: .limited, 503: .offline][status] ?? .invalid
+        await #expect(throws: error) { try await client.search("private") }
+    }
+}
+#endif

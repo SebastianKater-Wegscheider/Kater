@@ -2,7 +2,7 @@
 import MediaCore
 import SwiftUI
 
-private enum MusicLayout {
+enum MusicLayout {
     #if os(tvOS)
         static let gap: CGFloat = 66
         static let tile: CGFloat = 282
@@ -143,7 +143,10 @@ struct MusicLanding: View {
     private var accounts: MusicAccounts { music.accounts }
 
     #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
-        @State private var preview = false
+        @State private var catalogue = false
+        private var services: [MusicConnection] {
+            accounts.connections.filter { $0.service == .droppedNeedle && $0.username != nil }
+        }
     #endif
 
     @ViewBuilder private var shelves: some View {
@@ -199,6 +202,13 @@ struct MusicLanding: View {
             } description: {
                 Text("Check the library and your access on the server.")
             } actions: {
+                #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+                    if page == .discover, !services.isEmpty {
+                        Button("Explore Catalogue") { catalogue = true }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityIdentifier("catalogue.explore")
+                    }
+                #endif
                 Button("Refresh") { retry = UUID() }
             }
         } else if page == .library {
@@ -243,15 +253,33 @@ struct MusicLanding: View {
                 MusicSourceButton()
             }
             #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
-                if page == .discover, let source = accounts.selected {
-                    Picker("Search scope", selection: $preview) {
+                if page == .discover, let source = accounts.selected, !services.isEmpty {
+                    Picker("Search scope", selection: $catalogue) {
                         Text("Library").tag(false)
-                        Text("Catalogue Preview").tag(true)
+                        Text("Catalogue").tag(true)
                     }
                     .pickerStyle(.segmented)
-                    .onChange(of: source.id) { preview = false }
-                    if preview {
-                        CataloguePreview(scope: source.scope).id(source.id)
+                    .accessibilityIdentifier("catalogue.scope")
+                    .onChange(of: source.id) { catalogue = false }
+                    .onChange(of: catalogue, initial: true) {
+                        if !catalogue { accounts.endCatalogue() }
+                        else if services.contains(source) { accounts.openCatalogue(source) }
+                    }
+                    if catalogue {
+                        if let discovery = accounts.discovery {
+                            MusicCataloguePanel(model: discovery) { catalogue = false }
+                                .id(discovery.source.id)
+                        } else {
+                            Text("Choose a DroppedNeedle catalogue").font(.title2.bold())
+                            Text("Keep this library for playback. The catalogue has its own sign-in.")
+                                .foregroundStyle(.secondary)
+                            ForEach(services) { service in
+                                Button { accounts.openCatalogue(service) } label: {
+                                    Label(service.name, systemImage: "music.note.list")
+                                }
+                            }
+                            Button("Cancel") { catalogue = false }
+                        }
                     } else { shelves }
                 } else { shelves }
             #else
@@ -402,7 +430,7 @@ private struct MusicIndex: View {
     }
 }
 
-private struct MusicDetail: View {
+struct MusicDetail: View {
     let item: MusicCollection
     var artist: MusicCollection?
     @Environment(Library.self) private var library

@@ -1,0 +1,399 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
+"""Local Kater integration fixture. No upstream network or request logging.
+Both roots: http://127.0.0.1:18789, username/password demo/demo or key demo.
+Optional prefixes: /empty, /legacy, /offline, /denied, /slow, /proxy/music.
+Use --personal for a simulated device grant and a library that starts empty.
+Approval is simulated after the first poll. Request history and indexing lag the POST.
+The DroppedNeedle client appends /subsonic to any selected root.
+"""
+import argparse
+import array
+import hashlib
+import io
+import json
+import math
+import re
+import secrets
+import struct
+import sys
+import time
+import wave
+import zlib
+from functools import lru_cache
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+RATE = 22050
+DURATION = 36
+NAMES = ["Mara Vale", "Elin West", "南の灯り", "Anouk Müller"]
+RELEASES = [
+    ("Harbour Lights", 0, ["Red Ferry", "Soundings", "Outer Bay"]),
+    ("Harbour Lights (Live in Oslo)", 0, ["Red Ferry (Live)", "Soundings (Live)", "Outer Bay (Live)"]),
+    ("Night Windows", 1, ["Clear Sky", "The Last Train", "Dawn"]),
+    ("Saltwater", 1, ["Temporary Harbour", "High Tide"]),
+    ("遠い波", 2, ["夕日", "Flut & Ebbe"]),
+    ("Ein langer Abend an der Nordseeküste – Sonderausgabe", 3, ["Morgenrot", "Überfahrt"]),
+]
+MIXES = [
+    ("After Hours", ["t1-1", "t3-1", "t1-1", "t1-3"]),
+    ("Studio & Live", ["t1-1", "t2-1", "t1-2", "t2-2"]),
+    ("An incomplete playlist", ["t3-3", "t5-1"]),
+    ("Empty collection", []),
+]
+
+@lru_cache(maxsize=3)
+def signal(index):
+    # A quiet, gated calibration tone repeated every second, with no melody.
+    pulse = array.array("h", (int(460 * min(1, k / 480, max(0, (RATE * .45 - k) / 480)) *
+                            math.sin(2 * math.pi * (220 + index * 110) * k / RATE)) for k in range(RATE)))
+    if sys.byteorder != "little":
+        pulse.byteswap()
+    result = io.BytesIO()
+    with wave.open(result, "wb") as target:
+        target.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
+        target.writeframes(pulse.tobytes() * DURATION)
+    return result.getvalue()
+
+@lru_cache(maxsize=15)
+def colour_tile(code):
+    # Procedural PNG fixture: original palette and simple shapes from the local #188 study.
+    palettes = [
+        ("532454", "FF9269", "321E47", "FFDA89"),
+        ("171326", "487EE4", "172040", "93F8FC"),
+        ("16254B", "FF9969", "111831", "FFC481"),
+        ("0A3344", "4B9489", "185566", "FFE9B0"),
+        ("612558", "EDC8D1", "4D264D", "FFF8DF"),
+        ("7D3817", "F2B447", "412115", "FDF2DF"),
+    ]
+    n = 288
+    top, bottom, base, accent = [bytes.fromhex(c) for c in palettes[code % len(palettes)]]
+    def blend(a, b, t):
+        return bytes(round(x + (y - x) * t) for x, y in zip(a, b))
+    rows = bytearray()
+    for j in range(n):
+        rows.append(0)
+        y = j / n
+        sky = blend(top, bottom, min(1, y / .7))
+        water = blend(bottom, base, max(0, (y - .72) / .28))
+        for i in range(n):
+            x = i / n
+            pixel = sky
+            if code % 6 == 2:
+                column = int(x * 5)
+                height = [.39, .18, .45, .28, .51][column]
+                if y > height and .04 < x * 5 % 1 < .96:
+                    pixel = accent if .23 < x * 5 % 1 < .77 and .43 < (y-height) * 9 % 1 < .62 else base
+            elif code % 6 == 1:
+                if any(abs(x - (.15 + k * .19 + (.78 - y) * .55)) < .018 + (1 - y) * .08 for k in range(3)):
+                    pixel = blend(pixel, accent, .55)
+                if y > .74 + .06 * math.sin(x * 3):
+                    pixel = base
+            else:
+                if (x-.54)**2 + (y-.395)**2 < .19**2:
+                    pixel = accent
+                if y > .65 - abs(x-.48)*.35 + .03*math.sin(11*x):
+                    pixel = blend(bottom, base, .68)
+                if y > .71 - abs(x-.5)*.4 + .05*math.sin(9*x):
+                    pixel = base
+                if y > .72:
+                    pixel = accent if .22 < (y-.72)*25 % 1 < .48 and abs(x-.54)<(.94-y)*.5 else water
+            rows.extend(pixel)
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag+data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">2I5B", n,n,8,2,0,0,0))
+            + chunk(b"IDAT", zlib.compress(bytes(rows))) + chunk(b"IEND", b""))
+
+def identity_for(kind, n):
+    return f"00000000-0000-4000-8000-{kind:04}{n:08}"
+
+def catalogue():
+    artists = [dict(id=f"r{i}", name=name, coverArt=f"c{i+1}",
+                    albumCount=sum(1 for _, artist, _ in RELEASES if artist == i)) for i,name in enumerate(NAMES)]
+    albums, tracks = [], []
+    for n,(name, artist, titles) in enumerate(RELEASES, 1):
+        album = dict(id=f"a{n}", musicBrainzId=identity_for(1,n), name=name, artist=NAMES[artist], artistId=f"r{artist}", year=2025-n,
+                     songCount=len(titles), duration=len(titles)*DURATION, created=f"2026-06-0{n}T12:00:00Z")
+        if n != 6:
+            album["coverArt"] = f"c{n}"
+        albums.append(album)
+        for k,title in enumerate(titles, 1):
+            song = dict(id=f"t{n}-{k}", musicBrainzId=identity_for(2, n*100+k), title=title, artist=NAMES[artist], artistId=f"r{artist}",
+                        album=name, albumId=f"a{n}", discNumber=2 if n == 3 and k == 3 else 1,
+                        track=k, duration=DURATION, size=len(signal(k-1)), suffix="wav", contentType="audio/wav",
+                        type="music", mediaType="song", isDir=False)
+            if n != 6:
+                song["coverArt"] = f"c{n}"
+            tracks.append(song)
+    playlists = [dict(id=f"p{i}", name=name, songCount=len(ids) + (2 if i==3 else 0),
+                      duration=len(ids)*DURATION, owner="Mara", public=False) for i,(name,ids) in enumerate(MIXES,1)]
+    return artists, albums, tracks, playlists
+
+class Fixture(ThreadingHTTPServer):
+    daemon_threads = True
+    def handle_error(self, request, client_address):
+        # Even malformed request lines can include query credentials.
+        pass
+
+class API(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def log_message(self, *args):
+        pass
+    def send_data(self, status, content_type, data=b"", **headers):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(data)))
+        for key,value in headers.items():
+            self.send_header(key, str(value))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+    def audio(self, track):
+        source = signal(track["track"]-1)
+        size = len(source)
+        header = self.headers.get("Range")
+        if not header:
+            return self.send_data(200, "audio/wav", source, **{"Accept-Ranges":"bytes"})
+        match = re.fullmatch(r"bytes=(\d*)-(\d*)", header)
+        if match and any(match.groups()):
+            left, right = match.groups()
+            begin = int(left) if left else max(0, size-int(right))
+            end = min(size-1,int(right)) if left and right else size-1
+            if 0 <= begin <= end:
+                return self.send_data(206,"audio/wav",source[begin:end+1], **{"Accept-Ranges":"bytes",
+                    "Content-Range":f"bytes {begin}-{end}/{size}"})
+        return self.send_data(416, "text/plain", **{"Content-Range": f"bytes */{size}"})
+    def json(self, data, status=200):
+        self.send_data(status, "application/json", json.dumps(data, ensure_ascii=False).encode())
+
+    def do_POST(self):
+        self.catalogue_request(urlsplit(self.path))
+
+    def catalogue_request(self, url):
+        prefix, _, route = url.path.partition("/api/v3/")
+        if prefix == "/revoked" and route == "me":
+            return self.json({}, 401)
+        body = self.rfile.read(min(8192, int(self.headers.get("Content-Length", "0"))))
+        def grant():
+            return parse_qs(body.decode())
+        address = f"http://127.0.0.1:{self.server.server_port}{prefix}/connect/device"
+        if route == "auth/app-connect/device" and self.command == "POST":
+            if grant().get("client_id") != ["cloud.kater.player.test"] or self.headers.get("Authorization"):
+                return self.json({"error": "invalid_client"}, 400)
+            if prefix == "/registration":
+                return self.json({"error": "invalid_client"}, 409)
+            return self.json(dict(device_code=self.server.code, user_code="KTR-6Z8",
+                                  verification_uri=address, verification_uri_complete=address + "#code=KTR-6Z8",
+                                  expires_in=300, interval=5))
+        if route == "auth/app-connect/token" and self.command == "POST":
+            fields = grant()
+            if fields.get("device_code") != [self.server.code] or fields.get("grant_type") != ["urn:ietf:params:oauth:grant-type:device_code"]:
+                return self.json({"error": "invalid_grant"}, 400)
+            if prefix in ["/deny", "/expire"]:
+                return self.json({"error": "access_denied" if prefix == "/deny" else "expired_token"}, 400)
+            return self.json(dict(access_token=self.server.token, token_type="Bearer", credential_kind="device_session",
+                                  expires_in=7200, username="other" if prefix == "/wrong" else "demo"))
+        if self.headers.get("Authorization") != "Bearer " + self.server.token:
+            return self.json({}, 401)
+        query = parse_qs(url.query)
+        artists, albums, songs, _ = self.server.library
+        admin = prefix == "/operator"
+        if route == "me":
+            return self.json(dict(id="listener", role="admin" if admin else "user", username="demo"))
+        if route == "events/stream":
+            time.sleep(3)
+            return self.send_data(200, "text/event-stream", b"event: library_changed\ndata: {}\n\n")
+        if route in ["requests/tracks", "requests/albums"] and self.command == "POST":
+            request = json.loads(body)
+            track = route.endswith("tracks")
+            if track:
+                identity = request["recording_mbid"]
+                assert "musicbrainz_id" not in request
+                target = next(item for item in songs if item["musicBrainzId"] == identity)
+                assert target["title"] == request["track_title"]
+            else:
+                identity = request["musicbrainz_id"]
+                assert not request["monitor_artist"] and not request["auto_download_artist"]
+                target = next(item for item in albums if item["musicBrainzId"] == identity)
+                assert target["name"] == request["album"]
+            if prefix == "/quota":
+                return self.json({}, 429)
+            if prefix == "/refuse":
+                return self.json({}, 403)
+            row = dict(musicbrainz_id=identity, artist_name=target["artist"], request_kind="track" if track else "album",
+                       track_title=target.get("title"), album_title=target["album"] if track else target["name"],
+                       requested_at=int(time.time()*1000), status="awaiting_approval")
+            bucket = self.server.requests.setdefault(prefix, {})
+            if identity in bucket:
+                print("Duplicate request", flush=True)
+                return self.json({}, 409)
+            bucket[identity] = row
+            print("Accepted", row["request_kind"], flush=True)
+            if prefix == "/lost":
+                self.close_connection = True
+                return
+            return self.json(dict(status=row["status"], success=True, musicbrainz_id=identity, message="Accepted"), 202)
+        if self.command != "GET":
+            return self.json({}, 405)
+        if route in ["requests/active", "requests/history"]:
+            active = route.endswith("active")
+            if active and query.get("mine_only") != ["true"]:
+                return self.json({}, 403)
+            if not active and query.get("requester") != (["mine"] if admin else None):
+                return self.json({}, 403)
+            items = []
+            for item in self.server.requests.get(prefix, {}).values():
+                imported = time.time() - item["requested_at"]/1000 > 7
+                if imported != active:
+                    items.append(dict(item, status="imported" if imported else "awaiting_approval"))
+            return self.json(dict(items=items, count=len(items), total=len(items), total_pages=1, page=1, page_size=100))
+        if route.startswith("covers/"):
+            index = int(route.split("/")[-1][-4:])
+            return self.send_data(200, "image/png", colour_tile(index-1))
+        if route.startswith("home/"):
+            if prefix == "/nocharts":
+                return self.json({}, 503)
+            if route.endswith("/albums"):
+                rows = [dict(title=a["name"], artist_name=a["artist"], year=a["year"], musicbrainz_id=a["musicBrainzId"],
+                             in_library=False, requested=False, place="not_held") for a in albums]
+            else:
+                rows = [dict(name=a["name"], musicbrainz_id=identity_for(3, i), in_library=False)
+                        for i, a in enumerate(artists, 1)]
+            return self.json({"items":rows})
+        if route == "search":
+            if query.get("scope") != ["all"]:
+                return self.json({}, 400)
+            term = query.get("q", [""])[0].casefold()
+            def hit(item, name, kind, mbid, **extra):
+                return dict(kind=kind, title=name, artist=item.get("artist"), musicbrainz_id=mbid, requested=False,
+                            in_library=False, place="not_held", **extra)
+            def selected(rows):
+                return [r for r in rows if term in (r["title"] + " " + (r["artist"] or "")).casefold()]
+            performers = [hit(a, a["name"], "artist", identity_for(3, i)) for i, a in enumerate(artists, 1)]
+            releases = [hit(a, a["name"], "album", a["musicBrainzId"], year=a["year"]) for a in albums]
+            recordings = []
+            for t in songs:
+                n = int(t["albumId"][1:])
+                remote = dict(album_title=t["album"], release_group_mbid=identity_for(1,n),
+                              release_mbid=identity_for(4,n), duration_seconds=DURATION)
+                recordings.append(hit(t, t["title"], "track", t["musicBrainzId"], remote_track=remote))
+            return self.json(dict(artists=selected(performers), albums=selected(releases), tracks=selected(recordings),
+                                  artist_status="ok", track_status="ok", album_status="ok"))
+        return self.json({}, 404)
+
+    def indexed(self, prefix):
+        artists, albums, songs, _ = self.server.library
+        ready = {i for i, row in self.server.requests.get(prefix, {}).items()
+                 if time.time() - row["requested_at"]/1000 > 12}
+        matched = [a for a in albums if a["musicBrainzId"] in ready]
+        groups = {a["id"] for a in matched}
+        tracks = [s for s in songs if s["albumId"] in groups or s["musicBrainzId"] in ready]
+        artists = [a for a in artists if any(s["artist"] == a["name"] for s in tracks)]
+        return artists, matched, tracks, []
+
+    def do_GET(self):
+        url = urlsplit(self.path)
+        if url.path == "/fixture/personal" and self.server.personal:
+            return self.send_data(200, "text/plain", b"Kater fictional service")
+        if "/api/v3/" in url.path:
+            return self.catalogue_request(url)
+        if url.path.endswith("/connect/device"):
+            return self.send_data(200, "text/plain", b"Fixture approval simulated. Return to the app.")
+        parts = url.path.split("/")
+        if len(parts)<3 or parts[-2]!="rest":
+            return self.send_data(404, "text/plain")
+        method = parts[-1].removesuffix(".view")
+        mode = parts[1]
+        dropped = parts[-3]=="subsonic"
+        fields = parse_qs(url.query, keep_blank_values=True, max_num_fields=40)
+        def field(name, default=""):
+            return fields.get(name,[default])[0]
+        def reply(code=None, **data):
+            value = dict(status="ok" if code is None else "failed", version="1.16.1", openSubsonic=True,
+                         type="DroppedNeedle fixture" if dropped else "Navidrome fixture")
+            if code is not None:
+                value["error"] = {"code":code, "message":"Fixture unavailable"}
+            value.update(data)
+            return self.send_data(200, "application/json", json.dumps({"subsonic-response":value},ensure_ascii=False).encode())
+        def page(items, offset="offset", count="size"):
+            begin = max(0, int(field(offset, "0")))
+            return items[begin:begin+max(0,int(field(count,"50")))]
+        if mode == "offline":
+            return self.send_data(503,"text/plain")
+        if mode == "slow":
+            time.sleep(2)
+        if method == "getOpenSubsonicExtensions":
+            if mode=="legacy":
+                return self.send_data(404, "text/plain")
+            return reply(openSubsonicExtensions=[dict(name="apiKeyAuthentication",versions=[1])])
+        if "apiKey" in fields:
+            if field("apiKey")!="demo" or mode=="legacy" or any(k in fields for k in ["p","u","s","t"]):
+                return reply(44)
+        elif not (field("u")=="demo" and field("s") and field("t")==hashlib.md5(("demo"+field("s")).encode()).hexdigest()):
+            return reply(40)
+        if mode == "denied":
+            return reply(50)
+        if method == "ping":
+            return reply()
+        artists, albums, tracks, playlists = ([],[],[],[]) if mode=="empty" else self.server.library
+        if self.server.personal and dropped and mode != "full":
+            artists, albums, tracks, playlists = self.indexed(url.path.partition("/subsonic/rest/")[0])
+        item = field("id")
+        def find(rows):
+            return next((row for row in rows if row["id"]==item),None)
+        if method=="getMusicFolders":
+            return reply(musicFolders={"musicFolder":[dict(id=1,name="Music")]})
+        if method=="getArtists":
+            return reply(artists={"index":[dict(name=a["name"][0],artist=[a]) for a in artists]})
+        if method=="getArtist":
+            artist = find(artists)
+            return reply(artist=dict(artist,album=[a for a in albums if a["artistId"]==item])) if artist else reply(70)
+        if method=="getAlbumList2":
+            return reply(albumList2={"album":page(albums)})
+        if method=="getAlbum":
+            album = find(albums)
+            return reply(album=dict(album,song=[t for t in tracks if t["albumId"]==item])) if album else reply(70)
+        if method=="getSong":
+            track = find(tracks)
+            return reply(song=track) if track else reply(70)
+        if method=="getPlaylists":
+            return reply(playlists={"playlist":playlists})
+        if method=="getPlaylist":
+            playlist = find(playlists)
+            if not playlist:
+                return reply(70)
+            by_id = {t["id"]: t for t in tracks}
+            entries = [by_id[key] for key in MIXES[int(item[1:])-1][1]]
+            return reply(playlist=dict(playlist,entry=entries))
+        if method=="search3":
+            needle = field("query").strip('" ').casefold()
+            def results(rows,kind):
+                matches = [r for r in rows if needle in " ".join(r.get(k,"") for k in ["name","title","artist","album"]).casefold()]
+                return page(matches,kind+"Offset",kind+"Count")
+            return reply(searchResult3=dict(artist=results(artists,"artist"),album=results(albums,"album"),song=results(tracks,"song")))
+        if method=="getCoverArt" and item in {a.get("coverArt") for a in albums}:
+            return self.send_data(200,"image/png",colour_tile(int(item[1:])-1))
+        if method=="stream" and find(tracks):
+            return self.audio(find(tracks))
+        return reply(70)
+    do_HEAD = do_GET
+
+if __name__=="__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port",default=18789,type=int)
+    parser.add_argument("--duration",type=int,default=36,choices=range(1,121),metavar="SECONDS")
+    parser.add_argument("--personal", action="store_true")
+    args = parser.parse_args()
+    DURATION = args.duration
+    with Fixture(("127.0.0.1",args.port),API) as server:
+        server.library = catalogue()
+        server.personal = args.personal
+        server.requests = {}
+        server.token = secrets.token_urlsafe(27)
+        server.code = secrets.token_urlsafe(27)
+        print(f"Fictional library listening on 127.0.0.1:{server.server_port}",flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass

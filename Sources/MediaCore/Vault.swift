@@ -931,6 +931,10 @@ extension Vault {
     private struct MusicRecord: Codable {
         let connection: MusicConnection
         let secret: String
+        #if !KATER_IOS15 && (KATER_TEST || DEBUG)
+        var catalogue: DroppedNeedle.Credential?
+        var submissions: [DroppedNeedle.Activity]?
+        #endif
 
         func account() throws -> MusicAccount {
             let credential: MusicCredential
@@ -971,6 +975,61 @@ extension Vault {
         else { throw PlaybackIssue.keychain }
         return library
     }
+
+    #if !KATER_IOS15 && (KATER_TEST || DEBUG)
+    public struct CatalogueAccount: Sendable {
+        public let credential: DroppedNeedle.Credential
+        public let submissions: [DroppedNeedle.Activity]
+    }
+
+    /// The caller can only open the same profile's existing DroppedNeedle
+    /// record. Rotating that connection discards both credentials together.
+    public func catalogueAccount(_ connection: MusicConnection, profile: HouseholdProfile) throws -> CatalogueAccount? {
+        try Task.checkCancellation()
+        guard connection.service == .droppedNeedle, connection.scope.profileID == profile.scopeID,
+              let record = try musicLibrary(profile)?.records.first(where: { $0.connection == connection })
+        else { throw PlaybackIssue.rejected }
+        guard let credential = record.catalogue else { return nil }
+        return CatalogueAccount(credential: credential, submissions: record.submissions ?? [])
+    }
+
+    public func setCatalogue(_ credential: DroppedNeedle.Credential?, connection: MusicConnection,
+                             profile: HouseholdProfile) throws {
+        guard connection.service == .droppedNeedle, connection.scope.profileID == profile.scopeID,
+              var library = try musicLibrary(profile),
+              let index = library.records.firstIndex(where: { $0.connection == connection })
+        else { throw PlaybackIssue.rejected }
+        if let credential {
+            guard credential.scope == connection.scope,
+                  credential.root == URL(string: connection.address)?.deletingLastPathComponent(),
+                  let login = connection.username?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  credential.username.caseInsensitiveCompare(login) == .orderedSame else { throw PlaybackIssue.rejected }
+        }
+        if credential == nil || library.records[index].catalogue?.userID != credential?.userID {
+            library.records[index].submissions = nil
+        }
+        library.records[index].catalogue = credential
+        try Task.checkCancellation()
+        try put(PropertyListEncoder().encode(library), in: musicSlot(profile), updating: true)
+    }
+
+    /// Keep a small acknowledgement journal for ambiguous replies across
+    /// relaunch. Full activity belongs to the service. Losing an old session
+    /// or reconnecting must never overwrite a new account's record.
+    public func rememberSubmission(_ item: DroppedNeedle.Activity, credential: DroppedNeedle.Credential,
+                                   connection: MusicConnection, profile: HouseholdProfile) throws {
+        guard var library = try musicLibrary(profile), connection.scope.profileID == profile.scopeID,
+              let index = library.records.firstIndex(where: { $0.connection == connection }),
+              library.records[index].catalogue?.token == credential.token, credential.scope == connection.scope
+        else { throw PlaybackIssue.rejected }
+        var entries = library.records[index].submissions ?? []
+        entries.removeAll { $0.id == item.id }
+        entries.insert(item, at: 0)
+        library.records[index].submissions = Array(entries.prefix(8))
+        try Task.checkCancellation()
+        try put(PropertyListEncoder().encode(library), in: musicSlot(profile), updating: true)
+    }
+    #endif
 
     public func musicAccounts(for profile: HouseholdProfile) throws -> [MusicAccount] {
         try Task.checkCancellation()

@@ -255,18 +255,7 @@ struct Root: View {
             if library.selectingProfile {
                 NavigationStack { HouseholdView() }
             } else {
-                #if DEBUG && os(iOS) && targetEnvironment(simulator)
-                    if ProcessInfo.processInfo.arguments.contains("--catalogue-preview-fixture") {
-                        NavigationStack {
-                            ScrollView {
-                                CataloguePreview(scope: LibraryScope(connectionID: UUID()), ephemeral: true)
-                                    .padding()
-                            }.navigationTitle("Discover")
-                        }
-                    } else { content.id(library.profile.id) }
-                #else
-                    content.id(library.profile.id)
-                #endif
+                content.id(library.profile.id)
             }
             KaterLaunch(ready: library.restored || library.selectingProfile)
         }

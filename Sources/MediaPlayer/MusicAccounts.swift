@@ -22,8 +22,28 @@ final class MusicAccounts {
     var client: OpenSubsonic? { selectedID.flatMap { clients[$0] } }
     func client(for id: UUID) -> OpenSubsonic? { clients[id] }
 
+    #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+    private(set) var discovery: MusicDiscovery?
+
+    func openCatalogue(_ connection: MusicConnection) {
+        guard let vault, let selected, clients[connection.id] != nil,
+              connection.service == .droppedNeedle, connection.scope.profileID == selected.scope.profileID else { return }
+        if discovery?.source == connection, discovery?.preferred == selected { return }
+        endCatalogue()
+        discovery = MusicDiscovery(source: connection, preferred: selected, profile: profile, vault: vault)
+    }
+    #endif
+
+    func endCatalogue() {
+        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        discovery?.stop()
+        discovery = nil
+        #endif
+    }
+
     func select(_ id: UUID) {
         guard clients[id] != nil else { return }
+        if selectedID != id { endCatalogue() }
         selectedID = id
     }
 
@@ -35,6 +55,7 @@ final class MusicAccounts {
     }
 
     func deactivate() {
+        endCatalogue()
         revision = UUID()
         cancelOperation?()
         cancelOperation = nil
@@ -73,6 +94,7 @@ final class MusicAccounts {
                     restored[id] = account.client
                 }
             }
+            if !remaining.isEmpty { endCatalogue() }
             for client in remaining.values { client.cancel() }
             clients = restored
             connections = accounts.map(\.connection)
@@ -133,12 +155,10 @@ final class MusicAccounts {
             account.client.cancel()
             throw CancellationError()
         }
+        endCatalogue()
         let connection = account.connection
         if let id, let index = connections.firstIndex(where: { $0.id == id }) {
             clients.removeValue(forKey: id)?.cancel()
-            #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
-                RequestPreview.clear(id: id)
-            #endif
             connections[index] = connection
         } else {
             connections.append(connection)
@@ -156,9 +176,7 @@ final class MusicAccounts {
         }
         guard revision == current else { throw CancellationError() }
         clients.removeValue(forKey: id)?.cancel()
-        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
-            RequestPreview.clear(id: id)
-        #endif
+        endCatalogue()
         connections.removeAll { $0.id == id }
         if selectedID == id { selectedID = connections.first?.id }
     }

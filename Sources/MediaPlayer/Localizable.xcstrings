@@ -13905,28 +13905,6 @@
         }
       }
     },
-    "Waiting for library scan": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wartet auf die Aktualisierung der Mediathek"
-          }
-        }
-      }
-    },
-    "Available in simulation": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In der Simulation verfügbar"
-          }
-        }
-      }
-    },
     "Request declined": {
       "extractionState": "manual",
       "localizations": {
@@ -13934,17 +13912,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Anfrage abgelehnt"
-          }
-        }
-      }
-    },
-    "Limit reached": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Limit erreicht"
           }
         }
       }
@@ -13960,28 +13927,6 @@
         }
       }
     },
-    "Simulation only. Nothing is sent.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Simulation. Es wird nichts gesendet."
-          }
-        }
-      }
-    },
-    "Blue Line · Season 1 available": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Blue Line · Staffel 1 verfügbar"
-          }
-        }
-      }
-    },
     "My Requests": {
       "extractionState": "manual",
       "localizations": {
@@ -13993,50 +13938,6 @@
         }
       }
     },
-    "Connect the preview to see music requests.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verbinde die Vorschau, um Musikanfragen zu sehen."
-          }
-        }
-      }
-    },
-    "Reset Simulation": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Simulation zurücksetzen"
-          }
-        }
-      }
-    },
-    "Reset Simulation?": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Simulation zurücksetzen?"
-          }
-        }
-      }
-    },
-    "Explore a fictional catalogue. A real session would use your account permissions and could share searches with music services.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Entdecke einen fiktiven Katalog. Eine echte Sitzung würde deine Kontorechte nutzen und könnte Suchanfragen an Musikdienste weitergeben."
-          }
-        }
-      }
-    },
     "Explore Catalogue": {
       "extractionState": "manual",
       "localizations": {
@@ -14044,39 +13945,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Katalog entdecken"
-          }
-        }
-      }
-    },
-    "Simulate Approval": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Freigabe simulieren"
-          }
-        }
-      }
-    },
-    "Access Denied": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zugriff verweigert"
-          }
-        }
-      }
-    },
-    "Code Expired": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Code abgelaufen"
           }
         }
       }
@@ -14103,28 +13971,6 @@
         }
       }
     },
-    "Disconnect": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trennen"
-          }
-        }
-      }
-    },
-    "Refresh Status": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Status aktualisieren"
-          }
-        }
-      }
-    },
     "Request": {
       "extractionState": "manual",
       "localizations": {
@@ -14147,28 +13993,6 @@
         }
       }
     },
-    "Simulate Request": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anfrage simulieren"
-          }
-        }
-      }
-    },
-    "Simulated response": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Simulierte Antwort"
-          }
-        }
-      }
-    },
     "Search scope": {
       "extractionState": "manual",
       "localizations": {
@@ -14176,17 +14000,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Suchbereich"
-          }
-        }
-      }
-    },
-    "Catalogue Preview": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Katalogvorschau"
           }
         }
       }
@@ -14202,233 +14015,607 @@
         }
       }
     },
-    "Seerr": {
+    "Catalogue": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seerr"
+            "value": "Katalog"
           }
         }
       }
     },
-    "ReadMeABook": {
+    "Choose a DroppedNeedle catalogue": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "ReadMeABook"
+            "value": "DroppedNeedle-Katalog auswählen"
           }
         }
       }
     },
-    "Seerr · Jellyfin": {
+    "Keep this library for playback. The catalogue has its own sign-in.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seerr · Jellyfin"
+            "value": "Diese Mediathek bleibt für die Wiedergabe ausgewählt. Für den Katalog meldest du dich separat an."
           }
         }
       }
     },
-    "Favourite": {
+    "Catalogue unavailable": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Favorit"
+            "value": "Katalog nicht verfügbar"
           }
         }
       }
     },
-    "Add to Playlist": {
+    "Your music library stays connected.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zur Playlist hinzufügen"
+            "value": "Deine Musikmediathek bleibt verbunden."
           }
         }
       }
     },
-    "New Playlist": {
+    "Connect Catalogue": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neue Playlist"
+            "value": "Katalog verbinden"
           }
         }
       }
     },
-    "Create": {
+    "Disconnect Catalogue": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erstellen"
+            "value": "Katalog trennen"
           }
         }
       }
     },
-    "Read only. A song is missing.": {
+    "Disconnect Catalogue?": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur Lesen. Ein Titel fehlt."
+            "value": "Katalog trennen?"
           }
         }
       }
     },
-    "Imported": {
+    "Remove catalogue access on this device. Your music and requests stay on the server. Revoke the session there to end access remotely.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importiert"
+            "value": "Der Katalogzugriff auf diesem Gerät endet. Deine Musik und Anfragen bleiben auf dem Server. Dort kannst du die Sitzung widerrufen."
           }
         }
       }
     },
-    "Offline Preview": {
+    "Sign in to DroppedNeedle with the same account. This session has all its permissions, including any administrator rights.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Offline-Vorschau"
+            "value": "Melde dich bei DroppedNeedle mit demselben Konto an. Die Sitzung hat alle Rechte des Kontos, auch mögliche Adminrechte."
           }
         }
       }
     },
-    "Storage simulation. No file is saved.": {
+    "The server may send your searches to other music services.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Speichersimulation. Es wird keine Datei gesichert."
+            "value": "Der Server kann deine Suchanfragen an andere Musikdienste weitergeben."
           }
         }
       }
     },
-    "Simulate Save": {
+    "Approve Access": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sichern simulieren"
+            "value": "Zugriff erlauben"
           }
         }
       }
     },
-    "Interrupt": {
+    "Open this address on your phone. Check the account and approve this code.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unterbrechen"
+            "value": "Öffne diese Adresse auf deinem Handy. Prüfe das Konto und bestätige den Code."
           }
         }
       }
     },
-    "Interrupted": {
+    "Check the account and code in your browser, then return to Kater.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unterbrochen"
+            "value": "Prüfe Konto und Code im Browser und kehre dann zu Kater zurück."
           }
         }
       }
     },
-    "Saved in simulation": {
+    "Open in Browser": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "In der Simulation gesichert"
+            "value": "Im Browser öffnen"
           }
         }
       }
     },
-    "Remove Copy": {
+    "Waiting for approval…": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kopie entfernen"
+            "value": "Warte auf Freigabe …"
           }
         }
       }
     },
-    "Remove local copy?": {
+    "Check the server’s public HTTPS address and the library address.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lokale Kopie entfernen?"
+            "value": "Überprüfe die öffentliche HTTPS-Adresse des Servers und die Adresse der Mediathek."
           }
         }
       }
     },
-    "Collection Preview": {
+    "Ask the server administrator to enable code sign-in for Kater Test.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sammlungsvorschau"
+            "value": "Bitte die Serververwaltung, die Anmeldung mit Code für Kater Test zu aktivieren."
           }
         }
       }
     },
-    "Remove from Playlist": {
+    "Access denied": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aus Playlist entfernen"
+            "value": "Zugriff verweigert"
           }
         }
       }
     },
-    "Remove entry?": {
+    "Code expired": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eintrag entfernen?"
+            "value": "Code abgelaufen"
           }
         }
       }
     },
-    "Only this occurrence will be removed.": {
+    "Sign in with the account used for this music library.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur dieser Eintrag wird entfernt."
+            "value": "Melde dich mit dem Konto für diese Musikmediathek an."
+          }
+        }
+      }
+    },
+    "Your catalogue session ended. Connect again to continue.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Katalogsitzung ist abgelaufen. Verbinde dich erneut, um fortzufahren."
+          }
+        }
+      }
+    },
+    "Too many requests. Try again later.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu viele Anfragen. Versuche es später erneut."
+          }
+        }
+      }
+    },
+    "This server could not provide the catalogue.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server konnte den Katalog nicht bereitstellen."
+          }
+        }
+      }
+    },
+    "Check your connection and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überprüfe die Verbindung und versuche es erneut."
+          }
+        }
+      }
+    },
+    "Trending Artists": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beliebte Künstler"
+          }
+        }
+      }
+    },
+    "Loading music…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Musik wird geladen …"
+          }
+        }
+      }
+    },
+    "No charts available. You can still search the catalogue.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Charts verfügbar. Du kannst den Katalog trotzdem durchsuchen."
+          }
+        }
+      }
+    },
+    "Some results are still missing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Ergebnisse fehlen noch."
+          }
+        }
+      }
+    },
+    "In Library": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In der Mediathek"
+          }
+        }
+      }
+    },
+    "Requested": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angefragt"
+          }
+        }
+      }
+    },
+    "Being added": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird hinzugefügt"
+          }
+        }
+      }
+    },
+    "Cancelling…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird abgebrochen …"
+          }
+        }
+      }
+    },
+    "Cancelled": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgebrochen"
+          }
+        }
+      }
+    },
+    "Check Library": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mediathek prüfen"
+          }
+        }
+      }
+    },
+    "Request limit reached": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anfragelimit erreicht"
+          }
+        }
+      }
+    },
+    "Request failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anfrage fehlgeschlagen"
+          }
+        }
+      }
+    },
+    "Album incomplete": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Album unvollständig"
+          }
+        }
+      }
+    },
+    "Return to Discover to reconnect the catalogue.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbinde den Katalog unter „Entdecken“ erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t update your requests. Check again before sending another request.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Anfragen konnten nicht aktualisiert werden. Prüfe den Status, bevor du erneut anfragst."
+          }
+        }
+      }
+    },
+    "Checking requests…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anfragen werden geprüft …"
+          }
+        }
+      }
+    },
+    "No requests yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Anfragen"
+          }
+        }
+      }
+    },
+    "Check Status": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status prüfen"
+          }
+        }
+      }
+    },
+    "Sending request…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anfrage wird gesendet …"
+          }
+        }
+      }
+    },
+    "Other editions in your library": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere Ausgaben in deiner Mediathek"
+          }
+        }
+      }
+    },
+    "Open Album": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Album öffnen"
+          }
+        }
+      }
+    },
+    "The server may have received this request. Check the status before trying again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server könnte die Anfrage bereits erhalten haben. Prüfe zuerst den Status."
+          }
+        }
+      }
+    },
+    "This version isn’t available in your library yet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Version ist noch nicht in deiner Mediathek verfügbar."
+          }
+        }
+      }
+    },
+    "On the server, outside this library.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf dem Server, aber nicht in dieser Mediathek."
+          }
+        }
+      }
+    },
+    "Couldn’t check your library.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Mediathek konnte nicht geprüft werden."
+          }
+        }
+      }
+    },
+    "This result doesn’t identify an exact recording or album.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Ergebnis ist keiner eindeutigen Aufnahme oder keinem eindeutigen Album zugeordnet."
+          }
+        }
+      }
+    },
+    "One recording. If it’s already on the server, its album may join your library.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Aufnahme. Ist sie bereits auf dem Server, kann das Album in deine Mediathek kommen."
+          }
+        }
+      }
+    },
+    "One album. The exact edition may vary.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Album. Die Ausgabe kann abweichen."
+          }
+        }
+      }
+    },
+    "The server may start immediately. Only request music you’re authorised to receive.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server kann sofort starten. Frage nur Musik an, für die du die nötigen Rechte hast."
+          }
+        }
+      }
+    },
+    "Send Request": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anfrage senden"
           }
         }
       }

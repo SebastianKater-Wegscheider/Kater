@@ -31,7 +31,12 @@ struct MusicSourceButton: View {
         Button("Music", systemImage: "music.note") { showing = true }
             .accessibilityIdentifier("music.connect")
             #if os(tvOS)
-                .fullScreenCover(isPresented: $showing) { sources }
+                .fullScreenCover(isPresented: $showing) {
+                    sources
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color.black.ignoresSafeArea())
+                        .preferredColorScheme(.dark)
+                }
             #else
                 .sheet(isPresented: $showing) { sources }
             #endif
@@ -136,6 +141,9 @@ struct MusicEditor: View {
         }
         #if !os(macOS)
             .textInputAutocapitalization(.never).autocorrectionDisabled()
+        #endif
+        #if os(tvOS)
+            .frame(maxWidth: 1200)
         #endif
         .navigationTitle(Text(verbatim: service.title))
         .onAppear {

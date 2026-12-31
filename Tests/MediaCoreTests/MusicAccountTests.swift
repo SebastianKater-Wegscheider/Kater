@@ -86,3 +86,64 @@ func musicAccountsAndSessionStayInTheirProfile() async throws {
     #expect(try files.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).isEmpty)
 }
 #endif
+
+#if os(macOS) && DEBUG
+@Test(.enabled(if: ProcessInfo.processInfo.environment["PLAYER_STORAGE_FIXTURES"] == "1"))
+func personalCatalogueIsDeviceOnlyAndIndependentOfPlayback() async throws {
+    let service = "test.kater.catalogue." + UUID().uuidString
+    let directory = URL.applicationSupportDirectory.appending(component: service)
+    defer {
+        SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrService: service] as CFDictionary)
+        try? FileManager.default.removeItem(at: directory)
+    }
+    let vault = Vault(service: service)
+    let profile = HouseholdProfile.primary
+    let another = try await vault.editProfile(name: "Other")
+    let server = CatalogueServer()
+    let password = UUID().uuidString
+    let account = try await vault.connectMusic(profile: profile, service: .droppedNeedle,
+        address: server.root, credential: .password(username: "Mara", password: password),
+        name: "Studio", replacing: nil, expected: []) { _ in }
+    let first = account.connection
+    #expect(try await vault.catalogueAccount(first, profile: profile) == nil)
+    #expect(server.routes.isEmpty)
+    let client = try server.make(scope: first.scope)
+    let key = try await client.finish(client.begin())
+    try await vault.setCatalogue(key, connection: first, profile: profile)
+    await #expect(throws: PlaybackIssue.rejected) {
+        try await vault.catalogueAccount(first, profile: another)
+    }
+    let queue = Data("private playback".utf8)
+    try await vault.saveMusicSession(queue, profile: profile, expected: [first.id])
+    let journal = try JSONDecoder().decode(DroppedNeedle.Activity.self, from: Data("""
+    {"id":{"kind":"track","mbid":"\(UUID().uuidString)"},"title":"Red Ferry","artist":"Mara",
+    "requestedAt":100,"status":"uncertain"}
+    """.utf8))
+    try await vault.rememberSubmission(journal, credential: key, connection: first, profile: profile)
+    let reopened = Vault(service: service)
+    let result = try #require(await reopened.catalogueAccount(first, profile: profile))
+    #expect(result.submissions == [journal])
+    let restored = try server.make(scope: first.scope)
+    try await restored.restore(result.credential)
+    for file in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+        let data = try Data(contentsOf: file)
+        for marker in [CatalogueFixture.bearer, password, "Red Ferry"] {
+            #expect(data.range(of: Data(marker.utf8)) == nil)
+        }
+    }
+    try await reopened.setCatalogue(nil, connection: first, profile: profile)
+    #expect(try await reopened.catalogueAccount(first, profile: profile) == nil)
+    #expect(try await reopened.loadMusicSession(profile: profile, expected: [first.id]) == queue)
+    await #expect(throws: PlaybackIssue.rejected) {
+        try await reopened.rememberSubmission(journal, credential: key, connection: first, profile: profile)
+    }
+    let replacement = try await reopened.connectMusic(profile: profile, service: .droppedNeedle,
+        address: server.root + "/new", credential: .password(username: "Mara", password: password),
+        name: "Studio", replacing: first.id, expected: [first.id]) { _ in }
+    await #expect(throws: PlaybackIssue.rejected) {
+        try await reopened.setCatalogue(key, connection: replacement.connection, profile: profile)
+    }
+    #expect(try await reopened.catalogueAccount(replacement.connection, profile: profile) == nil)
+    try await reopened.removeMusic(profile: profile, id: replacement.connection.id, expected: [replacement.connection.id])
+}
+#endif

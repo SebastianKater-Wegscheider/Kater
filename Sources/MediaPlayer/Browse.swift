@@ -658,6 +658,7 @@ struct Browse: View {
                     }
                 } else if destination != .search && !(destination == .library && library.hasListening && library.films.isEmpty) {
                     Text(LocalizedStringKey(destination.rawValue)).font(.title.bold()).accessibilityAddTraits(.isHeader)
+                        .padding(.top, library.hasMusic && [.watch, .listen, .discover, .library].contains(destination) ? 76 : 0)
                 }
                 pendingPositions
                 if destination != .settings { notices }

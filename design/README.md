@@ -2,6 +2,12 @@
 
 > Apple template elements in these previews may only be used within UI mock-ups for eligible Apple platforms. Do not extract, reuse or redistribute individual elements. Keep this restriction with the previews and inform every recipient. See the [Apple Design Resources licence, section 2](https://developer.apple.com/support/downloads/terms/apple-design-resources/Apple-Design-Resources-License-20230621-English.pdf#page=2).
 
+See [Personal music catalogue](PERSONAL-CATALOGUE.md) for the development client and simulated service review.
+
+See the [catalogue simulation review](CATALOGUE-SIMULATION.md) for the retired prototype.
+
+See the [Kater Test music review](MUSIC-CANDIDATE.md) for connected listening and mixed Home navigation.
+
 See [Connect Catalogue](CONNECT-CATALOGUE.md) for private device approval and a single music request.
 
 See [Manage Music](MANAGE-MUSIC.md) for scoped playlist edits and simulated storage.

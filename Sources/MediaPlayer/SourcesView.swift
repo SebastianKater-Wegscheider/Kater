@@ -227,6 +227,7 @@ struct SourcesView: View {
                             Section { ReportButton() }
                             Section {
                                 DisclosureGroup(isExpanded: $expandedSources) {
+                                    MusicSourceLinks { dismiss() }
                                     libraryRows
                                     providers(media: false)
                                 } label: {
@@ -329,6 +330,7 @@ struct SourcesView: View {
     }
 
     @ViewBuilder private var sourceSections: some View {
+        Section("Music") { MusicSourceLinks { dismiss() } }
         Section("Media Libraries") { libraryRows }
         Section("Live TV") { providers(media: false) }
         Section("Settings") { preferenceRows }

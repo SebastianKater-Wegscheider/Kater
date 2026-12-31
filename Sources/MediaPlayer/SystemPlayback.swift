@@ -139,6 +139,61 @@ final class SystemPlayback {
         }
     #endif
 
+    #if !KATER_IOS15
+        func startMusic(_ music: MusicPlayback) {
+            let center = MPRemoteCommandCenter.shared()
+            let generation = music.generation
+            func register(_ command: MPRemoteCommand, _ action: Action) {
+                let token = command.addTarget { @Sendable [weak music] event in
+                    let seconds = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime
+                    Task { @MainActor in
+                        guard let music, music.generation == generation else { return }
+                        music.perform(action, seconds: seconds)
+                    }
+                    return .success
+                }
+                command.isEnabled = true
+                targets.append((command, token))
+            }
+            register(center.playCommand, .play)
+            register(center.pauseCommand, .pause)
+            register(center.togglePlayPauseCommand, .toggle)
+            register(center.stopCommand, .stop)
+            register(center.nextTrackCommand, .next)
+            register(center.previousTrackCommand, .previous)
+            register(center.changePlaybackPositionCommand, .scrub)
+            updateMusic(music)
+            guard let id = music.current?.artwork, let client = music.accounts.client(for: id.scope.id) else { return }
+            artworkRequest = Task { [weak self, weak music] in
+                guard let data = try? await client.artwork(id), !Task.isCancelled,
+                      let music, music.generation == generation, let self, let image = BookImage(data: data) else { return }
+                artwork = MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
+                updateMusic(music)
+            }
+        }
+
+        func updateMusic(_ music: MusicPlayback) {
+            guard let track = music.current, !targets.isEmpty else { return }
+            var info: [String: Any] = [
+                MPMediaItemPropertyTitle: DisplayLabels.label(track.title, fallback: Languages.current.label("Music")),
+                MPMediaItemPropertyArtist: DisplayLabels.label(track.artist, fallback: ""),
+                MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+                MPNowPlayingInfoPropertyIsLiveStream: false,
+                MPNowPlayingInfoPropertyPlaybackRate: music.rate,
+                MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
+                MPNowPlayingInfoPropertyElapsedPlaybackTime: music.elapsed,
+                MPNowPlayingInfoPropertyPlaybackQueueIndex: music.queue.index,
+                MPNowPlayingInfoPropertyPlaybackQueueCount: music.queue.order.count
+            ]
+            if music.duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = music.duration }
+            if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+            #if os(macOS)
+                MPNowPlayingInfoCenter.default().playbackState = music.playing ? .playing : .paused
+            #endif
+        }
+    #endif
+
     func startListening(_ audio: Listening) {
         let center = MPRemoteCommandCenter.shared()
         let generation = audio.generation

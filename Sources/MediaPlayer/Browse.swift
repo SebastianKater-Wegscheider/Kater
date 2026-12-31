@@ -120,6 +120,8 @@ struct Browse: View {
     @Environment(Playback.self) private var playback
     @AppStorage("browse.rows") private var rowOrder = ""
     @AppStorage("browse.search") private var preferredScope = SearchScope.all
+    @State private var musicSearchOnly = false
+    @State private var musicSearchSource: UUID?
     @State private var selectedScope: SearchScope?
     @State private var searchConnection: UUID?
     @State private var query = ""
@@ -180,7 +182,7 @@ struct Browse: View {
         let request = lookup
         let timed = destination == .search && !request.term.isEmpty && request.scope.includes(.programmes)
         Group {
-            if library.accounts.isEmpty && library.issues.isEmpty && !library.hasListening {
+            if library.accounts.isEmpty && library.issues.isEmpty && !library.hasListening && !library.hasMusic {
                 #if os(tvOS)
                     TVWelcome(manage: manage)
                 #elseif os(iOS)
@@ -194,7 +196,7 @@ struct Browse: View {
                         text: $query, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Search")
                 #else
-                    content.searchable(text: $query, prompt: library.hasListening ? "Search" : "Films, episodes and channels")
+                    content.searchable(text: $query, prompt: library.hasListening || library.hasMusic ? "Search" : "Films, episodes and channels")
                         #if os(macOS)
                             .searchFocused($searching)
                             .task(id: searchRequest) {
@@ -213,6 +215,7 @@ struct Browse: View {
                 content
             }
         }
+        .musicInset()
         #if os(iOS)
             .toolbarTitleDisplayMode(titleMode)
         #elseif os(macOS)
@@ -254,6 +257,10 @@ struct Browse: View {
         }
         .onChange(of: Set(library.connections.keys)) { _, ids in
             if let searchConnection, !ids.contains(searchConnection) { self.searchConnection = nil }
+        }
+        .onChange(of: library.music.accounts.connections.map(\.id)) { _, ids in
+            if let musicSearchSource, !ids.contains(musicSearchSource) { self.musicSearchSource = nil }
+            if ids.isEmpty { musicSearchOnly = false }
         }
         .onChange(of: destination) { _, _ in
             query = ""
@@ -525,19 +532,19 @@ struct Browse: View {
     private var catalogue: some View {
         #if os(tvOS)
             // Only film artwork extends behind the system sidebar button.
-            let featuredFilm = destination == .home ? library.featuredFilm : nil
+            let featuredFilm = destination == .home && !library.hasMusic ? library.featuredFilm : nil
         #endif
         return CatalogueScrollView {
             #if os(tvOS)
                 television(featuredFilm: featuredFilm)
             #else
-                VStack(alignment: .leading, spacing: compact ? 15 : 22) {
+                VStack(alignment: .leading, spacing: library.hasMusic ? 32 : compact ? 15 : 22) {
                     let mode = library.downloadHome
                     if destination == .home, mode != .normal {
                         DeviceShelf(mode: mode, play: play)
                     }
                     if mode == .normal { pendingPositions }
-                    if destination == .home, mode == .normal {
+                    if destination == .home, mode == .normal, !library.hasMusic {
                         if let film = library.featuredFilm {
                             Highlights(first: film, compact: compact, play: play).id(film.id)
                         } else if let channel = featuredFavourite {
@@ -554,8 +561,22 @@ struct Browse: View {
                     }
                     if destination != .home && destination != .library { notices }
                     switch destination {
+                    case .watch:
+                        watchLinks
+                        QueueButton()
+                        if mode != .normal { DeviceShelf(mode: mode, play: play) }
+                        home
+                    case .listen:
+                        MusicLanding(page: .listen)
+                    case .discover:
+                        MusicLanding(page: .discover)
+                        posterRow(.picks, library.discovery.recommendations)
+                        posterRow(.movies, library.discovery.movies)
+                        posterRow(.shows, library.discovery.shows)
                     case .home:
-                        if mode == .normal {
+                        if library.hasMusic {
+                            musicHome
+                        } else if mode == .normal {
                             notices
                             QueueButton()
                             home
@@ -576,6 +597,8 @@ struct Browse: View {
                             if library.failures.values.contains(where: { $0 != .offline }) { notices }
                         }
                     case .live: live
+                    case .library where library.hasMusic && library.accounts.isEmpty:
+                        MusicLanding(page: .library)
                     case .library:
                         let booksOnly = library.hasListening && library.servers.isEmpty
                         if booksOnly && mode == .local {
@@ -630,15 +653,31 @@ struct Browse: View {
                 if destination == .home {
                     if let film = featuredFilm {
                         Highlights(first: film, compact: false, play: play).id(film.id)
-                    } else if let channel = featuredFavourite {
+                    } else if !library.hasMusic, let channel = featuredFavourite {
                         liveHeader(channel).padding(.top, 60)
                     }
                 } else if destination != .search && !(destination == .library && library.hasListening && library.films.isEmpty) {
                     Text(LocalizedStringKey(destination.rawValue)).font(.title.bold()).accessibilityAddTraits(.isHeader)
+                        .padding(.top, library.hasMusic && [.watch, .listen, .discover, .library].contains(destination) ? 76 : 0)
                 }
                 pendingPositions
                 if destination != .settings { notices }
                 switch destination {
+                case .home where library.hasMusic:
+                    VStack(alignment: .leading, spacing: musicHomeSpacing) { musicHome }.padding(.top, 58)
+                case .watch:
+                    watchLinks
+                    QueueButton()
+                    TVHome(now: now, tune: tune, play: play, watchOnly: true)
+                case .listen:
+                    MusicLanding(page: .listen)
+                case .discover:
+                    MusicLanding(page: .discover)
+                    if !library.discovery.recommendations.isEmpty {
+                        TVShelf(title: "For You") { PosterRail(titles: library.discovery.recommendations) }
+                    }
+                case .library where library.hasMusic && library.accounts.isEmpty:
+                    MusicLanding(page: .library)
                 case .home:
                     QueueButton()
                     TVHome(now: now, tune: tune, play: play)
@@ -699,6 +738,101 @@ struct Browse: View {
         let favourites = library.favourites
         if let id = selection.lastChannel, let selected = favourites.first(where: { $0.id == id }) { return selected }
         return favourites.first
+    }
+
+    @ViewBuilder private var watchLinks: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 24) {
+                if !library.servers.isEmpty {
+                    NavigationLink {
+                        Browse(destination: .library, manage: manage, renew: renew).navigationTitle("Library")
+                    } label: { Label("Library", systemImage: "books.vertical") }
+                }
+                NavigationLink {
+                    Browse(destination: .live, manage: manage, renew: renew).navigationTitle("Live TV")
+                } label: { Label("Live TV", systemImage: "tv") }
+                #if os(tvOS)
+                    NavigationLink {
+                        Browse(destination: .watchlist, manage: manage, renew: renew)
+                    } label: { Label("Watchlist", systemImage: "bookmark") }
+                #else
+                    DownloadLink()
+                #endif
+                Button { library.showFiles = true } label: { Label("Files & Folders", systemImage: "folder") }
+            }
+        }.scrollIndicators(.hidden).scrollClipDisabled()
+    }
+
+    private var musicHomeSpacing: CGFloat {
+        #if os(tvOS)
+            72
+        #else
+            32
+        #endif
+    }
+
+    @ViewBuilder private var musicHome: some View {
+        if library.accounts.isEmpty {
+            MusicLanding(page: .home)
+        } else {
+            VStack(alignment: .leading, spacing: musicHomeSpacing) {
+                ForEach(ShelfRow.ordered(rowOrder, listening: true)) { row in
+                    switch row {
+                    case .resume:
+                        let films = library.continueWatching
+                        if !films.isEmpty {
+                            #if os(tvOS)
+                                TVShelf(title: row.rawValue) { TVFilmRail(films: films, play: play) }
+                            #else
+                                VStack(alignment: .leading, spacing: 14) {
+                                    heading(row.rawValue)
+                                    rail(films)
+                                }
+                            #endif
+                        }
+                    case .listening:
+                        if library.hasListening { HomeListening(audio: library.listening) }
+                        MusicShelf(title: "Recently Played in Music", items: library.music.recent)
+                    case .live:
+                        #if os(tvOS)
+                            if !library.favourites.isEmpty {
+                                TVShelf(title: row.title) {
+                                    TVRail {
+                                        ForEach(library.favourites) { channel in
+                                            Button { tune(channel, within: library.favourites) } label: {
+                                                HStack {
+                                                    StationMark(channel: channel)
+                                                    Text(verbatim: channel.name)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        #else
+                            favouritePreview
+                        #endif
+                    default: EmptyView()
+                    }
+                }
+                if library.music.recent.isEmpty && library.continueWatching.isEmpty && !library.hasListening {
+                    MusicLanding(page: .home)
+                }
+                if library.favourites.isEmpty, !library.channels.isEmpty {
+                    NavigationLink {
+                        Browse(destination: .live, manage: manage, renew: renew).navigationTitle("Live TV")
+                    } label: { Label("Live TV", systemImage: "tv") }
+                }
+            }
+        }
+        #if os(tvOS)
+            HStack {
+                NavigationLink {
+                    TVPreferences(manage: manage)
+                } label: { Label("Settings", systemImage: "gearshape") }
+                Button { manage(nil) } label: { Label("Manage Sources", systemImage: "plus.circle") }
+            }
+        #endif
     }
 
     private func rail(_ films: [Film]) -> some View {
@@ -785,13 +919,13 @@ struct Browse: View {
 
         @ViewBuilder private var home: some View {
             let resume = library.continueWatching
-            let upcoming = library.nextUp.filter { $0.id != library.featuredFilm?.id }
-            ForEach(ShelfRow.ordered(rowOrder, listening: library.hasListening)) { row in
+            let upcoming = library.nextUp.filter { destination == .watch || $0.id != library.featuredFilm?.id }
+            ForEach(ShelfRow.ordered(rowOrder, listening: library.hasListening && destination != .watch)) { row in
                 switch row {
                 case .resume:
-                    if resume.count > 1 {
+                    if resume.count > (destination == .watch ? 0 : 1) {
                         heading(row.rawValue)
-                        rail(Array(resume.dropFirst()))
+                        rail(Array(resume.dropFirst(destination == .watch ? 0 : 1)))
                     }
                 case .listening:
                     HomeListening(audio: library.listening)
@@ -970,7 +1104,44 @@ struct Browse: View {
     @ViewBuilder private var results: some View {
         let request = lookup
         let term = request.term
-        searchFilters
+        let musicOnly = library.hasMusic && library.accounts.isEmpty && !library.hasListening
+        let showMusic = library.hasMusic && (musicSearchOnly || musicOnly || !filtered)
+        if library.hasMusic {
+            HStack {
+                if !musicOnly {
+                    Toggle("Music", isOn: $musicSearchOnly)
+                        #if !os(tvOS)
+                            .toggleStyle(.button)
+                        #endif
+                }
+                if showMusic && library.music.accounts.connections.count > 1 {
+                    Menu {
+                        Picker("Music", selection: $musicSearchSource) {
+                            Text("All Sources").tag(nil as UUID?)
+                            ForEach(library.music.accounts.connections) { account in
+                                Text(verbatim: account.name).tag(Optional(account.id))
+                            }
+                        }
+                    } label: { Label("Music Sources", systemImage: "music.note.list") }
+                }
+            }
+            if showMusic && !term.isEmpty {
+                ForEach(library.music.accounts.connections) { source in
+                    if musicSearchSource == nil || musicSearchSource == source.id {
+                        MusicSearchResults(source: source, query: term).id(term)
+                    }
+                }
+            }
+        }
+        if !(library.hasMusic && (musicOnly || musicSearchOnly)) {
+            searchFilters
+            catalogueResults(term: term, request: request, showMusic: showMusic)
+        } else if term.isEmpty {
+            empty("Search your music library")
+        }
+    }
+
+    @ViewBuilder private func catalogueResults(term: String, request: SearchRequest, showMusic: Bool) -> some View {
         if term.isEmpty {
             #if os(tvOS)
                 if !library.catalogue.recentlyAdded.isEmpty && !filtered {
@@ -978,10 +1149,10 @@ struct Browse: View {
                         PosterRail(titles: library.catalogue.recentlyAdded)
                     }
                 } else {
-                    empty("Search your library and live channels")
+                    empty(showMusic ? "Search music, video, books and live channels" : "Search your library and live channels")
                 }
             #else
-                empty("Search your library and live channels")
+                empty(showMusic ? "Search music, video, books and live channels" : "Search your library and live channels")
             #endif
         } else if completedSearch != request {
             ProgressView().centeredResult().accessibilityLabel("Searching…")
@@ -990,7 +1161,7 @@ struct Browse: View {
             let stations = scope.includes(.channels) ? stationResults.filter(\.nameMatch).map(\.channel) : []
             let shows = scope.includes(.programmes) ? stationResults.filter { !$0.shows.isEmpty } : []
             if stations.isEmpty && shows.isEmpty && mediaResults.titles.isEmpty && mediaResults.episodes.isEmpty
-                && mediaResults.people.isEmpty && books.isEmpty && bookSeries.isEmpty
+                && mediaResults.people.isEmpty && books.isEmpty && bookSeries.isEmpty && !showMusic
             {
                 ContentUnavailableView {
                     Label("No results for “\(term)”", systemImage: "magnifyingglass")

@@ -20,6 +20,10 @@ final class XtreamLoad: ObservableObject {
 #endif
 @MainActor
 final class Library {
+    #if !KATER_IOS15
+        let music = MusicPlayback()
+        var hasMusic: Bool { !music.accounts.connections.isEmpty }
+    #endif
     private(set) var listening = Listening()
     var hasListening: Bool { listening.enabled }
 
@@ -117,6 +121,9 @@ final class Library {
             cloud = CloudSession()
         #endif
         selectingProfile = true
+        #if !KATER_IOS15
+            await music.suspend()
+        #endif
         await listening.suspend()
         listening = Listening()
         await flushFiles()
@@ -798,6 +805,12 @@ final class Library {
                 return
             }
         }
+        #if !KATER_IOS15
+            listening.music = music
+            music.library = self
+            music.accounts.activate(profile: profile, vault: vault)
+            await music.restore()
+        #endif
         await listening.restore(vault: vault, defaults: defaults)
         await trakt.restore()
         do {

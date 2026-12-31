@@ -143,8 +143,10 @@
         let tune: (Channel, [Channel]) -> Void
         let play: (Film) -> Void
 
+        var watchOnly = false
+
         var body: some View {
-            ForEach(ShelfRow.ordered(order, listening: library.hasListening)) { row in
+            ForEach(ShelfRow.ordered(order, listening: library.hasListening && !watchOnly)) { row in
                 switch row {
                 case .resume: landscape(row, library.continueWatching)
                 case .listening: HomeListening(audio: library.listening).focusSection()

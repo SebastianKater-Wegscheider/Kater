@@ -12,6 +12,7 @@ final class CatalogueFixture: URLProtocol, @unchecked Sendable {
         var type = "application/json"
         var body = "{}"
         var failure: URLError.Code?
+        var stall = false
     }
 
     typealias Handler = @Sendable (URLRequest, String) -> Response
@@ -33,6 +34,7 @@ final class CatalogueFixture: URLProtocol, @unchecked Sendable {
         let handler = Self.handlers.withLock { $0[url.host()!] }
         let route = String(url.path.dropFirst("/studio/api/v3/".count))
         let reply = handler?(request, route) ?? Response(status: 500)
+        if reply.stall { return }
         if let failure = reply.failure {
             client?.urlProtocol(self, didFailWithError: URLError(failure))
             return
@@ -331,6 +333,78 @@ struct DroppedNeedleTests {
         client.cancel()
         await #expect(throws: CancellationError.self) { try await client.releases(by: artist) }
         #expect(attempts.withLock { $0 } == 2)
+    }
+
+    @Test(arguments: ["ranked", "disabled", "missing", "malformed", "outage", "denied", "expired", "slow"])
+    func onlyKnownAlbumsChangeOrderOnTheFirstArtistPage(_ mode: String) async throws {
+        let first = UUID().uuidString
+        let second = UUID().uuidString
+        let single = UUID().uuidString
+        let another = UUID().uuidString
+        let routeBase = "artists/" + Fixture.artist.lowercased()
+        let server = CatalogueServer { request, route in
+            switch route {
+            case "home/trending/artists":
+                return .init(body: """
+                {"items":[{"name":"Harbour Lights","in_library":false,"musicbrainz_id":"\(Fixture.artist)"}]}
+                """)
+            case routeBase + "/releases":
+                if request.url?.query?.contains("offset=48") == true {
+                    return .init(body: """
+                    {"albums":[
+                    {"id":"\(another)","title":"Dawn","place":"yours","in_library":true,"requested":false},
+                    {"id":"\(Fixture.release)","title":"Night","place":"yours","in_library":true,"requested":false}],
+                    "eps":[],"singles":[],"offset":48,"limit":48,"returned_count":2,"has_more":false,"warming":false}
+                    """)
+                }
+                return .init(body: """
+                {"albums":[
+                {"id":"\(first)","title":"In Oslo","place":"yours","in_library":true,"requested":false},
+                {"id":"\(second)","title":"Outer Bay","place":"waiting","in_library":false,"requested":true},
+                {"id":"\(Fixture.group)","title":"Night Windows","place":"not_held","in_library":false,"requested":false}],
+                "eps":[{"id":"\(single)","title":"Saltwater","place":"yours","in_library":true,"requested":false}],
+                "singles":[],"offset":0,"limit":48,"returned_count":4,"has_more":true,"next_offset":48,"warming":false}
+                """)
+            case routeBase + "/top-albums":
+                #expect(request.httpMethod == "GET")
+                #expect(request.url?.query == "count=24")
+                switch mode {
+                case "missing": return .init(status: 404)
+                case "denied": return .init(status: 403)
+                case "outage": return .init(status: 503)
+                case "expired": return .init(status: 401)
+                case "malformed": return .init(body: "{")
+                case "slow": return .init(stall: true)
+                default:
+                    return .init(body: """
+                    {"configured":\(mode != "disabled"),"albums":[
+                    {"artist_id":"\(another)","musicbrainz_id":"\(second)"},
+                    {"musicbrainz_id":"\(Fixture.release)"},{"musicbrainz_id":"\(single)"},{"title":"In Oslo"},
+                    {"artist_id":"\(Fixture.artist)","musicbrainz_id":"\(Fixture.group.lowercased())",
+                     "title":"Wrong title","requested":true,"in_library":true,"place":"yours"},
+                    {"musicbrainz_id":"\(Fixture.group)"}]}
+                    """)
+                }
+            default: return nil
+            }
+        }
+        let client = try await server.connected()
+        let artists = try await client.trendingArtists()
+        let band = try #require(artists.first)
+        if mode == "expired" {
+            await #expect(throws: Failure.reconnect) { try await client.releases(by: band) }
+            return
+        }
+        let page = try await client.releases(by: band)
+        let expected = mode == "ranked" ? ["Night Windows", "In Oslo", "Outer Bay"] : ["In Oslo", "Outer Bay", "Night Windows"]
+        #expect(page.albums.map(\.title) == expected)
+        #expect(page.albums.compactMap(\.candidate) == [.album(edition: Fixture.group)])
+        #expect(page.albums.filter { $0.requested == true }.map(\.title) == ["Outer Bay"])
+        #expect(page.singles.map(\.title) == ["Saltwater"])
+        #expect(!page.incomplete)
+        let more = try await client.releases(by: band, offset: #require(page.nextOffset))
+        #expect(more.albums.map(\.title) == ["Dawn", "Night"])
+        #expect(server.routes.filter { $0 == routeBase + "/top-albums" }.count == 1)
     }
 
     @Test func malformedDiscographyCannotLoopOrInventARelease() async throws {

@@ -6,6 +6,20 @@ See the [catalogue simulation review](CATALOGUE-SIMULATION.md) for private test 
 
 See the [Kater Test music review](MUSIC-CANDIDATE.md) for connected listening and mixed Home navigation.
 
+See [Connect Catalogue](CONNECT-CATALOGUE.md) for private device approval and a single music request.
+
+See [Manage Music](MANAGE-MUSIC.md) for scoped playlist edits and simulated storage.
+
+See [Request Preview](REQUEST-PREVIEW.md) for a fictional consent, selection and status walkthrough.
+
+See [Explore music with an empty library](EXPLORE-MUSIC.md) for a separate catalogue, optional sign-in, album browsing and local saves.
+
+See [Find a title and save it on this device](FIND-AND-SAVE.md) for connected-library search, private saved albums and isolated request status examples.
+
+See [Connect a music library and listen](CONNECT-MUSIC.md) for provider setup, cancellation and recovery, account removal, album selection and queue return.
+
+See the [Watch, Listen and Discover study](WATCH-LISTEN-DISCOVER.md) for a shared Home page, two Library layouts, returning to a queue and requesting a missing audiobook volume. The design review remains open.
+
 See [profile validation](PROFILE-VALIDATION.md) for missing names, incorrect PINs and timed retries in English and German.
 
 See [finding Kater in the App Store](APP-STORE.md) for the website and README download links.

@@ -26,7 +26,7 @@ extension DroppedNeedle {
     private func chart(_ kind: MusicCatalogue.Kind) async throws -> [MusicCatalogue.Hit] {
         let data = try await read(kind == .artist ? .artists : .albums, query: ["limit": "24"])
         let chart = try Self.decode(Chart.self, data)
-        return chart.items.prefix(24).compactMap { item in
+        let rows: [MusicCatalogue.Hit] = chart.items.prefix(24).compactMap { item in
             guard let title = kind == .artist ? item.name : item.title,
                   !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             let place = item.place ?? (item.inLibrary ? .yours : .unknown)
@@ -35,6 +35,13 @@ extension DroppedNeedle {
                                       musicbrainzId: item.musicbrainzId, remoteTrack: nil,
                                       typeInfo: nil, requested: item.requested, artMissing: nil)
         }
+        remember(rows)
+        return rows
+    }
+
+    private func remember(_ rows: [MusicCatalogue.Hit]) {
+        if seen.count + rows.count > 512 { seen.removeAll() }
+        seen.formUnion(rows.prefix(128))
     }
 
     public func search(_ input: String) async throws -> MusicCatalogue {
@@ -43,6 +50,7 @@ extension DroppedNeedle {
         let data = try await read(.search, query: ["q": query, "scope": "all", "limit_artists": "12",
                                                    "limit_albums": "24", "limit_tracks": "24"])
         guard let page = try? MusicCatalogue(data: data) else { throw Failure.invalid }
+        remember(page.tracks + page.albums)
         return page
     }
 

@@ -3,6 +3,7 @@ import MediaCore
 import SwiftUI
 
 @MainActor struct CloudReview {
+    fileprivate let generation: UUID
     let directory: CloudDirectory
     let profile: CloudProfile
     var snapshot: CloudSnapshot
@@ -31,6 +32,11 @@ final class CloudSession {
     private let store: (any CloudStore)?
     private var generation = UUID()
     private var operation: Task<Void, Never>?
+    private struct Suspension {
+        let local: UUID?
+        let saved: Task<Bool, Never>
+    }
+    private var suspensions: [Suspension] = []
     private var links: [UUID: CloudLink] = [:]
     private(set) var link: CloudLink?
     private(set) var directory: CloudDirectory?
@@ -66,7 +72,7 @@ final class CloudSession {
         #endif
     }
 
-    func invalidate() {
+    private func invalidate() {
         generation = UUID()
         operation?.cancel()
         working = false
@@ -74,18 +80,43 @@ final class CloudSession {
         current = nil
     }
 
+    func changingProfile() -> CloudSession {
+        invalidate()
+        let next = CloudSession(store: store)
+        next.suspensions = suspensions
+        return next
+    }
+
     func pause(_ library: Library, accountChanged: Bool) {
         invalidate()
-        if accountChanged && enabled { failure = .account }
-        guard var paused = link else { return }
-        paused.suspended = true
-        link = paused
+        guard enabled else { return }
+        link?.suspended = true
         failure = accountChanged ? .account : nil
         let vault = library.rootVault
-        Task {
-            do { try await vault.saveCloudLink(paused, local: paused.local) }
-            catch { failure = .unavailable }
+        let local = accountChanged ? nil : library.profile.id
+        let token = generation
+        let saved = Task {
+            do {
+                try await vault.suspendCloudLinks(local: local)
+                return true
+            } catch {
+                if token == generation { failure = .unavailable }
+                return false
+            }
         }
+        suspensions.append(Suspension(local: local, saved: saved))
+    }
+
+    // A profile switch or a new preview can race the asynchronous vault write.
+    // Retry an unavailable vault before allowing any further transfer.
+    private func finishSuspensions(_ vault: Vault) async throws {
+        let token = generation
+        for suspension in suspensions {
+            if !(await suspension.saved.value) {
+                try await vault.suspendCloudLinks(local: suspension.local)
+            }
+        }
+        if token == generation { suspensions.removeAll() }
     }
 
     func run(_ library: Library, playback: Playback) async {
@@ -93,16 +124,19 @@ final class CloudSession {
         player = playback
         let id = library.profile.id
         do {
-            let saved = try await library.rootVault.cloudLinks()
-            guard !Task.isCancelled, library.profile.id == id, library.cloud === self else { return }
-            if !loaded {
+            while !loaded {
+                let token = generation
+                try await finishSuspensions(library.rootVault)
+                let saved = try await library.rootVault.cloudLinks()
+                guard !Task.isCancelled, library.profile.id == id, library.cloud === self else { return }
+                guard token == generation else { continue }
                 links = saved
                 link = saved[id]
                 loaded = true
                 if link?.removing == true { failure = .unavailable }
             }
         } catch { failure = .unavailable; return }
-        while !Task.isCancelled {
+        while !Task.isCancelled, library.cloud === self, library.profile.id == id, !library.profile.protected {
             if active, link?.removing == false, playback.choice == nil, !working {
                 start(library, .refresh)
             }
@@ -111,7 +145,10 @@ final class CloudSession {
     }
 
     func review(_ library: Library, profile: CloudProfile) -> CloudReview? {
-        guard let directory, library.readyForCloud else { return nil }
+        guard let directory, library.cloud === self, library.readyForCloud, link?.removing != true else { return nil }
+        if let existing = directory.profiles[profile.id] {
+            guard existing == profile, candidates.contains(where: { $0.id == profile.id }) else { return nil }
+        } else if !profile.records.isEmpty || profile.id == link?.remote { return nil }
         var target = CloudLink(owner: directory.owner, local: library.profile.id,
             remote: profile.id, categories: CloudCategory.initial)
         if let link, link.owner == directory.owner, link.remote == profile.id {
@@ -120,13 +157,14 @@ final class CloudSession {
             target.suspended = false
         }
         let snapshot = library.cloudSnapshot(profile, link: target)
-        return CloudReview(directory: directory, profile: profile, snapshot: snapshot, link: target)
+        return CloudReview(generation: generation, directory: directory, profile: profile, snapshot: snapshot, link: target)
     }
 
     enum Action { case preview, confirm(CloudReview), refresh, remove }
 
     func start(_ library: Library, _ action: Action) {
-        guard let store, loaded, library.readyForCloud, !working else { return }
+        guard let store, loaded, library.cloud === self, library.readyForCloud, !working else { return }
+        if case .preview = action { generation = UUID() }
         working = true
         removed = false
         failure = nil
@@ -139,12 +177,14 @@ final class CloudSession {
                     library.readyForCloud, library.profile.id == local else { throw CloudFailure.changed }
             }
             do {
+                try await finishSuspensions(library.rootVault)
                 try validate()
                 if case .preview = action {
                     directory = nil
                     let data = try await store.fetch(owner: nil)
                     try validate()
-                    if var interrupted = link, interrupted.removing, interrupted.owner == data.owner {
+                    if var interrupted = link, interrupted.removing {
+                        guard interrupted.owner == data.owner else { throw CloudFailure.account }
                         interrupted.suspended = false
                         link = interrupted
                     }
@@ -155,6 +195,9 @@ final class CloudSession {
                 var target: CloudLink
                 var draft: CloudReview?
                 if case .confirm(let review) = action {
+                    guard review.generation == token, directory == review.directory,
+                        review.link.owner == review.directory.owner, review.link.remote == review.profile.id,
+                        link?.removing != true else { throw CloudFailure.changed }
                     guard review.link.local == local, !review.link.categories.isEmpty else { throw CloudFailure.locked }
                     target = review.link
                     draft = review
@@ -240,6 +283,7 @@ final class CloudSession {
                 try await library.rootVault.saveCloudLink(target, local: local)
                 try validate()
                 link = target
+                links[local] = target
                 directory = updated
                 current = plan.result
                 pending = plan.conflicts.count
@@ -261,9 +305,12 @@ final class CloudSession {
     private func unlink(_ library: Library, local: UUID) async throws {
         try await library.rootVault.saveCloudLink(nil, local: local)
         link = nil
+        links[local] = nil
         current = nil
         directory = nil
         pending = 0
+        conflicts = 0
+        unavailable = 0
         removed = true
     }
 }

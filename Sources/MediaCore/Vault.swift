@@ -896,6 +896,23 @@ extension Vault {
             }) else { throw CloudFailure.locked }
         }
         links[local] = link
+        try storeCloudLinks(links)
+    }
+
+    /// An Apple Account change affects every profile on this installation.
+    /// Read the latest acknowledgements inside the actor so that a delayed
+    /// pause never recreates a removed link or overwrites a newer edit.
+    public func suspendCloudLinks(local: UUID? = nil) throws {
+        var links = try cloudLinks()
+        var changed = false
+        for id in links.keys where (local == nil || local == id) && links[id]?.suspended == false {
+            links[id]?.suspended = true
+            changed = true
+        }
+        if changed { try storeCloudLinks(links) }
+    }
+
+    private func storeCloudLinks(_ links: [UUID: CloudLink]) throws {
         if links.isEmpty {
             let url = directory.appending(component: "cloud.v1")
             if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }

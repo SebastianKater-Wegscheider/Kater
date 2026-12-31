@@ -148,6 +148,21 @@ extension CloudSyncTests {
         for word in ["nord.example", "viewer", "session-secret", "user-a", "user-b", one.id.uuidString] {
             #expect(!payload.contains(word))
         }
+
+        // A missing explicit binding must never fall back to a similarly
+        // named source, even if only one local option remains.
+        link.acknowledged = plan.applied
+        var partial = CloudSnapshot()
+        partial.sources([one, second], profile: plan.result, link: link)
+        #expect(partial.ambiguous[scope] == [one.id] && partial.matches[scope] == nil)
+        let deferred = try CloudPlan(local: partial, remote: plan.result, link: link, device: .phone)
+        #expect(deferred.unavailable == [CloudKey(.connection, scope)])
+        #expect(deferred.uploads.isEmpty && deferred.result == plan.result)
+        link.bindings[scope] = one.id
+        var restored = CloudSnapshot()
+        restored.sources([one, second], profile: plan.result, link: link)
+        let replay = try CloudPlan(local: restored, remote: plan.result, link: link, device: .phone)
+        #expect(restored.matches[scope] == one.id && replay.unavailable.isEmpty && replay.uploads.isEmpty)
     }
 }
 
@@ -158,10 +173,14 @@ extension CloudSyncTests {
         defer { defaults.removePersistentDomain(forName: domain) }
         defaults.set("de", forKey: "language.interface")
         defaults.set("de", forKey: "playback.audio")
+        defaults.set("New Movies|New TV Shows|Future Row", forKey: "browse.rows")
+        defaults.set("TV Shows", forKey: "browse.search")
+        defaults.set(false, forKey: "playback.autoplay")
+        defaults.set("forced", forKey: "playback.subtitles")
         defaults.set("local", forKey: "playback.player")
         var state = CloudSnapshot()
         state.readPreferences(defaults)
-        #expect(state.values.count == 1)
+        #expect(state.values.count == 5)
         let profile = CloudProfile(name: "Robin")
         var link = CloudLink(owner: "A", local: UUID(), remote: profile.id, categories: [.preferences])
         let first = try CloudPlan(local: state, remote: profile, link: link, device: .mac)
@@ -169,7 +188,7 @@ extension CloudSyncTests {
         state.readPreferences(defaults)
         let key = CloudKey.preference(.audio)
         let preview = try CloudPlan(local: state, remote: first.result, link: link, device: .phone)
-        #expect(preview.conflicts == [key] && preview.applied.isEmpty)
+        #expect(preview.conflicts == [key] && preview.applied[key] == nil)
         #expect(defaults.string(forKey: "playback.audio") == "en")
         let chosen = try CloudPlan(local: state, remote: first.result, link: link, device: .phone, choices: [key: .remote])
         chosen.applyPreferences(to: defaults)
@@ -184,6 +203,10 @@ extension CloudSyncTests {
         #expect(defaults.object(forKey: "playback.audio") == nil)
         #expect(defaults.string(forKey: "language.interface") == "de")
         #expect(defaults.string(forKey: "playback.player") == "local")
+        #expect(defaults.string(forKey: "browse.rows") == "New Movies|New TV Shows|Future Row")
+        #expect(defaults.string(forKey: "browse.search") == "TV Shows")
+        #expect(defaults.object(forKey: "playback.autoplay") as? Bool == false)
+        #expect(defaults.string(forKey: "playback.subtitles") == "forced")
     }
 }
 
@@ -279,6 +302,35 @@ extension CloudSyncTests {
         missing.readTitles(scope: scope, shelf: b, profile: receive.result)
         let rescan = try CloudPlan(local: missing, remote: receive.result, link: link, device: .tv)
         #expect(rescan.unavailable.count == 2 && rescan.uploads.isEmpty)
+
+        var connected = link
+        connected.acknowledged = receive.applied
+        b.accessRevoked = true
+        var revoked = CloudSnapshot()
+        revoked.sources([other], profile: receive.result, link: connected)
+        revoked.readTitles(scope: scope, shelf: b, profile: receive.result)
+        let denied = try CloudPlan(local: revoked, remote: receive.result, link: connected, device: .tv)
+        #expect(denied.uploads.isEmpty && denied.unavailable.count == 4 && revoked.addresses.isEmpty)
+
+        // Removing the collection during the outage leaves the unrelated
+        // watchlist and the manual edition correction available on return.
+        a.groups = []
+        var edit = CloudSnapshot()
+        edit.sources([account], profile: receive.result, link: connected)
+        edit.readTitles(scope: scope, shelf: a, profile: receive.result)
+        var peer = link
+        peer.acknowledged = first.applied
+        let removed = try CloudPlan(local: edit, remote: receive.result, link: peer, device: .mac)
+        #expect(removed.uploads.map(\.kind) == [.collection])
+        b.accessRevoked = false
+        b.films = films(other)
+        var reconnected = CloudSnapshot()
+        reconnected.sources([other], profile: removed.result, link: connected)
+        reconnected.readTitles(scope: scope, shelf: b, profile: removed.result)
+        let delivered = try CloudPlan(local: reconnected, remote: removed.result, link: connected, device: .tv)
+        #expect(delivered.applyTitles(snapshot: reconnected, scope: scope, shelf: &b))
+        #expect(delivered.uploads.isEmpty && delivered.conflicts.isEmpty && b.groups?.isEmpty == true)
+        #expect(b.effectiveSavedTitles == ["original", "remake"] && b.matchCorrections?["extended"] == .separate)
         let payload = String(decoding: try JSONEncoder().encode(receive.result), as: UTF8.self)
         #expect(!payload.contains("Northwind") && !payload.contains("extended"))
     }

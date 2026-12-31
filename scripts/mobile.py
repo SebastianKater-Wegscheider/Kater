@@ -24,6 +24,17 @@ def ios_target(kind, version, sources, settings, dependencies=()):
                 settings={"base": settings}, dependencies=list(dependencies))
 
 
+def runtime_resources(resources):
+    # AppShortcuts.xcstrings requires iOS 17 and the target that emits the
+    # intents metadata. The iOS 15 launcher has no App Intents of its own.
+    launcher, modern = [], []
+    for resource in resources:
+        path = resource.get("path") if isinstance(resource, dict) else resource
+        destination = modern if path == "Config/AppShortcuts.xcstrings" else launcher
+        destination.append(resource)
+    return launcher, modern
+
+
 def add_native(spec, folder, inputs):
     """Reuse only private player inputs, never the staged app, settings or signature."""
     from touch_player import apply_patch
@@ -87,7 +98,7 @@ def generate(folder, native=None):
     spec = dict(name="KaterMobile", options={"deploymentTarget": {"iOS": MINIMUM}},
                 settings=mobile["settings"], targets=targets)
     spec["settings"]["base"].update({"CODE_SIGNING_ALLOWED[sdk=iphoneos*]": False, "SUPPORTS_MACCATALYST": False})
-    resources = [s for s in template["sources"] if isinstance(s, dict)] + regular["sources"]
+    resources, shortcuts = runtime_resources([s for s in template["sources"] if isinstance(s, dict)] + regular["sources"])
     resources += ["Sources/MediaPlayer/Localizable.xcstrings", "Sources/Mobile/main.m"]
     app_settings = {**template["settings"]["base"], **regular["settings"]["base"],
                     "ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES": True}
@@ -103,7 +114,7 @@ def generate(folder, native=None):
     # Reuse the exact Swift source selection of the standalone four-inch app.
     compact = [s for s in touch["targets"]["KaterTouch"]["sources"]
                if isinstance(s, str) and s.startswith("Sources/") and not s.endswith(".xcstrings")]
-    modern = [dict(path="Sources/MediaPlayer", excludes=["Localizable.xcstrings"])]
+    modern = [dict(path="Sources/MediaPlayer", excludes=["Localizable.xcstrings"]), *shortcuts]
     for name, version, sources in [("Compact", MINIMUM, compact), ("Modern", MODERN, modern)]:
         runtime = "Kater" + name
         core = name + "Core"

@@ -47,14 +47,39 @@ final class MusicPlayback {
     var expanded = false
     var current: MediaCore.MusicTrack? { queue.current?.track }
     var visible: Bool { current != nil && library?.listening.current == nil && video?.choice == nil }
-    var rate: Float { player?.rate ?? 0 }
+    var canAdvance: Bool { current != nil && (!queue.upcoming.isEmpty || queue.repeatMode == .all) }
+    var rate: Float { player?.timeControlStatus == .playing ? player?.rate ?? 0 : 0 }
     private let controls = SystemPlayback()
-    @ObservationIgnored private var player: AVPlayer?
-    @ObservationIgnored private var lease: ListeningStream?
+    private let makePlayer: @MainActor () -> AVQueuePlayer
+    @ObservationIgnored private var player: AVQueuePlayer?
+    @ObservationIgnored private var transition: NSKeyValueObservation?
+    @ObservationIgnored private var active: Item?
+    @ObservationIgnored private var prepared: Item?
+    @ObservationIgnored private var preparing: UUID?
+    @ObservationIgnored private var preparation: Task<Void, Never>?
     @ObservationIgnored private var operation: Task<Void, Never>?
     @ObservationIgnored private var tick: Task<Void, Never>?
     @ObservationIgnored private var writing: Task<Void, Never>?
+    @ObservationIgnored private var restoring: UUID?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+
+    /// The relay is scoped to the lifetime of this occurrence in AVFoundation.
+    private struct Item {
+        let id: UUID
+        let stream: ListeningStream
+        let item: AVPlayerItem
+
+        init(_ id: UUID, stream: ListeningStream) {
+            self.id = id
+            self.stream = stream
+            item = AVPlayerItem(url: stream.url)
+            item.preferredForwardBufferDuration = 8
+        }
+    }
+
+    init(makePlayer: @escaping @MainActor () -> AVQueuePlayer = { AVQueuePlayer() }) {
+        self.makePlayer = makePlayer
+    }
 
     private struct Snapshot: Codable {
         var queue: MusicQueue?
@@ -66,6 +91,9 @@ final class MusicPlayback {
 
     func restore() async {
         let version = generation
+        guard restoring != version else { return }
+        restoring = version
+        defer { if restoring == version { restoring = nil } }
         await accounts.restore()
         guard version == generation else { return }
         do {
@@ -79,6 +107,9 @@ final class MusicPlayback {
             if let snapshot = state.queue, let scope = snapshot.scope, scopes.contains(scope),
                let restored = MusicQueue.restore(try JSONEncoder().encode(snapshot), in: scope) {
                 queue = restored
+                #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS))))
+                queue.retainDownloads(accounts.downloads.availableFiles)
+                #endif
                 elapsed = queue.elapsed
                 duration = Double(current?.seconds ?? 0)
             }
@@ -86,7 +117,9 @@ final class MusicPlayback {
     }
 
     func checkpoint() {
-        guard !accounts.connections.isEmpty else { return }
+        // App backgrounding can race local file verification. Connections are
+        // visible then, but the queue and chosen source have not loaded yet.
+        guard restoring != generation, !accounts.connections.isEmpty else { return }
         if let id = queue.current?.id { queue.record(elapsed, for: id) }
         let state = Snapshot(queue: current == nil ? nil : queue, recent: recent, saved: saved,
                              albums: savedAlbums, selected: accounts.selectedID)
@@ -118,9 +151,21 @@ final class MusicPlayback {
     }
 
     func renewed(_ account: MusicConnection) {
-        if queue.scope == account.scope && issue == .reauthenticate {
-            // Keep the queue and elapsed time. Only Play starts another stream.
-            issue = nil
+        if queue.scope == account.scope {
+            adoptSuccessor()
+            if issue == .reauthenticate { issue = nil }
+            if loading || player != nil {
+                // A named renewal retires the old reader. Drop any affected
+                // lease, including an outstanding probe, and return paused.
+                // A verified local recording needs no reader to keep playing.
+                #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || DEBUG)
+                if current?.localCopy != nil {
+                    if queue.successor?.track.localCopy == nil { discardSuccessor() }
+                } else { reset() }
+                #else
+                reset()
+                #endif
+            }
         }
         accountsChanged()
     }
@@ -137,7 +182,13 @@ final class MusicPlayback {
     func toggleSaved(_ track: MediaCore.MusicTrack) {
         guard accounts.client(for: track.id.scope.id) != nil else { return }
         if saved.contains(where: { $0.id == track.id }) { saved.removeAll { $0.id == track.id } }
-        else { saved.insert(track, at: 0) }
+        else {
+            #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS))))
+            saved.insert(track.libraryReference, at: 0)
+            #else
+            saved.insert(track, at: 0)
+            #endif
+        }
         checkpoint()
     }
 
@@ -149,36 +200,46 @@ final class MusicPlayback {
     }
 
     func start(_ tracks: [MediaCore.MusicTrack], at index: Int, collection: MusicCollection?,
-               artist: MusicCollection? = nil, shuffle: Bool = false) {
-        guard tracks.indices.contains(index), accounts.client(for: tracks[index].id.scope.id) != nil,
-              queue.start(tracks, at: index, shuffle: shuffle) else { return }
+               artist: MusicCollection? = nil, shuffle: Bool = false, prepared: ListeningStream? = nil) {
+        guard tracks.indices.contains(index), let client = accounts.client(for: tracks[index].id.scope.id),
+              prepared == nil || (!shuffle && prepared?.matches(tracks[index], readerID: client.readerID) == true)
+        else { return }
+        #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS))))
+        if let file = tracks[index].localCopy, !accounts.downloads.availableFiles.contains(file) { return }
+        #endif
+        guard queue.start(tracks, at: index, shuffle: shuffle) else { return }
         for collection in [artist, collection].compactMap({ $0 }) where queue.scope == collection.id.scope {
             recent.removeAll { $0.id == collection.id }
             recent.insert(collection, at: 0)
             recent = Array(recent.prefix(24))
         }
-        open()
+        open(prepared: prepared)
     }
 
     func edit(_ change: (inout MusicQueue) -> Void) {
+        adoptSuccessor()
         change(&queue)
+        prepareSuccessor()
+        controls.updateMusic(self)
         checkpoint()
     }
 
     func jump(_ id: UUID) { if queue.select(id) { open() } }
     func previous() {
+        adoptSuccessor()
         if let id = queue.current?.id { queue.record(elapsed, for: id) }
         queue.previous()
         open()
     }
 
-    func next(completed: Bool = false) {
-        guard let id = queue.current?.id else { return }
-        if queue.advance(from: id, completed: completed) { open() }
-        else if completed { reset(); elapsed = 0; checkpoint() }
+    func next() {
+        adoptSuccessor()
+        if let id = queue.current?.id, queue.advance(from: id) { open() }
     }
 
     func play() {
+        guard !loading else { return }
+        adoptSuccessor()
         guard let player, issue == nil else { open(); return }
         playing = true
         player.play()
@@ -186,6 +247,7 @@ final class MusicPlayback {
     }
 
     func pause() {
+        adoptSuccessor()
         if loading { reset() }
         playing = false
         player?.pause()
@@ -194,6 +256,7 @@ final class MusicPlayback {
     }
 
     func seek(_ seconds: Double) {
+        adoptSuccessor()
         guard seconds.isFinite, duration > 0 else { return }
         elapsed = min(max(seconds, 0), duration)
         player?.seek(to: CMTime(seconds: elapsed, preferredTimescale: 600))
@@ -215,6 +278,7 @@ final class MusicPlayback {
     }
 
     func relinquish() {
+        adoptSuccessor()
         expanded = false
         reset()
         if current != nil { checkpoint() }
@@ -229,30 +293,37 @@ final class MusicPlayback {
         checkpoint()
     }
 
-    private func reset() {
+    private func endItem() {
         generation = UUID()
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        observers.removeAll()
+        controls.end()
+    }
+
+    private func reset() {
+        endItem()
         operation?.cancel()
         operation = nil
         tick?.cancel()
         tick = nil
-        for observer in observers { NotificationCenter.default.removeObserver(observer) }
-        observers.removeAll()
-        controls.end()
+        transition = nil
         player?.pause()
-        player?.replaceCurrentItem(with: nil)
+        discardSuccessor()
+        player?.removeAllItems()
         #if !os(macOS)
             if player != nil { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
         #endif
         player = nil
-        lease = nil
+        active = nil
         playing = false
         loading = false
         issue = nil
     }
 
-    private func open() {
-        guard let track = current, let client = accounts.client(for: track.id.scope.id),
+    private func open(prepared: ListeningStream? = nil) {
+        guard let entry = queue.current, let client = accounts.client(for: entry.track.id.scope.id),
               let library, !library.selectingProfile else { return }
+        let track = entry.track
         reset()
         if video?.choice != nil { video?.stop() }
         library.listening.stop()
@@ -261,45 +332,141 @@ final class MusicPlayback {
         duration = Double(track.seconds ?? 0)
         checkpoint()
         let version = generation
-        operation = Task { [weak self] in
+        operation = Task { [weak self, accounts] in
             do {
-                let stream = try await client.stream(track)
+                let stream: ListeningStream
+                if let prepared { stream = prepared }
+                else { stream = try await accounts.stream(track, using: client) }
                 guard let self, generation == version, !Task.isCancelled else { return }
                 #if !os(macOS)
                     let audio = AVAudioSession.sharedInstance()
                     try audio.setCategory(.playback, mode: .default)
                     try audio.setActive(true)
-                    observeInterruptions(audio, version: version)
                 #endif
-                lease = stream
-                let item = AVPlayerItem(url: stream.url)
-                let engine = AVPlayer(playerItem: item)
+                let current = Item(entry.id, stream: stream)
+                let engine = makePlayer()
+                engine.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
+                engine.insert(current.item, after: nil)
                 player = engine
-                observers.append(NotificationCenter.default.addObserver(
-                    forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
-                ) { [weak self] _ in
-                    Task { @MainActor in
-                        guard let self, self.generation == version else { return }
-                        self.next(completed: true)
-                    }
-                })
-                observers.append(NotificationCenter.default.addObserver(
-                    forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main
-                ) { [weak self] _ in
-                    Task { @MainActor in
-                        guard let self, self.generation == version else { return }
-                        self.fail(.offline)
-                    }
-                })
-                controls.startMusic(self)
+                transition = engine.observe(\.currentItem) { [weak self] _, _ in
+                    Task { @MainActor in self?.adoptSuccessor() }
+                }
+                observe(current)
                 loading = false
                 if elapsed > 0 { engine.seek(to: CMTime(seconds: elapsed, preferredTimescale: 600)) { _ in } }
                 play()
-                monitor(engine, version: version)
+                monitor(engine)
             } catch {
                 guard let self, generation == version else { return }
+                if error is CancellationError, accounts.client(for: track.id.scope.id)?.readerID != client.readerID {
+                    return
+                }
                 fail(error as? MusicLibraryError ?? .offline)
             }
+        }
+    }
+
+    private func observe(_ current: Item) {
+        active = current
+        let version = generation
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(
+            forName: AVPlayerItem.didPlayToEndTimeNotification, object: current.item, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.generation == version else { return }
+                self.completed()
+            }
+        })
+        observers.append(center.addObserver(
+            forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: current.item, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.generation == version else { return }
+                await self.checkStream(fallback: .offline)
+            }
+        })
+        #if !os(macOS)
+            observeInterruptions(AVAudioSession.sharedInstance(), version: version)
+        #endif
+        controls.startMusic(self)
+    }
+
+    private func discardSuccessor() {
+        preparation?.cancel()
+        preparation = nil
+        preparing = nil
+        if let prepared { player?.remove(prepared.item) }
+        prepared = nil
+    }
+
+    /// Limit speculation to the last few seconds of one playing song. A
+    /// rejected probe is retried visibly only when the listener reaches it.
+    private func prepareSuccessor() {
+        let next = queue.successor
+        if preparing != next?.id { discardSuccessor() }
+        guard preparation == nil, playing, duration > 0, duration - elapsed <= 8,
+              let next, let player, let active, player.currentItem === active.item,
+              let client = accounts.client(for: next.track.id.scope.id) else { return }
+        preparing = next.id
+        preparation = Task { [weak self, accounts] in
+            guard let stream = try? await accounts.stream(next.track, using: client), !Task.isCancelled,
+                  let self, self.player === player, player.currentItem === active.item,
+                  queue.successor?.id == next.id else { return }
+            let candidate = Item(next.id, stream: stream)
+            guard player.canInsert(candidate.item, after: active.item) else { return }
+            player.insert(candidate.item, after: active.item)
+            prepared = candidate
+        }
+    }
+
+    /// AVQueuePlayer may have crossed the boundary before the main queue
+    /// receives its end notification. Bind commands and edits to the new
+    /// occurrence first. A new generation also protects Repeat One.
+    private func adoptSuccessor() {
+        guard let prepared, player?.currentItem === prepared.item, let active,
+              queue.successor?.id == prepared.id,
+              queue.advance(from: active.id, completed: true) else { return }
+        self.prepared = nil
+        discardSuccessor()
+        endItem()
+        elapsed = 0
+        let seconds = prepared.item.duration.seconds
+        duration = seconds.isFinite ? seconds : Double(current?.seconds ?? 0)
+        observe(prepared)
+        checkpoint()
+    }
+
+    private func completed() {
+        let version = generation
+        adoptSuccessor()
+        guard generation == version, let active else { return }
+        // The end notification can precede AVQueuePlayer's change of item.
+        // Leave the handoff to currentItem observation in either order.
+        if prepared != nil, player?.currentItem === active.item { return }
+        // No prepared item. Resolve normally so a revoked credential, missing
+        // track or network outage is attributed to the correct occurrence.
+        if queue.advance(from: active.id, completed: true), playing {
+            open()
+        } else {
+            reset()
+            elapsed = 0
+            duration = Double(current?.seconds ?? 0)
+            checkpoint()
+        }
+    }
+
+    /// Recheck the occurrence after reading the relay actor. A late error
+    /// from a discarded lease must never interrupt the current recording.
+    private func checkStream(fallback: MusicLibraryError?) async {
+        guard let active else { return }
+        let failure = await active.stream.failure
+        guard self.active?.item === active.item else { return }
+        switch failure {
+        case .rejected: fail(.reauthenticate)
+        case .missing: fail(.missing)
+        case .offline: fail(.offline)
+        default: if let fallback { fail(fallback) }
         }
     }
 
@@ -309,22 +476,34 @@ final class MusicPlayback {
         checkpoint()
     }
 
-    private func monitor(_ engine: AVPlayer, version: UUID) {
+    private func monitor(_ engine: AVQueuePlayer) {
         tick = Task { [weak self] in
             var lastSave = Date.now
             var lastRate: Float = -1
+            var lastHeard: UUID?
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(500))
-                guard let self, generation == version, let item = engine.currentItem else { return }
-                if item.status == .failed { fail(.incompatible); return }
+                guard let self, self.player === engine, !Task.isCancelled else { return }
+                adoptSuccessor()
+                guard let item = active?.item else { return }
+                let failed = item.status == .failed || engine.status == .failed
+                if failed || engine.currentItem == nil || engine.timeControlStatus == .waitingToPlayAtSpecifiedRate {
+                    await checkStream(fallback: failed ? .incompatible : nil)
+                    guard self.player === engine, engine.currentItem === item else { continue }
+                }
                 if item.status == .readyToPlay {
                     let time = engine.currentTime().seconds
                     if time.isFinite && time >= 0 { elapsed = time }
+                    if time > 0, rate > 0, let active, lastHeard != active.id {
+                        queue.markHeard(active.id)
+                        lastHeard = active.id
+                    }
                     if item.duration.seconds.isFinite { duration = item.duration.seconds }
+                    prepareSuccessor()
                 }
-                if Date.now.timeIntervalSince(lastSave) >= 15 || engine.rate != lastRate {
+                if Date.now.timeIntervalSince(lastSave) >= 15 || rate != lastRate {
                     controls.updateMusic(self)
-                    lastRate = engine.rate
+                    lastRate = rate
                     lastSave = .now
                     checkpoint()
                 }

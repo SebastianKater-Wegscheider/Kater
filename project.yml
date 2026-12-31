@@ -2,8 +2,8 @@ name: Kater
 options:
   deploymentTarget:
     iOS: "26.0"
-    macOS: "26.0"
-    tvOS: "26.0"
+    macOS: "15.0"
+    tvOS: "18.0"
   createIntermediateGroups: true
   generateEmptyDirectories: false
 packages:
@@ -79,6 +79,8 @@ targets:
     templates: [App]
     platform: iOS
     sources:
+      - path: Config/AppShortcuts.xcstrings
+        buildPhase: resources
       - path: Config/PrivacyInfo.xcprivacy
         buildPhase: resources
       - path: Config/Kater.icon

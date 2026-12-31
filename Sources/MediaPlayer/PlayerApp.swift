@@ -80,6 +80,18 @@ struct PlayerApp: App {
                         .keyboardShortcut("f").disabled(!canBrowse)
                 }
                 CommandMenu(locale.label("Playback")) {
+                    if library.music.visible {
+                        let music = library.music
+                        Button(music.loading ? locale.label("Cancel") : music.playing ? locale.label("Pause") : locale.label("Play")) {
+                            music.perform(.toggle)
+                        }.keyboardShortcut("p", modifiers: [.command, .option])
+                        Button(locale.label("Previous Track")) { music.previous() }
+                            .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+                        Button(locale.label("Next Track")) { music.next() }
+                            .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+                            .disabled(!music.canAdvance)
+                        Divider()
+                    }
                     Button(navigation.detached ? locale.label("Return to Main Window") : locale.label("Open in Separate Window")) {
                         if navigation.detached {
                             navigation.dock()

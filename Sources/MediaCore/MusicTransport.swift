@@ -120,7 +120,13 @@ final class MusicTransport: Sendable {
              "getAlbumList2.view", "getAlbum.view", "getPlaylists.view", "getPlaylist.view",
              "search3.view", "getCoverArt.view", "stream.view"].contains(method)
         #if !KATER_IOS15 && (KATER_TEST || DEBUG)
-        if method == "getStarred2.view" {
+        #if !os(tvOS)
+        if ["getUser.view", "getSong.view", "download.view"].contains(method) {
+            allowed = input.httpBody == nil && (input.httpMethod == "GET" ||
+                (method == "download.view" && input.httpMethod == "HEAD"))
+        }
+        #endif
+        if method == "getStarred2.view" || method == "getLyricsBySongId.view" {
             allowed = input.httpMethod == "GET" && input.httpBody == nil
         } else if ["star.view", "unstar.view", "createPlaylist.view", "updatePlaylist.view"].contains(method) {
             allowed = input.httpMethod == "POST" && url.query == nil && input.httpBody?.isEmpty == false &&

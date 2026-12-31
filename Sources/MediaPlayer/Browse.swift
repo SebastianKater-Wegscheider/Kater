@@ -1073,7 +1073,7 @@ struct Browse: View {
                     tune(channel, within: library.favourites)
                 } label: {
                     Label("Watch live", systemImage: "play.fill")
-                }.buttonStyle(.glass).buttonBorderShape(.capsule).accessibilityIdentifier("featured.play")
+                }.playbackButtonStyle().buttonBorderShape(.capsule).accessibilityIdentifier("featured.play")
             }.focusSection()
         }
     #endif
@@ -1448,7 +1448,7 @@ struct Browse: View {
                     HStack(spacing: 36) {
                         add(.playlist)
                         add(.xtream)
-                    }.buttonStyle(.glass)
+                    }.playbackButtonStyle()
                 }.centeredResult()
             #else
                 add(.playlist)

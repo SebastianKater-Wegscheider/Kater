@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Kater",
-    platforms: [.macOS("26.0"), .iOS("26.0"), .tvOS("26.0")],
+    platforms: [.macOS(.v15), .iOS("26.0"), .tvOS(.v18)],
     products: [
         .library(name: "MediaCore", targets: ["MediaCore"]),
         .library(name: "MPVPlayback", targets: ["MPVPlayback"]),

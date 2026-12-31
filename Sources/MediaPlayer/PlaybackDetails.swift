@@ -645,7 +645,7 @@ struct LiveSeekButtons: View {
                     #if os(tvOS)
                         .focused($focus, equals: .forward)
                     #endif
-                }.buttonStyle(.glass).labelStyle(.iconOnly).controlSize(.large)
+                }.playbackButtonStyle().labelStyle(.iconOnly).controlSize(.large)
             }
             #if os(macOS)
                 .foregroundStyle(.white)

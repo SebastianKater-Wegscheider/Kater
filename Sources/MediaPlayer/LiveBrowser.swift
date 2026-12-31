@@ -246,7 +246,7 @@ struct LiveBrowser: View {
                             .font(.subheadline.weight(.semibold))
                             .fixedSize(horizontal: !type.isAccessibilitySize, vertical: true)
                             .frame(minHeight: 32)
-                    }.buttonStyle(.glass)
+                    }.playbackButtonStyle()
                         .accessibilityIdentifier(guide ? "guide.close" : "guide.open")
                         #if os(tvOS)
                             .focused($guideFocused)
@@ -287,7 +287,7 @@ struct LiveBrowser: View {
                 ForEach(matches.groups) { group in
                     Button { choose(group.id) } label: {
                         Label(library.groupTitle(group, locale: locale), systemImage: "folder").frame(minHeight: 40)
-                    }.buttonStyle(.glass)
+                    }.playbackButtonStyle()
                 }
             }.padding(.horizontal, 12)
         }.scrollIndicators(.hidden).padding(.vertical, 8).id("live.matchingGroups")

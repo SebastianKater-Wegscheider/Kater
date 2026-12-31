@@ -3862,6 +3862,204 @@
         }
       }
     },
+    "Several recordings match. Choose one in Kater.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehrere Aufnahmen passen. Wähle eine in Kater aus."
+          }
+        }
+      }
+    },
+    "This selection is unavailable. Your queue is unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Auswahl ist nicht verfügbar. Deine Warteschlange bleibt erhalten."
+          }
+        }
+      }
+    },
+    "Play Album": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Album abspielen"
+          }
+        }
+      }
+    },
+    "Which album?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welches Album?"
+          }
+        }
+      }
+    },
+    "Which recording?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welche Aufnahme?"
+          }
+        }
+      }
+    },
+    "Play Playlist": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlist abspielen"
+          }
+        }
+      }
+    },
+    "Which playlist?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welche Playlist?"
+          }
+        }
+      }
+    },
+    "Resume Audiobook": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hörbuch fortsetzen"
+          }
+        }
+      }
+    },
+    "Which audiobook?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welches Hörbuch?"
+          }
+        }
+      }
+    },
+    "No media available": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Medien verfügbar"
+          }
+        }
+      }
+    },
+    "Loading…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laden …"
+          }
+        }
+      }
+    },
+    "Set up a source on your iPhone while parked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Richte im geparkten Auto eine Quelle auf deinem iPhone ein."
+          }
+        }
+      }
+    },
+    "Check your profile on iPhone while parked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe im geparkten Auto dein Profil auf dem iPhone."
+          }
+        }
+      }
+    },
+    "This item is unavailable.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Eintrag ist nicht verfügbar."
+          }
+        }
+      }
+    },
+    "Music is unavailable.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Musik ist nicht verfügbar."
+          }
+        }
+      }
+    },
+    "Downloaded": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geladen"
+          }
+        }
+      }
+    },
+    "Choose a position on iPhone while parked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle im geparkten Auto die Position auf deinem iPhone."
+          }
+        }
+      }
+    },
+    "Saved Songs": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherte Songs"
+          }
+        }
+      }
+    },
     "Get Plex Code": {
       "extractionState": "manual",
       "localizations": {
@@ -13714,6 +13912,204 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aus Merkliste entfernen"
+          }
+        }
+      }
+    },
+    "Clear Playing Next": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächste Titel entfernen"
+          }
+        }
+      }
+    },
+    "Clear Playing Next?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächste Titel entfernen?"
+          }
+        }
+      }
+    },
+    "No songs up next.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine weiteren Titel."
+          }
+        }
+      }
+    },
+    "Repeating the queue.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Warteschlange wird wiederholt."
+          }
+        }
+      }
+    },
+    "Repeating this song.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Titel wird wiederholt."
+          }
+        }
+      }
+    },
+    "The current song and your listening history will stay.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der aktuelle Titel und dein Verlauf bleiben erhalten."
+          }
+        }
+      }
+    },
+    "Lyrics": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songtext"
+          }
+        }
+      }
+    },
+    "Follow Along": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktuelle Zeile"
+          }
+        }
+      }
+    },
+    "Show lyrics for this recording?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songtext für diese Aufnahme zeigen?"
+          }
+        }
+      }
+    },
+    "Show Lyrics": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songtext anzeigen"
+          }
+        }
+      }
+    },
+    "No lyrics for this recording.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Songtext für diese Aufnahme."
+          }
+        }
+      }
+    },
+    "Couldn’t load lyrics.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Songtext konnte nicht geladen werden."
+          }
+        }
+      }
+    },
+    "%@\n\nOnly continue for your own lyrics if your library serves them directly without external services and you can display and sync them here. Kater won’t save them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@\n\nNur für eigene Texte, die deine Mediathek direkt ohne externe Dienste liefert und die du hier anzeigen und synchronisieren darfst. Kater speichert sie nicht."
+          }
+        }
+      }
+    },
+    "Downloaded": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geladen"
+          }
+        }
+      }
+    },
+    "Could not verify this recording.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufnahme konnte nicht geprüft werden."
+          }
+        }
+      }
+    },
+    "The recording has changed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Aufnahme hat sich geändert."
+          }
+        }
+      }
+    },
+    "This removes the local files only. Songs in other downloads stay on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur lokale Dateien werden entfernt. Titel in anderen Downloads bleiben erhalten."
+          }
+        }
+      }
+    },
+    "%@ · %lld · %@\n\nOnly download your own originals if you have permission to keep personal copies on this device. Removing this source will remove its copies.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %lld · %@\n\nLade nur eigene Originale, die du als persönliche Kopien auf diesem Gerät speichern darfst. Wenn du die Quelle entfernst, werden ihre Kopien gelöscht."
           }
         }
       }

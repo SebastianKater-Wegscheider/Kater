@@ -298,7 +298,7 @@
             let results = term.isEmpty ? stations : snapshot.map(\.channel)
             return ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
-                    ForEach(results.enumerated(), id: \.element.id) { index, station in
+                    ForEach(results.indexedRows, id: \.element.id) { index, station in
                         VStack(alignment: .leading, spacing: 10) {
                             let shows =
                                 term.isEmpty ? window.slots(station.programmes).map(\.show) : snapshot[index].shows
@@ -370,7 +370,7 @@
                                 Button(action: watch) {
                                     Label("Watch live", systemImage: "play.fill").font(.headline)
                                         .frame(maxWidth: .infinity, minHeight: 34)
-                                }.buttonStyle(.glassProminent).accessibilityIdentifier("guide.watch")
+                                }.playbackButtonStyle(prominent: true).accessibilityIdentifier("guide.watch")
                             }
                         }
                         if let summary = show.summary { Text(summary).lineSpacing(3) }

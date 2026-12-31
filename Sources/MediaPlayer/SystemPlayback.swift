@@ -37,6 +37,13 @@ struct DisplayLabels: Equatable {
 @MainActor
 final class SystemPlayback {
     enum Action: Sendable { case play, pause, toggle, stop, next, previous, skip, back, scrub }
+    private static weak var owner: SystemPlayback?
+
+    private func claim() {
+        Self.owner?.end()
+        Self.owner = self
+    }
+
     private var targets: [(MPRemoteCommand, Any)] = []
     private var labels: DisplayLabels?
     private var artwork: MPMediaItemArtwork?
@@ -63,13 +70,14 @@ final class SystemPlayback {
         }
 
         func start(_ playback: Playback) {
+            claim()
             let center = MPRemoteCommandCenter.shared()
             let start = playback.startedAt
             func register(_ command: MPRemoteCommand, _ action: Action) {
-                let token = command.addTarget { @Sendable [weak playback] event in
+                let token = command.addTarget { @Sendable [weak self, weak playback] event in
                     let seconds = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime
                     Task { @MainActor in
-                        guard let playback, playback.startedAt == start, playback.ready else { return }
+                        guard let self, let playback, Self.owner === self, playback.startedAt == start, playback.ready else { return }
                         playback.controls.perform(action, on: playback, seconds: seconds)
                     }
                     return .success
@@ -119,7 +127,7 @@ final class SystemPlayback {
         }
 
         func update(_ playback: Playback) {
-            guard playback.ready, let choice = playback.choice else { return }
+            guard Self.owner === self, playback.ready, let choice = playback.choice else { return }
             let display = DisplayLabels(choice)
             if display != labels, let item = playback.player.currentItem { prepare(item, for: choice) }
             let rate = playback.playingRate
@@ -141,13 +149,14 @@ final class SystemPlayback {
 
     #if !KATER_IOS15
         func startMusic(_ music: MusicPlayback) {
+            claim()
             let center = MPRemoteCommandCenter.shared()
             let generation = music.generation
             func register(_ command: MPRemoteCommand, _ action: Action) {
-                let token = command.addTarget { @Sendable [weak music] event in
+                let token = command.addTarget { @Sendable [weak self, weak music] event in
                     let seconds = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime
                     Task { @MainActor in
-                        guard let music, music.generation == generation else { return }
+                        guard let self, let music, Self.owner === self, music.generation == generation else { return }
                         music.perform(action, seconds: seconds)
                     }
                     return .success
@@ -173,7 +182,7 @@ final class SystemPlayback {
         }
 
         func updateMusic(_ music: MusicPlayback) {
-            guard let track = music.current, !targets.isEmpty else { return }
+            guard Self.owner === self, let track = music.current, !targets.isEmpty else { return }
             var info: [String: Any] = [
                 MPMediaItemPropertyTitle: DisplayLabels.label(track.title, fallback: Languages.current.label("Music")),
                 MPMediaItemPropertyArtist: DisplayLabels.label(track.artist, fallback: ""),
@@ -195,13 +204,14 @@ final class SystemPlayback {
     #endif
 
     func startListening(_ audio: Listening) {
+        claim()
         let center = MPRemoteCommandCenter.shared()
         let generation = audio.generation
         func register(_ command: MPRemoteCommand, _ action: Action) {
-            let token = command.addTarget { @Sendable [weak audio] event in
+            let token = command.addTarget { @Sendable [weak self, weak audio] event in
                 let seconds = (event as? MPChangePlaybackPositionCommandEvent)?.positionTime
                 Task { @MainActor in
-                    guard let audio, audio.generation == generation else { return }
+                    guard let self, let audio, Self.owner === self, audio.generation == generation else { return }
                     audio.perform(action, seconds: seconds)
                 }
                 return .success
@@ -229,7 +239,7 @@ final class SystemPlayback {
     }
 
     func updateListening(_ audio: Listening) {
-        guard let book = audio.current, !targets.isEmpty else { return }
+        guard Self.owner === self, let book = audio.current, !targets.isEmpty else { return }
         let rate = audio.effectiveRate
         listeningRate = rate
         var info: [String: Any] = [
@@ -261,7 +271,8 @@ final class SystemPlayback {
         artwork = nil
         videoRate = nil
         listeningRate = nil
-        guard !targets.isEmpty else { return }
+        guard Self.owner === self else { return }
+        Self.owner = nil
         for (command, token) in targets {
             command.removeTarget(token)
             command.isEnabled = false

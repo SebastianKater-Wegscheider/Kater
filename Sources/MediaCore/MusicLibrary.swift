@@ -66,6 +66,23 @@ public struct MusicTrack: Identifiable, Codable, Sendable {
     public let musicBrainzID: UUID?
     public let suffix: String?
     public let size: Int64?
+    #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || DEBUG)
+    public private(set) var localCopy: UUID?
+
+    /// Bookmarks outlive an offline copy and remain ordinary library items.
+    public var libraryReference: Self {
+        var result = self
+        result.localCopy = nil
+        return result
+    }
+
+    func downloaded(_ file: UUID) -> Self {
+        var local = Self(id: id, title: title, artist: artist, album: album, disc: disc, number: number,
+                         seconds: seconds, musicBrainzID: musicBrainzID, suffix: suffix, size: size, rating: rating)
+        local.localCopy = file
+        return local
+    }
+    #endif
     public let rating: MusicContentRating?
 
     public init(id: MusicID, title: String, artist: String? = nil, album: MusicID? = nil, artwork: MusicID? = nil,

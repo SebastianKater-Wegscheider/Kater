@@ -337,14 +337,34 @@ public struct ListeningSession: Sendable {
     }
 }
 
-/// AVPlayer receives only a temporary loopback URL. Credentials and file paths
-/// stay inside the provider, including after an access token is renewed.
+/// AVPlayer receives a temporary loopback URL for server media, or the
+/// verified on-device file for a local recording. Credentials stay private.
 public final class ListeningStream: Sendable {
     public let url: URL
-    private let relay: FileRelay
+    private let relay: FileRelay?
+    private let song: (id: MusicID, reader: UUID, file: UUID?)?
 
-    init(url: URL, relay: FileRelay) { self.url = url; self.relay = relay }
-    deinit { Task { [relay] in await relay.stop() } }
+    /// A failed provider range read is otherwise reported as a broken
+    /// loopback connection by AVFoundation. Keep the upstream URL private.
+    public var failure: PlaybackIssue? { get async { await relay?.failure } }
+
+    init(url: URL, relay: FileRelay?, song: (MusicID, UUID)? = nil, file: UUID? = nil) {
+        self.url = url
+        self.relay = relay
+        self.song = song.map { ($0.0, $0.1, file) }
+    }
+
+    /// A prepared stream may not cross a recording, file revision or login.
+    public func matches(_ track: MusicTrack, readerID: UUID) -> Bool {
+        guard let song, song.id == track.id, song.reader == readerID else { return false }
+        #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || DEBUG)
+        return song.file == track.localCopy
+        #else
+        return song.file == nil
+        #endif
+    }
+
+    deinit { if let relay { Task { await relay.stop() } } }
 }
 
 public protocol AudiobookProvider: Sendable {

@@ -951,6 +951,9 @@ extension Vault {
         #if !KATER_IOS15 && (KATER_TEST || DEBUG)
         var catalogue: DroppedNeedle.Credential?
         var submissions: [DroppedNeedle.Activity]?
+        #if !os(tvOS)
+        var downloadKey: Data?
+        #endif
         #endif
 
         func account() throws -> MusicAccount {
@@ -1159,8 +1162,31 @@ extension Vault {
         }
         if let current, current.session != library.session {
             try? FileManager.default.removeItem(at: musicSessionURL(current))
+            #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || DEBUG)
+            if let id { try? FileManager.default.removeItem(at: musicFolder(id)) }
+            #endif
         }
     }
+
+    #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || DEBUG)
+    private func musicFolder(_ id: UUID) -> URL {
+        directory.appending(component: "music-files-" + id.uuidString)
+    }
+
+    public func downloadLibrary(_ source: MusicConnection, profile: HouseholdProfile, create: Bool) throws -> MusicDownloads? {
+        if !create, !FileManager.default.fileExists(atPath: musicFolder(source.id).path) { return nil }
+        guard var library = try musicLibrary(profile),
+              let index = library.records.firstIndex(where: { $0.connection == source })
+        else { throw PlaybackIssue.rejected }
+        if library.records[index].downloadKey == nil {
+            guard create else { return nil }
+            library.records[index].downloadKey = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
+            try put(PropertyListEncoder().encode(library), in: musicSlot(profile), updating: true)
+        }
+        guard let key = library.records[index].downloadKey, key.count == 32 else { throw PlaybackIssue.keychain }
+        return MusicDownloads(owner: source, root: musicFolder(source.id), key: key)
+    }
+    #endif
 
     private func musicSessionURL(_ library: MusicLibrary) -> URL {
         directory.appending(component: "music-" + library.session.uuidString + ".session")

@@ -59,7 +59,7 @@ struct MusicMini: View {
                 Button { music.next() } label: {
                     Image(systemName: "forward.fill").frame(minWidth: 44, minHeight: 44)
                 }.accessibilityLabel("Next Track")
-                .disabled(music.queue.upcoming.isEmpty && music.queue.repeatMode != .all)
+                .disabled(!music.canAdvance)
             }
             #if os(tvOS)
                 .padding(.horizontal, 28).padding(.vertical, 16).background(.regularMaterial)
@@ -94,6 +94,7 @@ struct MusicPlayerView: View {
     @State private var queue = false
     #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
     @State private var tool: MusicToolSelection?
+    @State private var text = SongText()
     #endif
     @Environment(\.accessibilityReduceTransparency) private var solid
 
@@ -109,7 +110,7 @@ struct MusicPlayerView: View {
                     ScrollView {
                         #if os(tvOS)
                             HStack(alignment: .center, spacing: 112) {
-                                MusicCover(artwork: track.artwork)
+                                playerArt(track)
                                     .frame(width: 550).shadow(color: .black.opacity(0.35), radius: 24, y: 12)
                                 VStack(spacing: 42) {
                                     songTitle(track)
@@ -120,7 +121,7 @@ struct MusicPlayerView: View {
                             .padding(.vertical, 30)
                         #else
                             VStack(spacing: 24) {
-                                MusicCover(artwork: track.artwork)
+                                playerArt(track)
                                     .frame(maxWidth: 350).padding(.horizontal, 22)
                                     .shadow(color: .black.opacity(0.35), radius: 16, y: 8)
                                 songTitle(track)
@@ -142,11 +143,16 @@ struct MusicPlayerView: View {
                     }
                 }
             }
-            .navigationTitle(queue ? Text("Playing Next") : Text("Now Playing"))
+            .navigationTitle(playerTitle)
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
+                #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+                if !queue {
+                    ToolbarItem(placement: .primaryAction) { LyricsButton(music: music, text: text) }
+                }
+                #endif
                 ToolbarItem(placement: .cancellationAction) {
                     if queue { Button("Done") { queue = false } }
                     else {
@@ -157,15 +163,43 @@ struct MusicPlayerView: View {
                 }
             }
         }
+        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        .onChange(of: music.generation) { text.close() }
+        .onChange(of: music.current.flatMap { music.accounts.client(for: $0.id.scope.id)?.readerID }) { text.close() }
+        .onDisappear { text.close() }
+        #endif
         .preferredColorScheme(.dark)
         .tint(.white)
         #if os(tvOS)
             .onPlayPauseCommand { music.perform(.toggle) }
-            .onExitCommand { if queue { queue = false } else { music.expanded = false } }
+            .onExitCommand {
+                if queue { queue = false; return }
+                #if KATER_TEST || (DEBUG && targetEnvironment(simulator))
+                if text.visible(in: music) { text.close(); return }
+                #endif
+                music.expanded = false
+            }
         #elseif os(iOS)
             .presentationSizing(.page)
         #elseif os(macOS)
             .frame(minWidth: 430, idealWidth: 500, minHeight: 500, idealHeight: 740)
+        #endif
+    }
+
+    private var playerTitle: Text {
+        if queue { return Text("Playing Next") }
+        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        if text.visible(in: music) { return Text("Lyrics") }
+        #endif
+        return Text("Now Playing")
+    }
+
+    @ViewBuilder private func playerArt(_ track: MediaCore.MusicTrack) -> some View {
+        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        if text.visible(in: music) { MusicLyricsView(music: music, text: text) }
+        else { MusicCover(artwork: track.artwork) }
+        #else
+        MusicCover(artwork: track.artwork)
         #endif
     }
 
@@ -186,6 +220,9 @@ struct MusicPlayerView: View {
         }
         if music.storageIssue { Text("Could not save your listening position.").font(.callout) }
         timeline
+        if let issue = music.issue, issue != .reauthenticate, music.canAdvance {
+            Button("Skip") { music.next() }
+        }
         transport
         HStack(spacing: 16) {
             #if os(iOS)
@@ -251,6 +288,7 @@ struct MusicPlayerView: View {
             Button { music.edit { $0.toggleShuffle() } } label: {
                 Label("Shuffle", systemImage: "shuffle").opacity(music.queue.shuffled ? 1 : 0.55)
             }
+            .accessibilityValue(music.queue.shuffled ? Text("On") : Text("Off"))
             Button { music.previous() } label: { Label("Previous Track", systemImage: "backward.fill") }
             MusicToggle(music: music).font(.largeTitle)
                 #if os(tvOS)
@@ -259,7 +297,7 @@ struct MusicPlayerView: View {
                     .onAppear { primaryFocused = true }
                 #endif
             Button { music.next() } label: { Label("Next Track", systemImage: "forward.fill") }
-                .disabled(music.queue.upcoming.isEmpty && music.queue.repeatMode != .all)
+                .disabled(!music.canAdvance)
             Button {
                 music.edit { queue in
                     switch queue.repeatMode {
@@ -272,6 +310,7 @@ struct MusicPlayerView: View {
                 Label("Repeat", systemImage: music.queue.repeatMode == .one ? "repeat.1" : "repeat")
                     .opacity(music.queue.repeatMode == .off ? 0.55 : 1)
             }
+            .accessibilityValue(repeatValue)
         }.font(.title2).labelStyle(.iconOnly)
         #if os(tvOS)
             .frame(maxWidth: .infinity)
@@ -280,44 +319,115 @@ struct MusicPlayerView: View {
             .buttonStyle(.plain)
         #endif
     }
+
+    private var repeatValue: Text {
+        switch music.queue.repeatMode {
+        case .off: Text("Off")
+        case .all: Text("Repeating the queue.")
+        case .one: Text("Repeating this song.")
+        }
+    }
 }
 
 private struct MusicUpcoming: View {
     let music: MusicPlayback
+    @State private var confirmingClear = false
+
     var body: some View {
+        let next = Array(music.queue.upcoming)
+        let history = music.queue.history
         List {
             if let current = music.current {
-                Section("Now Playing") { Text(verbatim: current.title) }
+                Section("Now Playing") {
+                    HStack {
+                        Text(verbatim: current.title)
+                        Spacer()
+                        if let artist = current.artist { Text(verbatim: artist).foregroundStyle(.secondary) }
+                    }.accessibilityElement(children: .combine)
+                }
             }
             Section("Playing Next") {
-                let next = Array(music.queue.upcoming)
-                ForEach(Array(next.enumerated()), id: \.element.id) { index, entry in
-                    HStack {
-                        Button { music.jump(entry.id) } label: {
-                            Text(verbatim: entry.track.title).frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        Menu {
-                            if index > 0 {
-                                Button("Move Up") { music.edit { $0.move(entry.id, to: index - 1) } }
-                            }
-                            if index + 1 < next.count {
-                                Button("Move Down") { music.edit { $0.move(entry.id, to: index + 1) } }
-                            }
-                            Button("Remove", role: .destructive) { music.edit { $0.remove(entry.id) } }
-                        } label: { Label("More", systemImage: "ellipsis").labelStyle(.iconOnly) }
+                if music.queue.repeatMode == .one {
+                    Text("Repeating this song.").foregroundStyle(.secondary)
+                } else if next.isEmpty {
+                    if let first = music.queue.successor {
+                        Text("Repeating the queue.").foregroundStyle(.secondary)
+                        song(first)
+                    } else {
+                        Text("No songs up next.").foregroundStyle(.secondary)
                     }
+                }
+                ForEach(Array(next.enumerated()), id: \.element.id) { index, entry in
+                    row(entry, at: index, count: next.count)
                 }
                 #if !os(tvOS)
                     .onMove { offsets, target in
-                        guard let from = offsets.first, offsets.count == 1 else { return }
+                        guard let from = offsets.first, offsets.count == 1, next.indices.contains(from) else { return }
                         music.edit { $0.move(next[from].id, to: target > from ? target - 1 : target) }
                     }
                 #endif
+                if !next.isEmpty {
+                    Button("Clear Playing Next", role: .destructive) { confirmingClear = true }
+                        .accessibilityIdentifier("music.clearUpcoming")
+                        .alert("Clear Playing Next?", isPresented: $confirmingClear) {
+                            Button("Clear Playing Next", role: .destructive) {
+                                music.edit { $0.clearUpcoming() }
+                            }.accessibilityIdentifier("music.confirmClear")
+                            Button("Cancel", role: .cancel) {}
+                        } message: { Text("The current song and your listening history will stay.") }
+                }
+            }
+            if !history.isEmpty {
+                Section("History") {
+                    ForEach(history) { entry in song(entry) }
+                }
             }
         }
+        .onChange(of: next.map(\.id)) { confirmingClear = false }
         #if os(iOS)
             .environment(\.editMode, .constant(.active))
         #endif
+    }
+
+    private func song(_ entry: MusicQueue.Entry) -> some View {
+        Button { music.jump(entry.id) } label: {
+            Text(verbatim: entry.track.title).frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        #if !os(tvOS)
+            .buttonStyle(.plain)
+        #endif
+    }
+
+    @ViewBuilder private func actions(_ entry: MusicQueue.Entry, at index: Int, count: Int) -> some View {
+        if index > 0 {
+            Button("Move Up") { music.edit { $0.move(entry.id, to: index - 1) } }
+        }
+        if index + 1 < count {
+            Button("Move Down") { music.edit { $0.move(entry.id, to: index + 1) } }
+        }
+        Button("Remove", role: .destructive) { music.edit { $0.remove(entry.id) } }
+    }
+
+    private func row(_ entry: MusicQueue.Entry, at index: Int, count: Int) -> some View {
+        HStack {
+            song(entry)
+                .accessibilityActions { actions(entry, at: index, count: count) }
+                #if os(macOS)
+                .onKeyPress(keys: [.upArrow, .downArrow]) { key in
+                    guard key.modifiers.contains(.option) else { return .ignored }
+                    let offset = index + (key.key == .upArrow ? -1 : 1)
+                    music.edit { $0.move(entry.id, to: offset) }
+                    return .handled
+                }
+                #endif
+            Menu { actions(entry, at: index, count: count) } label: {
+                Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityValue(Text(verbatim: entry.track.title))
+            .accessibilityIdentifier("music.upcoming.\(index)")
+        }
     }
 }
 

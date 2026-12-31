@@ -3,6 +3,12 @@
 include:
   - project.yml
 name: KaterTestFlight
+# Keep the existing distribution minimums independent of development builds.
+options:
+  deploymentTarget:
+    iOS: "26.0"
+    macOS: "26.0"
+    tvOS: "26.0"
 packages:REPLACE: {}
 targetTemplates:
   App:

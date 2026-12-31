@@ -1,12 +1,37 @@
-# One mobile app with two interfaces
+# Earlier Apple systems
 
-[Issue 91](https://github.com/SebastianKater-Wegscheider/Kater/issues/91) · [Design review](../design/OLDER-SYSTEMS.md)
+[Issue 91](https://github.com/SebastianKater-Wegscheider/Kater/issues/91) · [Mobile review](../design/OLDER-SYSTEMS.md) · [Mac and TV review](../design/OLDER-DISPLAYS.md)
 
-This is an experimental development build. It uses the regular mobile identifier and resources so a disposable simulator can exercise an upgrade in place. Device signing is disabled. Keep personal installations on [Kater Test](KATER-TEST.md). The store build, normal projects, version numbers and distribution checks are unchanged.
+## Mac and Apple TV
+
+The Swift package, normal Xcode project and [Kater Test](KATER-TEST.md) use macOS 15 and tvOS 18, including Top Shelf. These match the pinned MPVUI minimums. The native decoder and SMB library permit these versions. Earlier systems use standard bordered controls and a material background while opening a stream. On 26 and later, the same views keep the native glass styles. Stored credentials, profiles, downloads, playback positions and library paths are untouched.
+
+The distribution projects keep their existing minimum of 26 on all platforms. Run the following in a fresh checkout with Xcode selected to verify the generated targets. No signing or device connection is needed.
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+out="$PWD/.local/older-check"
+xcodegen generate --spec project.yml
+xcodebuild -project Kater.xcodeproj -scheme KaterMac -configuration Debug \
+  -destination 'platform=macOS,arch=arm64' -derivedDataPath "$out" -jobs 2 \
+  CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project Kater.xcodeproj -scheme KaterTV -configuration Debug \
+  -destination generic/platform=tvOS -derivedDataPath "$out" -jobs 2 \
+  CODE_SIGNING_ALLOWED=NO build
+python3 scripts/check-older-displays.py \
+  "$out/Build/Products/Debug/Kater.app" \
+  "$out/Build/Products/Debug-appletvos/Kater.app"
+```
+
+The checker verifies the package and XcodeGen targets. For each supplied bundle it checks the app, native frameworks, embedded dynamic libraries and any Top Shelf extension, including platform metadata in every binary slice. An archive can be checked by supplying its app under `Products/Applications`. Older hardware, performance and an in-place OS upgrade still need independent validation before any change in store availability.
+
+## One mobile app with two interfaces
+
+This is an experimental development build. It uses the regular mobile identifier and resources so a disposable simulator can exercise an upgrade in place. Device signing is disabled. Keep personal installations on [Kater Test](KATER-TEST.md). The normal iPhone and iPad projects, version numbers and distribution checks are unchanged.
 
 The iOS 15 launcher loads exactly one of two frameworks from its own app bundle. iOS and iPadOS 15 through 18 use the [compact interface](../design/IPOD-TOUCH.md). On 26 or later the same app opens the current interface. Both use the same container and Keychain service. The launcher never imports either framework at link time. A runtime selection inside a single SwiftUI view would be too late for newer dependencies and would leave conflicting compile-time definitions.
 
-The compact module uses the Swift file list from `ipod.yml` and the existing iOS 15 compatibility code. Separate core module names keep the older clocks, observation and transfer code out of the modern path. The current module keeps its own download lifecycle. The compact interface has a single navigation stack even on iPad. Background transfers, cloud sync, dashboard features and app shortcuts need separate verification. The modules increase package size.
+The compact module uses the Swift file list from `ipod.yml` and the existing iOS 15 compatibility code. Separate core module names keep the older clocks, observation and transfer code out of the modern path. The current module keeps its own download lifecycle and any Shortcuts string catalog alongside its App Intents metadata. This keeps the iOS 15 launcher independent of newer app actions. The compact interface has a single navigation stack even on iPad. Background transfers, cloud sync, dashboard features and app shortcuts need separate verification. The modules increase package size.
 
 ## Build from a clean checkout
 

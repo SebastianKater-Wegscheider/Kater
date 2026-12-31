@@ -31,6 +31,12 @@ See the [Kater Test music review](MUSIC-CANDIDATE.md) for connected listening an
 
 See [Connect Catalogue](CONNECT-CATALOGUE.md) for private device approval and a single music request.
 
+See [Downloaded music](DOWNLOADED-MUSIC.md) for personal copies, interrupted transfers and playback offline.
+
+See [Reading a song in Now Playing](SONG-LYRICS.md) for recording-specific permission, timed lines and queue return.
+
+See [Editing Playing Next](PLAYING-NEXT.md) for queue order, listening history and clearing upcoming music.
+
 See [Editing a song or playlist](EDIT-MUSIC.md) for connected favourites, repeated entries and conflict recovery.
 
 See [Manage Music](MANAGE-MUSIC.md) for scoped playlist edits and simulated storage.
@@ -57,7 +63,7 @@ See [searching inside the schedule](GUIDE-SEARCH.md) for a programme change whil
 
 See [entering an existing Xtream password](XTREAM-SIGN-IN.md) for iPhone and iPad sign-in and the optional guide address.
 
-See [opening Kater on older systems](OLDER-SYSTEMS.md) for automatic mobile interface selection.
+See [opening Kater on older systems](OLDER-SYSTEMS.md) for automatic mobile interface selection and [Mac and Apple TV on earlier systems](OLDER-DISPLAYS.md) for playback controls.
 
 See [taking media on a trip](DOWNLOADS.md) for downloaded playback and source availability, including [switching apps during a download](BACKGROUND-DOWNLOADS.md).
 
@@ -105,6 +111,8 @@ See [editing a saved connection](SAVED-CONNECTION.md) for correcting an existing
 See [reading Privacy before connecting on iPhone](SETUP-PRIVACY.md) for the setup and Services routes.
 
 See [chapters on the audiobook page](AUDIOBOOK-CHAPTERS.md) for browsing, playing and returning to a chapter.
+
+See [Listening on the go](LISTENING-ON-THE-GO.md) for dashboard playback and Shortcuts on iPhone and iPad.
 
 See [listening to a saved edition](AUDIOBOOK-EDITIONS.md) for a recording that changes under the same catalogue ID and [progress across devices](AUDIOBOOK-EDITIONS.md#downloaded-listening-progress).
 

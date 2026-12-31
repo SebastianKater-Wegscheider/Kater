@@ -302,6 +302,22 @@ struct MusicLanding: View {
     @ViewBuilder private var shelves: some View {
         if page == .library {
             VStack(alignment: .leading, spacing: 12) {
+                #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS))))
+                if let scope = accounts.selected?.scope,
+                   accounts.downloads.collections.contains(where: { $0.id.scope == scope }) {
+                    NavigationLink {
+                        DownloadedMusic(scope: scope)
+                    } label: {
+                        HStack {
+                            Label("Downloaded", systemImage: "arrow.down.circle")
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                        }.frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityIdentifier("music.downloaded")
+                    Divider()
+                }
+                #endif
                 ForEach(MusicSection.allCases, id: \.self) { section in
                     NavigationLink(value: MusicRoute.section(section)) {
                         HStack {
@@ -449,6 +465,11 @@ struct MusicLanding: View {
                 guard !Task.isCancelled, client.scope == accounts.selected?.scope else { return }
                 albums = items
                 loading = false
+                #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS))))
+                if page == .library, let source = accounts.selected {
+                    await accounts.downloads.checkAccess(source, client: client, music: music)
+                }
+                #endif
                 if showCollections {
                     // Both shelves are optional. Never fetch the complete artist index for discovery.
                     if let picks = try? await client.search("", offset: 0, limit: 18), !Task.isCancelled,
@@ -657,7 +678,7 @@ struct MusicDetail: View {
                     if incomplete {
                         Text("Only the available songs are shown.").foregroundStyle(.secondary)
                     }
-                    MusicTracks(tracks: tracks, collection: item, artist: artist)
+                    MusicTracks(tracks: tracks, collection: item, artist: artist, complete: !incomplete)
                 }
             }.padding(.horizontal, MusicLayout.inset).padding(.vertical, MusicLayout.gap)
         }
@@ -720,6 +741,7 @@ struct MusicTracks: View {
     let collection: MusicCollection?
     var artist: MusicCollection?
     var shelfInset: CGFloat? = nil
+    var complete = false
     var copies: [MusicMatches.Row] = []
     var selectCopy: ((MusicMatches.Row.ID, MusicID) -> Void)? = nil
     @Environment(Library.self) private var library
@@ -767,6 +789,12 @@ struct MusicTracks: View {
                     Button { begin(-1) } label: { Label("Shuffle", systemImage: "shuffle").frame(maxWidth: .infinity) }
                         .buttonStyle(.bordered)
                 }.controlSize(.large).padding(.bottom)
+                #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS))))
+                if complete, let collection,
+                   let selection = MusicDownload.Selection(id: collection.id, name: collection.name, tracks: tracks) {
+                    MusicDownloadControl(selection: selection).frame(maxWidth: .infinity)
+                }
+                #endif
             }
             if let shelfInset {
                 CatalogueRail(inset: shelfInset, spacing: 20, fitCaptions: tracks.count <= 30) {

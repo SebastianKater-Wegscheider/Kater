@@ -116,7 +116,7 @@
                 ScrollViewReader { reader in
                     ScrollView {
                         LazyVStack(spacing: 20) {
-                            ForEach(stations.enumerated(), id: \.element.id) { index, station in
+                            ForEach(stations.indexedRows, id: \.element.id) { index, station in
                                 Button {
                                     selection.tune(station, within: stations, library: library, playback: playback)
                                 } label: {

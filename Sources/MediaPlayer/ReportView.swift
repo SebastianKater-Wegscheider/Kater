@@ -177,7 +177,7 @@ extension Playback {
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 16))
                     }
                     guidance.foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 1200)
-                    Button("Done") { dismiss() }.buttonStyle(.glass)
+                    Button("Done") { dismiss() }.playbackButtonStyle()
                 }
                 .frame(maxWidth: 1400)
                 .padding(.vertical, 24)

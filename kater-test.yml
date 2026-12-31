@@ -1,6 +1,10 @@
 # Only generated in the disposable tree created by scripts/kater_test.py.
 include: [testflight-lgpl.yml]
 name: KaterTest
+options:
+  deploymentTarget:
+    macOS: "15.0"
+    tvOS: "18.0"
 settings:
   base:
     KATER_TV_BUNDLE_ID: cloud.kater.player.test

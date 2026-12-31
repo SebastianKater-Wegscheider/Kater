@@ -1240,7 +1240,7 @@ private struct OpeningIndicator: View {
                     Text(playback.reconnecting ? "Reconnecting…" : "Opening…").font(.callout.weight(.medium))
                     #if os(tvOS)
                         Button("Cancel") { playback.stop() }
-                            .buttonStyle(.glass)
+                            .playbackButtonStyle()
                             .buttonBorderShape(.capsule)
                             .fixedSize()
                             .focused($cancelFocused)
@@ -1261,7 +1261,7 @@ private struct OpeningIndicator: View {
                     #else
                         .padding(.leading, 22).padding(.trailing, 4).padding(.vertical, 5)
                     #endif
-                    .glassEffect(.regular, in: Capsule())
+                    .openingIndicatorBackground()
                     .shadow(color: .black.opacity(0.15), radius: 12, y: 6)
                     .frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 80)
             }

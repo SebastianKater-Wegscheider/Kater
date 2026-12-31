@@ -19,6 +19,7 @@ struct LibraryGrid: View {
     @Environment(Library.self) private var library
     @Environment(\.dynamicTypeSize) private var type
     @State var shows: Bool? = nil
+    var fixedCategory = false
     @State private var listening = false
     private var showingBooks: Bool { library.hasListening && listening }
     @State private var randomSelection = false
@@ -65,7 +66,7 @@ struct LibraryGrid: View {
                     }
                 }
             #endif
-            if library.hasListening {
+            if !fixedCategory && library.hasListening {
                 let picker = Picker("Library", selection: Binding(
                     get: { showingBooks ? 2 : (isTV ? 1 : 0) },
                     set: { value in
@@ -83,7 +84,7 @@ struct LibraryGrid: View {
                     picker.pickerStyle(.segmented).labelsHidden()
                 }
                 if showingBooks { ListeningShelf(audio: library.listening) }
-            } else {
+            } else if !fixedCategory {
                 Picker("Library", selection: Binding(get: { isTV }, set: { shows = $0 })) {
                     Text("Movies").tag(false)
                     Text("TV Shows").tag(true)
@@ -657,11 +658,13 @@ struct ShelfCaption: View {
 struct PosterRail: View {
     let titles: [Catalogue.Title]
     var inset: CGFloat = 0
+    var compact = false
 
     var body: some View {
         CatalogueRail(inset: inset, spacing: posterGap) {
             ForEach(titles) { title in
-                PosterLink(title: title, onShelf: true).shelfTile(preferred: posterSize, spacing: posterGap)
+                PosterLink(title: title, onShelf: true, compact: compact)
+                    .shelfTile(preferred: posterSize, spacing: posterGap)
             }
         }
     }
@@ -695,6 +698,7 @@ private struct PosterLink: View {
     @Environment(\.locale) private var locale
     let title: Catalogue.Title
     var onShelf = false
+    var compact = false
     var body: some View {
         #if os(tvOS)
             TVPoster(title: title)
@@ -717,7 +721,10 @@ private struct PosterLink: View {
                 if library.servers.count > 1, let account = library.account(for: title.artwork) {
                     Text(account.label).font(.caption).foregroundStyle(.secondary)
                 }
-                if onShelf {
+                if compact {
+                    Text(title.name).font(.headline).lineLimit(1)
+                    Text(locale.detail(title)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                } else if onShelf {
                     ShelfCaption(title: title.name, detail: locale.detail(title), detailLines: 1)
                 } else {
                     Text(title.name).font(.headline).fixedSize(horizontal: false, vertical: true)

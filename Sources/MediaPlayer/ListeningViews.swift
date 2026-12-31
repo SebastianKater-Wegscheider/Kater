@@ -371,6 +371,7 @@ struct BookGrid: View {
     let audio: Listening
     let series: [AudiobookSeries]
     let singles: [Audiobook]
+    var shelfInset: CGFloat? = nil
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
@@ -381,18 +382,30 @@ struct BookGrid: View {
             let columns = [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 260 : 138), spacing: 18, alignment: .top)]
             let gap: CGFloat = 24
         #endif
-        LazyVGrid(columns: columns, alignment: .leading, spacing: gap) {
-            ForEach(series) { group in
-                if let book = group.episodes.first(where: \.hasCover) ?? group.episodes.first {
-                    tile(book, title: group.name, detail: summary(group)) {
-                        BookEpisodes(audio: audio, id: group.id)
-                    }
+        #if os(iOS) && !KATER_IOS15
+            if let shelfInset {
+                CatalogueRail(inset: shelfInset, spacing: 16, fitCaptions: series.count + singles.count <= 24) {
+                    items
+                }
+            } else {
+                LazyVGrid(columns: columns, alignment: .leading, spacing: gap) { items }
+            }
+        #else
+            LazyVGrid(columns: columns, alignment: .leading, spacing: gap) { items }
+        #endif
+    }
+
+    @ViewBuilder private var items: some View {
+        ForEach(series) { group in
+            if let book = group.episodes.first(where: \.hasCover) ?? group.episodes.first {
+                tile(book, title: group.name, detail: summary(group)) {
+                    BookEpisodes(audio: audio, id: group.id)
                 }
             }
-            ForEach(singles) { book in
-                tile(book, title: book.title, detail: book.author.map { Text(verbatim: $0) }) {
-                    BookDetail(audio: audio, book: book)
-                }
+        }
+        ForEach(singles) { book in
+            tile(book, title: book.title, detail: book.author.map { Text(verbatim: $0) }) {
+                BookDetail(audio: audio, book: book)
             }
         }
     }
@@ -413,8 +426,8 @@ struct BookGrid: View {
             }
         }
         let caption = VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: title).font(.headline)
-            detail?.font(.subheadline).foregroundStyle(.secondary)
+            Text(verbatim: title).font(.headline).lineLimit(shelfInset == nil ? nil : 1)
+            detail?.font(.subheadline).foregroundStyle(.secondary).lineLimit(shelfInset == nil ? nil : 1)
         }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
         #if os(tvOS)
             return VStack(alignment: .leading, spacing: 28) {
@@ -426,9 +439,17 @@ struct BookGrid: View {
                 caption.accessibilityHidden(true)
             }
         #else
-            return NavigationLink(destination: destination) {
+            let button = NavigationLink(destination: destination) {
                 VStack(alignment: .leading, spacing: 10) { art; caption }.contentShape(Rectangle())
             }.buttonStyle(.plain)
+            #if os(iOS) && !KATER_IOS15
+                return Group {
+                    if shelfInset != nil { button.shelfTile(preferred: 150, spacing: 16) }
+                    else { button }
+                }
+            #else
+                return button
+            #endif
         #endif
     }
 }

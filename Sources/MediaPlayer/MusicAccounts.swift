@@ -81,8 +81,8 @@ final class MusicAccounts {
                 for account in accounts { account.client.cancel() }
                 return
             }
-            // Credentials always rotate the scope. A repeated restore of
-            // unchanged IDs must leave the active playback lease running.
+            // Source replacements rotate the scope. The dedicated named
+            // password renewal path also swaps its live client in place.
             var remaining = clients
             var restored = [UUID: OpenSubsonic]()
             for account in accounts {
@@ -166,6 +166,28 @@ final class MusicAccounts {
         clients[connection.id] = account.client
         selectedID = connection.id
         return connection
+    }
+
+    func renew(_ account: MusicConnection, secret: String) async throws {
+        guard connections.contains(account) else { throw PlaybackIssue.rejected }
+        if account.usesAPIKey {
+            guard account.service == .navidrome,
+                  try await OpenSubsonic.supportsAPIKey(address: account.address, service: account.service)
+            else { throw MusicLibraryError.incompatible }
+            try Task.checkCancellation()
+            try await save(service: account.service, address: account.address, credential: .apiKey(secret),
+                           name: account.name, replacing: account.id)
+            return
+        }
+
+        let fresh = try await edit { vault, profile, expected in
+            try await vault.renewMusicPassword(for: account, password: secret, profile: profile, expected: expected)
+        }
+        guard connections.contains(account) else {
+            fresh.client.cancel()
+            throw CancellationError()
+        }
+        clients.updateValue(fresh.client, forKey: account.id)?.cancel()
     }
 
     func remove(_ id: UUID) async throws {

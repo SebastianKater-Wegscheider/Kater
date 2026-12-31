@@ -174,7 +174,7 @@ struct MusicPlayerView: View {
     }
 
     @ViewBuilder private func actions(_ track: MediaCore.MusicTrack) -> some View {
-        if let issue = music.issue { MusicRecovery(issue: issue) { music.play() } }
+        if let issue = music.issue { MusicRecovery(issue: issue, scope: track.id.scope, player: true) { music.play() } }
         if music.storageIssue { Text("Could not save your listening position.").font(.callout) }
         timeline
         transport

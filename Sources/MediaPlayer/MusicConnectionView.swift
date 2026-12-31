@@ -111,6 +111,7 @@ struct MusicEditor: View {
                     TextField("Name (optional)", text: $name)
                     if service == .navidrome {
                         Toggle("Use a player API key", isOn: $useKey)
+                            .accessibilityIdentifier("music.useKey")
                             .onChange(of: useKey) { secret = "" }
                     }
                     if !useKey {
@@ -198,6 +199,115 @@ struct MusicEditor: View {
                 if let issue = error as? MusicLibraryError { failure = issue.explanation }
                 else if let problem = error as? PlaybackIssue { failure = LocalizedStringKey(problem.localizedDescription) }
                 else { failure = MusicLibraryError.server.explanation }
+            }
+        }
+    }
+}
+
+/// Only the secret can change. General account edits continue to use MusicEditor.
+struct MusicRenewal: View {
+    let account: MusicConnection
+    let finish: () -> Void
+    @Environment(Library.self) private var library
+    @Environment(\.dismiss) private var dismiss
+    @State private var secret = ""
+    @State private var operation: Task<Void, Never>?
+    @State private var generation = UUID()
+    @State private var failure: LocalizedStringKey?
+    @State private var confirmKey = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(verbatim: account.name).font(.headline)
+                        Text(verbatim: account.address).foregroundStyle(.secondary)
+                        if let username = account.username { Text(verbatim: username) }
+                    }
+                }
+                if let failure { Section { Text(failure).accessibilityIdentifier("music.renewFailure") } }
+                if operation != nil {
+                    Section {
+                        ProgressView("Checking library…")
+                        Button("Cancel") { cancel() }
+                    }
+                } else {
+                    Section {
+                        SecureField(account.usesAPIKey ? "API key" : account.service == .droppedNeedle
+                            ? "App password" : "Password", text: $secret)
+                            .accessibilityIdentifier("music.renewSecret")
+                            #if !os(macOS)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            #endif
+                    } footer: {
+                        if account.usesAPIKey {
+                            Text("A new API key may belong to another account. Replacing it clears this library’s saved items and queue.")
+                        } else if account.service == .droppedNeedle {
+                            Text("Enable access for music apps in DroppedNeedle and create an app password for this device.")
+                        }
+                    }
+                    Section {
+                        Button("Sign In Again") {
+                            if account.usesAPIKey { confirmKey = true } else { submit() }
+                        }
+                        .disabled(secret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("music.renewSubmit")
+                    }
+                }
+            }
+            .navigationTitle("Sign In Again")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { cancel(); dismiss() }
+                        .accessibilityIdentifier("music.renewCancel")
+                }
+            }
+            .alert("Replace this API key?", isPresented: $confirmKey) {
+                Button("Replace Key", role: .destructive) { submit() }
+                    .accessibilityIdentifier("music.replaceKey")
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This clears the saved items and queue for this library on this profile.")
+            }
+            #if os(tvOS)
+            .frame(maxWidth: 1050)
+            .onExitCommand { cancel(); dismiss() }
+            #endif
+        }
+        #if os(macOS)
+        .frame(minWidth: 450, minHeight: 470)
+        #elseif os(tvOS)
+        .background(Color.black.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+        #endif
+        .onDisappear { cancel(); secret = "" }
+    }
+
+    private func cancel() {
+        generation = UUID()
+        operation?.cancel()
+        operation = nil
+    }
+
+    private func submit() {
+        guard operation == nil else { return }
+        let current = UUID()
+        generation = current
+        failure = nil
+        let music = library.music
+        operation = Task {
+            defer { if generation == current { operation = nil } }
+            do {
+                try await music.accounts.renew(account, secret: secret)
+                music.renewed(account)
+                if !Task.isCancelled, generation == current { secret = ""; finish() }
+            } catch {
+                guard !Task.isCancelled, generation == current else { return }
+                if let issue = error as? MusicLibraryError { failure = issue.explanation }
+                else if let problem = error as? PlaybackIssue { failure = LocalizedStringKey(problem.localizedDescription) }
+                else { failure = MusicLibraryError.server.explanation }
+                secret = ""
             }
         }
     }

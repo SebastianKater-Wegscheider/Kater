@@ -20,13 +20,22 @@ struct MusicCover: View {
     var playlist = false
     @Environment(Library.self) private var library
     @State private var bitmap: BookImage?
-    @State private var loaded: MusicID?
+    private struct Request: Equatable {
+        let artwork: MusicID
+        let reader: UUID
+    }
+    private var request: Request? {
+        guard let artwork, let client = library.music.accounts.client(for: artwork.scope.id),
+              client.scope == artwork.scope else { return nil }
+        return Request(artwork: artwork, reader: client.readerID)
+    }
+    @State private var loaded: Request?
 
     var body: some View {
         Color.secondary.opacity(0.13)
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                if let bitmap, loaded == artwork {
+                if let bitmap, let loaded, loaded == request {
                     #if os(macOS)
                         Image(nsImage: bitmap).resizable().scaledToFill()
                     #else
@@ -40,13 +49,14 @@ struct MusicCover: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: artist ? 1000 : 9))
             .accessibilityHidden(true)
-            .task(id: artwork) {
+            .task(id: request) { [request] in
                 bitmap = nil
-                guard let artwork, let client = library.music.accounts.client(for: artwork.scope.id),
-                      let data = try? await client.artwork(artwork), !Task.isCancelled,
-                      library.music.accounts.client(for: artwork.scope.id) != nil else { return }
+                guard let request, let client = library.music.accounts.client(for: request.artwork.scope.id),
+                      client.readerID == request.reader,
+                      let data = try? await client.artwork(request.artwork), !Task.isCancelled,
+                      self.request == request else { return }
                 bitmap = BookImage(data: data)
-                loaded = artwork
+                loaded = request
             }
     }
 }
@@ -115,16 +125,37 @@ struct MusicShelf: View {
 
 struct MusicRecovery: View {
     let issue: MusicLibraryError
+    let scope: LibraryScope?
+    var player = false
     let retry: () -> Void
     @Environment(Library.self) private var library
+    @State private var renewing: MusicConnection?
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(issue.explanation).foregroundStyle(.secondary)
-            if issue == .reauthenticate || issue == .forbidden {
+            if issue == .reauthenticate,
+               let source = library.music.accounts.connections.first(where: { $0.scope == scope }) {
+                Button("Sign In Again") { renewing = source }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("music.renew")
+                    #if os(tvOS)
+                    .fullScreenCover(item: $renewing) { form($0) }
+                    #else
+                    .sheet(item: $renewing) { form($0) }
+                    #endif
+            } else if issue == .reauthenticate || issue == .forbidden {
                 MusicSourceButton()
             } else {
                 Button("Retry", action: retry)
             }
+        }
+    }
+
+    private func form(_ account: MusicConnection) -> some View {
+        MusicRenewal(account: account) {
+            renewing = nil
+            if !player && !account.usesAPIKey { retry() }
         }
     }
 }
@@ -193,7 +224,7 @@ struct MusicLanding: View {
             }
         }
         if let issue {
-            MusicRecovery(issue: issue) { retry = UUID() }
+            MusicRecovery(issue: issue, scope: accounts.selected?.scope) { retry = UUID() }
         } else if loading {
             ProgressView("Checking library…")
         } else if albums.isEmpty {
@@ -378,7 +409,7 @@ private struct MusicIndex: View {
                 }
                 if !tracks.isEmpty { MusicTracks(tracks: tracks, collection: nil) }
                 if let issue {
-                    MusicRecovery(issue: issue) { request = UUID() }
+                    MusicRecovery(issue: issue, scope: source) { request = UUID() }
                 } else if loading { ProgressView() }
                 else if more { Button("Show More") { request = UUID() } }
                 else if tracks.isEmpty && collections.isEmpty {
@@ -431,6 +462,7 @@ private struct MusicIndex: View {
 }
 
 struct MusicDetail: View {
+    @Environment(\.dismiss) private var dismiss
     let item: MusicCollection
     var artist: MusicCollection?
     @Environment(Library.self) private var library
@@ -469,7 +501,7 @@ struct MusicDetail: View {
                     }
                 }
                 if let issue {
-                    MusicRecovery(issue: issue) { retry = UUID() }
+                    MusicRecovery(issue: issue, scope: item.id.scope) { retry = UUID() }
                 } else if loading {
                     ProgressView()
                 } else if item.id.kind == .artist {
@@ -486,6 +518,9 @@ struct MusicDetail: View {
             }.padding(.horizontal, MusicLayout.inset).padding(.vertical, MusicLayout.gap)
         }
         .musicInset()
+        .onChange(of: music.accounts.connections) {
+            if music.accounts.client(for: item.id.scope.id) == nil { dismiss() }
+        }
         .task(id: retry) {
             guard let client = music.accounts.client(for: item.id.scope.id) else { issue = .missing; return }
             loading = true
@@ -626,7 +661,7 @@ struct MusicSearchResults: View {
         VStack(alignment: .leading, spacing: 22) {
             Text(verbatim: source.name).font(.headline).accessibilityAddTraits(.isHeader)
             if let issue {
-                MusicRecovery(issue: issue) { retry = UUID() }
+                MusicRecovery(issue: issue, scope: source.scope) { retry = UUID() }
             } else if let result = response {
                 if result.artists.isEmpty && result.albums.isEmpty && result.tracks.isEmpty {
                     Text("No results").foregroundStyle(.secondary)

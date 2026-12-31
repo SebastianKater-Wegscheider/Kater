@@ -930,7 +930,7 @@ extension Vault {
 
     private struct MusicRecord: Codable {
         let connection: MusicConnection
-        let secret: String
+        var secret: String
         #if !KATER_IOS15 && (KATER_TEST || DEBUG)
         var catalogue: DroppedNeedle.Credential?
         var submissions: [DroppedNeedle.Activity]?
@@ -1064,6 +1064,44 @@ extension Vault {
             try await validate(account.client)
             try Task.checkCancellation()
             try changeMusic(profile, record: record, replacing: id, expected: expected)
+            return account
+        } catch {
+            account.client.cancel()
+            throw error
+        }
+    }
+
+    /// Reauthenticate the same named account only. The caller cannot supply a
+    /// new host, service, username or profile. Opaque keys use connectMusic
+    /// instead, which rotates the identity and invalidates the old session.
+    public func renewMusicPassword(for connection: MusicConnection, password: String,
+                                   profile: HouseholdProfile, expected: [UUID]) async throws -> MusicAccount {
+        try await renewMusicPassword(for: connection, password: password, profile: profile, expected: expected) {
+            try await $0.ping()
+        }
+    }
+
+    func renewMusicPassword(for connection: MusicConnection, password: String, profile: HouseholdProfile,
+                            expected: [UUID], validate: @Sendable (OpenSubsonic) async throws -> Void) async throws -> MusicAccount {
+        try Task.checkCancellation()
+        guard !connection.usesAPIKey, connection.scope.profileID == profile.scopeID,
+              let original = try musicLibrary(profile), original.ids == expected,
+              let index = original.records.firstIndex(where: { $0.connection == connection })
+        else { throw PlaybackIssue.rejected }
+        var pending = original.records[index]
+        pending.secret = password
+        let account = try pending.account()
+        do {
+            try await validate(account.client)
+            try Task.checkCancellation()
+            // The verification call yielded. Retain intervening catalogue
+            // changes, but never overwrite another login, removal or profile.
+            guard var live = try musicLibrary(profile), live.session == original.session,
+                  live.ids == expected, live.records[index].connection == connection,
+                  live.records[index].secret == original.records[index].secret
+            else { throw PlaybackIssue.rejected }
+            live.records[index].secret = password
+            try put(PropertyListEncoder().encode(live), in: musicSlot(profile), updating: true)
             return account
         } catch {
             account.client.cancel()

@@ -26,8 +26,9 @@ final class PersonalCatalogueUITests: XCTestCase {
 
     @MainActor func testListenNow() async throws { try await exercise(de: false, listen: .now) }
 
-    #if os(iOS)
     @MainActor func testRequestAndPlay() async throws { try await exercise(de: false, listen: .requestAndPlay) }
+
+    #if os(iOS)
     @MainActor func testStopWaiting() async throws { try await exercise(de: true, listen: .stopWaiting) }
     @MainActor func testMissedAcknowledgement() async throws { try await exercise(de: false, interrupted: true) }
     @MainActor func testSameSongOnBothLibraries() async throws { try await exercise(de: false, paired: true, copies: true) }
@@ -145,7 +146,7 @@ final class PersonalCatalogueUITests: XCTestCase {
                     sleep(1)
                     if name == "music.username" { snap("Entered") }
                     field.typeText(value)
-                    if app.keyboards.buttons["Return"].isHittable {
+                    if phone, app.keyboards.buttons["Return"].isHittable {
                         app.keyboards.buttons["Return"].tap()
                         sleep(1)
                     }
@@ -376,6 +377,17 @@ final class PersonalCatalogueUITests: XCTestCase {
                 print("Catalogue selection to mini player and Pause control (seconds)", visible, elapsed)
                 XCTAssertFalse(waiting.exists)
                 snap("Playing")
+                #if os(iOS)
+                    if listen == .now {
+                        hit("music.mini")
+                        XCTAssertTrue(find("music.queue").waitForExistence(timeout: 8))
+                        snap("Player")
+                        hit("music.collapse")
+                        XCTAssertTrue(find("catalogue.play").waitForExistence(timeout: 8))
+                        XCTAssertEqual(mini.label, "Red Ferry")
+                        snap("Back")
+                    }
+                #endif
             }
             let report = try await URLSession.shared.data(from: URL(string: base + "/fixture/observed" + path)!)
             XCTAssertEqual((report.1 as? HTTPURLResponse)?.statusCode, 200)

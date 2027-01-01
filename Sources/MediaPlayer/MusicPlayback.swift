@@ -65,6 +65,7 @@ final class MusicPlayback {
     @ObservationIgnored private var tick: Task<Void, Never>?
     @ObservationIgnored private var writing: Task<Void, Never>?
     @ObservationIgnored private var restoring: UUID?
+    @ObservationIgnored private var pendingQueue: MusicQueue?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     /// The relay is scoped to the lifetime of this occurrence in AVFoundation.
@@ -112,10 +113,26 @@ final class MusicPlayback {
             if let selected = state.selected { accounts.select(selected) }
             if let snapshot = state.queue, let scope = snapshot.scope, scopes.contains(scope),
                let restored = MusicQueue.restore(try JSONEncoder().encode(snapshot), in: scope) {
-                queue = restored
                 #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS))))
-                queue.retainDownloads(accounts.downloads.availableFiles)
+                if restored.order.contains(where: { $0.track.localCopy != nil }) {
+                    // Preserve the saved queue during validation, but never
+                    // expose an unverified file or overwrite newer playback.
+                    pendingQueue = restored
+                    Task { [weak self, accounts] in
+                        await accounts.downloads.whenChecked()
+                        guard let self, version == generation, var pending = pendingQueue,
+                              pending.current?.id == restored.current?.id else { return }
+                        pendingQueue = nil
+                        guard accounts.connections.contains(where: { $0.scope == scope }) else { return }
+                        pending.retainDownloads(accounts.downloads.availableFiles)
+                        queue = pending
+                        elapsed = queue.elapsed
+                        duration = Double(current?.seconds ?? 0)
+                    }
+                    return
+                }
                 #endif
+                queue = restored
                 elapsed = queue.elapsed
                 duration = Double(current?.seconds ?? 0)
             }
@@ -127,7 +144,7 @@ final class MusicPlayback {
         // visible then, but the queue and chosen source have not loaded yet.
         guard restoring != generation, !accounts.connections.isEmpty else { return }
         if let id = queue.current?.id { queue.record(elapsed, for: id) }
-        var snapshot = current == nil ? nil : queue
+        var snapshot = current == nil ? pendingQueue : queue
         #if !KATER_IOS15 && (KATER_TEST || DEBUG)
         if queue.order.contains(where: { $0.track.catalogueOnly == true }) { snapshot = nil }
         #endif
@@ -183,6 +200,7 @@ final class MusicPlayback {
 
     func accountsChanged() {
         let active = Set(accounts.connections.map(\.scope))
+        if let scope = pendingQueue?.scope, !active.contains(scope) { pendingQueue = nil }
         if let scope = queue.scope, !active.contains(scope) { stop() }
         recent.removeAll { !active.contains($0.id.scope) }
         savedAlbums.removeAll { !active.contains($0.id.scope) }
@@ -362,6 +380,7 @@ final class MusicPlayback {
     }
 
     private func reset() {
+        pendingQueue = nil
         endItem()
         operation?.cancel()
         operation = nil

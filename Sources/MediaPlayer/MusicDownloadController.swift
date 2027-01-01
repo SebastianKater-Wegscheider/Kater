@@ -15,12 +15,19 @@ final class MusicDownloadController {
     private(set) var interrupted: Set<MusicID> = []
     @ObservationIgnored private var libraries: [LibraryScope: MusicDownloads] = [:]
     @ObservationIgnored private var transfer: Task<Void, Never>?
+    @ObservationIgnored private var validating: Task<Void, Never>?
+    private(set) var checking = false
+
+    func whenChecked() async { await validating?.value }
     @ObservationIgnored private var generation = UUID()
 
     var availableFiles: Set<UUID> { Set(collections.flatMap(\.available).compactMap(\.localCopy)) }
 
     func reset() {
         generation = UUID()
+        validating?.cancel()
+        validating = nil
+        checking = false
         transfer?.cancel()
         transfer = nil
         running = nil
@@ -37,7 +44,22 @@ final class MusicDownloadController {
         interrupted = interrupted.filter { $0.scope != scope }
     }
 
-    func restore(_ sources: [MusicConnection], vault: Vault, profile: HouseholdProfile) async {
+    /// Verifying every original reads its full contents and inspects the
+    /// media asset. It must not hold up the profile or its streaming library.
+    func restore(_ sources: [MusicConnection], vault: Vault, profile: HouseholdProfile) {
+        validating?.cancel()
+        let version = generation
+        checking = !sources.isEmpty
+        validating = Task(priority: .utility) { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            await validate(sources, vault: vault, profile: profile)
+            guard version == generation, !Task.isCancelled else { return }
+            checking = false
+            validating = nil
+        }
+    }
+
+    private func validate(_ sources: [MusicConnection], vault: Vault, profile: HouseholdProfile) async {
         let version = generation
         for scope in libraries.keys where !sources.contains(where: { $0.scope == scope }) { forget(scope) }
         for source in sources where libraries[source.scope] == nil {
@@ -77,6 +99,7 @@ final class MusicDownloadController {
     }
 
     func pause(_ scope: LibraryScope) async {
+        await whenChecked()
         guard running?.scope == scope else { return }
         transfer?.cancel()
         await transfer?.value
@@ -106,6 +129,9 @@ final class MusicDownloadController {
                 }
             }
             do {
+                await whenChecked()
+                try Task.checkCancellation()
+                guard generation == version, accounts.client(for: id.scope.id)?.readerID == client.readerID else { return }
                 if libraries[id.scope] == nil {
                     let store = try await accounts.downloadStore(id.scope)
                     try await store.restore()
@@ -138,7 +164,9 @@ final class MusicDownloadController {
     /// Check only after an ordinary online browse succeeds. An offline
     /// launch or an unavailable server never cancels a personal grant.
     func checkAccess(_ source: MusicConnection, client: OpenSubsonic, music: MusicPlayback) async {
-        guard let id = collections.first(where: { $0.id.scope == source.scope })?.id,
+        await whenChecked()
+        guard !Task.isCancelled, client.readerID == music.accounts.client(for: source.id)?.readerID,
+              let id = collections.first(where: { $0.id.scope == source.scope })?.id,
               (try? await client.downloadPermission(for: source)) == false, !Task.isCancelled,
               client.readerID == music.accounts.client(for: source.id)?.readerID else { return }
         await remove(id, from: music, revoke: true)

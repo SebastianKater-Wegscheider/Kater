@@ -63,16 +63,23 @@ extension CheckMusic {
         // Backgrounding at this point used to write an empty queue while the
         // six originals were being verified, before the session had been read.
         let switching = probe.makePlayer()
-        let restoring = Task { await switching.restore() }
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-        while switching.accounts.connections.isEmpty && ContinuousClock.now < deadline { await Task.yield() }
-        guard switching.accounts.loading, !switching.accounts.connections.isEmpty else { throw Failure.fixture }
+        let began = ContinuousClock.now
+        await switching.restore()
+        let ready = ContinuousClock.now
+        guard !switching.accounts.loading, !switching.accounts.connections.isEmpty,
+              switching.accounts.selectedID == second.id else { throw Failure.fixture }
+        if switching.accounts.downloads.checking {
+            guard switching.current == nil else { throw Failure.restore }
+        }
         switching.checkpoint()
-        await restoring.value
+        await switching.accounts.downloads.whenChecked()
+        try await wait { switching.current?.localCopy == item.localCopy }
+        print("Profile ready after \(began.duration(to: ready)), local queue ready after \(began.duration(to: .now)).")
         guard switching.current?.localCopy == item.localCopy, switching.elapsed == position,
               switching.accounts.selectedID == second.id else { throw Failure.restore }
         await switching.suspend()
         let check = await probe.session()
+        try await wait { check.current?.localCopy == item.localCopy }
         guard check.current?.localCopy == item.localCopy, check.elapsed == position,
               check.accounts.selectedID == second.id, let client = check.accounts.client(for: first.id)
         else { throw Failure.restore }

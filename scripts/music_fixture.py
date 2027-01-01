@@ -636,7 +636,7 @@ class API(BaseHTTPRequestHandler):
         if method=="getCoverArt" and item in {a.get("coverArt") for a in albums}:
             return self.send_data(200,"image/png",colour_tile(int(item[1:])-1))
         if method=="stream" and find(tracks):
-            if field("format") != "mp3" or field("maxBitRate") != "256":
+            if (field("format", None), field("maxBitRate", None)) not in [(None, None), ("mp3", "256")]:
                 return reply(10)
             return self.audio(find(tracks))
         return reply(70)

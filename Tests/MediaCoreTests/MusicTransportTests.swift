@@ -91,7 +91,16 @@ private final class MusicFixture: URLProtocol, @unchecked Sendable {
                 send(200, "text/xml", Data(xml.utf8))
                 return
             }
-            guard field("format") == "mp3", field("maxBitRate") == "256",
+            if field("format") == nil, field("maxBitRate") == nil {
+                if field("id") == "original" {
+                    send(206, "audio/flac", Data("fLaC".utf8), headers: ["Content-Range": "bytes 0-3/4"])
+                } else {
+                    let frame = Data([0xff, 0xfb, 0xe4, 0x00]) + Data(count: 956)
+                    send(200, "audio/mpeg", frame + frame)
+                }
+                return
+            }
+            guard field("format") == "mp3", ["192", "256"].contains(field("maxBitRate") ?? ""),
                   request.value(forHTTPHeaderField: "Range") == "bytes=0-",
                   request.value(forHTTPHeaderField: "Accept") == "audio/mpeg" else {
                 send(403, "text/plain", Data())
@@ -116,7 +125,7 @@ private final class MusicFixture: URLProtocol, @unchecked Sendable {
 }
 
 struct MusicTransportTests {
-    private func provider(_ service: MusicService = .navidrome) throws -> OpenSubsonic {
+    private func provider(_ service: MusicService = .navidrome, limit: Int? = 256) throws -> OpenSubsonic {
         let configuration = HTTP.privateConfiguration()
         configuration.protocolClasses = [MusicFixture.self]
         let credential: MusicCredential = service == .droppedNeedle
@@ -124,7 +133,7 @@ struct MusicTransportTests {
         let scope = LibraryScope(connectionID: UUID(), profileID: UUID())
         let root = try OpenSubsonic.address("https://music.example/vault/", service: service)
         let transport = try MusicTransport(scope: scope, root: root, credential: credential, configuration: configuration)
-        return OpenSubsonic(scope: scope, root: root, transport: transport)
+        return OpenSubsonic(scope: scope, root: root, transport: transport, streamLimit: limit)
     }
 
     @Test func musicEndpointAndSignInRestrictions() throws {
@@ -229,11 +238,29 @@ struct MusicTransportTests {
         await #expect(throws: CancellationError.self) { try await opening.value }
     }
 
+    @Test(arguments: MusicService.allCases)
+    func serverDecidesQualityWithoutAPreference(_ service: MusicService) async throws {
+        let client = try provider(service, limit: nil)
+        defer { client.cancel() }
+        for (name, ext, size) in [("original", "flac", 4), ("high", "mp3", 1920)] {
+            let stream = try await client.stream(MusicID(scope: client.scope, kind: .track, value: name))
+            defer { withExtendedLifetime(stream) {} }
+            #expect(stream.url.pathExtension == ext)
+            let (data, _) = try await HTTP.session.data(from: stream.url)
+            #expect(data.count == size)
+        }
+        let limited = try provider(service, limit: 192)
+        defer { limited.cancel() }
+        let song = MusicID(scope: limited.scope, kind: .track, value: "progressive")
+        #expect(try limited.streamRequest(song).url?.query?.contains("maxBitRate=192") == true)
+        await #expect(throws: MusicLibraryError.incompatible) { try await limited.stream(song) }
+    }
+
     @Test func incrementalFramesVerifyEveryRateAndRejectTruncation() throws {
         let header = Data([73, 68, 51, 4, 0, 0, 0, 0, 0, 0])
         let first = header + MusicFixture.frame
         let valid = first + MusicFixture.frame
-        var frames = MusicFrames()
+        var frames = MusicFrames(limit: 256)
         for part in [header.prefix(3), first, valid.dropLast()] {
             try frames.scan(part, base: 0, final: false)
             #expect(frames.verified == 0)
@@ -245,11 +272,11 @@ struct MusicTransportTests {
             try frames.scan(uncapped, base: valid.count, final: false)
         }
         #expect(frames.verified == valid.count)
-        var truncated = MusicFrames()
+        var truncated = MusicFrames(limit: 256)
         #expect(throws: MusicLibraryError.invalidResponse) {
             try truncated.scan(valid + MusicFixture.frame.prefix(10), base: 0, final: true)
         }
-        var oversized = MusicFrames()
+        var oversized = MusicFrames(limit: 256)
         #expect(throws: MusicLibraryError.invalidResponse) {
             try oversized.scan(header.prefix(6) + Data([3, 0, 0, 0]), base: 0, final: false)
         }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import Foundation
+import UniformTypeIdentifiers
 #if !KATER_IOS15
 import Synchronization
 #endif
@@ -9,6 +10,10 @@ import Synchronization
 struct MusicFrames {
     private static let high = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0]
     private static let low = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0]
+    let limit: Int?
+
+    init(limit: Int?) { self.limit = limit }
+
     private var tagChecked = false
     private var position = 0
     private var frames = 0
@@ -17,6 +22,13 @@ struct MusicFrames {
     /// Offsets are absolute, even after the relay drops old buffered pages.
     mutating func scan(_ data: Data, base: Int, final: Bool) throws {
         let end = base + data.count
+        // The server can return a native format, including lossless audio.
+        // Frame-by-frame MPEG checks apply only to an explicit MP3 ceiling.
+        guard let limit else {
+            guard !final || end > 0 else { throw MusicLibraryError.invalidResponse }
+            verified = end
+            return
+        }
         func byte(_ offset: Int) -> Int { Int(data[data.startIndex + offset - base]) }
         if !tagChecked, end >= 10 {
             tagChecked = true
@@ -45,7 +57,7 @@ struct MusicFrames {
             guard byte(p) == 255, flags & 0xE6 == 0xE2, version != 1, frequency != 3
             else { throw MusicLibraryError.incompatible }
             let kbps = (version == 3 ? Self.high : Self.low)[rate >> 4]
-            guard (1...256).contains(kbps) else { throw MusicLibraryError.incompatible }
+            guard kbps > 0, kbps <= limit else { throw MusicLibraryError.incompatible }
             let hz = [44_100, 48_000, 32_000][frequency] / (version == 3 ? 1 : version == 2 ? 2 : 4)
             let length = (version == 3 ? 144_000 : 72_000) * kbps / hz + ((rate >> 1) & 1)
             if p + length > end { break }
@@ -67,7 +79,9 @@ final class MusicPipe: FileSource {
         var length: Int64?
         var data = Data()
         var base = 0
-        var frames = MusicFrames()
+        var frames: MusicFrames
+        var fileExtension = "mp3"
+        var original: MusicFile?
         var consumed = 0
         var suspended = false
         var finished = false
@@ -80,18 +94,48 @@ final class MusicPipe: FileSource {
         }
     }
 
-    private let state = Mutex(Buffer())
+    private let state: Mutex<Buffer>
+    private let request: URLRequest
+    private let limit: Int?
+    private let suffix: String?
     private let task: URLSessionDataTask
     private let permit: ReadThrottle.Permit?
     private let transport: MusicTransport
 
-    init(task: URLSessionDataTask, permit: ReadThrottle.Permit?, transport: MusicTransport) {
+    init(task: URLSessionDataTask, permit: ReadThrottle.Permit?, transport: MusicTransport,
+         request: URLRequest, limit: Int?, suffix: String?) {
+        self.request = request
+        self.limit = limit
+        self.suffix = suffix
+        state = Mutex(Buffer(frames: MusicFrames(limit: limit)))
         self.task = task
         self.permit = permit
         self.transport = transport
     }
 
     var length: Int64? { state.withLock { $0.length } }
+
+    var fileExtension: String { state.withLock { $0.fileExtension } }
+
+    private func audioExtension(_ mime: String) throws -> String {
+        if limit != nil {
+            guard ["audio/mpeg", "audio/mp3", "application/octet-stream"].contains(mime)
+            else { throw MusicLibraryError.incompatible }
+            return "mp3"
+        }
+        let ext: String?
+        switch mime {
+        case "audio/mpeg", "audio/mp3": ext = "mp3"
+        case "audio/mp4", "audio/x-m4a": ext = "m4a"
+        case "audio/flac", "audio/x-flac": ext = "flac"
+        case "audio/wav", "audio/x-wav": ext = "wav"
+        case "application/octet-stream", "": ext = suffix
+        default: ext = UTType(mimeType: mime)?.preferredFilenameExtension
+        }
+        guard let ext, UTType(filenameExtension: ext)?.conforms(to: .audio) == true
+        else { throw MusicLibraryError.incompatible }
+        return ext
+    }
 
     func start(_ response: URLResponse) -> Bool {
         do {
@@ -117,9 +161,13 @@ final class MusicPipe: FileSource {
                 state.withLock { $0.length = declared }
             }
             let errorBody = ["application/json", "text/xml", "application/xml"].contains(http.mimeType ?? "")
-            guard errorBody || ["audio/mpeg", "audio/mp3", "application/octet-stream"].contains(http.mimeType ?? "")
-            else { throw MusicLibraryError.incompatible }
+            let ext = try errorBody ? "mp3" : audioExtension(http.mimeType ?? "")
             state.withLock {
+                $0.fileExtension = ext
+                if !errorBody, limit == nil, http.statusCode == 206, let length = $0.length {
+                    $0.original = MusicFile(transport: transport, request: request, size: length,
+                                            revision: http.value(forHTTPHeaderField: "ETag"))
+                }
                 $0.response = http
                 $0.errorBody = errorBody
             }
@@ -195,6 +243,15 @@ final class MusicPipe: FileSource {
 
     func read(_ path: String, from offset: Int64, count: Int) async throws -> Data {
         try validateRead(offset, count)
+        // Seekable originals can exceed the sliding window. Fetch a distant
+        // range on demand rather than discarding minutes of audio to seek.
+        if let file = state.withLock({ buffer -> MusicFile? in
+            guard buffer.failure == nil, offset < Int64(buffer.base) ||
+                    offset > Int64(buffer.frames.verified) + 2 * 1024 * 1024 else { return nil }
+            return buffer.original
+        }) {
+            return try await file.read("", from: offset, count: count)
+        }
         let id = UUID()
         let (events, wake) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         var signal = events.makeAsyncIterator()

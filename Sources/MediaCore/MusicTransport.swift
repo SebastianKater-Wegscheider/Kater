@@ -111,7 +111,7 @@ final class MusicTransport: Sendable {
 
     /// One request per recording. A transcode can ignore Range, so never
     /// start a second encoder just to probe the length.
-    func openAudio(_ input: URLRequest) async throws -> MusicPipe {
+    func openAudio(_ input: URLRequest, limit: Int?, suffix: String?) async throws -> MusicPipe {
         try check()
         let endpoint = root.appendingPathComponent("rest/stream.view")
         guard let url = input.url, var base = URLComponents(url: url, resolvingAgainstBaseURL: false),
@@ -127,12 +127,12 @@ final class MusicTransport: Sendable {
             guard let credential = current.credential else { throw MusicLibraryError.reauthenticate }
             var request = input
             request.url = try HTTP.query(url, credential.parameters())
-            request.setValue("audio/mpeg", forHTTPHeaderField: "Accept")
+            request.setValue(limit == nil ? "audio/*, application/octet-stream" : "audio/mpeg", forHTTPHeaderField: "Accept")
             request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
             request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
             request.setValue("bytes=0-", forHTTPHeaderField: "Range")
             let task = playback.dataTask(with: request)
-            let pipe = MusicPipe(task: task, permit: permit, transport: self)
+            let pipe = MusicPipe(task: task, permit: permit, transport: self, request: input, limit: limit, suffix: suffix)
             audio.attach(pipe, to: task)
             return pipe
         }
@@ -167,7 +167,7 @@ final class MusicTransport: Sendable {
         var allowed = input.httpMethod == "GET" && input.httpBody == nil &&
             ["ping.view", "getOpenSubsonicExtensions.view", "getArtists.view", "getArtist.view",
              "getAlbumList2.view", "getAlbum.view", "getPlaylists.view", "getPlaylist.view",
-             "search3.view", "getCoverArt.view"].contains(method)
+             "search3.view", "getCoverArt.view", "stream.view"].contains(method)
         #if !KATER_IOS15 && (KATER_TEST || DEBUG)
         #if !os(tvOS)
         if ["getUser.view", "getSong.view", "download.view"].contains(method) {

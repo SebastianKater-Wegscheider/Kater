@@ -66,7 +66,7 @@ class Probe(fixture.API):
                 return self.send_data(400, "text/plain")
             return self.audio_bytes(*self.server.direct[self.path.split("/")[1]])
         self.alac = self.path.startswith("/alac/")
-        if self.path.startswith(("/cold/", "/warm/")) and track["id"] == "t1-1":
+        if self.path.startswith(("/cold/", "/warm/", "/partial/")) and track["id"] == "t1-1":
             mode = self.path.split("/")[1]
             self.server.opens[mode] += 1
             time.sleep(0.35)  # Identical simulated encoder startup.
@@ -102,7 +102,7 @@ def main():
     fixture.DURATION = 3
     with tempfile.TemporaryDirectory() as folder, fixture.Fixture(("127.0.0.1", 0), Probe) as server:
         app = Path(folder) / "CheckMusicPlayback"
-        subprocess.run(["scripts/compile-check.sh", "debug", "Sources/MediaPlayer/MusicAccounts.swift",
+        subprocess.run(["scripts/compile-check.sh", "debug", "-D", "KATER_WARMUP_PROBE", "Sources/MediaPlayer/MusicAccounts.swift",
                         "Sources/MediaPlayer/MusicPlayback.swift", "scripts/check-music-playback.swift",
                         "-o", app], check=True)
         data = tones(Path(folder))
@@ -116,14 +116,14 @@ def main():
         server.library = fixture.catalogue()
         server.personal = False
         server.expired = set()
-        server.opens = {"cold": 0, "warm": 0}
+        server.opens = {"cold": 0, "warm": 0, "partial": 0}
         server.held = threading.Event()
         server.finish = threading.Event()
         server.release = threading.Event()
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             subprocess.run([app, str(server.server_port)], check=True, timeout=100)
-            if server.opens != {"cold": 1, "warm": 1}:
+            if server.opens != {"cold": 1, "warm": 1, "partial": 1}:
                 raise RuntimeError("Preparing the first song must reuse its transfer")
         finally:
             server.release.set()

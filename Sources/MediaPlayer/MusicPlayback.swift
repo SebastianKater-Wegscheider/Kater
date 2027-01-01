@@ -28,6 +28,40 @@ enum MusicCollection: Codable, Identifiable, Sendable {
     }
 }
 
+/// One short-lived transfer can move from a collection to the player even
+/// when the user taps before the server has sent the first bytes.
+@MainActor final class MusicWarmup {
+    private let reader: UUID
+    private let id: MusicID
+    private var opening: Task<ListeningStream?, Never>?
+
+    init(_ track: MediaCore.MusicTrack, client: OpenSubsonic) {
+        reader = client.readerID
+        id = track.id
+        #if !KATER_IOS15 && (KATER_TEST || DEBUG || KATER_WARMUP_PROBE)
+        opening = Task {
+            await withTaskGroup(of: ListeningStream?.self) { group in
+                group.addTask { try? await client.prepareFirst(track) }
+                group.addTask { try? await Task.sleep(for: .seconds(2)); return nil }
+                defer { group.cancelAll() }
+                return await group.next() ?? nil
+            }
+        }
+        #endif
+    }
+
+    func discard() {
+        opening?.cancel()
+        opening = nil
+    }
+
+    fileprivate func take(_ track: MediaCore.MusicTrack, reader: UUID) -> Task<ListeningStream?, Never>? {
+        guard id == track.id, self.reader == reader else { return nil }
+        defer { opening = nil }
+        return opening
+    }
+}
+
 @Observable @MainActor
 final class MusicPlayback {
     let accounts = MusicAccounts()
@@ -242,7 +276,8 @@ final class MusicPlayback {
     }
 
     func start(_ tracks: [MediaCore.MusicTrack], at index: Int, collection: MusicCollection?,
-               artist: MusicCollection? = nil, shuffle: Bool = false, prepared: ListeningStream? = nil) {
+               artist: MusicCollection? = nil, shuffle: Bool = false, prepared: ListeningStream? = nil,
+               warmup: MusicWarmup? = nil) {
         guard tracks.indices.contains(index), let client = accounts.client(for: tracks[index].id.scope.id),
               prepared == nil || (!shuffle && prepared?.matches(tracks[index], readerID: client.readerID) == true)
         else { return }
@@ -258,7 +293,8 @@ final class MusicPlayback {
             recent.insert(collection, at: 0)
             recent = Array(recent.prefix(24))
         }
-        open(prepared: prepared)
+        let opening = !shuffle && prepared == nil ? warmup?.take(tracks[index], reader: client.readerID) : nil
+        open(prepared: prepared, opening: opening)
     }
 
     #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
@@ -421,9 +457,9 @@ final class MusicPlayback {
         issue = nil
     }
 
-    private func open(prepared: ListeningStream? = nil) {
+    private func open(prepared: ListeningStream? = nil, opening: Task<ListeningStream?, Never>? = nil) {
         guard let entry = queue.current, let client = accounts.client(for: entry.track.id.scope.id),
-              let library, !library.selectingProfile else { return }
+              let library, !library.selectingProfile else { opening?.cancel(); return }
         let track = entry.track
         reset()
         if video?.choice != nil { video?.stop() }
@@ -436,7 +472,17 @@ final class MusicPlayback {
         operation = Task { [weak self, accounts] in
             do {
                 let stream: ListeningStream
-                if let prepared { stream = prepared }
+                var candidate = prepared
+                if let opening {
+                    let result = await withTaskCancellationHandler {
+                        await opening.value
+                    } onCancel: { opening.cancel() }
+                    try Task.checkCancellation()
+                    if let result, result.canReuse, result.matches(track, readerID: client.readerID) {
+                        candidate = result
+                    }
+                }
+                if let candidate { stream = candidate }
                 else { stream = try await accounts.stream(track, using: client) }
                 guard let self, generation == version, !Task.isCancelled else { return }
                 #if !os(macOS)

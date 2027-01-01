@@ -749,7 +749,7 @@ struct MusicTracks: View {
     @State private var replace: Int?
     #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
     @Environment(\.scenePhase) private var scene
-    @State private var warm: ListeningStream?
+    @State private var warm: MusicWarmup?
     @State private var attempt: UUID?
     private struct Opportunity: Hashable {
         let collection: MusicID
@@ -776,17 +776,10 @@ struct MusicTracks: View {
             // Do nothing while a viewer is moving between collections.
             try await Task.sleep(for: .milliseconds(350))
             guard target == opportunity, attempt == token else { return }
-            let expiry = ContinuousClock.now + .seconds(8)
-            let stream = try await withThrowingTaskGroup(of: ListeningStream?.self) { group in
-                group.addTask { try await client.prepareFirst(first) }
-                group.addTask { try await Task.sleep(for: .seconds(2)); return nil }
-                defer { group.cancelAll() }
-                return try await group.next() ?? nil
-            }
-            try Task.checkCancellation()
-            guard target == opportunity, attempt == token, stream != nil else { return }
-            warm = stream
-            try await Task.sleep(until: expiry, clock: .continuous)
+            let pending = MusicWarmup(first, client: client)
+            defer { pending.discard() }
+            warm = pending
+            try await Task.sleep(for: .seconds(8))
         } catch { /* Optional preparation must never prevent ordinary playback. */ }
     }
 
@@ -813,15 +806,14 @@ struct MusicTracks: View {
             music.start(tracks.filter { $0.id.scope == scope }, at: offset, collection: nil)
             return
         }
-        var prepared: ListeningStream?
+        var pending: MusicWarmup?
         #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
-        if index == 0, let first = tracks.first, let reader = opportunity?.reader,
-           warm?.canReuse == true, warm?.matches(first, readerID: reader) == true { prepared = warm }
+        if index == 0, opportunity != nil { pending = warm }
         attempt = nil
         warm = nil
         #endif
         music.start(tracks, at: max(0, index), collection: collection, artist: artist,
-                    shuffle: index == -1, prepared: prepared)
+                    shuffle: index == -1, warmup: pending)
     }
 
     var body: some View {

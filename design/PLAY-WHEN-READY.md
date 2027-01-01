@@ -52,22 +52,26 @@ In the German iPhone run, [Warten beenden](native/listen-waiting.png) left [the 
 
 On Apple TV, the [studio and live results](native/listen-tv-results.png) kept distinct artwork. The [playing detail](native/listen-tv.png) retained the left cover and right actions of P244. The remote initially focused the mini player. The native accessory keeps playback controls available at the bottom in place of the simplified progress illustration. The studio cover was visible on the shelf, result, detail and accessory.
 
-The full-screen TV confirmation kept Send Request, Request & Play and Cancel visible. Moving down from Send Request reached Request & Play. After confirmation, focus returned to [Stop Waiting in the recording detail](native/listen-tv-wait.png), in line with P247. The imported recording played without another selection. In this capture the imported library track showed a note symbol in the mini player. The direct catalogue stream showed the cover.
+The full-screen TV confirmation kept Send Request, Request & Play and Cancel visible. Moving down from Send Request reached Request & Play. After confirmation, focus returned to [Stop Waiting in the recording detail](native/listen-tv-wait.png), in line with P247. The imported recording played without another selection. The first fixture exposed only album covers, leaving the imported single with a note symbol. After the fixture made track artwork available too, the imported recording kept the same cover. Back from direct playback returned focus to the selected search result with the mini player still visible.
+
+| Imported track on Apple TV | Back to the selected result |
+| --- | --- |
+| ![Cover and mini player after indexing](native/listen-tv-imported.png) | ![Focus on the selected recording](native/listen-tv-back.png) |
 
 Start `python3 scripts/music_fixture.py --personal --port 18950` and use a fresh simulator for each `PersonalCatalogueUITests` task. Run `testListenNow` for direct streaming, `testRequestAndPlay` for a delayed import and `testStopWaiting` for cancellation. The test service uses fictional metadata, illustrations and a calibration signal. The player runs through the actual sign-in, approval, search and stream interfaces. The regular App Store build has no catalogue playback surface.
 
 | Simulator and action | Mini player visible | Pause control observed | Service check |
 | --- | --- | --- | --- |
 | iPhone, select song | 2.04 s | 3.09 s | Stream without a request |
-| iPhone, confirm Request & Play | 15.92 s | 16.98 s | One request and successful streaming |
+| iPhone, confirm Request & Play | 12.04 s | 13.13 s | One request and successful streaming |
 | iPad, select song | 1.83 s | 2.88 s | Stream without a request |
-| Apple TV, select song | 1.27 s | 2.32 s | Stream without a request |
-| Apple TV, confirm Request & Play | 13.36 s | 14.41 s | One request and successful streaming |
+| Apple TV, select song | 1.26 s | 2.32 s | Stream without a request |
+| Apple TV, confirm Request & Play | 13.35 s | 14.54 s | One request and successful streaming |
 
 Each measurement is a single UI upper bound from the start of the tap or remote selection. XCTest waits for event delivery, UI settling and accessibility polling. These numbers do not measure first audio or establish a service guarantee. The service simulates about 12 seconds of indexing delay.
 
 ### Coverage and limits
 
-The runs used fresh iPhone 17e, 11-inch iPad Air and Apple TV 4K (1080p) simulators on 27.3. On iPad the initial test stalled when dismissing the keyboard between account fields. Keeping it open allowed sign-in to complete. Two interrupted simulator runs during host sleep were discarded. The direct playback rows and TV confirmation used the revised artwork handling. The iPhone request and cancellation runs preceded that revision.
+The runs used fresh iPhone 17e, 11-inch iPad Air and Apple TV 4K (1080p) simulators on 27.3. On iPad the initial test stalled when dismissing the keyboard between account fields. Keeping it open allowed sign-in to complete. Two interrupted simulator runs during host sleep were discarded. The direct playback rows and TV confirmation used the revised artwork handling. The repeated iPhone request and cancellation runs used the updated fixture. [German waiting controls](native/listen-wait-contrast.png) remained visible in dark appearance with Increase Contrast and extra-extra-large text. Stop Waiting kept playback idle when the delayed result arrived. The English confirmation path used light appearance. Each used the other device language.
 
-The unsigned Mac Debug build passed. Localisation checks on compiler output passed for iOS, tvOS and macOS. Interactive Mac playback, window resizing, remote Back and return focus, the complete two-minute timeout, album and playlist transitions in this flow, accessibility settings and an uncoached walkthrough remain outside these runs. No live service, physical device, route change or audible listening test was involved.
+The unsigned Mac Debug build passed. Localisation checks on compiler output passed for iOS, tvOS and macOS. Interactive Mac playback, window resizing, the complete two-minute timeout, album and playlist transitions in this flow, VoiceOver, Reduce Motion and an uncoached walkthrough remain outside these runs. No live service, physical device, route change or audible listening test was involved.

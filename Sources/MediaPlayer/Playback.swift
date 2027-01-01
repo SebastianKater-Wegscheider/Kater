@@ -371,6 +371,29 @@ final class Playback {
         return replayText?.text(at: position)
     }
     let player = AVPlayer()
+    #if os(tvOS)
+        @ObservationIgnored private var videoBackgrounded = false
+        @ObservationIgnored private weak var pipOwner: AVPlayerViewController?
+
+        // The system can make the scene inactive during a mode switch or
+        // Control Center. Only a genuine background transition ends video.
+        func setVideoBackgrounded(_ backgrounded: Bool) {
+            videoBackgrounded = backgrounded
+            guard backgrounded, choice != nil, pipOwner?.player !== player else { return }
+            stop()
+        }
+
+        func startingPiP(_ owner: AVPlayerViewController) {
+            if owner.player === player { pipOwner = owner }
+        }
+
+        func finishedPiP(_ owner: AVPlayerViewController) {
+            guard pipOwner === owner else { return }
+            pipOwner = nil
+            if videoBackgrounded, choice != nil { stop() }
+        }
+    #endif
+
     var retainsVideoSurface: Bool {
         #if os(tvOS) && !KATER_AV_ONLY
             heldSurface != nil
@@ -850,6 +873,10 @@ final class Playback {
         requestedAt: ContinuousClock.Instant = .now, continuing: Bool = false,
         openAfter: ContinuousClock.Instant? = nil
     ) {
+        #if os(tvOS)
+            // Ignore late tune, retry and episode callbacks while offscreen.
+            guard !videoBackgrounded else { return }
+        #endif
         #if !KATER_IOS15
             library?.music.relinquish()
         #endif
@@ -1827,6 +1854,9 @@ final class Playback {
     }
 
     @discardableResult private func shutdown(sameTitle: Bool = false) -> Task<Void, Never> {
+        #if os(tvOS)
+            pipOwner = nil
+        #endif
         closeTile()
         let old = operation
         let lease = if case .file(let file) = choice { file } else { nil as FilePlayback? }

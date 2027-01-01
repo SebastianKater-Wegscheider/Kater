@@ -1227,6 +1227,20 @@ final class PlayerUITests: XCTestCase {
                 remote.press(.select)
                 remote.press(.menu, forDuration: 0.25)
                 checkReturn()
+
+                // Leaving through the system Home button must cancel a pending
+                // video just like Back. Reactivation must not start it again.
+                func leaveVideo() {
+                    remote.press(.home)
+                    XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5)
+                        || app.state == .runningBackgroundSuspended)
+                    app.activate()
+                    checkReturn()
+                    XCTAssertFalse(cancel.exists)
+                }
+                remote.press(.select)
+                XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+                leaveVideo()
                 app.terminate()
 
                 launch(slow: false)
@@ -1267,8 +1281,12 @@ final class PlayerUITests: XCTestCase {
                 let caption = app.staticTexts["Across the lake"].firstMatch
                 XCTAssertTrue(caption.waitForExistence(timeout: 30))
                 record("Direct Play after retry")
-                remote.press(.menu)
-                XCTAssertTrue(play.waitForExistence(timeout: 6))
+                if german {
+                    leaveVideo()
+                } else {
+                    remote.press(.menu)
+                    XCTAssertTrue(play.waitForExistence(timeout: 6))
+                }
             #else
                 throw XCTSkip("Use a disposable tvOS simulator.")
             #endif

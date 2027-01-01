@@ -9,7 +9,9 @@ import Testing
 private final class MusicFixture: URLProtocol, @unchecked Sendable {
     static let key = UUID().uuidString + "+&"
     static let password = UUID().uuidString
-    static let bytes = Data((0..<128).map(UInt8.init))
+    // MPEG-1 Layer III, 48 kHz. Zero granules encode silence.
+    static let frame = Data([0xff, 0xfb, 0xd4, 0x00]) + Data(count: 764)
+    static let bytes = frame + frame + frame
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -89,19 +91,25 @@ private final class MusicFixture: URLProtocol, @unchecked Sendable {
                 send(200, "text/xml", Data(xml.utf8))
                 return
             }
-            guard field("format") == "raw", let range = request.value(forHTTPHeaderField: "Range"),
-                  range.hasPrefix("bytes=") else {
+            guard field("format") == "mp3", field("maxBitRate") == "256",
+                  request.value(forHTTPHeaderField: "Range") == "bytes=0-",
+                  request.value(forHTTPHeaderField: "Accept") == "audio/mpeg" else {
                 send(403, "text/plain", Data())
                 return
             }
-            let span = range.dropFirst(6).split(separator: "-").compactMap { Int($0) }
-            guard span.count == 2, span[0] <= span[1], span[1] < Self.bytes.count else {
-                send(416, "text/plain", Data())
-                return
+            switch field("id") {
+            case "pending": return
+            case "redirect": send(302, "text/plain", Data(), headers: ["Location": "https://other.example/"])
+            case "uncapped": send(200, "audio/mpeg", Data([0xff, 0xfb, 0xe4, 0x00]) + Data(count: 956))
+            case "disabled": send(200, "audio/flac", Data("fLaC".utf8))
+            case "disguised": send(200, "audio/mpeg", Data("fLaC".utf8) + Data(count: 512))
+            case "progressive":
+                send(200, "audio/mpeg", Self.bytes, headers: ["Accept-Ranges": "none"])
+            default:
+                let start = field("id") == "wrong" ? 1 : 0
+                let length = Self.bytes.count
+                send(206, "audio/mpeg", Self.bytes, headers: ["Content-Range": "bytes \(start)-\(length - 1)/\(length)"])
             }
-            let data = Self.bytes.subdata(in: span[0]..<(span[1] + 1))
-            let start = field("id") == "wrong" ? 1 : span[0]
-            send(206, "audio/mpeg", data, headers: ["Content-Range": "bytes \(start)-\(span[1])/128"])
         default: send(404, "text/plain", Data())
         }
     }
@@ -201,6 +209,52 @@ struct MusicTransportTests {
         #expect(queue.order.map(\.track.id) == contents.tracks.map(\.id))
     }
 
+    @Test(arguments: MusicService.allCases)
+    func progressiveAudioRejectsSilentFallbacks(_ service: MusicService) async throws {
+        let client = try provider(service)
+        defer { client.cancel() }
+        func song(_ name: String) -> MusicID { MusicID(scope: client.scope, kind: .track, value: name) }
+        let stream = try await client.stream(song("progressive"))
+        defer { withExtendedLifetime(stream) {} }
+        let (data, _) = try await HTTP.session.data(from: stream.url)
+        #expect(data == MusicFixture.bytes)
+        for id in ["uncapped", "disabled", "disguised"] {
+            await #expect(throws: MusicLibraryError.incompatible) { try await client.stream(song(id)) }
+        }
+        await #expect(throws: MusicLibraryError.invalidResponse) { try await client.stream(song("redirect")) }
+        let pending = song("pending")
+        let opening = Task { try await client.stream(pending) }
+        try await Task.sleep(for: .milliseconds(50))
+        opening.cancel()
+        await #expect(throws: CancellationError.self) { try await opening.value }
+    }
+
+    @Test func incrementalFramesVerifyEveryRateAndRejectTruncation() throws {
+        let header = Data([73, 68, 51, 4, 0, 0, 0, 0, 0, 0])
+        let first = header + MusicFixture.frame
+        let valid = first + MusicFixture.frame
+        var frames = MusicFrames()
+        for part in [header.prefix(3), first, valid.dropLast()] {
+            try frames.scan(part, base: 0, final: false)
+            #expect(frames.verified == 0)
+        }
+        try frames.scan(valid, base: 0, final: false)
+        #expect(frames.verified == valid.count)
+        let uncapped = Data([0xff, 0xfb, 0xe4, 0x00]) + Data(count: 956)
+        #expect(throws: MusicLibraryError.incompatible) {
+            try frames.scan(uncapped, base: valid.count, final: false)
+        }
+        #expect(frames.verified == valid.count)
+        var truncated = MusicFrames()
+        #expect(throws: MusicLibraryError.invalidResponse) {
+            try truncated.scan(valid + MusicFixture.frame.prefix(10), base: 0, final: true)
+        }
+        var oversized = MusicFrames()
+        #expect(throws: MusicLibraryError.invalidResponse) {
+            try oversized.scan(header.prefix(6) + Data([3, 0, 0, 0]), base: 0, final: false)
+        }
+    }
+
     @Test func refusesFailuresBeforePublishingImagesOrPlayback() async throws {
         let provider = try provider()
         defer { provider.cancel() }
@@ -257,9 +311,12 @@ struct MusicTransportTests {
         first.cancel()
         await #expect(throws: CancellationError.self) { try await first.value }
         try await provider.ping()
+        let pending = MusicID(scope: provider.scope, kind: .track, value: "pending")
+        let stream = Task { try await provider.stream(pending) }
         let reads = (0..<8).map { _ in Task { try await provider.artwork(id) } }
         try await Task.sleep(for: .milliseconds(50))
         provider.cancel()
+        await #expect(throws: CancellationError.self) { try await stream.value }
         for read in reads {
             await #expect(throws: CancellationError.self) { try await read.value }
         }

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
 import Foundation
-import UniformTypeIdentifiers
 
 extension OpenSubsonic {
     public func artwork(_ id: MusicID) async throws -> Data {
@@ -14,43 +13,26 @@ extension OpenSubsonic {
     }
 
     public func stream(_ id: MusicID) async throws -> ListeningStream {
-        try await stream(id, suffix: nil)
+        guard let transport else { throw MusicLibraryError.invalidRequest }
+        let audio = try await transport.openAudio(streamRequest(id))
+        let relay = FileRelay()
+        do {
+            try transport.check()
+            let url = try await relay.start(source: audio, path: "", size: audio.length, filename: "track.mp3")
+            try transport.check()
+            return ListeningStream(url: url, relay: relay, song: (id, readerID))
+        } catch {
+            audio.cancel()
+            await relay.stop()
+            throw error
+        }
     }
 
     public func stream(_ track: MusicTrack) async throws -> ListeningStream {
         #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || DEBUG)
         guard track.localCopy == nil else { throw MusicLibraryError.missing }
         #endif
-        return try await stream(track.id, suffix: track.suffix)
-    }
-
-    private func stream(_ id: MusicID, suffix: String?) async throws -> ListeningStream {
-        guard let transport else { throw MusicLibraryError.invalidRequest }
-        let request = try streamRequest(id)
-        let probe = try await MusicFile.range(transport, request, offset: 0, count: 1)
-        let mime = probe.response.mimeType ?? ""
-        let ext: String?
-        switch mime {
-        case "audio/mpeg": ext = "mp3"
-        case "audio/mp4", "audio/x-m4a": ext = "m4a"
-        case "audio/flac", "audio/x-flac": ext = "flac"
-        case "audio/wav", "audio/x-wav": ext = "wav"
-        case "application/octet-stream", "": ext = suffix
-        default: ext = UTType(mimeType: mime)?.preferredFilenameExtension ?? suffix
-        }
-        guard let ext, let type = UTType(filenameExtension: ext), type.conforms(to: .audio),
-              let size = probe.size else { throw MusicLibraryError.incompatible }
-        let source = MusicFile(transport: transport, request: request, size: size)
-        let relay = FileRelay()
-        do {
-            try transport.check()
-            let url = try await relay.start(source: source, path: "", size: size, filename: "track." + ext)
-            try transport.check()
-            return ListeningStream(url: url, relay: relay, song: (id, readerID))
-        } catch {
-            await relay.stop()
-            throw error
-        }
+        return try await stream(track.id)
     }
 }
 
@@ -99,7 +81,7 @@ struct MusicFile: FileSource {
     }
 }
 
-private extension MusicTransport.Reply {
+extension MusicTransport.Reply {
     var size: Int64? {
         guard let header = response.value(forHTTPHeaderField: "Content-Range"),
               let total = header.split(separator: "/").last else { return nil }

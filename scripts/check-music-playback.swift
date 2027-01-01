@@ -90,20 +90,27 @@ struct CheckMusic {
         guard tracks.count == 3 else { throw Failure.fixture }
         SystemPlayback.starts = []
         probe.library.listening.current = "Fictional book"
+        if mode == "revoked" {
+            music.start(tracks, at: 0, collection: .album(album))
+            try await wait { music.issue == .reauthenticate }
+            guard !music.playing, music.queue.index == 0 else { throw Failure.order }
+            await music.suspend()
+            print("A revoked music transfer requested sign-in at the same occurrence.")
+            return
+        }
+        let start = ProcessInfo.processInfo.systemUptime
         let first = try await client.stream(tracks[0])
         music.start(tracks, at: 1, collection: .album(album), prepared: first)
         guard music.current == nil, !first.matches(tracks[0], readerID: UUID()) else { throw Failure.replacement }
         music.start(tracks, at: 0, collection: .album(album), prepared: first)
-        if mode == "revoked" {
-            try await wait { music.issue == .reauthenticate }
-            guard !music.playing, music.queue.index == 0 else { throw Failure.order }
-            await music.suspend()
-            print("A first probe succeeded but revoked media bytes requested sign-in at the same occurrence.")
-            return
-        }
         try await wait { music.playing && (probe.engine?.currentTime().seconds ?? 0) > 0.1 }
+        let elapsed = ProcessInfo.processInfo.systemUptime - start
+        print("\(mode) reached 100 ms of muted playback in \(Int(elapsed * 1000)) ms.")
         guard let engine = probe.engine, probe.library.listening.current == nil else { throw Failure.handoff }
         switch mode {
+        case "progressive":
+            _ = try await fixture("finish")
+            print("The muted player clock advanced before the lengthless transcode finished.")
         case "failure":
             try await wait { music.elapsed > 0.8 }
             guard music.issue == nil, music.current?.id == tracks[0].id else { throw Failure.playback }
@@ -125,7 +132,7 @@ struct CheckMusic {
             guard probe.engine === engine, SystemPlayback.starts == [music.queue.order[0].id, last] else {
                 throw Failure.replacement
             }
-            print("Reordering during a held range probe ignored the late result from the removed song.")
+            print("Reordering during a held audio request ignored the late result from the removed song.")
         default:
             let origin = ProcessInfo.processInfo.systemUptime - engine.currentTime().seconds
             try await wait { engine.items().count == 2 }
@@ -135,7 +142,7 @@ struct CheckMusic {
             guard music.queue.history.map(\.id) == [music.queue.order[0].id],
                   engine === probe.engine, SystemPlayback.starts == music.queue.order.prefix(2).map(\.id)
                 else { throw Failure.replacement }
-            print("\(mode): muted AVQueuePlayer boundary, signed clock gap (+) / overlap (−) \(Int(delta * 1000)) ms.")
+            print("MP3 from \(mode): muted AVQueuePlayer boundary, signed clock gap (+) / overlap (−) \(Int(delta * 1000)) ms.")
             music.perform(.pause)
             music.perform(.scrub, seconds: 1.3)
             try await wait { abs(engine.currentTime().seconds - 1.3) < 0.08 }
@@ -184,7 +191,7 @@ struct CheckMusic {
         #if KATER_DOWNLOAD_PROBE
         try await checkDownloads()
         #else
-        for mode in ["revoked", "wav", "alac", "late", "failure"] { try await run(mode) }
+        for mode in ["revoked", "progressive", "wav", "alac", "late", "failure"] { try await run(mode) }
         #endif
     }
 }

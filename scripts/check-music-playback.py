@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-"""Exercise the actual queue player with muted, fictional, range-served audio."""
+"""Exercise the queue with muted, generated audio, with and without ranges."""
 import array
 import io
 import math
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -30,12 +31,25 @@ def tones(folder):
     wav, alac = folder / "test.wav", folder / "test.m4a"
     wav.write_bytes(buffer.getvalue())
     subprocess.run(["afconvert", "-f", "m4af", "-d", "alac", wav, alac], check=True)
-    return wav.read_bytes(), alac.read_bytes()
+    # A provider converts these originals before streaming. Size the test
+    # clips to exactly three seconds of complete 48 kHz MPEG-1 frames.
+    if not shutil.which("ffmpeg"):
+        print("No ffmpeg available. Using synthetic silent MP3 frames for both library sources.", flush=True)
+        return fixture.mp3(0), fixture.mp3(1)
+    def convert(source):
+        result = subprocess.run(["ffmpeg", "-v", "error", "-i", source, "-c:a", "libmp3lame",
+                                 "-ar", "48000", "-b:a", "256k", "-write_xing", "0", "-id3v2_version", "0",
+                                 "-f", "mp3", "pipe:1"], check=True, stdout=subprocess.PIPE)
+        return result.stdout[:32_000 * fixture.DURATION]
+    return convert(wav), convert(alac)
 
 
 class Probe(fixture.API):
     def do_GET(self):
         path = urlsplit(self.path).path
+        if path == "/fixture/finish":
+            self.server.finish.set()
+            return self.send_data(200, "text/plain")
         if path == "/fixture/held":
             return self.send_data(200, "text/plain", b"yes" if self.server.held.is_set() else b"no")
         if path == "/fixture/release":
@@ -48,17 +62,28 @@ class Probe(fixture.API):
         if self.path.startswith("/late/") and track["id"] == "t1-2":
             self.server.held.set()
             self.server.release.wait(timeout=10)
-        if self.path.startswith("/revoked/") and self.headers.get("Range") != "bytes=0-0":
+        if self.path.startswith("/progressive/"):
+            # A single encoder ignores Range. Do not send a length or EOF
+            # until the muted player clock has advanced.
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/mpeg")
+            self.send_header("Accept-Ranges", "none")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            chunk = fixture.mp3(0)
+            for _ in range(6):
+                self.wfile.write(f"{len(chunk):x}\r\n".encode() + chunk + b"\r\n")
+            self.wfile.flush()
+            if self.server.finish.wait(timeout=20):
+                self.wfile.write(b"0\r\n\r\n")
+            self.close_connection = True
+            return
+        if self.path.startswith("/revoked/"):
             return self.send_data(401, "text/plain")
         if self.path.startswith("/failure/") and track["id"] == "t1-2":
             return self.send_data(401, "text/plain")
         # Use the normal fixture's response and byte-range checks for both formats.
         super().audio(dict(track, track=2 if self.alac else 1))
-
-    def send_data(self, status, content_type, data=b"", **headers):
-        if content_type == "audio/wav" and self.alac:
-            content_type = "audio/mp4"
-        super().send_data(status, content_type, data, **headers)
 
 
 def main():
@@ -70,17 +95,19 @@ def main():
                         "Sources/MediaPlayer/MusicPlayback.swift", "scripts/check-music-playback.swift",
                         "-o", app], check=True)
         data = tones(Path(folder))
-        fixture.signal = lambda index: data[index % 2]
+        fixture.mp3 = lambda index: data[index % 2]
         server.library = fixture.catalogue()
         server.personal = False
         server.expired = set()
         server.held = threading.Event()
+        server.finish = threading.Event()
         server.release = threading.Event()
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             subprocess.run([app, str(server.server_port)], check=True, timeout=100)
         finally:
             server.release.set()
+            server.finish.set()
             server.shutdown()
 
 

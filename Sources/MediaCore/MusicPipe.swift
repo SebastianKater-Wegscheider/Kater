@@ -98,7 +98,13 @@ final class MusicPipe: FileSource {
             guard let http = response as? HTTPURLResponse, http.url == task.originalRequest?.url
             else { throw MusicLibraryError.invalidResponse }
             ReadThrottle.shared.observe(http, permit: permit)
-            let declared = http.value(forHTTPHeaderField: "Content-Length").flatMap(Int64.init)
+            let declared: Int64?
+            if let value = http.value(forHTTPHeaderField: "Content-Length") {
+                guard let length = Int64(value), length >= 0 else { throw MusicLibraryError.invalidResponse }
+                declared = length
+            } else {
+                declared = nil
+            }
             if http.statusCode == 206 {
                 guard let range = http.value(forHTTPHeaderField: "Content-Range"),
                       let total = range.split(separator: "/").last.flatMap({ Int64($0) }), total > 0,
@@ -204,6 +210,12 @@ final class MusicPipe: FileSource {
                     buffer.suspended = false
                     task.resume()
                 }
+                // Advance the sliding window even when a forward seek has
+                // to wait for the encoder to reach the requested offset.
+                if min(start, buffer.consumed) - buffer.base > 16 * 1024 * 1024 {
+                    buffer.data = Data(buffer.data.dropFirst(4 * 1024 * 1024))
+                    buffer.base += 4 * 1024 * 1024
+                }
                 if start >= buffer.frames.verified {
                     if buffer.finished { return Data() }
                     buffer.waiters[id] = wake
@@ -211,12 +223,7 @@ final class MusicPipe: FileSource {
                 }
                 let first = buffer.data.startIndex + start - buffer.base
                 let received = min(count, buffer.frames.verified - start)
-                let chunk = buffer.data.subdata(in: first..<(first + received))
-                if buffer.consumed - buffer.base > 16 * 1024 * 1024 {
-                    buffer.data = Data(buffer.data.dropFirst(4 * 1024 * 1024))
-                    buffer.base += 4 * 1024 * 1024
-                }
-                return chunk
+                return buffer.data.subdata(in: first..<(first + received))
             }
             if let result { return result }
             guard await signal.next() != nil else { throw CancellationError() }

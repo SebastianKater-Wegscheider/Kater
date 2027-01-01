@@ -427,3 +427,44 @@ private func select(
         try select([version("unknown", container: "avi", audio: "unknown")], policy: .directOnly, audio: 1, enableMPV: true)
     }
 }
+
+@Test func negotiateOriginalSeparatelyFromBitmapSidecars() throws {
+    let client = Jellyfin(try Account(source: .jellyfin, address: "https://example.invalid"))
+    var source = version("cut", container: "mkv", audio: "dts")
+    source["DefaultSubtitleStreamIndex"] = 0
+    source["DefaultAudioStreamIndex"] = 4
+    source["MediaStreams"] = [
+        ["Type": "Subtitle", "Index": 0, "Codec": "DVDSUB", "Language": "de", "IsExternal": true, "IsForced": true],
+        ["Type": "Subtitle", "Index": 1, "Codec": "DVDSUB", "Language": "en", "IsExternal": true],
+        ["Type": "Video", "Index": 2, "Codec": "h264"],
+        ["Type": "Audio", "Index": 3, "Codec": "dts", "Language": "ger"],
+        ["Type": "Audio", "Index": 4, "Codec": "dts", "Language": "eng"],
+        ["Type": "Subtitle", "Index": 5, "Codec": "subrip", "Language": "ger", "IsTextSubtitleStream": true],
+    ] as [[String: Any]]
+    func response(_ versions: [[String: Any]]) throws -> Jellyfin.Response {
+        let data = try JSONSerialization.data(withJSONObject: ["MediaSources": versions, "PlaySessionId": "new"])
+        return try JSONDecoder().decode(Jellyfin.Response.self, from: data)
+    }
+    let initial = try response([source])
+    let failure = Result<Ticket, Error>.failure(PlaybackIssue.audioConversionRequired)
+    let retry = try #require(Jellyfin.separateSubtitleSource(initial, pinned: nil, first: failure))
+    #expect(Jellyfin.separateSubtitleSource(initial, pinned: nil, first: .failure(PlaybackIssue.rejected)) == nil)
+    #expect(try Jellyfin.separateSubtitleSource(response([source, version("other")]), pinned: nil, first: failure) == nil)
+    #expect(Jellyfin.confirmDirectFile(retry, reply: initial) == nil)
+    source["SupportsDirectPlay"] = true
+    source["DefaultSubtitleStreamIndex"] = -1
+    source["DefaultAudioStreamIndex"] = 3
+    let approved = try #require(Jellyfin.confirmDirectFile(retry, reply: response([source])))
+    for index in [3, 4] {
+        let ticket = try client.resolve(movie, info: approved, audio: index, captions: nil,
+            requireStream: false, policy: .never, limit: nil, mediaSource: nil, preferredSource: nil,
+            enableMPV: true, forcedOnly: false, preferences: nil)
+        #expect(ticket.direct && ticket.engine == .mpv && ticket.session == "new")
+        #expect(ticket.audioIndex == index && ticket.captionIndex == 0)
+    }
+    source["Id"] = "other"
+    #expect(try Jellyfin.confirmDirectFile(retry, reply: response([source])) == nil)
+    source["Id"] = "cut"
+    source["MediaStreams"] = version("cut")["MediaStreams"]
+    #expect(try Jellyfin.confirmDirectFile(retry, reply: response([source])) == nil)
+}

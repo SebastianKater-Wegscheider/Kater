@@ -12,15 +12,16 @@ from urllib.parse import parse_qs, urlsplit
 RETRY = 4
 
 
-def sample(folder):
+def sample(folder, sidecars):
     subtitle = folder / "lake.srt"
     subtitle.write_text("1\n00:00:04,000 --> 00:00:19,000\nAcross the lake\n")
     movie = folder / "lake.mkv"
+    audio = ["-c:a", "dca", "-strict", "-2", "-b:a", "1411200"] if sidecars else ["-c:a", "eac3"]
     subprocess.run([
         "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=640x360:rate=24",
         "-f", "lavfi", "-i", "anullsrc=r=48000:cl=5.1", "-i", subtitle, "-t", "20",
         "-map", "0:v", "-map", "1:a", "-map", "2:s", "-c:v", "libx264", "-threads", "2",
-        "-preset", "veryfast", "-g", "24", "-pix_fmt", "yuv420p", "-c:a", "eac3", "-c:s", "copy",
+        "-preset", "veryfast", "-g", "24", "-pix_fmt", "yuv420p", *audio, "-c:s", "copy",
         "-metadata:s:a:0", "language=deu", "-metadata:s:s:0", "language=eng", movie,
     ], check=True)
     return movie.read_bytes()
@@ -41,14 +42,29 @@ class Fixture(BaseHTTPRequestHandler):
         if path.endswith("/UserData"):
             return dict(PlaybackPositionTicks=server.ticks, PlayCount=0, Played=False)
         if path == "/Items/42/PlaybackInfo":
-            server.attempts += 1
-            if server.attempts == RETRY:
-                server.retry.set()
             streams = [dict(Type="Video", Index=0, Codec="h264"),
                        dict(Type="Audio", Index=1, Codec="eac3", Channels=6, Language="deu"),
                        dict(Type="Subtitle", Index=2, Codec="subrip", Language="eng", IsTextSubtitleStream=True)]
             source = dict(Id="42", Container="mkv", RunTimeTicks=200_000_000, SupportsDirectPlay=True,
                           DefaultAudioStreamIndex=1, DefaultSubtitleStreamIndex=2, MediaStreams=streams)
+            if server.sidecars:
+                # A server index includes sidecars, unlike the demuxer's file index.
+                for stream in streams:
+                    stream["Index"] += 3
+                streams[1]["Codec"] = "dts"
+                streams[:0] = [dict(Type="Subtitle", Index=n, Codec="dvdsub", Language="deu",
+                                    IsExternal=True, IsTextSubtitleStream=False) for n in range(3)]
+                source.update(DefaultAudioStreamIndex=4, DefaultSubtitleStreamIndex=5)
+                if query.get("subtitleStreamIndex") != ["-1"]:
+                    server.probes += 1
+                    source.update(SupportsDirectPlay=False)
+                    return dict(PlaySessionId="blocked", MediaSources=[source])
+                if query.get("mediaSourceId") != ["42"] or query.get("enableTranscoding") != ["false"]:
+                    return dict(MediaSources=[])
+                source.update(DefaultSubtitleStreamIndex=-1)
+            server.attempts += 1
+            if server.attempts == RETRY:
+                server.retry.set()
             return dict(PlaySessionId=str(server.attempts), MediaSources=[source])
         if path.startswith("/Sessions/Playing"):
             event = json.loads(payload)
@@ -116,9 +132,11 @@ class Fixture(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def direct_play_fixture(folder):
+def direct_play_fixture(folder, sidecars=False):
     with ThreadingHTTPServer(("127.0.0.1", 18792), Fixture) as server:
-        server.media = sample(folder)
+        server.sidecars = sidecars
+        server.probes = 0
+        server.media = sample(folder, sidecars)
         server.attempts = 0
         server.events = []
         server.ranges = set()
@@ -133,8 +151,10 @@ def direct_play_fixture(folder):
                 raise SystemExit("Expected two cancellations, a timeout and a successful retry.")
             if server.ranges != {str(index) for index in range(1, RETRY + 1)}:
                 raise SystemExit("Expected MKV range requests for every network attempt.")
+            if sidecars and server.probes != RETRY:
+                raise SystemExit("Expected one blocked negotiation per opening.")
             expected = dict(ItemId="42", MediaSourceId="42", PlaySessionId=str(RETRY), PlayMethod="DirectPlay",
-                            AudioStreamIndex=1, SubtitleStreamIndex=2)
+                            AudioStreamIndex=4 if sidecars else 1, SubtitleStreamIndex=5 if sidecars else 2)
             if any(row.get(key) != value for _, row in server.events for key, value in expected.items()):
                 raise SystemExit("Unexpected session, route or tracks in playback reports.")
             paths = [path for path, _ in server.events]

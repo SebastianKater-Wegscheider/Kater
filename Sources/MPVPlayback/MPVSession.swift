@@ -244,19 +244,30 @@ public final class MPVSession {
         throw DisplaySwitchTimeout()
     }
 
-    /// Jellyfin uses the container stream index. mpv numbers audio and
-    /// subtitles separately. Some demuxers only supply a per-type ordinal.
-    private func localTrack(_ selected: Int, in sources: [Track], tracks: [MPVMediaTrack]) -> MPVMediaTrack? {
+    /// Sidecars can occupy indices before the video in Jellyfin. Their
+    /// indices never appear in the file. An unadjusted match may pick the
+    /// next language or a commentary track even when both counts agree.
+    static func localTrackIndex(
+        selected: Int, sidecars: Int, ordinal: Int, embeddedCount: Int, fileIndices: [Int?]
+    ) -> Int? {
+        guard selected >= sidecars else { return nil }
+        if let exact = fileIndices.firstIndex(of: selected - sidecars) { return exact }
+        // Some demuxers only supply a per-type ordinal.
+        guard fileIndices.count == embeddedCount, fileIndices.indices.contains(ordinal) else { return nil }
+        return ordinal
+    }
+
+    private func localTrack(_ selected: Int, in sources: [Track], tracks: [MPVMediaTrack],
+                            ticket: Ticket) -> MPVMediaTrack? {
         let embedded = sources.filter { $0.IsExternal != true }.sorted { $0.id < $1.id }
         let local = tracks.filter { !$0.isExternal }
-        guard let index = embedded.firstIndex(where: { $0.id == selected }) else { return nil }
+        let sidecars = (ticket.audio + ticket.captions).filter { $0.IsExternal == true && $0.id < selected }
+        guard let index = embedded.firstIndex(where: { $0.id == selected }),
+              let offset = Self.localTrackIndex(selected: selected, sidecars: sidecars.count, ordinal: index,
+                                                embeddedCount: embedded.count, fileIndices: local.map(\.sourceStreamIndex))
+        else { return nil }
         let source = embedded[index]
-        let match: MPVMediaTrack
-        if let exact = local.first(where: { $0.sourceStreamIndex == selected }) {
-            match = exact
-        } else if local.count == embedded.count {
-            match = local[index]
-        } else { return nil }
+        let match = local[offset]
         if let language = Track.languageCode(source.Language), let actual = Track.languageCode(match.language),
             actual != language { return nil }
         return match
@@ -264,7 +275,7 @@ public final class MPVSession {
 
     public func selectAudio(_ ticket: Ticket) async throws {
         guard let index = ticket.audioIndex else { return }
-        guard let track = localTrack(index, in: ticket.audio, tracks: player.audioTracks) else {
+        guard let track = localTrack(index, in: ticket.audio, tracks: player.audioTracks, ticket: ticket) else {
             throw PlaybackIssue.unavailableAudio
         }
         if !track.isSelected { player.selectTrack(track.id) }
@@ -279,7 +290,7 @@ public final class MPVSession {
     /// Embedded text comes from the same demuxer as video. Styled and bitmap
     /// tracks stay in the native renderer. External text is handled by Kater.
     public func selectSubtitle(_ ticket: Ticket) -> Bool {
-        let track = localTrack(ticket.captionIndex, in: ticket.captions, tracks: player.subtitleTracks)
+        let track = localTrack(ticket.captionIndex, in: ticket.captions, tracks: player.subtitleTracks, ticket: ticket)
         if track == nil || player.selectedSubtitle()?.id != track?.id {
             text = nil
             player.selectSubtitle(track?.id)

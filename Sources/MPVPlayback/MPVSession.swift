@@ -49,8 +49,8 @@ public final class MPVSession {
         return max(0, range.lowerBound.time)...max(0, range.upperBound.time)
     }
 
-    public convenience init(muted: Bool, ticket: Ticket) throws {
-        try self.init(muted: muted, root: ticket.playbackAnchor, input: nil)
+    public convenience init(muted: Bool, ticket: Ticket, matchDisplay: Bool = true) throws {
+        try self.init(muted: muted, root: ticket.playbackAnchor, input: nil, matchDisplay: matchDisplay)
     }
 
     public convenience init(muted: Bool, liveURL: URL, extendedWindow: Bool) throws {
@@ -77,7 +77,8 @@ public final class MPVSession {
         return options
     }
 
-    private init(muted: Bool, root: Data?, input: LiveInput?, extendedWindow: Bool = false) throws {
+    private init(muted: Bool, root: Data?, input: LiveInput?, extendedWindow: Bool = false,
+                 matchDisplay: Bool = true) throws {
         self.input = input
         let live = input != nil
         var options = Self.startupOptions
@@ -130,7 +131,7 @@ public final class MPVSession {
             // Preserve field cadence on flagged broadcasts and recordings.
             // Avoid forcing progressive VideoToolbox frames through a software filter.
             deinterlace: .init(mode: .automatic),
-            displayMatching: live ? .disabled : .automatic, hardwareDecoding: .automatic,
+            displayMatching: live || !matchDisplay ? .disabled : .automatic, hardwareDecoding: .automatic,
             initialBufferDuration: live ? .milliseconds(120) : MPVPlayerConfiguration.defaultInitialBufferDuration,
             logLevel: .none,
             networkCacheDuration: live ? .seconds(4) : MPVPlayerConfiguration.defaultNetworkCacheDuration,
@@ -213,6 +214,13 @@ public final class MPVSession {
             _ = try await seek(to: seconds)
         }
         #if os(tvOS)
+            #if DEBUG && targetEnvironment(simulator)
+                let args = ProcessInfo.processInfo.arguments
+                if args.contains("--local-fixtures"), args.contains("--stall-display-match"),
+                   player.configuration.displayMatching != .disabled {
+                    throw DisplaySwitchTimeout()
+                }
+            #endif
             // A resume seek can change the video parameters. Hand off only
             // after the selected tracks and the requested frame are ready.
             try await Self.prepareDisplay(
@@ -224,6 +232,20 @@ public final class MPVSession {
 
     /// A stalled HDMI transition says nothing about the file or its codecs.
     public struct DisplaySwitchTimeout: Error {}
+
+    /// A held clock cannot present the decoded frame. Retire that player and
+    /// retry the same file once in the current TV mode. The replacement still
+    /// has to produce a real frame and the requested audio before reporting.
+    public static func openWithDisplayRecovery(
+        _ open: (_ matchDisplay: Bool) async throws -> MPVSession
+    ) async throws -> MPVSession {
+        try Task.checkCancellation()
+        do { return try await open(true) }
+        catch is DisplaySwitchTimeout {
+            try Task.checkCancellation()
+            return try await open(false)
+        }
+    }
 
     // MPVUI holds the native clock independently of the user's pause intent.
     // A timed-out preparation can leave that hold set after AVKit retires.

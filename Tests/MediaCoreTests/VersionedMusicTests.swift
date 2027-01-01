@@ -49,12 +49,13 @@ struct VersionedMusicTests {
             #expect(song.musicBrainzID == UUID(uuidString: "00000000-0000-4000-8000-00020000030\(index + 1)"))
             await #expect(throws: MusicLibraryError.invalidRequest) { try await restricted.stream(song) }
             let lease = try await client.stream(song)
-            var request = URLRequest(url: lease.url)
-            request.setValue("bytes=0-63", forHTTPHeaderField: "Range")
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await HTTP.session.data(from: lease.url)
             withExtendedLifetime(lease) {}
-            #expect((response as? HTTPURLResponse)?.statusCode == 206)
-            #expect(data.count == 64 && data.starts(with: Data("fLaC".utf8)))
+            #expect((response as? HTTPURLResponse)?.statusCode == 200)
+            #expect(response.mimeType == "audio/mpeg")
+            var frames = MusicFrames()
+            try frames.scan(data, base: 0, final: true)
+            #expect(frames.verified == data.count)
         }
         return MusicResults(artists: artists, albums: albums, tracks: songs)
     }

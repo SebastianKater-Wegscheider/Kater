@@ -78,9 +78,15 @@ final class MusicTransport: Sendable {
         self.scope = scope
         self.root = root
         access = Mutex(Access(credential: credential))
+        configuration.urlCache = nil
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCredentialStorage = nil
         configuration.timeoutIntervalForRequest = 15
         configuration.timeoutIntervalForResource = 60
         session = URLSession(configuration: configuration, delegate: reader, delegateQueue: nil)
+        // A provider may need to prepare the original before encoding.
+        configuration.timeoutIntervalForRequest = 45
         configuration.timeoutIntervalForResource = 6 * 60 * 60
         playback = URLSession(configuration: configuration, delegate: audio, delegateQueue: nil)
     }

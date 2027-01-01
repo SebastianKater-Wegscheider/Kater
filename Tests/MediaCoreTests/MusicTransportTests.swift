@@ -229,6 +229,32 @@ struct MusicTransportTests {
         await #expect(throws: CancellationError.self) { try await opening.value }
     }
 
+    @Test func incrementalFramesVerifyEveryRateAndRejectTruncation() throws {
+        let header = Data([73, 68, 51, 4, 0, 0, 0, 0, 0, 0])
+        let first = header + MusicFixture.frame
+        let valid = first + MusicFixture.frame
+        var frames = MusicFrames()
+        for part in [header.prefix(3), first, valid.dropLast()] {
+            try frames.scan(part, base: 0, final: false)
+            #expect(frames.verified == 0)
+        }
+        try frames.scan(valid, base: 0, final: false)
+        #expect(frames.verified == valid.count)
+        let uncapped = Data([0xff, 0xfb, 0xe4, 0x00]) + Data(count: 956)
+        #expect(throws: MusicLibraryError.incompatible) {
+            try frames.scan(uncapped, base: valid.count, final: false)
+        }
+        #expect(frames.verified == valid.count)
+        var truncated = MusicFrames()
+        #expect(throws: MusicLibraryError.invalidResponse) {
+            try truncated.scan(valid + MusicFixture.frame.prefix(10), base: 0, final: true)
+        }
+        var oversized = MusicFrames()
+        #expect(throws: MusicLibraryError.invalidResponse) {
+            try oversized.scan(header.prefix(6) + Data([3, 0, 0, 0]), base: 0, final: false)
+        }
+    }
+
     @Test func refusesFailuresBeforePublishingImagesOrPlayback() async throws {
         let provider = try provider()
         defer { provider.cancel() }
@@ -285,9 +311,12 @@ struct MusicTransportTests {
         first.cancel()
         await #expect(throws: CancellationError.self) { try await first.value }
         try await provider.ping()
+        let pending = MusicID(scope: provider.scope, kind: .track, value: "pending")
+        let stream = Task { try await provider.stream(pending) }
         let reads = (0..<8).map { _ in Task { try await provider.artwork(id) } }
         try await Task.sleep(for: .milliseconds(50))
         provider.cancel()
+        await #expect(throws: CancellationError.self) { try await stream.value }
         for read in reads {
             await #expect(throws: CancellationError.self) { try await read.value }
         }

@@ -17,7 +17,7 @@ Use [issues](CONTRIBUTING.md#from-an-issue-to-a-pull-request) for individual tas
 
 ## 0.1.4 · Launch and listening
 
-Open [saved libraries and covers](https://github.com/SebastianKater-Wegscheider/Kater/issues/253) before refreshing the server. Measure the main thread separately from network time, including the compact interface. [Cap online music at 256 kbps](https://github.com/SebastianKater-Wegscheider/Kater/issues/254) and prepare the next track in order. In Kater Test, [wait for a requested recording](https://github.com/SebastianKater-Wegscheider/Kater/issues/255) or [start a configured stream](https://github.com/SebastianKater-Wegscheider/Kater/issues/256) without a write. [Keep discovery responsive](https://github.com/SebastianKater-Wegscheider/Kater/issues/258) with short-lived preparation. Measure time to first playback separately from title acquisition and indexing.
+Open [saved libraries and covers](https://github.com/SebastianKater-Wegscheider/Kater/issues/253) before refreshing the server. Measure the main thread separately from network time, including the compact interface. [Respect server music quality and optional personal limits](https://github.com/SebastianKater-Wegscheider/Kater/issues/261) and prepare the next track in order. In Kater Test, [wait for a requested recording](https://github.com/SebastianKater-Wegscheider/Kater/issues/255) or [start a configured stream](https://github.com/SebastianKater-Wegscheider/Kater/issues/256) without a write. [Keep discovery responsive](https://github.com/SebastianKater-Wegscheider/Kater/issues/258) with short-lived preparation. Measure time to first playback separately from title acquisition and indexing.
 
 ## 0.2.0 · Watch, Listen and Discover
 

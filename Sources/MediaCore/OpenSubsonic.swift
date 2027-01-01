@@ -23,6 +23,11 @@ public struct OpenSubsonic: MusicLibraryProvider {
     // Only a restored, profile-owned account supplies persistent storage.
     var previews: AudioPreviews?
     let streamLimit: Int?
+    #if !KATER_IOS15
+    private let editions = MusicReadCache<MusicID, Album>(seconds: 8, capacity: 600) {
+        max(1, $0.song?.count ?? 0)
+    }
+    #endif
     private let root: URL
     private let read: Read
 
@@ -223,9 +228,22 @@ public struct OpenSubsonic: MusicLibraryProvider {
     /// actually contains the selected local recordings in the same positions.
     func edition(_ id: MusicID, containing songs: [MusicTrack]) async throws -> MusicAlbum? {
         let value = try checked(id, .album)
-        guard !songs.isEmpty, songs.allSatisfy({ $0.id.scope == scope && $0.album == id }),
-              let detail = try await call("getAlbum", ["id": value]).album, detail.id == value,
-              let tracks = detail.song else { return nil }
+        guard !songs.isEmpty, songs.allSatisfy({ $0.id.scope == scope && $0.album == id }) else { return nil }
+        @Sendable func fetch() async throws -> Album {
+            guard let album = try await call("getAlbum", ["id": value]).album, album.id == value
+            else { throw MusicLibraryError.invalidResponse }
+            return album
+        }
+        #if KATER_IOS15
+        let detail = try await fetch()
+        #else
+        // Cache only presentation metadata. Check each new selection against
+        // the returned tracks, even when two searches share one lookup.
+        try transport?.check()
+        let detail = try await editions.value(for: id, load: fetch)
+        try transport?.check()
+        #endif
+        guard let tracks = detail.song else { return nil }
         let byID = Dictionary(grouping: try tracks.map(track), by: \.id)
         for song in songs {
             guard let entries = byID[song.id], entries.count == 1, let copy = entries.first,
@@ -344,14 +362,14 @@ public struct OpenSubsonic: MusicLibraryProvider {
         let album: [Album]?
     }
 
-    private struct Album: Decodable {
+    private struct Album: Decodable, Sendable {
         let id, name: String
         let artist, coverArt, musicBrainzId, explicitStatus: String?
         let year, songCount: Int?
         let song: [Song]?
     }
 
-    private struct Song: Decodable {
+    private struct Song: Decodable, Sendable {
         let id, title: String
         let artist, albumId, coverArt, musicBrainzId, mediaType, explicitStatus: String?
         let discNumber, track, duration: Int?

@@ -82,7 +82,7 @@ Each household member can use a separate profile. With [optional iCloud sync](de
 
 Connect [DroppedNeedle or Navidrome](docs/PERSONAL-MUSIC.md) through OpenSubsonic. Either can be your only source. Browse artists, albums, discs and playlists. When two libraries carry the same recording, [choose which one to play](design/SONG-SOURCES.md). Live performances and other editions stay separate.
 
-- Online playback requests MP3 at up to **256 kbps**. The player can start while the server is encoding and prepares one upcoming track. [Server setup and limits](docs/MUSIC-PROVIDERS.md#online-playback) explain which conversions are needed.
+- Online playback uses the server’s quality by default. Local Kater Test builds can opt into a DroppedNeedle bitrate limit. The player can start while the server is encoding and prepares one upcoming track. [Server setup and limits](docs/MUSIC-PROVIDERS.md#online-playback) explain which conversions are needed.
 - Expand the mini-player to **Now Playing**. Reorder [Playing Next](design/PLAYING-NEXT.md), shuffle, repeat or return to an earlier song. A book keeps its own chapter and position when you switch back to music.
 - [Favourite songs and edit playlists](docs/PERSONAL-MUSIC.md#favourite-songs-and-playlists-in-kater-test) on a connected server that allows changes. Neither action requests new music.
 - [Save authorised albums and playlists offline](design/DOWNLOADED-MUSIC.md) on iPhone, iPad and Mac. Resume interrupted saves and play verified originals. Music on Apple TV is streaming only.

@@ -148,14 +148,31 @@ public struct MusicMatches: Sendable {
             defer { tasks.cancelAll() }
             tasks.addTask {
                 var details = [MusicAlbum]()
-                for (id, tracks) in candidates {
+                // Keep the search order and cap concurrency per library.
+                // A slow edition should not block all other lookups.
+                for start in stride(from: 0, to: candidates.count, by: 3) {
                     try Task.checkCancellation()
-                    do {
-                        if let album = try await client.edition(id, containing: tracks) { details.append(album) }
-                    } catch let error as MusicLibraryError {
-                        if error == .reauthenticate || error == .forbidden { throw error }
-                        if error != .missing && error != .invalidResponse { break }
+                    let batch = candidates[start...].prefix(3)
+                    let stop = try await withThrowingTaskGroup(of: (Int, MusicAlbum?, Bool).self) { group in
+                        for (index, item) in batch.enumerated() {
+                            group.addTask {
+                                do { return (index, try await client.edition(item.0, containing: item.1), false) }
+                                catch let error as MusicLibraryError {
+                                    if error == .reauthenticate || error == .forbidden { throw error }
+                                    return (index, nil, error != .missing && error != .invalidResponse)
+                                }
+                            }
+                        }
+                        var albums = [MusicAlbum?](repeating: nil, count: batch.count)
+                        var stop = false
+                        for try await (index, album, failed) in group {
+                            albums[index] = album
+                            stop = stop || failed
+                        }
+                        details += albums.compactMap { $0 }
+                        return stop
                     }
+                    if stop { break }
                 }
                 return details
             }

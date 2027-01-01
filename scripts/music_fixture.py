@@ -644,7 +644,7 @@ class API(BaseHTTPRequestHandler):
             elif item == "t2-1":
                 lines = [dict(lang="eng", synced=False, line=[dict(value="Live from the north pier.")])]
             return reply(lyricsList=dict(structuredLyrics=lines))
-        if method=="getCoverArt" and item in {a.get("coverArt") for a in albums}:
+        if method=="getCoverArt" and item in {a.get("coverArt") for a in albums + tracks}:
             return self.send_data(200,"image/png",colour_tile(int(item[1:])-1))
         # A synthetic streaming source can resolve recordings which have
         # never been imported. It does not populate the indexed library.

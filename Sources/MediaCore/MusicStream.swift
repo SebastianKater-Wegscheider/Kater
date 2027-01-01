@@ -4,12 +4,20 @@ import Foundation
 extension OpenSubsonic {
     public func artwork(_ id: MusicID) async throws -> Data {
         guard let transport else { throw MusicLibraryError.invalidRequest }
-        let reply = try await transport.receive(artworkRequest(id), limit: HTTP.artworkLimit)
-        try reply.checkBinary()
-        guard reply.response.statusCode == 200, reply.response.mimeType?.hasPrefix("image/") == true,
-              !reply.data.isEmpty else { throw MusicLibraryError.invalidResponse }
         try transport.check()
-        return reply.data
+        let request = try artworkRequest(id)
+        @Sendable func fetch() async throws -> Data {
+            let reply = try await transport.receive(request, limit: HTTP.artworkLimit)
+            try reply.checkBinary()
+            guard reply.response.statusCode == 200, reply.response.mimeType?.hasPrefix("image/") == true,
+                  !reply.data.isEmpty else { throw MusicLibraryError.invalidResponse }
+            try transport.check()
+            return reply.data
+        }
+        guard let previews else { return try await fetch() }
+        let data = try await previews.load(ArtworkKey(id.value, tag: "music-cover-v1"), image: true, fetch: fetch)
+        try transport.check()
+        return data
     }
 
     public func stream(_ id: MusicID) async throws -> ListeningStream {

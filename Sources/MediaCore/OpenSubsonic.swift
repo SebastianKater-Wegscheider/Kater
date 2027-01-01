@@ -20,6 +20,8 @@ public struct OpenSubsonic: MusicLibraryProvider {
     public let readerID = UUID()
     public let scope: LibraryScope
     let transport: MusicTransport?
+    // Only a restored, profile-owned account supplies persistent storage.
+    var previews: AudioPreviews?
     private let root: URL
     private let read: Read
 
@@ -427,6 +429,7 @@ extension OpenSubsonic {
         message.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         message.setValue("Kater", forHTTPHeaderField: "User-Agent")
         let result = try await exchange(message, method: method)
+        if method == "createPlaylist" || method == "updatePlaylist" { await discardPlaylistPreview() }
         if case .create = change {
             guard let playlist = result.playlist else { throw MusicEditFailure.uncertain }
             return try id(playlist.id, .playlist)

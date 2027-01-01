@@ -128,7 +128,7 @@ public final class ArtworkStore {
         let client = Jellyfin(account)
         self.init(
             restore: vault.map { vault in
-                Task { (try? await vault.artwork(account.id)) ?? [:] }
+                Task { (try? await vault.artwork(for: account)) ?? [:] }
             }
         ) { key in
             try await CatalogueReads.$accountID.withValue(account.id) {
@@ -139,7 +139,7 @@ public final class ArtworkStore {
                 return try await client.image(key.id, backdrop: key.backdrop, width: key.width, logo: key.logo == true)
             }
         }
-        if account.source == .jellyfin, let vault { disk = (account, vault) }
+        if account.source.isMediaServer, let vault { disk = (account, vault) }
     }
 
     init(
@@ -261,7 +261,10 @@ public final class ArtworkStore {
             for row in rows {
                 guard !Task.isCancelled, let self, !self.closed else { return }
                 _ = await self.image(row)
+                // Untagged files keep their own expiry. Rewriting the whole
+                // snapshot when one poster changes must not extend it.
                 guard vault != nil, let key = row.first(where: { self.cached($0) != nil }),
+                    key.tag?.isEmpty == false,
                     snapshot[key] == nil, let data = self.cache.object(forKey: key.cacheKey)?.data,
                     bytes + data.count <= 4 * 1024 * 1024
                 else { continue }
@@ -271,14 +274,14 @@ public final class ArtworkStore {
             guard !Task.isCancelled, let vault, !snapshot.isEmpty,
                 await self?.restore?.value != snapshot
             else { return }
-            try? await vault.saveArtwork(snapshot, accountID: account.id)
+            try? await vault.saveArtwork(snapshot, for: account)
         }
     }
 
     /// Stage compressed images one at a time after the first screen. Avoid
     /// displacing visible decoded bitmaps or using a metered connection.
     public func preloadLibrary(_ keys: [ArtworkKey]) {
-        guard let disk, !closed, MediaBudget.current == .normal else { return }
+        guard let disk, disk.account.source == .jellyfin, !closed, MediaBudget.current == .normal else { return }
         pausePreload()
         prefetch = Task.detached(priority: .background) { [warming] in
             await warming?.value

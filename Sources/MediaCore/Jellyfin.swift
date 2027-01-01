@@ -254,6 +254,7 @@ public struct Jellyfin: Sendable, ProgressServer {
 
     public func library() async throws -> Shelf {
         var shelf = Shelf()
+        shelf.metadataLanguage = metadataLanguage
         async let metadata = try? titleMetadata()
         async let folders = try? collections()
         async let sets = try? boxSets()
@@ -300,7 +301,8 @@ public struct Jellyfin: Sendable, ProgressServer {
         return shelf
     }
 
-    public func refreshResume(_ shelf: inout Shelf, stopped: String? = nil) async throws {
+    @discardableResult
+    public func refreshResume(_ shelf: inout Shelf, stopped: String? = nil) async throws -> Bool {
         let data = try await request(
             "UserItems/Resume",
             [
@@ -319,7 +321,13 @@ public struct Jellyfin: Sendable, ProgressServer {
             for film in shelf.films where missing.contains(film.id) { dates[film.id] = film.added }
             for i in updates.indices where updates[i].added == nil { updates[i].added = dates[updates[i].id] }
         }
-        let ids = Set(updates.map(\.id))
+        let resume = updates.map(\.id)
+        // A saved shelf already contains the last complete resume page up
+        // front. Do not copy, sort and rewrite it if absolutely nothing moved.
+        if stopped == nil, shelf.resumeIDs == resume, updates.elementsEqual(shelf.films.prefix(updates.count)) {
+            return false
+        }
+        let ids = Set(resume)
         if page.Items.count < 50 {
             let removed = Set(shelf.resumeIDs).subtracting(ids)
             for index in shelf.films.indices where removed.contains(shelf.films[index].id) {
@@ -334,8 +342,9 @@ public struct Jellyfin: Sendable, ProgressServer {
             shelf.films[index].played = state.Played
             shelf.films[index].position = state.seconds
         }
-        shelf.resumeIDs = updates.map(\.id)
+        shelf.resumeIDs = resume
         shelf.films = updates + shelf.films.filter { !ids.contains($0.id) }
+        return true
     }
 
     public typealias Collection = MediaCollection

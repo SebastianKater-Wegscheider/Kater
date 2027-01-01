@@ -13,6 +13,7 @@ public actor Vault {
     private let service: String
     private let directory: URL
     private var artworkFiles = [UUID: (Account, ArtworkFiles)]()
+    private var audioFiles = [String: ArtworkFiles]()
 
     public init(service: String = "cloud.kater.player.sources") {
         #if KATER_TEST && os(macOS)
@@ -233,7 +234,7 @@ public actor Vault {
     }
 
     private func images(for account: Account) throws -> ArtworkFiles {
-        guard account.source == .jellyfin else { throw PlaybackIssue.unsupported }
+        guard account.source.isMediaServer else { throw PlaybackIssue.unsupported }
         if let (owner, files) = artworkFiles[account.id], owner == account { return files }
         let files = try ArtworkFiles(folder: artworkURL(account.id).appendingPathExtension("images"),
             secret: matchingEntry(for: account).key)
@@ -242,7 +243,7 @@ public actor Vault {
     }
 
     func cachedImage(_ key: ArtworkKey, for account: Account) throws -> Data? {
-        try images(for: account).read(key)
+        try images(for: account).read(key, maxAge: key.tag?.isEmpty == false ? nil : 86_400)
     }
 
     func needsImage(_ key: ArtworkKey, for account: Account) throws -> Bool {
@@ -251,25 +252,28 @@ public actor Vault {
 
     func saveImage(_ data: Data, key: ArtworkKey, for account: Account) throws {
         try Task.checkCancellation()
-        try images(for: account).write(data, key: key)
+        try images(for: account).write(data, key: key, expiring: true)
     }
 
-    func artwork(_ id: UUID) throws -> [ArtworkKey: Data] {
+    func artwork(for account: Account) throws -> [ArtworkKey: Data] {
+        let id = account.id
         let url = artworkURL(id)
         guard FileManager.default.fileExists(atPath: url.path) else { return [:] }
-        let secret = try serverKey(id)
+        let secret = try matchingEntry(for: account).key
         let box = try AES.GCM.SealedBox(combined: Data(contentsOf: url))
         let clear = try AES.GCM.open(
             box, using: SymmetricKey(data: secret),
             authenticating: Data(("art/" + id.uuidString).utf8))
         let saved = try PropertyListDecoder().decode([ArtworkKey: Data].self, from: clear)
         let modified = try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-        if let modified, Date().timeIntervalSince(modified) < 86400 { return saved }
-        return saved.filter { $0.key.tag != nil }
+        if let modified, (0..<86_400).contains(Date().timeIntervalSince(modified)) { return saved }
+        return saved.filter { $0.key.tag?.isEmpty == false }
     }
 
-    func saveArtwork(_ artwork: [ArtworkKey: Data], accountID id: UUID) throws {
-        let secret = try serverKey(id)
+    func saveArtwork(_ artwork: [ArtworkKey: Data], for account: Account) throws {
+        try Task.checkCancellation()
+        let id = account.id
+        let secret = try matchingEntry(for: account).key
         let url = artworkURL(id)
         let box = try AES.GCM.seal(
             PropertyListEncoder().encode(artwork), using: SymmetricKey(data: secret),
@@ -800,6 +804,7 @@ extension Vault {
         #endif
         try writeListening(books, id: access.connection, part: "books")
         try put(JSONEncoder().encode(access), in: listeningSlot, updating: current != nil)
+        if let current, current != access.connection { discardAudio(.books(current)) }
     }
 
     func renewListening(_ access: Audiobookshelf.Access, previous: String) throws {
@@ -814,6 +819,7 @@ extension Vault {
         public let address: String
         public let username: String
         public let books: [Audiobook]
+        public let booksUpdated: Date?
         public let checkpoints: [String: ListeningCheckpoint]
     }
 
@@ -821,10 +827,11 @@ extension Vault {
         guard let access = try listeningAccess() else { return nil }
         let id = access.connection
         let books = try includeBooks ? readListening([Audiobook].self, id: id, part: "books") : nil
+        let updated = try? listeningFile(id, "books").resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         let checkpoints = try readListening([String: ListeningCheckpoint].self, id: id, part: "positions")
         return ListeningState(connection: id, client: Audiobookshelf(access, vault: self),
                               address: access.server.absoluteString, username: access.username,
-                              books: books ?? [], checkpoints: checkpoints ?? [:])
+                              books: books ?? [], booksUpdated: books == nil ? nil : updated, checkpoints: checkpoints ?? [:])
     }
 
     public func saveBooks(_ books: [Audiobook], connection: UUID) throws {
@@ -882,6 +889,7 @@ extension Vault {
         #endif
         try delete(listeningKey)
         try delete(listeningSlot)
+        discardAudio(.books(id))
     }
 }
 
@@ -965,15 +973,16 @@ extension Vault {
         #endif
         #endif
 
-        func account() throws -> MusicAccount {
+        func account(vault: Vault, profile: HouseholdProfile) throws -> MusicAccount {
             let credential: MusicCredential
             if let username = connection.username {
                 credential = .password(username: username, password: secret)
             } else {
                 credential = .apiKey(secret)
             }
-            let client = try OpenSubsonic(scope: connection.scope, service: connection.service,
-                                          address: connection.address, credential: credential)
+            var client = try OpenSubsonic(scope: connection.scope, service: connection.service,
+                                         address: connection.address, credential: credential)
+            client.previews = AudioPreviews(vault: vault, owner: .music(connection.scope, profile))
             return MusicAccount(connection: connection, client: client)
         }
     }
@@ -1062,7 +1071,7 @@ extension Vault {
 
     public func musicAccounts(for profile: HouseholdProfile) throws -> [MusicAccount] {
         try Task.checkCancellation()
-        return try (musicLibrary(profile)?.records ?? []).map { try $0.account() }
+        return try (musicLibrary(profile)?.records ?? []).map { try $0.account(vault: self, profile: profile) }
     }
 
     public func connectMusic(profile: HouseholdProfile, service: MusicService, address: String, credential: MusicCredential,
@@ -1088,7 +1097,7 @@ extension Vault {
                                          service: service, address: root.absoluteString,
                                          name: label.isEmpty ? fallback : label, username: username)
         let record = MusicRecord(connection: connection, secret: secret)
-        let account = try record.account()
+        let account = try record.account(vault: self, profile: profile)
         do {
             try await validate(account.client)
             try Task.checkCancellation()
@@ -1119,7 +1128,7 @@ extension Vault {
         else { throw PlaybackIssue.rejected }
         var pending = original.records[index]
         pending.secret = password
-        let account = try pending.account()
+        let account = try pending.account(vault: self, profile: profile)
         do {
             try await validate(account.client)
             try Task.checkCancellation()
@@ -1131,6 +1140,7 @@ extension Vault {
             else { throw PlaybackIssue.rejected }
             live.records[index].secret = password
             try put(PropertyListEncoder().encode(live), in: musicSlot(profile), updating: true)
+            discardAudio(.music(connection.scope, profile))
             return account
         } catch {
             account.client.cancel()
@@ -1171,6 +1181,9 @@ extension Vault {
         }
         if let current, current.session != library.session {
             try? FileManager.default.removeItem(at: musicSessionURL(current))
+            // Removing or replacing a source rotates this profile's session
+            // key. Other profiles and the separate audiobook key are intact.
+            for record in current.records { discardAudio(.music(record.connection.scope, profile)) }
             #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || DEBUG)
             if let id { try? FileManager.default.removeItem(at: musicFolder(id)) }
             #endif
@@ -1199,6 +1212,51 @@ extension Vault {
 
     private func musicSessionURL(_ library: MusicLibrary) -> URL {
         directory.appending(component: "music-" + library.session.uuidString + ".session")
+    }
+
+    private func previewURL(_ owner: AudioPreviews.Owner) -> URL {
+        URL.cachesDirectory.appending(component: service).appending(component: owner.folder)
+    }
+
+    func discardAudio(_ owner: AudioPreviews.Owner) {
+        audioFiles[owner.folder] = nil
+        try? FileManager.default.removeItem(at: previewURL(owner))
+    }
+
+    private func previews(for owner: AudioPreviews.Owner) throws -> ArtworkFiles {
+        if case .music(let scope, let profile) = owner, scope.profileID != profile.scopeID { throw PlaybackIssue.rejected }
+        if let files = audioFiles[owner.folder] { return files }
+        let secret: Data
+        switch owner {
+        case .books(let id):
+            guard try listeningAccess()?.connection == id,
+                  let key = try documentKey(create: false, name: listeningKey) else { throw PlaybackIssue.rejected }
+            secret = key.withUnsafeBytes { Data($0) }
+        case .music(let scope, let profile):
+            guard let library = try musicLibrary(profile),
+                  library.records.contains(where: { $0.connection.scope == scope }) else { throw PlaybackIssue.rejected }
+            secret = library.key
+        }
+        // Bind the encryption context to this source as well as the profile.
+        let key = HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: secret),
+            info: Data(owner.folder.utf8), outputByteCount: 32)
+        let files = try ArtworkFiles(folder: previewURL(owner), secret: key.withUnsafeBytes { Data($0) },
+                                     capacity: 24 * 1024 * 1024, countLimit: 256)
+        audioFiles[owner.folder] = files
+        return files
+    }
+
+    func audioPreview(_ key: ArtworkKey, owner: AudioPreviews.Owner, maxAge: TimeInterval) throws -> Data? {
+        try previews(for: owner).read(key, maxAge: maxAge)
+    }
+
+    func saveAudioPreview(_ data: Data, key: ArtworkKey, owner: AudioPreviews.Owner) throws {
+        try Task.checkCancellation()
+        try previews(for: owner).write(data, key: key)
+    }
+
+    func discardAudioPreview(_ key: ArtworkKey, owner: AudioPreviews.Owner) {
+        try? previews(for: owner).discard(key)
     }
 
     private static let musicSessionLimit = 2 * 1024 * 1024

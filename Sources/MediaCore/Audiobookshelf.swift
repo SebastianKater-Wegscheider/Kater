@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import CryptoKit
 import Foundation
 #if os(iOS)
     import UIKit
@@ -18,12 +19,14 @@ public actor Audiobookshelf: AudiobookProvider {
 
     private var access: Access
     private var vault: Vault?
+    private var previews: AudioPreviews?
     private var renewing: Task<Access, Error>?
     private let decoder = JSONDecoder()
 
     init(_ access: Access, vault: Vault? = nil) {
         self.access = access
         self.vault = vault
+        previews = vault.map { AudioPreviews(vault: $0, owner: .books(access.connection)) }
     }
 
     private struct Authentication: Decodable {
@@ -107,6 +110,7 @@ public actor Audiobookshelf: AudiobookProvider {
         }
         try await vault.connectListening(access, books: books, replacing: connection)
         self.vault = vault
+        previews = AudioPreviews(vault: vault, owner: .books(access.connection))
         return access.connection
     }
 
@@ -316,7 +320,16 @@ public actor Audiobookshelf: AudiobookProvider {
     public func cover(_ book: Audiobook) async throws -> Data {
         guard Self.valid(book.id), book.hasCover else { throw PlaybackIssue.missing }
         let url = try HTTP.query(access.server.appending(path: "api/items/\(book.id)/cover"), ["width": "640"])
-        return try await authorized { try await HTTP.image(url, authorization: $0, limit: 3 * 1024 * 1024) }
+        @Sendable func fetch() async throws -> Data {
+            try await self.authorized { try await HTTP.image(url, authorization: $0, limit: 3 * 1024 * 1024) }
+        }
+        guard let previews else { return try await fetch() }
+        // A provider can reuse an item ID for another recording. Position
+        // changes and other reading activity must not evict the same cover.
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let revision = lowercaseHex(SHA256.hash(data: try encoder.encode(book.recording)))
+        return try await previews.load(ArtworkKey(book.id, tag: revision), image: true, fetch: fetch)
     }
 
     // A malformed tag must not discard the other chapters or block playback.

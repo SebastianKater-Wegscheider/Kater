@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import wave
 from urllib.parse import urlsplit
 
@@ -59,6 +60,10 @@ class Probe(fixture.API):
 
     def audio(self, track):
         self.alac = self.path.startswith("/alac/")
+        if self.path.startswith(("/cold/", "/warm/")) and track["id"] == "t1-1":
+            mode = self.path.split("/")[1]
+            self.server.opens[mode] += 1
+            time.sleep(0.35)  # Identical simulated encoder startup.
         if self.path.startswith("/late/") and track["id"] == "t1-2":
             self.server.held.set()
             self.server.release.wait(timeout=10)
@@ -99,12 +104,15 @@ def main():
         server.library = fixture.catalogue()
         server.personal = False
         server.expired = set()
+        server.opens = {"cold": 0, "warm": 0}
         server.held = threading.Event()
         server.finish = threading.Event()
         server.release = threading.Event()
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             subprocess.run([app, str(server.server_port)], check=True, timeout=100)
+            if server.opens != {"cold": 1, "warm": 1}:
+                raise RuntimeError("Preparing the first song must reuse its transfer")
         finally:
             server.release.set()
             server.finish.set()

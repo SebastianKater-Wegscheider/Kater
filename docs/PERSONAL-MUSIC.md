@@ -47,6 +47,14 @@ Choosing an album opens the track list. Select a song or choose Play Album. When
 
 Choose Send Request for status only. Request & Play waits up to two minutes on the detail page after an explicit submission. An accepted reply and a fresh exact match on the same connection are required. Stopping the wait, navigating away, entering the background, switching accounts or choosing another playback action prevents automatic start. The request remains with the server. A later arrival can be started manually. See the [walkthrough](../design/PLAY-WHEN-READY.md) for examples.
 
+### Short-lived preparation
+
+The library and catalogue keep recent presentation results in memory per signed-in reader for 8 and 12 seconds respectively. Matching catalogue images can share a transfer and up to 12 MiB of recent image data for 90 seconds. These windows control reuse. No search terms or catalogue images are saved to disk. Failed or incomplete catalogue searches can be retried immediately. Request review, changes in personal activity and waiting for import use fresh reads.
+
+After a brief pause on catalogue results or an album, Kater Test may look up the first two songs by title in the selected library. The server sees those searches. Browsing does not start audio or submit a media request. Opening a library album or playlist can also prepare the beginning of the first track in memory. Kater delays this read for 350 ms, avoids cellular, expensive and constrained connections and allows two seconds to open. It suspends the transfer after about 64 KiB of verified audio and drops unused preparation after eight seconds. A server may encode more than the player consumes. The library operator can see the stream request even if you leave without playing. Kater reuses it only for that track and reader.
+
+Opening Kater Test restores the selected music account without waiting for all downloaded originals to pass verification. A stored offline queue remains private until its files are checked. Starting something else supersedes the pending queue. The original files and their integrity checks stay unchanged.
+
 ## Favourite songs and playlists in Kater Test
 
 The [song options walkthrough](../design/EDIT-MUSIC.md) covers a library write. Favourites live on the selected music server. Save for Later is local. Neither operation asks a catalogue for media. Closing a player or viewing an incomplete album never adds tracks to a server, and removing one entry from a playlist never deletes a media file.

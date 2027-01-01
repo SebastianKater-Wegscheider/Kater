@@ -167,6 +167,9 @@ final class MusicPlayback {
         relinquish()
         await writing?.value
         accounts.deactivate()
+        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        cover = nil
+        #endif
         queue = MusicQueue()
         saved = []
         savedAlbums = []
@@ -247,6 +250,9 @@ final class MusicPlayback {
         if let file = tracks[index].localCopy, !accounts.downloads.availableFiles.contains(file) { return }
         #endif
         guard queue.start(tracks, at: index, shuffle: shuffle) else { return }
+        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        cover = nil
+        #endif
         for collection in [artist, collection].compactMap({ $0 }) where queue.scope == collection.id.scope {
             recent.removeAll { $0.id == collection.id }
             recent.insert(collection, at: 0)
@@ -256,6 +262,21 @@ final class MusicPlayback {
     }
 
     #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+    @ObservationIgnored private weak var artworkSession: MusicDiscovery?
+    private var cover: MusicCatalogue.Hit?
+
+    var catalogueArtwork: (MusicDiscovery, MusicCatalogue.Hit)? {
+        guard let cover, let artworkSession, artworkSession === accounts.discovery, artworkSession.ready,
+              current?.catalogueOnly == true, current?.id.scope == artworkSession.source.scope else { return nil }
+        return (artworkSession, cover)
+    }
+
+    func useCatalogueArtwork(_ hit: MusicCatalogue.Hit, via model: MusicDiscovery) {
+        guard current?.catalogueOnly == true, current?.musicBrainzID == hit.identity else { return }
+        artworkSession = model
+        cover = hit
+    }
+
     func loadAlbumContext(for song: MediaCore.MusicTrack, hit: MusicCatalogue.Hit, via model: MusicDiscovery) {
         guard let entry = queue.current, entry.track.id == song.id, queue.order.count == 1,
               let client = accounts.client(for: song.id.scope.id), let catalogue = model.client else { return }

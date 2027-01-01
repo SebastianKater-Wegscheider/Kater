@@ -179,6 +179,7 @@ struct MusicCataloguePanel: View {
 struct CatalogueArtwork: View {
     let model: MusicDiscovery
     let hit: MusicCatalogue.Hit
+    var onlyWhenVisible = false
     @State private var bitmap: BookImage?
     @State private var visible = false
 
@@ -200,9 +201,9 @@ struct CatalogueArtwork: View {
             .clipShape(RoundedRectangle(cornerRadius: hit.kind == .artist ? 1000 : 9))
             .accessibilityHidden(true)
             .onScrollVisibilityChange(threshold: 0.01) { visible = $0 }
-            .task(id: visible ? hit : nil) {
+            .task(id: !onlyWhenVisible || visible ? hit : nil) {
                 bitmap = nil
-                guard visible else { return }
+                guard !onlyWhenVisible || visible else { return }
                 guard let client = model.client, let data = try? await client.artwork(for: hit),
                       !Task.isCancelled, model.client === client else { return }
                 bitmap = BookImage(data: data)
@@ -223,7 +224,7 @@ struct CatalogueShelf: View {
                 CatalogueDestination(model: model, hit: hit)
             } label: {
                 VStack(alignment: .leading, spacing: 9) {
-                    CatalogueArtwork(model: model, hit: hit)
+                    CatalogueArtwork(model: model, hit: hit, onlyWhenVisible: true)
                         .frame(width: MusicLayout.tile, height: MusicLayout.tile)
                     Text(verbatim: hit.title).font(.body.weight(.medium)).lineLimit(lineCount, reservesSpace: items.count > 24)
                         .fixedSize(horizontal: false, vertical: true)
@@ -343,7 +344,7 @@ struct CatalogueRow: View {
             CatalogueDestination(model: model, hit: hit, playOnOpen: playOnOpen)
         } label: {
             HStack(spacing: 14) {
-                CatalogueArtwork(model: model, hit: hit).frame(width: MusicLayout.tile * 0.38, height: MusicLayout.tile * 0.38)
+                CatalogueArtwork(model: model, hit: hit, onlyWhenVisible: true).frame(width: MusicLayout.tile * 0.38, height: MusicLayout.tile * 0.38)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: hit.title).font(.body.weight(.medium))
                     Text(verbatim: hit.caption).font(.callout).foregroundStyle(.secondary)

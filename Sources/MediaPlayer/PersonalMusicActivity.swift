@@ -535,6 +535,7 @@ private struct CatalogueDetail: View {
         streamed = true
         noStream = false
         music.start(plan.tracks, at: plan.index, collection: nil, prepared: stream)
+        music.useCatalogueArtwork(selected, via: model)
         if list.isEmpty { music.loadAlbumContext(for: plan.tracks[plan.index], hit: hit, via: model) }
         if initial.place == .unknown { cycle = UUID() }
     }

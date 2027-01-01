@@ -24,6 +24,23 @@ private struct TVMusicInset: View {
 }
 #endif
 
+private struct CurrentMusicCover: View {
+    let music: MusicPlayback
+    let track: MediaCore.MusicTrack
+
+    var body: some View {
+        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        if let (model, hit) = music.catalogueArtwork {
+            CatalogueArtwork(model: model, hit: hit)
+        } else {
+            MusicCover(artwork: track.artwork)
+        }
+        #else
+        MusicCover(artwork: track.artwork)
+        #endif
+    }
+}
+
 struct MusicMini: View {
     let music: MusicPlayback
     var body: some View {
@@ -32,7 +49,7 @@ struct MusicMini: View {
             HStack(spacing: 10) {
                 Button { music.expanded = true } label: {
                     HStack(spacing: 12) {
-                        MusicCover(artwork: track.artwork)
+                        CurrentMusicCover(music: music, track: track)
                             #if os(tvOS)
                                 .frame(width: 68)
                             #else
@@ -136,7 +153,7 @@ struct MusicPlayerView: View {
                         ZStack {
                             Color.black
                             if !solid && music.issue == nil {
-                                MusicCover(artwork: track.artwork).scaledToFill().scaleEffect(1.3).blur(radius: 80)
+                                CurrentMusicCover(music: music, track: track).scaledToFill().scaleEffect(1.3).blur(radius: 80)
                                 LinearGradient(colors: [.black.opacity(0.4), .black.opacity(0.92)], startPoint: .top, endPoint: .bottom)
                             }
                         }.ignoresSafeArea().allowsHitTesting(false)
@@ -197,9 +214,9 @@ struct MusicPlayerView: View {
     @ViewBuilder private func playerArt(_ track: MediaCore.MusicTrack) -> some View {
         #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
         if text.visible(in: music) { MusicLyricsView(music: music, text: text) }
-        else { MusicCover(artwork: track.artwork) }
+        else { CurrentMusicCover(music: music, track: track) }
         #else
-        MusicCover(artwork: track.artwork)
+        CurrentMusicCover(music: music, track: track)
         #endif
     }
 

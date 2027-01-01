@@ -158,6 +158,7 @@ public final class JellyfinUpdates {
     private var timer: Task<Void, Never>?
     private var worker: Task<Void, Never>?
     private var pending: Trigger?
+    private var running: Trigger?
     private let perform: @MainActor (Trigger) async -> Void
     private let coalescing: Duration
 
@@ -181,6 +182,9 @@ public final class JellyfinUpdates {
 
     public func request(_ trigger: Trigger) {
         guard timer != nil else { return }
+        // Redundant scene activations can arrive while a cold-start check
+        // is in flight. A real catalogue change always deserves a new read.
+        if trigger != .change, running == trigger { return }
         if trigger.rawValue > (pending?.rawValue ?? -1) { pending = trigger }
         guard worker == nil else { return }
         worker = Task { [weak self] in
@@ -191,7 +195,9 @@ public final class JellyfinUpdates {
                     do { try await Task.sleep(for: coalescing) } catch { return }
                 }
                 pending = nil
+                running = next
                 await perform(next)
+                running = nil
             }
         }
     }

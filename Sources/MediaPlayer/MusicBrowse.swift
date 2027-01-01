@@ -256,6 +256,8 @@ struct MusicLanding: View {
     @State private var issue: MusicLibraryError?
     @State private var loading = false
     @State private var retry = UUID()
+    @State private var previousRequest: UUID?
+    @State private var reader: UUID?
     private var music: MusicPlayback { library.music }
     private var accounts: MusicAccounts { music.accounts }
 
@@ -326,10 +328,13 @@ struct MusicLanding: View {
             }
             SavedForLaterLink()
         }
-        if let issue {
+        if let issue, reader == accounts.client?.readerID {
             MusicRecovery(issue: issue, scope: accounts.selected?.scope) { retry = UUID() }
-        } else if loading {
+        }
+        if loading || reader != accounts.client?.readerID {
             ProgressView("Checking library…")
+        } else if issue != nil && albums.isEmpty {
+            EmptyView()
         } else if albums.isEmpty && library.usesMusicTabs && scopeSelection != nil && (!library.accounts.isEmpty || library.hasListening) {
             EmptyView()
         } else if albums.isEmpty {
@@ -435,17 +440,28 @@ struct MusicLanding: View {
             if showCollections { retry = UUID() }
         }
         #endif
-        .task(id: [accounts.selectedID, retry]) {
+        .task(id: [accounts.client?.readerID, retry]) {
             issue = nil
             albums = []
             artists = []
             playlists = []
+            loading = false
+            reader = accounts.client?.readerID
             guard let client = accounts.client else { return }
+            let force = previousRequest != nil && previousRequest != retry
+            previousRequest = retry
             loading = true
             defer { if !Task.isCancelled { loading = false } }
+            if let saved = await client.savedPreview(collections: showCollections),
+               !Task.isCancelled, client.readerID == accounts.client?.readerID, !saved.albums.isEmpty {
+                albums = saved.albums
+                artists = saved.artists
+                playlists = saved.playlists
+                loading = false
+            }
             do {
-                let items = try await client.newestAlbums(limit: 30)
-                guard !Task.isCancelled, client.scope == accounts.selected?.scope else { return }
+                let items = try await client.previewAlbums(force: force)
+                guard !Task.isCancelled, client.readerID == accounts.client?.readerID else { return }
                 albums = items
                 loading = false
                 #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS))))
@@ -455,17 +471,21 @@ struct MusicLanding: View {
                 #endif
                 if showCollections {
                     // Both shelves are optional. Never fetch the complete artist index for discovery.
-                    if let picks = try? await client.search("", offset: 0, limit: 18), !Task.isCancelled,
-                       client.scope == accounts.selected?.scope {
-                        artists = picks.artists
-                    }
-                    guard !Task.isCancelled, client.scope == accounts.selected?.scope else { return }
-                    if let lists = try? await client.playlists(), !Task.isCancelled, client.scope == accounts.selected?.scope {
-                        playlists = Array(lists.prefix(18))
-                    }
+                    async let picks = try? client.previewArtists(force: force)
+                    async let lists = try? client.previewPlaylists(force: force)
+                    let (people, collections) = await (picks, lists)
+                    guard !Task.isCancelled, client.readerID == accounts.client?.readerID else { return }
+                    if let people { artists = people }
+                    if let collections { playlists = collections }
                 }
             } catch {
-                if !Task.isCancelled { issue = error as? MusicLibraryError ?? .offline }
+                guard !Task.isCancelled, client.readerID == accounts.client?.readerID else { return }
+                issue = error as? MusicLibraryError ?? .offline
+                if issue?.invalidatesPreview == true {
+                    albums = []
+                    artists = []
+                    playlists = []
+                }
             }
         }
     }

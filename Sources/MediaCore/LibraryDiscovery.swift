@@ -78,9 +78,64 @@ public struct LibraryDiscovery: Sendable {
     public let shows: [Catalogue.Title]
     public let episodes: [Film]
     public let recommendations: [Catalogue.Title]
-    private let titleKeys: [(Catalogue.Title, String)]
-    private let people: [(String, String, [Catalogue.Title])]
-    private let episodeKeys: [(Film, String)]
+    private let searchKeys: SearchKeys
+
+    /// Opening Home needs the shelves, not a folded copy of every title,
+    /// episode and cast member. Keep one lazy index per immutable catalogue.
+    /// The actor shares each build between simultaneous searches.
+    private actor SearchKeys {
+        let titles: [Catalogue.Title]
+        let episodes: [Film]
+        let metadata: [String: TitleMetadata]
+        let scoped: Bool
+        private var titleTerms: [String]?
+        private var episodeTerms: [String]?
+        private var castTerms: [(String, String, [Catalogue.Title])]?
+
+        init(_ titles: [Catalogue.Title], _ episodes: [Film], _ metadata: [String: TitleMetadata], _ scoped: Bool) {
+            self.titles = titles
+            self.episodes = episodes
+            self.metadata = metadata
+            self.scoped = scoped
+        }
+
+        private func names(_ film: Film) -> TitleMetadata? {
+            metadata[scoped ? film.scopedTitleID : film.titleItemID]
+        }
+
+        func titleKeys() -> [String] {
+            if let titleTerms { return titleTerms }
+            let terms = titles.map { title in
+                let names = names(title.artwork)
+                let aliases = [title.name, names?.alias, names?.originalTitle, title.series ? nil : title.artwork.originalTitle]
+                return aliases.compactMap { $0 }.joined(separator: " ").searchKey
+            }
+            titleTerms = terms
+            return terms
+        }
+
+        func episodeKeys() -> [String] {
+            if let episodeTerms { return episodeTerms }
+            let terms = episodes.map { film in
+                let series = names(film)
+                let aliases = [film.name, film.subtitle, film.originalTitle, series?.originalTitle, series?.alias]
+                return aliases.compactMap { $0 }.joined(separator: " ").searchKey
+            }
+            episodeTerms = terms
+            return terms
+        }
+
+        func people() -> [(String, String, [Catalogue.Title])] {
+            if let castTerms { return castTerms }
+            var cast = [String: [Catalogue.Title]]()
+            for title in titles {
+                for person in Set(names(title.artwork)?.people ?? []) { cast[person, default: []].append(title) }
+            }
+            let terms = cast.map { ($0.key, $0.key.searchKey, $0.value) }.sorted { $0.0 < $1.0 }
+            castTerms = terms
+            return terms
+        }
+    }
 
     public init(
         catalogue: Catalogue = Catalogue(), films: [Film] = [], metadata: [String: TitleMetadata] = [:],
@@ -100,27 +155,17 @@ public struct LibraryDiscovery: Sendable {
             if $0.1 != $1.1 { return $0.1 > $1.1 }
             return $0.0.id < $1.0.id
         }.prefix(18).map(\.0)
-        titleKeys = titles.map { title in
-            let names = metadata[key(title)]
-            let aliases = [title.name, names?.alias, names?.originalTitle, title.series ? nil : title.artwork.originalTitle]
-            return (title, aliases.compactMap { $0 }.joined(separator: " ").searchKey)
-        }
-        episodeKeys = allEpisodes.map { film in
-            let series = metadata[scoped ? film.scopedTitleID : film.titleItemID]
-            let aliases = [film.name, film.subtitle, film.originalTitle, series?.originalTitle, series?.alias]
-            return (film, aliases.compactMap { $0 }.joined(separator: " ").searchKey)
-        }
-        var cast = [String: [Catalogue.Title]]()
+        searchKeys = SearchKeys(titles, allEpisodes, metadata, scoped)
+        guard !metadata.isEmpty else { recommendations = []; return }
         var weights = [String: Int]()
         for title in titles {
             let item = metadata[key(title)]
-            for person in Set(item?.people ?? []) { cast[person, default: []].append(title) }
             let weight = (saved.contains(key(title)) ? 3 : 0) + (title.finished || title.inProgress ? 1 : 0)
             if weight > 0 {
                 for genre in item?.genres ?? [] { weights[genre, default: 0] += weight }
             }
         }
-        people = cast.map { ($0.key, $0.key.searchKey, $0.value) }.sorted { $0.0 < $1.0 }
+        guard !weights.isEmpty else { recommendations = []; return }
         var scored = [(Catalogue.Title, Int)]()
         for title in titles where !title.finished && !title.inProgress && !saved.contains(key(title)) {
             let genres = metadata[key(title)]?.genres ?? []
@@ -151,14 +196,17 @@ public struct LibraryDiscovery: Sendable {
         func included(_ film: Film) -> Bool { prefix.map { film.id.hasPrefix($0) } ?? true }
         let term = query.searchKey
         var results = Results()
+        try Task.checkCancellation()
         if scope.includes(.movies) || scope.includes(.series) {
-            results.titles = titleKeys.compactMap { title, text in
+            let keys = await searchKeys.titleKeys()
+            try Task.checkCancellation()
+            results.titles = zip(searchKeys.titles, keys).compactMap { title, text in
                 scope.includes(title.series ? .series : .movies) && text.contains(term) && included(title.artwork) ? title : nil
             }
         }
         try Task.checkCancellation()
         if scope.includes(.people) {
-            results.people = people.compactMap { name, key, titles in
+            results.people = await searchKeys.people().compactMap { name, key, titles in
                 guard key.contains(term) else { return nil }
                 let matches = titles.filter { included($0.artwork) }
                 return matches.isEmpty ? nil : Person(name: name, titles: matches)
@@ -166,7 +214,9 @@ public struct LibraryDiscovery: Sendable {
         }
         try Task.checkCancellation()
         if scope.includes(.episodes) {
-            results.episodes = episodeKeys.compactMap { film, text in
+            let keys = await searchKeys.episodeKeys()
+            try Task.checkCancellation()
+            results.episodes = zip(searchKeys.episodes, keys).compactMap { film, text in
                 guard text.contains(term), included(film) else { return nil }
                 // A series hit already reaches all episodes. Reserve a mixed
                 // episode shelf for a matching title, original name or number.

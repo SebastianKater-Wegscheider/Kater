@@ -15,6 +15,52 @@ final class XtreamLoad: ObservableObject {
     }
 }
 
+/// One immutable snapshot of the visible sources. Construct it off the main
+/// actor for launch and server reads, then publish all dependent rows together.
+private struct FilmIndex: Sendable {
+    let films: [Film]
+    let offsets: [String: Int]
+    let catalogue: Catalogue
+    let discovery: LibraryDiscovery
+    let matches: TitleMatches
+    let saved: [Catalogue.Title]
+
+    init(_ sources: [(Account, Shelf)] = [], presentation: MediaLanguage = .init()) {
+        var items = [Film]()
+        var positions = [String: Int]()
+        var metadata = [String: TitleMetadata]()
+        var favourites = Set<String>()
+        var corrections = [String: MatchCorrection]()
+        var resume = [String]()
+        var following = [String]()
+        let count = sources.reduce(0) { $0 + $1.1.films.count }
+        items.reserveCapacity(count)
+        positions.reserveCapacity(count)
+        for (account, shelf) in sources {
+            let hidden = shelf.hiddenTitles ?? []
+            resume += shelf.resumeIDs
+            following += shelf.nextIDs ?? []
+            for film in shelf.films where !hidden.contains(film.titleItemID) {
+                if positions[film.id] == nil { positions[film.id] = items.count }
+                items.append(presentation.display(film, metadata: shelf.metadata?[film.titleItemID]))
+            }
+            for (id, value) in shelf.metadata ?? [:] where !hidden.contains(id) { metadata[account.mediaID(id)] = value }
+            for id in shelf.effectiveSavedTitles { favourites.insert(account.mediaID(id)) }
+            for (id, value) in shelf.matchCorrections ?? [:] { corrections[account.mediaID(id)] = value }
+        }
+        films = items
+        offsets = positions
+        catalogue = Catalogue(items, resumeIDs: resume, nextIDs: following)
+        discovery = LibraryDiscovery(catalogue: catalogue, films: items, metadata: metadata, saved: favourites, scoped: true)
+        matches = TitleMatches(catalogue: catalogue, metadata: metadata, corrections: corrections)
+        saved = favourites.isEmpty ? [] : matches.unique((catalogue.movies + catalogue.shows).filter {
+            favourites.contains($0.artwork.scopedTitleID)
+        })
+    }
+
+    func film(_ id: String) -> Film? { offsets[id].map { films[$0] } }
+}
+
 #if !KATER_IOS15
 @Observable
 #endif
@@ -165,9 +211,9 @@ final class Library {
         profileSelected = true
         activatePreferences(profile.id)
         await restore()
-        let available = Dictionary(films.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let available = films
         for item in queuedIDs[profile.id] ?? [] {
-            if let film = available[item] { playback.queue.add(film) }
+            if let offset = index.offsets[item] { playback.queue.add(available[offset]) }
         }
         selectingProfile = false
     }
@@ -228,10 +274,9 @@ final class Library {
         }
 
         private var validatedDownloads = Set<UUID>()
-        private var visibleFilmIDs = Set<String>()
 
         func isAvailable(_ copy: OfflineCopy) -> Bool {
-            validatedDownloads.contains(copy.id) && visibleFilmIDs.contains(copy.film.id)
+            validatedDownloads.contains(copy.id) && index.offsets[copy.film.id] != nil
                 && matchingDownload(copy.film, preferredSource: copy.source)?.id == copy.id
         }
 
@@ -335,7 +380,7 @@ final class Library {
                 !editing.contains(account.id), let shelf = libraries[account.id],
                 shelf.hiddenTitles?.contains(film.titleItemID) != true,
                 let saved = shelf.downloads?[film.itemID], validatedDownloads.contains(saved.id),
-                visibleFilmIDs.contains(film.id), saved.matches(film, preferredSource: preferredSource)
+                index.offsets[film.id] != nil, saved.matches(film, preferredSource: preferredSource)
             else { return nil }
             return saved
         }
@@ -455,6 +500,7 @@ final class Library {
     private var initialErrors: [Source: PlaybackIssue] = [:]
     private var resolvingIDs = Set<UUID>()
     private var updatingHome = Set<UUID>()
+    private var updatedHome: [UUID: (shelf: Date, read: Date)] = [:]
     private var watchRevision: [UUID: UUID] = [:]
     #if KATER_IOS15
     @Published
@@ -512,10 +558,10 @@ final class Library {
     func artwork(for film: Film) -> ArtworkStore? { account(for: film).flatMap { images[$0.id] } }
     func isSaved(_ title: Catalogue.Title) -> Bool { shelf(for: title.artwork)?.effectiveSavedTitles.contains(title.itemID) == true }
 
-    private func startArtwork(_ account: Account) {
+    private func startArtwork(_ account: Account, preload: Bool = true) {
         images[account.id]?.close()
         images[account.id] = ArtworkStore(account: account, vault: temporary.contains(account.id) ? nil : vault)
-        preloadArtwork(account)
+        if preload { preloadArtwork(account) }
     }
 
     private func preloadArtwork(_ account: Account) {
@@ -558,9 +604,12 @@ final class Library {
         store.preloadLibrary(covers + extras)
     }
 
-    private var index = Catalogue()
-    private(set) var discovery = LibraryDiscovery()
-    private(set) var matches = TitleMatches()
+    #if KATER_IOS15
+    @Published
+    #endif
+    private var index = FilmIndex()
+    var discovery: LibraryDiscovery { index.discovery }
+    var matches: TitleMatches { index.matches }
     var folders: [MediaCollection] { collections(\.folders) }
     var boxSets: [MediaCollection] { collections(\.boxSets) }
     private func collections(_ path: KeyPath<Shelf, [MediaCollection]?>) -> [MediaCollection] {
@@ -570,9 +619,20 @@ final class Library {
     }
     var resumeIDs: [String] { visibleServers.flatMap { libraries[$0.id]?.resumeIDs ?? [] } }
     private var nextIDs: [String] { visibleServers.flatMap { libraries[$0.id]?.nextIDs ?? [] } }
+    private typealias Projection = (positions: [String: Double], resume: [String], catalogue: Catalogue)
+    #if KATER_IOS15
+    private var projection: Projection?
+    #else
+    @ObservationIgnored private var projection: Projection?
+    #endif
     var catalogue: Catalogue {
-        guard journals.values.contains(where: { !$0.positions.isEmpty }) else { return index }
-        return Catalogue(films, resumeIDs: resumed.map(\.id), nextIDs: nextIDs)
+        let positions = Dictionary(uniqueKeysWithValues: pending)
+        guard !positions.isEmpty else { projection = nil; return index.catalogue }
+        let resume = resumed.map(\.id)
+        if let projection, projection.positions == positions, projection.resume == resume { return projection.catalogue }
+        let value = Catalogue(applying(positions), resumeIDs: resume, nextIDs: nextIDs)
+        projection = (positions, resume, value)
+        return value
     }
 
     #if KATER_IOS15
@@ -647,7 +707,8 @@ final class Library {
     @Published
     #endif
     private(set) var presentation = MediaLanguage()
-    private var displayedFilms: [Film] = []
+    private var indexing = UUID()
+    private var rebuilding: Task<Void, Never>?
 
     func configure(_ preference: MediaLanguage) {
         guard preference != presentation else { return }
@@ -657,33 +718,47 @@ final class Library {
         if reload && restored { Task { await refreshServers() } }
     }
 
-    private func indexFilms() {
-        var items = [Film]()
-        var metadata = [String: TitleMetadata]()
-        var saved = Set<String>()
-        for account in visibleServers {
-            guard let shelf = libraries[account.id] else { continue }
-            let hidden = shelf.hiddenTitles ?? []
-            items += shelf.films.filter { !hidden.contains($0.titleItemID) }
-                .map { presentation.display($0, metadata: shelf.metadata?[$0.titleItemID]) }
-            for (id, value) in shelf.metadata ?? [:] where !hidden.contains(id) { metadata[account.mediaID(id)] = value }
-            for id in shelf.effectiveSavedTitles { saved.insert(account.mediaID(id)) }
-        }
-        displayedFilms = items
-        #if !os(tvOS)
-            visibleFilmIDs = Set(items.map(\.id))
-        #endif
+    private var filmSources: [(Account, Shelf)] {
+        visibleServers.compactMap { account in libraries[account.id].map { (account, $0) } }
+    }
+
+    private func publish(_ snapshot: FilmIndex) {
+        indexing = UUID()
+        projection = nil
+        index = snapshot
         indexHistory()
-        index = Catalogue(items, resumeIDs: resumeIDs, nextIDs: nextIDs)
-        discovery = LibraryDiscovery(catalogue: index, films: items, metadata: metadata, saved: saved, scoped: true)
-        var corrections = [String: MatchCorrection]()
-        for account in visibleServers {
-            for (id, value) in libraries[account.id]?.matchCorrections ?? [:] {
-                corrections[account.mediaID(id)] = value
+        filmGeneration = UUID()
+    }
+
+    /// Visibility, account and profile changes must take effect before yielding.
+    private func indexFilms() {
+        rebuilding?.cancel()
+        rebuilding = nil
+        publish(FilmIndex(filmSources, presentation: presentation))
+    }
+
+    private func rebuildFilms() async {
+        indexing = UUID()
+        if let rebuilding { await rebuilding.value; return }
+        // Several sources can finish together. Build at most one snapshot
+        // at a time and fold further changes into the next pass.
+        let job = Task {
+            while !Task.isCancelled {
+                let token = indexing
+                let sources = filmSources
+                let snapshot = await Task.detached(priority: .userInitiated) { [presentation] in
+                    FilmIndex(sources, presentation: presentation)
+                }.value
+                guard !Task.isCancelled else { return }
+                if token == indexing {
+                    rebuilding = nil
+                    publish(snapshot)
+                    return
+                }
             }
         }
-        matches = TitleMatches(catalogue: index, metadata: metadata, corrections: corrections)
-        filmGeneration = UUID()
+        rebuilding = job
+        await job.value
     }
 
     func configurationSnapshot(matchingKey: SymmetricKey) throws -> ConfigurationSnapshot {
@@ -698,23 +773,27 @@ final class Library {
         }
     }
     var films: [Film] {
-        let positions = Dictionary(uniqueKeysWithValues: pending)
-        guard !positions.isEmpty else { return displayedFilms }
-        var updated = displayedFilms
-        for index in updated.indices {
-            if let local = positions[updated[index].id] { updated[index].position = local }
+        applying(Dictionary(uniqueKeysWithValues: pending))
+    }
+    private func applying(_ positions: [String: Double]) -> [Film] {
+        var updated = index.films
+        for (id, local) in positions {
+            if let offset = index.offsets[id] { updated[offset].position = local }
         }
         return updated
     }
     var channels: [Channel] { stations.lineup }
     var favourites: [Channel] { stations.stations(favourites: favouriteIDs) }
     var resumed: [Film] {
-        let ids = pending.map(\.0) + resumeIDs
-        let wanted = Set(ids)
-        let lookup = Dictionary(films.lazy.filter { wanted.contains($0.id) }.map { ($0.id, $0) },
-            uniquingKeysWith: { first, _ in first })
+        let changes = pending
+        let positions = Dictionary(uniqueKeysWithValues: changes)
+        let ids = changes.map(\.0) + resumeIDs
         var seen = Set<String>()
-        return ids.filter { seen.insert($0).inserted }.compactMap { lookup[$0] }.filter { !isDismissed($0) }
+        return ids.compactMap { id in
+            guard seen.insert(id).inserted, var film = index.film(id), !isDismissed(film) else { return nil }
+            if let local = positions[id] { film.position = local }
+            return film
+        }
     }
 
     #if DEBUG && targetEnvironment(simulator)
@@ -821,6 +900,10 @@ final class Library {
         }
     #endif
 
+    private func restoreListening() async {
+        await listening.restore(vault: vault, defaults: defaults)
+    }
+
     func restore() async {
         guard !restored, !restoring else { return }
         restoring = true
@@ -889,10 +972,10 @@ final class Library {
             listening.music = music
             music.library = self
             music.accounts.activate(profile: profile, vault: vault)
-            await music.restore()
+            async let musicReady: Void = music.restore()
         #endif
-        await listening.restore(vault: vault, defaults: defaults)
-        await trakt.restore()
+        async let booksReady: Void = restoreListening()
+        async let traktReady: Void = trakt.restore()
         do {
             do { live = try await vault.livePreferences(); persistedLive = live }
             catch { actionError = PlaybackIssue.keychain.localizedDescription }
@@ -915,12 +998,21 @@ final class Library {
                 }
             }
         } catch { initialErrors[.jellyfin] = .keychain }
-        indexFilms()
+        async let filmsReady: Void = rebuildFilms()
         #if !os(tvOS)
-            await checkDownloads()
+            async let downloadsReady: Void = checkDownloads()
         #endif
-        for account in visibleServers where !account.usesEmbyConnect { startArtwork(account) }
-        await reindex(.playlist)
+        if !visible(.playlist).isEmpty || !visible(.xtream).isEmpty { await reindex(.playlist) }
+        #if !KATER_IOS15
+            await musicReady
+        #endif
+        await booksReady
+        await traktReady
+        await filmsReady
+        #if !os(tvOS)
+            await downloadsReady
+        #endif
+        for account in visibleServers where !account.usesEmbyConnect { startArtwork(account, preload: false) }
         restored = true
         for account in ordered where failures[account.id] == nil {
             observeJellyfin(account)
@@ -928,7 +1020,22 @@ final class Library {
             if account.usesEmbyConnect {
                 Task { await restoreEmby(account) }
             } else {
-                Task { await refresh(connection: account.id, guideOnly: !account.source.isMediaServer) }
+                let language = account.source == .plex ? nil : presentation.language
+                let recent = account.source.isMediaServer && libraries[account.id]?.canResumeOnLaunch(language: language) == true
+                if recent, let observer = jellyfinUpdates[account.id] {
+                    observer.request(.activation)
+                } else {
+                    Task { [vault] in
+                        guard self.vault === vault, connections[account.id] == account else { return }
+                        await refresh(connection: account.id, resumeOnly: recent, guideOnly: !account.source.isMediaServer)
+                    }
+                }
+                if account.source.isMediaServer {
+                    Task(priority: .utility) { [vault] in
+                        guard self.vault === vault, connections[account.id] == account else { return }
+                        preloadArtwork(account)
+                    }
+                }
             }
         }
     }
@@ -1029,10 +1136,9 @@ final class Library {
     private(set) var recentlyWatched = [Film]()
 
     private func indexHistory() {
-        let lookup = Dictionary(displayedFilms.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let events: [(Date, Film)] = visibleServers.flatMap { account in
             (libraries[account.id]?.viewingDates ?? [:]).compactMap { item, date in
-                lookup[account.mediaID(item)].map { (date, $0) }
+                index.film(account.mediaID(item)).map { (date, $0) }
             }
         }
         recentlyWatched = events.sorted { $0.0 > $1.0 }.prefix(50).map(\.1)
@@ -1094,10 +1200,18 @@ final class Library {
         return nil
     }
 
-    var watchlist: [Catalogue.Title] { matches.unique((catalogue.movies + catalogue.shows).filter(isSaved)) }
+    var watchlist: [Catalogue.Title] {
+        guard !index.saved.isEmpty, journals.values.contains(where: { !$0.positions.isEmpty }) else { return index.saved }
+        let adjusted = catalogue
+        return index.saved.map { adjusted.title(for: $0.artwork) ?? $0 }
+    }
 
     func updateHome() async {
-        let tasks = servers.map { account in Task { await updateHome(for: account) } }
+        let tasks = servers.compactMap { account -> Task<Void, Never>? in
+            if let last = updatedHome[account.id], last.shelf == libraries[account.id]?.updated,
+                (0..<60).contains(Date().timeIntervalSince(last.read)) { return nil }
+            return Task { await updateHome(for: account) }
+        }
         for task in tasks { await task.value }
     }
 
@@ -1112,11 +1226,13 @@ final class Library {
         async let favourites = try? client.savedTitles()
         let (next, saved) = await (picks, favourites)
         guard !Task.isCancelled, connections[id] == account, var shelf = libraries[id] else { return }
+        if next != nil, saved != nil { updatedHome[id] = (shelf.updated, .now) }
         if let next { shelf.nextIDs = next }
         if let saved, token == watchRevision[id], !saving.contains(where: { account.owns($0) }) { shelf.savedTitles = saved }
         guard shelf.nextIDs != libraries[id]?.nextIDs || shelf.savedTitles != libraries[id]?.savedTitles else { return }
         libraries[id] = shelf
-        indexFilms()
+        await rebuildFilms()
+        guard connections[id] == account, libraries[id]?.accessRevoked != true else { return }
         preloadArtwork(account)
         try? await persist(id)
     }
@@ -1390,7 +1506,7 @@ final class Library {
         #if !os(tvOS)
             Task { await checkDownloads() }
         #endif
-        for account in visibleServers {
+        for account in visibleServers where !busy.contains(account.id) {
             if account.source == .jellyfin {
                 jellyfinUpdates[account.id]?.request(.activation)
             } else if resumeOtherServers {
@@ -1482,8 +1598,15 @@ final class Library {
                 }
                 shelf = current
             } else if progressOnly, source.isMediaServer, source != .plex, var current = libraries[id], !current.films.isEmpty {
-                try await CatalogueReads.refresh(account, whileCurrent: canRetry) {
+                let changed = try await CatalogueReads.refresh(account, whileCurrent: canRetry) {
                     try await Jellyfin(account, metadataLanguage: presentation.language).refreshResume(&current, stopped: stopped)
+                }
+                try Task.checkCancellation()
+                guard revision[id] == request else { return }
+                if !changed, current.accessRevoked != true {
+                    failures[id] = nil
+                    if automatic != nil { preloadLibrary(account) }
+                    return
                 }
                 shelf = current
             } else {
@@ -1514,7 +1637,7 @@ final class Library {
             }
             if let previous = libraries[id] { shelf.inheritChoices(from: previous, account: account) }
             libraries[id] = shelf
-            await reindex(source)
+            if source.isMediaServer { await rebuildFilms() } else { await reindex(source) }
             guard revision[id] == request else { return }
             if source.isMediaServer {
                 if images[id] == nil { startArtwork(account) } else { preloadArtwork(account) }
@@ -1617,6 +1740,7 @@ final class Library {
         connections[id] = nil
         temporary.remove(id)
         libraries[id] = nil
+        updatedHome[id] = nil
         failures[id] = nil
         watchRevision[id] = nil
     }

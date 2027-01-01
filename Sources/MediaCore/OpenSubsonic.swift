@@ -83,7 +83,7 @@ public struct OpenSubsonic: MusicLibraryProvider {
     }
 
     func streamRequest(_ track: MusicID) throws -> URLRequest {
-        try request("stream", ["id": checked(track, .track), "format": "raw"])
+        try request("stream", ["id": checked(track, .track), "format": "mp3", "maxBitRate": "256"])
     }
 
     private func call(_ method: String, _ parameters: [String: String] = [:]) async throws -> Response {

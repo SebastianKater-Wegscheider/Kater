@@ -68,8 +68,9 @@ final class MusicTransport: Sendable {
     private let root: URL
     private struct Access: Sendable { let credential: MusicCredential? }
     private let access: Mutex<Access?>
-    private let session: URLSession
+    private let session, playback: URLSession
     private let reader = MusicReader()
+    private let audio = MusicReader()
 
     init(scope: LibraryScope, root: URL, credential: MusicCredential?,
          configuration: URLSessionConfiguration = HTTP.privateConfiguration()) throws {
@@ -80,6 +81,8 @@ final class MusicTransport: Sendable {
         configuration.timeoutIntervalForRequest = 15
         configuration.timeoutIntervalForResource = 60
         session = URLSession(configuration: configuration, delegate: reader, delegateQueue: nil)
+        configuration.timeoutIntervalForResource = 6 * 60 * 60
+        playback = URLSession(configuration: configuration, delegate: audio, delegateQueue: nil)
     }
 
     deinit { cancel() }
@@ -89,12 +92,52 @@ final class MusicTransport: Sendable {
             defer { current = nil }
             return current != nil
         }
-        if wasOpen { session.invalidateAndCancel() }
+        if wasOpen {
+            session.invalidateAndCancel()
+            playback.invalidateAndCancel()
+        }
     }
 
     func check() throws {
         try Task.checkCancellation()
         if access.withLock({ $0 == nil }) { throw CancellationError() }
+    }
+
+    /// One request per recording. A transcode can ignore Range, so never
+    /// start a second encoder just to probe the length.
+    func openAudio(_ input: URLRequest) async throws -> MusicPipe {
+        try check()
+        let endpoint = root.appendingPathComponent("rest/stream.view")
+        guard let url = input.url, var base = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              input.httpMethod == "GET", input.httpBody == nil else { throw MusicLibraryError.invalidRequest }
+        base.query = nil
+        guard base.url == endpoint else { throw MusicLibraryError.invalidRequest }
+        let permit: ReadThrottle.Permit?
+        do { permit = try ReadThrottle.shared.begin(url, account: scope.id) }
+        catch { throw MusicLibraryError.rateLimited }
+        defer { ReadThrottle.shared.finish(permit) }
+        let pipe = try access.withLock { current in
+            guard let current else { throw CancellationError() }
+            guard let credential = current.credential else { throw MusicLibraryError.reauthenticate }
+            var request = input
+            request.url = try HTTP.query(url, credential.parameters())
+            request.setValue("audio/mpeg", forHTTPHeaderField: "Accept")
+            request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+            request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+            request.setValue("bytes=0-", forHTTPHeaderField: "Range")
+            let task = playback.dataTask(with: request)
+            let pipe = MusicPipe(task: task, permit: permit, transport: self)
+            audio.attach(pipe, to: task)
+            return pipe
+        }
+        do {
+            _ = try await pipe.read("", from: 0, count: 1)
+            try check()
+            return pipe
+        } catch {
+            pipe.cancel()
+            throw error
+        }
     }
 
     func metadata(_ request: URLRequest) async throws -> OpenSubsonic.Reply {
@@ -118,7 +161,7 @@ final class MusicTransport: Sendable {
         var allowed = input.httpMethod == "GET" && input.httpBody == nil &&
             ["ping.view", "getOpenSubsonicExtensions.view", "getArtists.view", "getArtist.view",
              "getAlbumList2.view", "getAlbum.view", "getPlaylists.view", "getPlaylist.view",
-             "search3.view", "getCoverArt.view", "stream.view"].contains(method)
+             "search3.view", "getCoverArt.view"].contains(method)
         #if !KATER_IOS15 && (KATER_TEST || DEBUG)
         #if !os(tvOS)
         if ["getUser.view", "getSong.view", "download.view"].contains(method) {
@@ -196,6 +239,12 @@ final class MusicReader: NSObject, URLSessionDataDelegate {
     }
 
     private let bodies = Mutex<[Int: Body]>([:])
+    private let streams = Mutex<[Int: MusicPipe]>([:])
+
+    func attach(_ pipe: MusicPipe, to task: URLSessionDataTask) {
+        streams.withLock { $0[task.taskIdentifier] = pipe }
+        task.resume()
+    }
 
     func receive(_ task: URLSessionDataTask, limit: Int, permit: ReadThrottle.Permit?) async throws -> MusicTransport.Reply {
         try await withCheckedThrowingContinuation { completion in
@@ -222,6 +271,10 @@ final class MusicReader: NSObject, URLSessionDataDelegate {
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                     completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
         let id = dataTask.taskIdentifier
+        if let pipe = streams.withLock({ $0[id] }) {
+            completionHandler(pipe.start(response) ? .allow : .cancel)
+            return
+        }
         do {
             try bodies.withLock { pending in
                 guard let http = response as? HTTPURLResponse, let body = pending[id], body.response == nil
@@ -242,6 +295,10 @@ final class MusicReader: NSObject, URLSessionDataDelegate {
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         let id = dataTask.taskIdentifier
+        if let pipe = streams.withLock({ $0[id] }) {
+            pipe.append(data)
+            return
+        }
         let overflow = bodies.withLock { pending -> Body? in
             guard let count = pending[id]?.data.count, let limit = pending[id]?.limit else { return nil }
             guard data.count <= limit - count else { return pending.removeValue(forKey: id) }
@@ -255,6 +312,10 @@ final class MusicReader: NSObject, URLSessionDataDelegate {
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let pipe = streams.withLock({ $0.removeValue(forKey: task.taskIdentifier) }) {
+            pipe.completed(error)
+            return
+        }
         guard let body = bodies.withLock({ $0.removeValue(forKey: task.taskIdentifier) }) else { return }
         if let error { body.completion.resume(throwing: error) }
         else if let response = body.response {

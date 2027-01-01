@@ -114,7 +114,7 @@ struct OpenSubsonicTests {
         #expect(try Self.fields(cover)["id"] == "a+b")
         let stream = try client.streamRequest(track.id)
         #expect(stream.url?.path == library.path + "rest/stream.view")
-        #expect(try Self.fields(stream) == ["id": "7", "format": "raw", "c": "Kater", "v": "1.16.1", "f": "json"])
+        #expect(try Self.fields(stream) == ["id": "7", "format": "mp3", "maxBitRate": "256", "c": "Kater", "v": "1.16.1", "f": "json"])
     }
 
     @Test func rejectsInvalidRootsAndAllowsEmptyLibraries() async throws {

@@ -56,6 +56,29 @@ struct CatalogueListeningTests {
         #expect(MusicQueue.restore(try JSONEncoder().encode(queue), in: scope) == nil)
     }
 
+    @Test func lateAlbumMetadataCannotReplaceAnOccurrenceOrAnEdit() throws {
+        let selection = try #require(CatalogueListening(hit(UUID()), via: source())?.tracks.first)
+        let next = try #require(CatalogueListening(hit(UUID()), via: source())?.tracks.first)
+        var queue = MusicQueue()
+        queue.start([selection], at: 0)
+        let first = try #require(queue.current?.id)
+        queue.record(3, for: first)
+        queue.continueAlbum(after: first, with: [next, next])
+        #expect(queue.current?.id == first && queue.elapsed == 3)
+        #expect(queue.upcoming.map(\.track.id) == [next.id, next.id])
+        #expect(Set(queue.upcoming.map(\.id)).count == 2)
+        queue.start([selection], at: 0)
+        queue.continueAlbum(after: first, with: [next])
+        #expect(queue.upcoming.isEmpty)
+        let current = try #require(queue.current?.id)
+        let wrong = MusicTrack(id: MusicID(scope: .init(connectionID: UUID()), kind: .track, value: "c"), title: "Dusk")
+        queue.continueAlbum(after: current, with: [next, wrong])
+        #expect(queue.upcoming.isEmpty)
+        queue.insert(selection, next: true)
+        queue.continueAlbum(after: current, with: [next])
+        #expect(queue.upcoming.map(\.track.id) == [selection.id])
+    }
+
     @Test func onlyExactEditionsMatch() {
         let songs = [DroppedNeedle.AlbumSong(disc: 1, position: 1, hit: hit(UUID()))]
         func matches(_ id: UUID?, _ selected: UUID) -> Bool {

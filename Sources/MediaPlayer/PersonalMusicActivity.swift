@@ -342,7 +342,7 @@ private struct CatalogueDetail: View {
                 stopWaiting()
             }
             if !checking, !preparingPlay, matches.isEmpty && releases.isEmpty, let row = activity,
-               [.imported, .checking, .indexed, .uncertain].contains(row.status) {
+               (waiting != nil && !sending) || [.imported, .checking, .indexed, .uncertain].contains(row.status) {
                 cycle = UUID()
             }
         }
@@ -470,11 +470,15 @@ private struct CatalogueDetail: View {
 
     private func stopWaiting() {
         guard intent != nil else { return }
+        cycle = UUID()
+        clearIntent()
+    }
+
+    private func clearIntent() {
         intent = nil
         waiting = nil
         deadline = nil
         preparingPlay = false
-        cycle = UUID()
     }
 
     private var canStart: Bool {
@@ -487,6 +491,7 @@ private struct CatalogueDetail: View {
 
     private func start(_ track: MediaCore.MusicTrack) {
         music.start([track], at: 0, collection: nil)
+        music.loadAlbumContext(for: track, hit: hit, via: model)
     }
 
     private func playSelection() async {
@@ -497,33 +502,40 @@ private struct CatalogueDetail: View {
         defer { if cycle == version { preparingPlay = false } }
         if matches.count == 1, let track = matches.first {
             // Let the first song start without waiting for album metadata.
-            stopWaiting()
+            clearIntent()
             start(track)
             return
         }
         if releases.count == 1, let release = releases.first, let client = accounts.client(for: release.id.scope.id) {
             let songs = try? await client.tracks(in: release.id)
             guard valid() else { return }
-            guard let songs, !songs.isEmpty else { stopWaiting(); noStream = true; return }
-            stopWaiting()
+            guard let songs, !songs.isEmpty else { clearIntent(); noStream = true; return }
+            clearIntent()
             music.start(songs, at: 0, collection: .album(release))
             return
         }
         // Never pick between competing matches or turn a wait into a
         // request for a provider stream. Wait only for this account's import.
-        guard matches.isEmpty, releases.isEmpty else { stopWaiting(); return }
+        guard matches.isEmpty, releases.isEmpty else { clearIntent(); return }
         guard waiting == nil else { return }
         let list = initial.kind == .album ? rows ?? [] : album
         let selected = initial.kind == .album ? list.first?.hit : initial
         let index = initial.kind == .album ? 0 : position
         guard let selected, let plan = CatalogueListening(selected, via: model.source, album: list, at: index),
-              let client = accounts.client(for: model.source.id) else { stopWaiting(); return }
+              let client = accounts.client(for: model.source.id) else { clearIntent(); return }
         let stream = try? await accounts.stream(plan.tracks[plan.index], using: client)
         guard valid() else { return }
-        stopWaiting()
-        guard let stream else { noStream = true; return }
+        clearIntent()
+        guard let stream else {
+            noStream = true
+            if initial.place == .unknown { cycle = UUID() }
+            return
+        }
         streamed = true
+        noStream = false
         music.start(plan.tracks, at: plan.index, collection: nil, prepared: stream)
+        if list.isEmpty { music.loadAlbumContext(for: plan.tracks[plan.index], hit: hit, via: model) }
+        if initial.place == .unknown { cycle = UUID() }
     }
 
     @ViewBuilder private var requestActions: some View {
@@ -547,26 +559,11 @@ private struct CatalogueDetail: View {
         } else if preparing || (!model.refreshed && model.activityError == nil) {
             ProgressView("Checking requests…")
         } else if hit.candidate != nil && model.refreshed {
-            Button {
-                preparing = true
-                problem = false
-                Task {
-                    defer { preparing = false }
-                    let current = cycle
-                    await checkLibrary()
-                    guard current == cycle, model.ready, !checking, !unavailable,
-                          matches.isEmpty, releases.isEmpty, activity == nil, !hit.inLibrary,
-                          hit.place != .yours, hit.place != .waiting, hit.requested != true else { return }
-                    do {
-                        let prepared = try await model.prepare(hit)
-                        if current == cycle, model.ready { selection = prepared }
-                    }
-                    catch { if activity == nil { problem = true } }
-                }
-            } label: { Label("Request", systemImage: "plus.circle") }
-                .buttonStyle(.borderedProminent)
-                .disabled(model.sending != nil)
-                .accessibilityIdentifier("catalogue.request")
+            if streamed || (initial.kind == .album && rows?.first?.hit.identity != nil && !noStream) {
+                requestButton.buttonStyle(.bordered)
+            } else {
+                requestButton.buttonStyle(.borderedProminent)
+            }
         } else if model.activityError == nil {
             Text("This result doesn’t identify an exact recording or album.")
         }
@@ -574,6 +571,28 @@ private struct CatalogueDetail: View {
             Text("Couldn’t update your requests. Check again before sending another request.")
                 .foregroundStyle(.secondary)
         }
+    }
+
+    private var requestButton: some View {
+        Button {
+            preparing = true
+            problem = false
+            Task {
+                defer { preparing = false }
+                let current = cycle
+                await checkLibrary()
+                guard current == cycle, model.ready, !checking, !unavailable,
+                      matches.isEmpty, releases.isEmpty, activity == nil, !hit.inLibrary,
+                      hit.place != .yours, hit.place != .waiting, hit.requested != true else { return }
+                do {
+                    let prepared = try await model.prepare(hit)
+                    if current == cycle, model.ready { selection = prepared }
+                }
+                catch { if activity == nil { problem = true } }
+            }
+        } label: { Label("Request", systemImage: "plus.circle") }
+            .disabled(model.sending != nil)
+            .accessibilityIdentifier("catalogue.request")
     }
 
     private func checkLibrary() async {
@@ -584,7 +603,7 @@ private struct CatalogueDetail: View {
         let current = cycle
         let expected = readers
         var failed = !libraries.contains(model.source)
-        if initial.place == .unknown, let identity = initial.identity, let client = model.client {
+        if initial.place == .unknown, intent == nil, let identity = initial.identity, let client = model.client {
             resolved = nil
             let page = try? await client.search(initial.title)
             guard !Task.isCancelled, client === model.client, current == cycle, readers == expected else { return }
@@ -599,27 +618,33 @@ private struct CatalogueDetail: View {
                 }
             }
         }
-        for library in libraries {
-            guard let client = accounts.client(for: library.id) else { failed = true; continue }
-            do {
-                let result = try await client.search(hit.title, offset: 0, limit: 50)
-                guard !Task.isCancelled, model.ready, client.scope == library.scope,
-                      current == cycle, readers == expected else { return }
-                if hit.kind == .track {
-                    tracks += CatalogueListening.recording(hit, in: result.tracks, scope: library.scope)
-                } else if hit.kind == .album {
-                    for album in result.albums where album.id.scope == library.scope {
-                        if CatalogueListening.matches(album, group: hit, songs: rows ?? []) {
-                            albums.append(album)
-                        } else if album.name.localizedCaseInsensitiveCompare(hit.title) == .orderedSame,
-                                  let artist = hit.artist, album.artist?.localizedCaseInsensitiveCompare(artist) == .orderedSame {
-                            other.append(album)
-                        }
+        let sources = libraries.filter { waiting == nil || $0 == model.source }
+        let clients = sources.compactMap { accounts.client(for: $0.id) }
+        let title = hit.title
+        // Search independent readers concurrently. Present matches in the
+        // user's source order, even when the second server finishes first.
+        let results = await withTaskGroup(of: (UUID, MusicResults?).self) { group in
+            for client in clients {
+                group.addTask { (client.readerID, try? await client.search(title, offset: 0, limit: 50)) }
+            }
+            var pages = [UUID: MusicResults]()
+            for await (id, result) in group { pages[id] = result }
+            return pages
+        }
+        for library in sources {
+            guard let client = accounts.client(for: library.id), client.scope == library.scope,
+                  let result = results[client.readerID] else { failed = true; continue }
+            if hit.kind == .track {
+                tracks += CatalogueListening.recording(hit, in: result.tracks, scope: library.scope)
+            } else if hit.kind == .album {
+                for album in result.albums where album.id.scope == library.scope {
+                    if CatalogueListening.matches(album, group: hit, songs: rows ?? []) {
+                        albums.append(album)
+                    } else if album.name.localizedCaseInsensitiveCompare(hit.title) == .orderedSame,
+                              let artist = hit.artist, album.artist?.localizedCaseInsensitiveCompare(artist) == .orderedSame {
+                        other.append(album)
                     }
                 }
-            } catch {
-                // A failed reader cannot prove this title is missing.
-                failed = true
             }
         }
         guard !Task.isCancelled, model.ready, current == cycle, readers == expected else { return }

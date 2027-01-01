@@ -84,6 +84,16 @@ public struct MusicQueue: Codable, Sendable {
         return true
     }
 
+    #if !KATER_IOS15 && (KATER_TEST || DEBUG)
+    /// Album metadata can arrive after audio has started. Do not replace
+    /// the current occurrence, its progress, repeat mode or a user edit.
+    public mutating func continueAlbum(after occurrence: UUID, with tracks: [MusicTrack]) {
+        guard let current, current.id == occurrence, order.count == 1, !shuffled,
+              tracks.allSatisfy({ Self.valid($0, in: current.track.id.scope) }) else { return }
+        order += tracks.map { Entry(id: UUID(), track: $0, added: false) }
+    }
+    #endif
+
     public mutating func record(_ seconds: Double, for id: UUID) {
         guard current?.id == id, seconds.isFinite, seconds >= 0 else { return }
         elapsed = seconds

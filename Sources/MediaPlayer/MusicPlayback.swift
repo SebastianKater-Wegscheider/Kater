@@ -59,6 +59,7 @@ final class MusicPlayback {
     @ObservationIgnored private var active: Item?
     @ObservationIgnored private var prepared: Item?
     @ObservationIgnored private var preparing: UUID?
+    @ObservationIgnored private var albumContext: Task<Void, Never>?
     @ObservationIgnored private var preparation: Task<Void, Never>?
     @ObservationIgnored private var operation: Task<Void, Never>?
     @ObservationIgnored private var tick: Task<Void, Never>?
@@ -236,9 +237,41 @@ final class MusicPlayback {
         open(prepared: prepared)
     }
 
+    #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+    func loadAlbumContext(for song: MediaCore.MusicTrack, hit: MusicCatalogue.Hit, via model: MusicDiscovery) {
+        guard let entry = queue.current, entry.track.id == song.id, queue.order.count == 1,
+              let client = accounts.client(for: song.id.scope.id), let catalogue = model.client else { return }
+        let version = generation
+        albumContext?.cancel()
+        albumContext = Task { [weak self, weak model] in
+            let upcoming: [MediaCore.MusicTrack]
+            if let album = song.album {
+                guard let tracks = try? await client.tracks(in: album),
+                      let index = tracks.firstIndex(where: { $0.id == song.id }),
+                      tracks.lastIndex(where: { $0.id == song.id }) == index,
+                      tracks[index].musicBrainzID == song.musicBrainzID else { return }
+                upcoming = tracks.dropFirst(index + 1).filter { $0.album == album }
+            } else if song.catalogueOnly == true, let source = model?.source,
+                      let rows = try? await catalogue.continuation(of: hit) {
+                upcoming = rows.compactMap { row in
+                    CatalogueListening(row.hit, via: source)?.tracks.first
+                }
+            } else { return }
+            guard !Task.isCancelled, !upcoming.isEmpty, let self, generation == version,
+                  model?.client === catalogue, accounts.client(for: client.scope.id)?.readerID == client.readerID,
+                  queue.current?.id == entry.id else { return }
+            queue.continueAlbum(after: entry.id, with: upcoming)
+            prepareSuccessor()
+            controls.updateMusic(self)
+            checkpoint()
+        }
+    }
+    #endif
+
     func edit(_ change: (inout MusicQueue) -> Void) {
         command = UUID()
         adoptSuccessor()
+        albumContext?.cancel()
         change(&queue)
         prepareSuccessor()
         controls.updateMusic(self)
@@ -321,6 +354,8 @@ final class MusicPlayback {
     private func endItem() {
         command = UUID()
         generation = UUID()
+        albumContext?.cancel()
+        albumContext = nil
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers.removeAll()
         controls.end()

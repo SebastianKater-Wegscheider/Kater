@@ -429,7 +429,7 @@ class API(BaseHTTPRequestHandler):
             played = root in self.server.played
             if root.startswith("/instant/") and played and not self.server.attempts.get(root):
                 return self.send_data(200, "text/plain", b"stream only")
-            if re.fullmatch(r"/s[0-9]+", root) and len(rows) == self.server.attempts.get(root) == 1:
+            if "search-Navidrome" not in paired and re.fullmatch(r"/s[0-9]+", root) and len(rows) == self.server.attempts.get(root) == 1:
                 result = b"one request and stream" if played else b"one request only"
                 return self.send_data(200, "text/plain", result)
             if (root.startswith("/full/") and not self.server.attempts.get(root)

@@ -39,7 +39,10 @@ def identity(platform, legacy):
     return LEGACY if legacy and platform in ("iphone", "ipad") else TEST
 
 
-def prepare(folder, inputs):
+def prepare(folder, inputs, limit=None):
+    if limit is not None:
+        require(type(limit) is int and limit in (64, 80, 96, 112, 128, 160, 192, 224, 256, 320),
+                "Invalid droppedNeedleMaxKbps")
     for name in ("Sources", "Tests", "Config", "LICENSE", "project.yml", "testflight.yml",
                  "testflight-lgpl.yml", "kater-test.yml"):
         source = ROOT / name
@@ -61,6 +64,8 @@ def prepare(folder, inputs):
         info = read(path)
         info["CFBundleDisplayName"] = NAME
         if path.name != "TopShelf.plist":
+            if limit is not None:
+                info["KaterDroppedNeedleMaxKbps"] = limit
             info["CFBundleURLTypes"] = [{"CFBundleURLName": TEST + ".catalogue",
                                          "CFBundleURLSchemes": ["kater-test"]}]
         path.write_bytes(plistlib.dumps(info))
@@ -242,8 +247,11 @@ def main():
     target = select_device(args.platform, args.device) if args.install and args.platform != "mac" else None
     with tempfile.TemporaryDirectory(dir=ROOT / ".local") as temp:
         folder = Path(temp)
-        prepare(folder, ROOT / config["inputs"])
+        prepare(folder, ROOT / config["inputs"], config.get("droppedNeedleMaxKbps"))
         app = build(folder, args.platform, team, bundle, args.version, args.build)
+        contents = app / "Contents" if args.platform == "mac" else app
+        require(read(contents / "Info.plist").get("KaterDroppedNeedleMaxKbps") == config.get("droppedNeedleMaxKbps"),
+                "Unexpected DroppedNeedle quality preference")
         actual = verify(app, args.platform, bundle, team, args.version, args.build)
         print(f"Verified {NAME} {actual[0]} ({actual[1]}) for {args.platform}")
         if args.install:

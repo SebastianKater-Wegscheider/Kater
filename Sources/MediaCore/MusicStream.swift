@@ -21,12 +21,16 @@ extension OpenSubsonic {
     }
 
     public func stream(_ id: MusicID) async throws -> ListeningStream {
+        try await openStream(id, suffix: nil)
+    }
+
+    private func openStream(_ id: MusicID, suffix: String?) async throws -> ListeningStream {
         guard let transport else { throw MusicLibraryError.invalidRequest }
-        let audio = try await transport.openAudio(streamRequest(id))
+        let audio = try await transport.openAudio(streamRequest(id), limit: streamLimit, suffix: suffix)
         let relay = FileRelay()
         do {
             try transport.check()
-            let url = try await relay.start(source: audio, path: "", size: audio.length, filename: "track.mp3")
+            let url = try await relay.start(source: audio, path: "", size: audio.length, filename: "track." + audio.fileExtension)
             try transport.check()
             return ListeningStream(url: url, relay: relay, song: (id, readerID))
         } catch {
@@ -40,7 +44,7 @@ extension OpenSubsonic {
         #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || DEBUG)
         guard track.localCopy == nil else { throw MusicLibraryError.missing }
         #endif
-        return try await stream(track.id)
+        return try await openStream(track.id, suffix: track.suffix)
     }
 }
 

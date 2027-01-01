@@ -980,8 +980,14 @@ extension Vault {
             } else {
                 credential = .apiKey(secret)
             }
+            var limit: Int?
+            #if KATER_TEST
+            if connection.service == .droppedNeedle {
+                limit = Bundle.main.object(forInfoDictionaryKey: "KaterDroppedNeedleMaxKbps") as? Int
+            }
+            #endif
             var client = try OpenSubsonic(scope: connection.scope, service: connection.service,
-                                         address: connection.address, credential: credential)
+                                         address: connection.address, credential: credential, maxStreamKbps: limit)
             client.previews = AudioPreviews(vault: vault, owner: .music(connection.scope, profile))
             return MusicAccount(connection: connection, client: client)
         }

@@ -1017,6 +1017,19 @@ struct LanguageSheet: View {
             weak var playback: Playback?
             private var transition = 0
 
+            func playerViewControllerWillStartPictureInPicture(_ controller: AVPlayerViewController) {
+                playback?.startingPiP(controller)
+            }
+
+            func playerViewController(_ controller: AVPlayerViewController,
+                                      failedToStartPictureInPictureWithError error: any Error) {
+                playback?.finishedPiP(controller)
+            }
+
+            func playerViewControllerDidStopPictureInPicture(_ controller: AVPlayerViewController) {
+                playback?.finishedPiP(controller)
+            }
+
             func playerViewController(
                 _ playerViewController: AVPlayerViewController,
                 willTransitionToVisibilityOfTransportBar visible: Bool,

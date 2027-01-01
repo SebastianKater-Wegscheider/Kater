@@ -276,6 +276,10 @@ struct PlayerApp: App {
     }
 
     private func updatePhase(active: Bool, state: ScenePhase) {
+        #if os(tvOS)
+            if state == .active { playback.setVideoBackgrounded(false) }
+            if state == .background { playback.setVideoBackgrounded(true) }
+        #endif
         if state == .background {
             library.setServerForeground(false)
             library.listening.checkpoint()

@@ -12,18 +12,36 @@ final class PersonalCatalogueUITests: XCTestCase {
     @MainActor func testArtistEnglish() async throws { try await exercise(de: false, artist: true) }
     @MainActor func testArtistGerman() async throws { try await exercise(de: true, artist: true) }
 
+    private enum ListeningGoal {
+        case now, requestAndPlay, stopWaiting
+
+        var expectedActivity: String {
+            switch self {
+            case .now: "stream only"
+            case .requestAndPlay: "one request and stream"
+            case .stopWaiting: "one request only"
+            }
+        }
+    }
+
+    @MainActor func testListenNow() async throws { try await exercise(de: false, listen: .now) }
+
+    @MainActor func testRequestAndPlay() async throws { try await exercise(de: false, listen: .requestAndPlay) }
+
     #if os(iOS)
+    @MainActor func testStopWaiting() async throws { try await exercise(de: true, listen: .stopWaiting) }
     @MainActor func testMissedAcknowledgement() async throws { try await exercise(de: false, interrupted: true) }
     @MainActor func testSameSongOnBothLibraries() async throws { try await exercise(de: false, paired: true, copies: true) }
     @MainActor func testPairedLibrary() async throws { try await exercise(de: false, paired: true) }
     #endif
 
     @MainActor private func exercise(de: Bool, paired: Bool = false, interrupted: Bool = false,
-                                     artist: Bool = false, copies: Bool = false) async throws {
+                                     artist: Bool = false, copies: Bool = false, listen: ListeningGoal? = nil) async throws {
         let base = artist ? "http://127.0.0.1:18956" : copies ? "http://127.0.0.1:18960" : "http://127.0.0.1:18950"
         let check = try? await URLSession.shared.data(from: URL(string: base + "/fixture/personal")!)
         try XCTSkipUnless(check?.0 == Data("Kater fictional service".utf8), "Requires the local music fixture")
-        let path = (artist ? "/artist/s" : interrupted ? "/lost/s" : copies ? "/full/s" : "/s") + String(Int.random(in: 10000...99999))
+        let prefix = artist ? "/artist/s" : interrupted ? "/lost/s" : copies ? "/full/s" : "/s"
+        let path = (listen == .now ? "/instant/s" : prefix) + String(Int.random(in: 10000...99999))
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", de ? "(en)" : "(de)", "-language.interface", de ? "de" : "en"]
@@ -37,6 +55,7 @@ final class PersonalCatalogueUITests: XCTestCase {
         func find(_ name: String) -> XCUIElement {
             app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ OR label == %@", name, name)).firstMatch
         }
+        var selectedAt = 0.0
         func hit(_ name: String) {
             let item = find(name)
             if !item.waitForExistence(timeout: 8) { snap("Failed"); XCTFail("Missing " + name); return }
@@ -57,6 +76,7 @@ final class PersonalCatalogueUITests: XCTestCase {
                     } else { XCUIRemote.shared.press(.down) }
                 }
                 if !focused() { snap("Failed"); XCTFail("Focus " + name); return }
+                selectedAt = ProcessInfo.processInfo.systemUptime
                 XCUIRemote.shared.press(.select)
             #else
                 // A partially visible control can still report hittable under
@@ -65,6 +85,7 @@ final class PersonalCatalogueUITests: XCTestCase {
                    item.frame.midY > app.frame.maxY - 96, item.frame.minY < app.frame.maxY {
                     app.swipeUp()
                 }
+                selectedAt = ProcessInfo.processInfo.systemUptime
                 item.tap()
             #endif
         }
@@ -125,7 +146,7 @@ final class PersonalCatalogueUITests: XCTestCase {
                     sleep(1)
                     if name == "music.username" { snap("Entered") }
                     field.typeText(value)
-                    if app.keyboards.buttons["Return"].isHittable {
+                    if phone, app.keyboards.buttons["Return"].isHittable {
                         app.keyboards.buttons["Return"].tap()
                         sleep(1)
                     }
@@ -322,6 +343,65 @@ final class PersonalCatalogueUITests: XCTestCase {
         sleep(1)
         snap("Results")
         hit("catalogue.result")
+        if let listen {
+            let mini = find("music.mini")
+            let waiting = find("catalogue.stopWaiting")
+            if listen != .now {
+                XCTAssertTrue(find("catalogue.request").waitForExistence(timeout: 10))
+                XCTAssertFalse(mini.exists)
+                snap("Unavailable")
+                hit("catalogue.request")
+                XCTAssertTrue(find("catalogue.requestPlay").waitForExistence(timeout: 8))
+                XCTAssertTrue(find("catalogue.send").exists)
+                snap("ConfirmPlay")
+                hit("catalogue.requestPlay")
+                XCTAssertTrue(waiting.waitForExistence(timeout: 8))
+                snap("Waiting")
+            }
+            if listen == .stopWaiting {
+                hit("catalogue.stopWaiting")
+                XCTAssertTrue(waiting.waitForNonExistence(timeout: 5))
+                XCTAssertFalse(mini.exists)
+                snap("Stopped")
+                // Observe the delayed index too. A late match must leave playback idle.
+                XCTAssertTrue(find("catalogue.play").waitForExistence(timeout: 35))
+                XCTAssertFalse(mini.exists)
+                snap("ReadyAfterStop")
+            } else {
+                XCTAssertTrue(mini.waitForExistence(timeout: listen == .now ? 12 : 35))
+                let visible = ProcessInfo.processInfo.systemUptime - selectedAt
+                XCTAssertEqual(mini.label, "Red Ferry")
+                XCTAssertTrue(find("music.toggle").wait(for: \.label, toEqual: "Pause", timeout: 10))
+                // UI upper bound including event delivery and accessibility polling.
+                let elapsed = ProcessInfo.processInfo.systemUptime - selectedAt
+                print("Catalogue selection to mini player and Pause control (seconds)", visible, elapsed)
+                XCTAssertFalse(waiting.exists)
+                snap("Playing")
+                #if os(iOS)
+                    if listen == .now {
+                        hit("music.mini")
+                        XCTAssertTrue(find("music.queue").waitForExistence(timeout: 8))
+                        snap("Player")
+                        hit("music.collapse")
+                        XCTAssertTrue(find("catalogue.play").waitForExistence(timeout: 8))
+                        XCTAssertEqual(mini.label, "Red Ferry")
+                        snap("Back")
+                    }
+                #elseif os(tvOS)
+                    XCUIRemote.shared.press(.menu)
+                    let result = find("catalogue.result")
+                    XCTAssertTrue(result.waitForExistence(timeout: 8))
+                    XCTAssertEqual(mini.label, "Red Ferry")
+                    let cell = app.cells.containing(NSPredicate(format: "identifier == %@", "catalogue.result")).firstMatch
+                    XCTAssertTrue(result.hasFocus || (cell.exists && cell.hasFocus))
+                    snap("ReturnFocus")
+                #endif
+            }
+            let report = try await URLSession.shared.data(from: URL(string: base + "/fixture/observed" + path)!)
+            XCTAssertEqual((report.1 as? HTTPURLResponse)?.statusCode, 200)
+            XCTAssertEqual(String(decoding: report.0, as: UTF8.self), listen.expectedActivity)
+            return
+        }
         sleep(1)
         snap("Detail")
         #if os(iOS)

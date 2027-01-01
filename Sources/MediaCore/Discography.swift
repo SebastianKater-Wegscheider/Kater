@@ -130,6 +130,24 @@ extension DroppedNeedle {
     /// Never reuse an album's membership or a release-track ID for a song.
     public func tracks(on album: MusicCatalogue.Hit) async throws -> [AlbumSong] {
         guard album.kind == .album, let group = album.identity, seen.contains(album) else { throw Failure.invalid }
+        return try await tracklist(group, title: album.title, artist: album.artist, year: album.year)
+    }
+
+    /// Enrich an already playing search result only if this exact edition
+    /// contains it once. A different pressing may have a different sequence.
+    public func continuation(of song: MusicCatalogue.Hit) async throws -> [AlbumSong] {
+        guard song.kind == .track, seen.contains(song), let id = song.identity,
+              let info = song.remoteTrack, let group = UUID(uuidString: info.releaseGroupMbid),
+              let edition = UUID(uuidString: info.releaseMbid) else { throw Failure.invalid }
+        let rows = try await tracklist(group, title: info.albumTitle, artist: song.artist, year: song.year)
+        let indices = rows.indices.filter { rows[$0].hit.identity == id }
+        guard indices.count == 1, let index = indices.first,
+              let selected = rows[index].hit.remoteTrack,
+              UUID(uuidString: selected.releaseMbid) == edition else { return [] }
+        return Array(rows.dropFirst(index + 1))
+    }
+
+    private func tracklist(_ group: UUID, title: String?, artist: String?, year: Int?) async throws -> [AlbumSong] {
         let data = try await read(.tracks(group))
         let list = try Self.decode(Tracklist.self, data)
         guard list.tracks.count <= 2000, list.totalTracks >= list.tracks.count else { throw Failure.invalid }
@@ -138,11 +156,11 @@ extension DroppedNeedle {
             guard !row.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             let info = edition.map {
                 MusicCatalogue.RemoteTrack(releaseGroupMbid: group.uuidString, releaseMbid: $0.uuidString,
-                                           albumTitle: album.title, artistMbid: nil,
+                                           albumTitle: title, artistMbid: nil,
                                            durationSeconds: row.length.flatMap { $0 > 0 ? $0 / 1000 : nil })
             }
-            let hit = MusicCatalogue.Hit(kind: .track, title: row.title, artist: album.artist,
-                                         disambiguation: nil, year: album.year, inLibrary: false, place: .unknown,
+            let hit = MusicCatalogue.Hit(kind: .track, title: row.title, artist: artist,
+                                         disambiguation: nil, year: year, inLibrary: false, place: .unknown,
                                          musicbrainzId: row.recordingId, remoteTrack: info, typeInfo: nil,
                                          requested: nil, artMissing: nil)
             return AlbumSong(disc: row.discNumber, position: row.position, hit: hit)

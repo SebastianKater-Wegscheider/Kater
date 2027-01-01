@@ -98,16 +98,29 @@ struct CheckMusic {
             print("A revoked music transfer requested sign-in at the same occurrence.")
             return
         }
+        let pending = ["warm", "partial"].contains(mode) ? MusicWarmup(tracks[0], client: client) : nil
+        if pending != nil {
+            try await Task.sleep(for: .milliseconds(mode == "warm" ? 550 : 160))
+            guard !music.playing, music.current == nil, probe.engine == nil,
+                  probe.library.listening.current != nil else { throw Failure.handoff }
+        }
         let start = ProcessInfo.processInfo.systemUptime
-        let first = try await client.stream(tracks[0])
-        music.start(tracks, at: 1, collection: .album(album), prepared: first)
-        guard music.current == nil, !first.matches(tracks[0], readerID: UUID()) else { throw Failure.replacement }
-        music.start(tracks, at: 0, collection: .album(album), prepared: first)
+        if let pending {
+            music.start(tracks, at: 0, collection: .album(album), warmup: pending)
+            pending.discard()  // The view disappears as playback takes ownership.
+        } else {
+            let first = try await client.stream(tracks[0])
+            music.start(tracks, at: 1, collection: .album(album), prepared: first)
+            guard music.current == nil, !first.matches(tracks[0], readerID: UUID()) else { throw Failure.replacement }
+            music.start(tracks, at: 0, collection: .album(album), prepared: first)
+        }
         try await wait { music.playing && (probe.engine?.currentTime().seconds ?? 0) > 0.1 }
         let elapsed = ProcessInfo.processInfo.systemUptime - start
         print("\(mode) reached 100 ms of muted playback in \(Int(elapsed * 1000)) ms.")
         guard let engine = probe.engine, probe.library.listening.current == nil else { throw Failure.handoff }
         switch mode {
+        case "cold", "warm", "partial", "lossless", "native-alac", "high-rate":
+            guard music.current?.id == tracks[0].id else { throw Failure.order }
         case "progressive":
             _ = try await fixture("finish")
             print("The muted player clock advanced before the lengthless transcode finished.")
@@ -191,7 +204,8 @@ struct CheckMusic {
         #if KATER_DOWNLOAD_PROBE
         try await checkDownloads()
         #else
-        for mode in ["revoked", "progressive", "wav", "alac", "late", "failure"] { try await run(mode) }
+        for mode in ["revoked", "progressive", "cold", "warm", "partial", "lossless", "native-alac",
+                     "high-rate", "wav", "alac", "late", "failure"] { try await run(mode) }
         #endif
     }
 }

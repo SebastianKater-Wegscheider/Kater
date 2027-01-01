@@ -34,6 +34,7 @@ final class MusicDiscovery {
     private(set) var refreshed = false
     private(set) var revision = 0
     private(set) var activityError: Failure?
+    private(set) var accepted: UUID?
     private(set) var sending: DroppedNeedle.RequestID?
     private(set) var client: DroppedNeedle?
     private var credential: DroppedNeedle.Credential?
@@ -80,6 +81,7 @@ final class MusicDiscovery {
         activityError = nil
         searchError = nil
         sending = nil
+        accepted = nil
         refreshed = false
         chartFailure = false
         loading = false
@@ -162,24 +164,25 @@ final class MusicDiscovery {
         loading = true
         chartFailure = false
         defer { if self.client === client { loading = false } }
-        do {
-            let popular = try await client.popularAlbums()
-            guard self.client === client, !Task.isCancelled else { return }
-            albums = popular
-        } catch {
-            guard self.client === client, !Task.isCancelled else { return }
-            chartFailure = true
-            interrupted(error)
-        }
-        guard self.client === client else { return }
-        do {
-            let trending = try await client.trendingArtists()
-            guard self.client === client, !Task.isCancelled else { return }
-            artists = trending
-        } catch {
-            guard self.client === client, !Task.isCancelled else { return }
-            chartFailure = true
-            interrupted(error)
+        await withTaskGroup(of: (Bool, Result<[Hit], Failure>).self) { group in
+            for artists in [false, true] {
+                group.addTask {
+                    do {
+                        let hits = try await artists ? client.trendingArtists() : client.popularAlbums()
+                        return (artists, .success(hits))
+                    } catch { return (artists, .failure(error as? Failure ?? .offline)) }
+                }
+            }
+            for await (showArtists, response) in group {
+                guard self.client === client, !Task.isCancelled else { group.cancelAll(); return }
+                switch response {
+                case .success(let hits):
+                    if showArtists { artists = hits } else { albums = hits }
+                case .failure(let error):
+                    chartFailure = true
+                    interrupted(error)
+                }
+            }
         }
     }
 
@@ -197,7 +200,7 @@ final class MusicDiscovery {
             guard let self else { return }
             defer { if current == searchID { searching = false } }
             do {
-                let found = try await client.search(searched)
+                let found = try await client.browseSearch(searched)
                 guard current == searchID, !Task.isCancelled else { return }
                 results = found
             } catch {
@@ -252,6 +255,7 @@ final class MusicDiscovery {
 
     func send(_ selection: DroppedNeedle.Confirmation) {
         guard ready, let client, let credential, sending == nil, status(selection.hit) == nil else { return }
+        accepted = nil
         sending = selection.activity.id
         write = Task { [weak self] in
             guard let self else { return }
@@ -263,6 +267,9 @@ final class MusicDiscovery {
                 let answer = try await client.submit(selection)
                 guard self.client === client, !Task.isCancelled else { return }
                 try await remember(answer, with: credential)
+                if self.client === client, answer.status.allowsPlaybackWait {
+                    accepted = selection.id
+                }
                 await refresh()
             } catch {
                 guard self.client === client, !Task.isCancelled else { return }
@@ -273,20 +280,25 @@ final class MusicDiscovery {
     }
 
     /// Events can be coalesced or lost. Foreground entry and manual refresh
-    /// are independent of this stream. No event can trigger a write or play.
+    /// are independent of this stream. Only the detail with an explicit play intent can start playback.
     func observeChanges() async {
         guard let client, ready else { return }
+        var retry = 1
         while self.client === client && !Task.isCancelled {
             do {
                 try await client.waitForActivity()
-                try await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, self.client === client else { return }
+                await refresh()
+                retry = 1
+                try await Task.sleep(for: .milliseconds(500))
             } catch {
                 guard !Task.isCancelled, self.client === client else { return }
                 interrupted(error)
                 guard ready else { return }
-                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                do { try await Task.sleep(for: .seconds(retry)) } catch { return }
+                retry = min(30, retry * 2)
+                await refresh()
             }
-            await refresh()
         }
     }
 }

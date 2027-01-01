@@ -296,6 +296,38 @@ struct DroppedNeedleTests {
         #expect(server.routes.filter { $0 == "search" }.count == 1)
     }
 
+    @Test(arguments: ["exact", "other", "duplicate"])
+    func catalogueContinuationNeedsOneOccurrenceOnTheSelectedEdition(_ mode: String) async throws {
+        let next = UUID().uuidString
+        let server = CatalogueServer { request, route in
+            if !route.hasPrefix("auth/") { #expect(request.httpMethod == "GET") }
+            switch route {
+            case "search":
+                return .init(body: """
+                {"artists":[],"tracks":[{"kind":"track","title":"Dawn","place":"not_held","in_library":false,
+                "musicbrainz_id":"\(Fixture.recording)","remote_track":{"release_group_mbid":"\(Fixture.group)",
+                "release_mbid":"\(Fixture.release)"}}],"albums":[],"artist_status":"ok","album_status":"ok","track_status":"ok"}
+                """)
+            case "albums/" + Fixture.group.lowercased() + "/tracks":
+                let edition = mode == "other" ? UUID().uuidString : Fixture.release
+                let second = mode == "duplicate" ? Fixture.recording : next
+                return .init(body: """
+                {"tracks":[{"title":"Dawn","position":1,"disc_number":1,"recording_id":"\(Fixture.recording)"},
+                {"title":"Dusk","position":2,"disc_number":1,"recording_id":"\(second)"}],
+                "total_tracks":2,"selected_release_mbid":"\(edition)"}
+                """)
+            default: return nil
+            }
+        }
+        let client = try await server.connected()
+        let result = try await client.search("Dawn")
+        let song = try #require(result.tracks.first)
+        let rows = try await client.continuation(of: song)
+        #expect(rows.map(\.hit.title) == (mode == "exact" ? ["Dusk"] : []))
+        let isolated = try await CatalogueServer { _, _ in nil }.connected()
+        await #expect(throws: Failure.invalid) { try await isolated.continuation(of: song) }
+    }
+
     @Test func missingIDDegradedSourceAndRetryRemainWithinOneAccount() async throws {
         let attempts = Mutex(0)
         let server = CatalogueServer { _, route in
@@ -428,6 +460,25 @@ struct DroppedNeedleTests {
         await #expect(throws: Failure.invalid) { try await client.releases(by: artist) }
     }
 
+    @Test func browsingCoalescesQueriesAndFreshChecksBypassResults() async throws {
+        let server = CatalogueServer { _, route in
+            guard route == "search" else { return nil }
+            return .init(body: """
+            {"artists":[],"tracks":[],"albums":[],"artist_status":"ok","album_status":"ok","track_status":"ok"}
+            """)
+        }
+        let client = try await server.connected()
+        async let left = client.browseSearch(" Dawn ")
+        async let right = client.browseSearch("Dawn")
+        _ = try await (left, right)
+        _ = try await client.browseSearch("Dawn")
+        #expect(server.routes.filter { $0 == "search" }.count == 1)
+        _ = try await client.search("Dawn")
+        #expect(server.routes.filter { $0 == "search" }.count == 2)
+        client.cancel()
+        await #expect(throws: CancellationError.self) { try await client.browseSearch("Dawn") }
+    }
+
     @Test func catalogueIsReadOnlyAndNeverFollowsArtworkURLs() async throws {
         let server = CatalogueServer { request, route in
             if !route.hasPrefix("auth/") { #expect(request.httpMethod == "GET") }
@@ -467,7 +518,11 @@ struct DroppedNeedleTests {
             let bytes = try await client.artwork(for: hit)
             #expect(bytes == Data("bytes".utf8))
         }
-        #expect(server.routes.count == 9)
+        #expect(server.routes.filter { $0.hasPrefix("covers/release-group/") }.count == 1)
+        #expect(server.routes.count == 8)
+        _ = try await client.browseSearch("Fähre + Mara & Vera")
+        _ = try await client.browseSearch("Fähre + Mara & Vera")
+        #expect(server.routes.filter { $0 == "search" }.count == 3) // partial replies are never cached
     }
 
     @Test(arguments: [302, 401, 403, 404, 429, 503, 200])

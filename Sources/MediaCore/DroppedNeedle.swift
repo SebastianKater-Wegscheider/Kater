@@ -56,6 +56,8 @@ public actor DroppedNeedle {
     private var active: (credential: Credential, profile: Profile)?
     private var pending: (approval: Approval, grant: Grant)?
     private var generation = UUID()
+    let pictures = MusicReadCache<String, Data>(seconds: 90, capacity: 12 * 1024 * 1024) { $0.count }
+    let pages = MusicReadCache<String, MusicCatalogue>(seconds: 12, capacity: 5) { $0.incomplete ? 0 : 1 }
     var seen = [MusicCatalogue.Hit]()
     var confirmation: Confirmation?
     var sent = Set<RequestID>()

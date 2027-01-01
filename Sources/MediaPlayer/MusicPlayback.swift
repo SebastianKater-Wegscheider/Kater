@@ -28,6 +28,40 @@ enum MusicCollection: Codable, Identifiable, Sendable {
     }
 }
 
+/// One short-lived transfer can move from a collection to the player even
+/// when the user taps before the server has sent the first bytes.
+@MainActor final class MusicWarmup {
+    private let reader: UUID
+    private let id: MusicID
+    private var opening: Task<ListeningStream?, Never>?
+
+    init(_ track: MediaCore.MusicTrack, client: OpenSubsonic) {
+        reader = client.readerID
+        id = track.id
+        #if !KATER_IOS15 && (KATER_TEST || DEBUG || KATER_WARMUP_PROBE)
+        opening = Task {
+            await withTaskGroup(of: ListeningStream?.self) { group in
+                group.addTask { try? await client.prepareFirst(track) }
+                group.addTask { try? await Task.sleep(for: .seconds(2)); return nil }
+                defer { group.cancelAll() }
+                return await group.next() ?? nil
+            }
+        }
+        #endif
+    }
+
+    func discard() {
+        opening?.cancel()
+        opening = nil
+    }
+
+    fileprivate func take(_ track: MediaCore.MusicTrack, reader: UUID) -> Task<ListeningStream?, Never>? {
+        guard id == track.id, self.reader == reader else { return nil }
+        defer { opening = nil }
+        return opening
+    }
+}
+
 @Observable @MainActor
 final class MusicPlayback {
     let accounts = MusicAccounts()
@@ -44,6 +78,8 @@ final class MusicPlayback {
     private(set) var elapsed: Double = 0
     private(set) var duration: Double = 0
     private(set) var generation = UUID()
+    // Changes even when a transport command leaves the current item in place.
+    private(set) var command = UUID()
     private(set) var storageIssue = false
     var expanded = false
     var current: MediaCore.MusicTrack? { queue.current?.track }
@@ -57,11 +93,13 @@ final class MusicPlayback {
     @ObservationIgnored private var active: Item?
     @ObservationIgnored private var prepared: Item?
     @ObservationIgnored private var preparing: UUID?
+    @ObservationIgnored private var albumContext: Task<Void, Never>?
     @ObservationIgnored private var preparation: Task<Void, Never>?
     @ObservationIgnored private var operation: Task<Void, Never>?
     @ObservationIgnored private var tick: Task<Void, Never>?
     @ObservationIgnored private var writing: Task<Void, Never>?
     @ObservationIgnored private var restoring: UUID?
+    @ObservationIgnored private var pendingQueue: MusicQueue?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     /// The relay is scoped to the lifetime of this occurrence in AVFoundation.
@@ -109,10 +147,26 @@ final class MusicPlayback {
             if let selected = state.selected { accounts.select(selected) }
             if let snapshot = state.queue, let scope = snapshot.scope, scopes.contains(scope),
                let restored = MusicQueue.restore(try JSONEncoder().encode(snapshot), in: scope) {
-                queue = restored
                 #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS))))
-                queue.retainDownloads(accounts.downloads.availableFiles)
+                if restored.order.contains(where: { $0.track.localCopy != nil }) {
+                    // Preserve the saved queue during validation, but never
+                    // expose an unverified file or overwrite newer playback.
+                    pendingQueue = restored
+                    Task { [weak self, accounts] in
+                        await accounts.downloads.whenChecked()
+                        guard let self, version == generation, var pending = pendingQueue,
+                              pending.current?.id == restored.current?.id else { return }
+                        pendingQueue = nil
+                        guard accounts.connections.contains(where: { $0.scope == scope }) else { return }
+                        pending.retainDownloads(accounts.downloads.availableFiles)
+                        queue = pending
+                        elapsed = queue.elapsed
+                        duration = Double(current?.seconds ?? 0)
+                    }
+                    return
+                }
                 #endif
+                queue = restored
                 elapsed = queue.elapsed
                 duration = Double(current?.seconds ?? 0)
             }
@@ -124,7 +178,11 @@ final class MusicPlayback {
         // visible then, but the queue and chosen source have not loaded yet.
         guard restoring != generation, !accounts.connections.isEmpty else { return }
         if let id = queue.current?.id { queue.record(elapsed, for: id) }
-        let state = Snapshot(queue: current == nil ? nil : queue, recent: recent, saved: saved,
+        var snapshot = current == nil ? pendingQueue : queue
+        #if !KATER_IOS15 && (KATER_TEST || DEBUG)
+        if queue.order.contains(where: { $0.track.catalogueOnly == true }) { snapshot = nil }
+        #endif
+        let state = Snapshot(queue: snapshot, recent: recent, saved: saved,
                              albums: savedAlbums, groups: savedGroups, selected: accounts.selectedID)
         let previous = writing
         let target = accounts.connections.map(\.id)
@@ -143,6 +201,9 @@ final class MusicPlayback {
         relinquish()
         await writing?.value
         accounts.deactivate()
+        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        cover = nil
+        #endif
         queue = MusicQueue()
         saved = []
         savedAlbums = []
@@ -176,6 +237,7 @@ final class MusicPlayback {
 
     func accountsChanged() {
         let active = Set(accounts.connections.map(\.scope))
+        if let scope = pendingQueue?.scope, !active.contains(scope) { pendingQueue = nil }
         if let scope = queue.scope, !active.contains(scope) { stop() }
         recent.removeAll { !active.contains($0.id.scope) }
         savedAlbums.removeAll { !active.contains($0.id.scope) }
@@ -214,7 +276,8 @@ final class MusicPlayback {
     }
 
     func start(_ tracks: [MediaCore.MusicTrack], at index: Int, collection: MusicCollection?,
-               artist: MusicCollection? = nil, shuffle: Bool = false, prepared: ListeningStream? = nil) {
+               artist: MusicCollection? = nil, shuffle: Bool = false, prepared: ListeningStream? = nil,
+               warmup: MusicWarmup? = nil) {
         guard tracks.indices.contains(index), let client = accounts.client(for: tracks[index].id.scope.id),
               prepared == nil || (!shuffle && prepared?.matches(tracks[index], readerID: client.readerID) == true)
         else { return }
@@ -222,16 +285,68 @@ final class MusicPlayback {
         if let file = tracks[index].localCopy, !accounts.downloads.availableFiles.contains(file) { return }
         #endif
         guard queue.start(tracks, at: index, shuffle: shuffle) else { return }
+        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        cover = nil
+        #endif
         for collection in [artist, collection].compactMap({ $0 }) where queue.scope == collection.id.scope {
             recent.removeAll { $0.id == collection.id }
             recent.insert(collection, at: 0)
             recent = Array(recent.prefix(24))
         }
-        open(prepared: prepared)
+        let opening = !shuffle && prepared == nil ? warmup?.take(tracks[index], reader: client.readerID) : nil
+        open(prepared: prepared, opening: opening)
     }
 
+    #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+    @ObservationIgnored private weak var artworkSession: MusicDiscovery?
+    private var cover: MusicCatalogue.Hit?
+
+    var catalogueArtwork: (MusicDiscovery, MusicCatalogue.Hit)? {
+        guard let cover, let artworkSession, artworkSession === accounts.discovery, artworkSession.ready,
+              current?.catalogueOnly == true, current?.id.scope == artworkSession.source.scope else { return nil }
+        return (artworkSession, cover)
+    }
+
+    func useCatalogueArtwork(_ hit: MusicCatalogue.Hit, via model: MusicDiscovery) {
+        guard current?.catalogueOnly == true, current?.musicBrainzID == hit.identity else { return }
+        artworkSession = model
+        cover = hit
+    }
+
+    func loadAlbumContext(for song: MediaCore.MusicTrack, hit: MusicCatalogue.Hit, via model: MusicDiscovery) {
+        guard let entry = queue.current, entry.track.id == song.id, queue.order.count == 1,
+              let client = accounts.client(for: song.id.scope.id), let catalogue = model.client else { return }
+        let version = generation
+        albumContext?.cancel()
+        albumContext = Task { [weak self, weak model] in
+            let upcoming: [MediaCore.MusicTrack]
+            if let album = song.album {
+                guard let tracks = try? await client.tracks(in: album),
+                      let index = tracks.firstIndex(where: { $0.id == song.id }),
+                      tracks.lastIndex(where: { $0.id == song.id }) == index,
+                      tracks[index].musicBrainzID == song.musicBrainzID else { return }
+                upcoming = tracks.dropFirst(index + 1).filter { $0.album == album }
+            } else if song.catalogueOnly == true, let source = model?.source,
+                      let rows = try? await catalogue.continuation(of: hit) {
+                upcoming = rows.compactMap { row in
+                    CatalogueListening(row.hit, via: source)?.tracks.first
+                }
+            } else { return }
+            guard !Task.isCancelled, !upcoming.isEmpty, let self, generation == version,
+                  model?.client === catalogue, accounts.client(for: client.scope.id)?.readerID == client.readerID,
+                  queue.current?.id == entry.id else { return }
+            queue.continueAlbum(after: entry.id, with: upcoming)
+            prepareSuccessor()
+            controls.updateMusic(self)
+            checkpoint()
+        }
+    }
+    #endif
+
     func edit(_ change: (inout MusicQueue) -> Void) {
+        command = UUID()
         adoptSuccessor()
+        albumContext?.cancel()
         change(&queue)
         prepareSuccessor()
         controls.updateMusic(self)
@@ -247,11 +362,13 @@ final class MusicPlayback {
     }
 
     func next() {
+        command = UUID()
         adoptSuccessor()
         if let id = queue.current?.id, queue.advance(from: id) { open() }
     }
 
     func play() {
+        command = UUID()
         guard !loading else { return }
         adoptSuccessor()
         guard let player, issue == nil else { open(); return }
@@ -261,6 +378,7 @@ final class MusicPlayback {
     }
 
     func pause() {
+        command = UUID()
         adoptSuccessor()
         if loading { reset() }
         playing = false
@@ -270,6 +388,7 @@ final class MusicPlayback {
     }
 
     func seek(_ seconds: Double) {
+        command = UUID()
         adoptSuccessor()
         guard seconds.isFinite, duration > 0 else { return }
         elapsed = min(max(seconds, 0), duration)
@@ -308,13 +427,17 @@ final class MusicPlayback {
     }
 
     private func endItem() {
+        command = UUID()
         generation = UUID()
+        albumContext?.cancel()
+        albumContext = nil
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers.removeAll()
         controls.end()
     }
 
     private func reset() {
+        pendingQueue = nil
         endItem()
         operation?.cancel()
         operation = nil
@@ -334,9 +457,9 @@ final class MusicPlayback {
         issue = nil
     }
 
-    private func open(prepared: ListeningStream? = nil) {
+    private func open(prepared: ListeningStream? = nil, opening: Task<ListeningStream?, Never>? = nil) {
         guard let entry = queue.current, let client = accounts.client(for: entry.track.id.scope.id),
-              let library, !library.selectingProfile else { return }
+              let library, !library.selectingProfile else { opening?.cancel(); return }
         let track = entry.track
         reset()
         if video?.choice != nil { video?.stop() }
@@ -349,7 +472,17 @@ final class MusicPlayback {
         operation = Task { [weak self, accounts] in
             do {
                 let stream: ListeningStream
-                if let prepared { stream = prepared }
+                var candidate = prepared
+                if let opening {
+                    let result = await withTaskCancellationHandler {
+                        await opening.value
+                    } onCancel: { opening.cancel() }
+                    try Task.checkCancellation()
+                    if let result, result.canReuse, result.matches(track, readerID: client.readerID) {
+                        candidate = result
+                    }
+                }
+                if let candidate { stream = candidate }
                 else { stream = try await accounts.stream(track, using: client) }
                 guard let self, generation == version, !Task.isCancelled else { return }
                 #if !os(macOS)
@@ -419,7 +552,9 @@ final class MusicPlayback {
     private func prepareSuccessor() {
         let next = queue.successor
         if preparing != next?.id { discardSuccessor() }
-        guard preparation == nil, playing, duration > 0, duration - elapsed <= 8,
+        // Open just one successor after audible progress. Progressive
+        // responses need not supply a duration for preloading to work.
+        guard preparation == nil, playing, elapsed > 0, rate > 0,
               let next, let player, let active, player.currentItem === active.item,
               let client = accounts.client(for: next.track.id.scope.id) else { return }
         preparing = next.id

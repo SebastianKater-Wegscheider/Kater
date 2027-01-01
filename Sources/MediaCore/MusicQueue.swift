@@ -53,6 +53,9 @@ public struct MusicQueue: Codable, Sendable {
         guard let queue = try? JSONDecoder().decode(Self.self, from: data),
               queue.current != nil, queue.elapsed.isFinite, queue.elapsed >= 0,
               queue.order.allSatisfy({ valid($0.track, in: scope) }) else { return nil }
+        #if !KATER_IOS15 && (KATER_TEST || DEBUG)
+        guard !queue.order.contains(where: { $0.track.catalogueOnly == true }) else { return nil }
+        #endif
         let ids = Set(queue.order.map(\.id))
         guard ids.count == queue.order.count else { return nil }
         if let original = queue.original, original.count != ids.count || Set(original) != ids { return nil }
@@ -80,6 +83,16 @@ public struct MusicQueue: Codable, Sendable {
         }
         return true
     }
+
+    #if !KATER_IOS15 && (KATER_TEST || DEBUG)
+    /// Album metadata can arrive after audio has started. Do not replace
+    /// the current occurrence, its progress, repeat mode or a user edit.
+    public mutating func continueAlbum(after occurrence: UUID, with tracks: [MusicTrack]) {
+        guard let current, current.id == occurrence, order.count == 1, !shuffled,
+              tracks.allSatisfy({ Self.valid($0, in: current.track.id.scope) }) else { return }
+        order += tracks.map { Entry(id: UUID(), track: $0, added: false) }
+    }
+    #endif
 
     public mutating func record(_ seconds: Double, for id: UUID) {
         guard current?.id == id, seconds.isFinite, seconds >= 0 else { return }

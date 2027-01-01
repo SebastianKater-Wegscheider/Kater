@@ -82,6 +82,7 @@ final class MusicPipe: FileSource {
         var frames: MusicFrames
         var fileExtension = "mp3"
         var original: MusicFile?
+        var preparing = false
         var consumed = 0
         var suspended = false
         var finished = false
@@ -103,7 +104,7 @@ final class MusicPipe: FileSource {
     private let transport: MusicTransport
 
     init(task: URLSessionDataTask, permit: ReadThrottle.Permit?, transport: MusicTransport,
-         request: URLRequest, limit: Int?, suffix: String?) {
+         request: URLRequest, limit: Int?, suffix: String?, preparing: Bool) {
         self.request = request
         self.limit = limit
         self.suffix = suffix
@@ -111,9 +112,25 @@ final class MusicPipe: FileSource {
         self.task = task
         self.permit = permit
         self.transport = transport
+        state.withLock { $0.preparing = preparing }
+    }
+
+    /// The relay only receives a player request after an explicit play.
+    /// Promote the same connection instead of restarting the encoder.
+    func activate() {
+        state.withLock { buffer in
+            guard buffer.preparing else { return }
+            buffer.preparing = false
+            task.priority = URLSessionTask.highPriority
+            if buffer.suspended {
+                buffer.suspended = false
+                task.resume()
+            }
+        }
     }
 
     var length: Int64? { state.withLock { $0.length } }
+    var usable: Bool { state.withLock { $0.failure == nil } }
 
     var fileExtension: String { state.withLock { $0.fileExtension } }
 
@@ -190,7 +207,11 @@ final class MusicPipe: FileSource {
                     throw MusicLibraryError.invalidResponse
                 }
                 try buffer.frames.scan(buffer.data, base: buffer.base, final: false)
-                if !buffer.suspended && buffer.frames.verified - buffer.consumed > 2 * 1024 * 1024 {
+                // A speculative lease is disposable. Stop an unusually large
+                // embedded image or a server that outruns backpressure.
+                if buffer.preparing, buffer.data.count > 384 * 1024 { throw MusicLibraryError.invalidResponse }
+                let ahead = buffer.preparing ? 64 * 1024 : 2 * 1024 * 1024
+                if !buffer.suspended && buffer.frames.verified - buffer.consumed > ahead {
                     task.suspend()
                     buffer.suspended = true
                 }
@@ -263,7 +284,7 @@ final class MusicPipe: FileSource {
                 let start = Int(offset)
                 guard start >= buffer.base else { throw MusicLibraryError.missing }
                 buffer.consumed = max(buffer.consumed, min(start, buffer.frames.verified))
-                if buffer.suspended && buffer.frames.verified - buffer.consumed < 1024 * 1024 {
+                if !buffer.preparing && buffer.suspended && buffer.frames.verified - buffer.consumed < 1024 * 1024 {
                     buffer.suspended = false
                     task.resume()
                 }

@@ -179,7 +179,9 @@ struct MusicCataloguePanel: View {
 struct CatalogueArtwork: View {
     let model: MusicDiscovery
     let hit: MusicCatalogue.Hit
+    var onlyWhenVisible = false
     @State private var bitmap: BookImage?
+    @State private var visible = false
 
     var body: some View {
         Color.secondary.opacity(0.13)
@@ -198,8 +200,10 @@ struct CatalogueArtwork: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: hit.kind == .artist ? 1000 : 9))
             .accessibilityHidden(true)
-            .task(id: hit) {
+            .onScrollVisibilityChange(threshold: 0.01) { visible = $0 }
+            .task(id: !onlyWhenVisible || visible ? hit : nil) {
                 bitmap = nil
+                guard !onlyWhenVisible || visible else { return }
                 guard let client = model.client, let data = try? await client.artwork(for: hit),
                       !Task.isCancelled, model.client === client else { return }
                 bitmap = BookImage(data: data)
@@ -220,7 +224,7 @@ struct CatalogueShelf: View {
                 CatalogueDestination(model: model, hit: hit)
             } label: {
                 VStack(alignment: .leading, spacing: 9) {
-                    CatalogueArtwork(model: model, hit: hit)
+                    CatalogueArtwork(model: model, hit: hit, onlyWhenVisible: true)
                         .frame(width: MusicLayout.tile, height: MusicLayout.tile)
                     Text(verbatim: hit.title).font(.body.weight(.medium)).lineLimit(lineCount, reservesSpace: items.count > 24)
                         .fixedSize(horizontal: false, vertical: true)
@@ -261,6 +265,32 @@ struct CatalogueShelf: View {
     }
 }
 
+/// Short-lived, read-only lookups of the most likely selections. Fetch no
+/// external streams and never infer availability from a cached negative
+/// when reviewing a request.
+struct PrepareRecordings: ViewModifier {
+    let model: MusicDiscovery
+    let songs: [MusicCatalogue.Hit]
+    @Environment(Library.self) private var library
+    @Environment(\.scenePhase) private var scene
+
+    func body(content: Content) -> some View {
+        let accounts = library.music.accounts
+        let reader = accounts.client(for: model.preferred.id)
+        let candidates = scene == .active ? Array(songs.prefix(2)) : []
+        content.task(id: candidates) {
+            guard !candidates.isEmpty, let reader, reader.scope == model.preferred.scope else { return }
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            for song in candidates where song.identity != nil && song.kind == .track {
+                guard !Task.isCancelled, model.ready, !library.selectingProfile,
+                      library.profile.scopeID == reader.scope.profileID,
+                      accounts.client(for: model.preferred.id)?.readerID == reader.readerID else { return }
+                _ = try? await reader.browseSearch(song.title, limit: 50)
+            }
+        }
+    }
+}
+
 struct CatalogueResults: View {
     let model: MusicDiscovery
     let page: MusicCatalogue
@@ -285,6 +315,7 @@ struct CatalogueResults: View {
                         .accessibilityIdentifier("catalogue.moreSongs")
                 }
             }
+            .modifier(PrepareRecordings(model: model, songs: page.tracks))
         }
         if !page.albumsFirst { albums }
         if !page.artistsFirst { artists }
@@ -306,12 +337,14 @@ struct CatalogueRow: View {
     let model: MusicDiscovery
     let hit: MusicCatalogue.Hit
 
+    var playOnOpen = true
+
     var body: some View {
         NavigationLink {
-            CatalogueDestination(model: model, hit: hit)
+            CatalogueDestination(model: model, hit: hit, playOnOpen: playOnOpen)
         } label: {
             HStack(spacing: 14) {
-                CatalogueArtwork(model: model, hit: hit).frame(width: MusicLayout.tile * 0.38, height: MusicLayout.tile * 0.38)
+                CatalogueArtwork(model: model, hit: hit, onlyWhenVisible: true).frame(width: MusicLayout.tile * 0.38, height: MusicLayout.tile * 0.38)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: hit.title).font(.body.weight(.medium))
                     Text(verbatim: hit.caption).font(.callout).foregroundStyle(.secondary)

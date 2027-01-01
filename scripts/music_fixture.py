@@ -162,6 +162,11 @@ def catalogue(large=False):
 
 class Fixture(ThreadingHTTPServer):
     daemon_threads = True
+
+    def __init__(self, *args, **kwargs):
+        self.played = set()
+        super().__init__(*args, **kwargs)
+
     def handle_error(self, request, client_address):
         # Even malformed request lines can include query credentials.
         pass
@@ -181,9 +186,12 @@ class API(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
     def audio(self, track, revision=None):
-        # Downloads remain original PCM. Online playback uses MP3 only.
+        # Downloads remain original PCM. This fixture streams MP3 by default.
         source = (signal if revision else mp3)(track["track"]-1)
         mime = "audio/wav" if revision else "audio/mpeg"
+        self.audio_bytes(source, mime, revision)
+
+    def audio_bytes(self, source, mime, revision=None):
         size = len(source)
         header = self.headers.get("Range")
         if not header:
@@ -426,6 +434,12 @@ class API(BaseHTTPRequestHandler):
             root = url.path.removeprefix("/fixture/observed")
             rows = list(self.server.requests.get(root, {}).values())
             paired = self.server.observed.get(root, set())
+            played = root in self.server.played
+            if root.startswith("/instant/") and played and not self.server.attempts.get(root):
+                return self.send_data(200, "text/plain", b"stream only")
+            if "search-Navidrome" not in paired and re.fullmatch(r"/s[0-9]+", root) and len(rows) == self.server.attempts.get(root) == 1:
+                result = b"one request and stream" if played else b"one request only"
+                return self.send_data(200, "text/plain", result)
             if (root.startswith("/full/") and not self.server.attempts.get(root)
                     and paired == {"search-DroppedNeedle", "search-Navidrome", "stream-DroppedNeedle"}):
                 return self.send_data(200, "text/plain", b"selected copy only")
@@ -633,11 +647,17 @@ class API(BaseHTTPRequestHandler):
             elif item == "t2-1":
                 lines = [dict(lang="eng", synced=False, line=[dict(value="Live from the north pier.")])]
             return reply(lyricsList=dict(structuredLyrics=lines))
-        if method=="getCoverArt" and item in {a.get("coverArt") for a in albums}:
+        if method=="getCoverArt" and item in {a.get("coverArt") for a in albums + tracks}:
             return self.send_data(200,"image/png",colour_tile(int(item[1:])-1))
+        # A synthetic streaming source can resolve recordings which have
+        # never been imported. It does not populate the indexed library.
+        if self.server.personal and dropped and mode == "instant" and method == "stream":
+            tracks = [dict(t, id="tr-" + t["musicBrainzId"]) for t in self.server.library[2]]
         if method=="stream" and find(tracks):
             if (field("format", None), field("maxBitRate", None)) not in [(None, None), ("mp3", "256")]:
                 return reply(10)
+            if self.server.personal and dropped:
+                self.server.played.add(url.path.partition("/subsonic/rest/")[0])
             return self.audio(find(tracks))
         return reply(70)
     do_HEAD = do_GET

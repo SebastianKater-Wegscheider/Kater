@@ -100,15 +100,37 @@ struct MusicMatchesTests {
         #expect(songs.map(\.musicBrainzID) == [trackID, nil, nil])
     }
 
-    private func reader(_ source: LibraryScope, duration: Int = 206, denied: Bool = false) throws -> OpenSubsonic {
+    private actor Reads {
+        var count = 0
+        func record() { count += 1 }
+    }
+
+    private func reader(_ source: LibraryScope, duration: Int = 206, denied: Bool = false, reads: Reads? = nil) throws -> OpenSubsonic {
         let song = #"{"id":"7","albumId":"7","title":"Red Ferry","artist":"Mara Vale","discNumber":1,"track":2,"duration":\#(duration),"mediaType":"song","musicBrainzId":"\#(trackID)"}"#
         let album = #"{"id":"7","name":"Harbour Lights","year":2011,"musicBrainzId":"\#(releaseID)","song":[\#(song)]}"#
         return try OpenSubsonic(scope: source, root: URL(string: "https://music.example")!) { request in
             #expect(request.url?.lastPathComponent == "getAlbum.view")
+            await reads?.record()
             if denied { return .init(status: 403, data: Data()) }
             let json = #"{"subsonic-response":{"status":"ok","version":"1.16.1","album":\#(album)}}"#
             return .init(status: 200, data: Data(json.utf8))
         }
+    }
+
+    @Test func repeatedSearchSharesEditionButRechecksEachTrack() async throws {
+        let scope = makeSource()
+        let reads = Reads()
+        let client = try reader(scope, reads: reads)
+        let id = try #require(page(scope).albums.first?.id)
+        let original = page(scope).tracks
+        let different = page(scope, seconds: 211).tracks
+        let first = try await client.edition(id, containing: original)
+        #expect(first?.releaseID == releaseID)
+        #expect(try await client.edition(id, containing: different) == nil)
+        #expect(await reads.count == 1)
+        let another = try reader(scope, reads: reads)
+        #expect(try await another.edition(id, containing: original)?.releaseID == releaseID)
+        #expect(await reads.count == 2)
     }
 
     @Test func searchFetchesMissingEditionContextAndKeepsTheChosenProvider() async throws {

@@ -748,6 +748,41 @@ struct MusicTracks: View {
     @Environment(Library.self) private var library
     @State private var replace: Int?
     #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+    @Environment(\.scenePhase) private var scene
+    @State private var warm: MusicWarmup?
+    @State private var attempt: UUID?
+    private struct Opportunity: Hashable {
+        let collection: MusicID
+        let first: MusicID
+        let reader: UUID
+    }
+
+    private var opportunity: Opportunity? {
+        guard scene == .active, !music.playing, !music.loading, !library.selectingProfile,
+              let collection, [.album, .playlist].contains(collection.id.kind),
+              let first = tracks.first, first.id.scope == collection.id.scope, music.current?.id != first.id,
+              let client = music.accounts.client(for: first.id.scope.id) else { return nil }
+        return Opportunity(collection: collection.id, first: first.id, reader: client.readerID)
+    }
+
+    private func prepareFirst(_ target: Opportunity?) async {
+        let token = UUID()
+        attempt = token
+        warm = nil
+        guard let target, let first = tracks.first, let client = music.accounts.client(for: target.first.scope.id),
+              target.reader == client.readerID else { return }
+        defer { if attempt == token { warm = nil } }
+        do {
+            // Do nothing while a viewer is moving between collections.
+            try await Task.sleep(for: .milliseconds(350))
+            guard target == opportunity, attempt == token else { return }
+            let pending = MusicWarmup(first, client: client)
+            defer { pending.discard() }
+            warm = pending
+            try await Task.sleep(for: .seconds(8))
+        } catch { /* Optional preparation must never prevent ordinary playback. */ }
+    }
+
     @State private var tool: MusicToolSelection?
     @FocusState private var menuFocus: Int?
     @AccessibilityFocusState private var spokenMenu: Int?
@@ -771,7 +806,14 @@ struct MusicTracks: View {
             music.start(tracks.filter { $0.id.scope == scope }, at: offset, collection: nil)
             return
         }
-        music.start(tracks, at: max(0, index), collection: collection, artist: artist, shuffle: index == -1)
+        var pending: MusicWarmup?
+        #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        if index == 0, opportunity != nil { pending = warm }
+        attempt = nil
+        warm = nil
+        #endif
+        music.start(tracks, at: max(0, index), collection: collection, artist: artist,
+                    shuffle: index == -1, warmup: pending)
     }
 
     var body: some View {
@@ -811,6 +853,7 @@ struct MusicTracks: View {
             }
         }
         #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+        .task(id: opportunity) { [opportunity] in await prepareFirst(opportunity) }
         .songOptions($tool, accounts: music.accounts)
         .onChange(of: collection.flatMap { music.accounts.listRevisions[$0.id.scope] }) {
             guard let list = collection?.id, let row = music.accounts.editedRows[list.scope], row.list == list else { return }
@@ -962,8 +1005,8 @@ struct MusicSearchResults: View {
             guard let client = library.music.accounts.client(for: source.id) else { return }
             issue = nil
             do {
-                try await Task.sleep(for: .milliseconds(350))
-                let page = try await client.search(query, offset: 0, limit: limit)
+                try await Task.sleep(for: .milliseconds(190))
+                let page = try await client.browseSearch(query, limit: limit)
                 try Task.checkCancellation()
                 response = page
             } catch {
@@ -1047,7 +1090,7 @@ struct MusicResultShelves: View {
 
     private func search() async {
         guard loading else { return }
-        do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+        do { try await Task.sleep(for: .milliseconds(190)) } catch { return }
         typealias Page = (UUID, Result<MusicResults, MusicLibraryError>)
         let request = revision
         let profile = library.profile.scopeID
@@ -1058,7 +1101,7 @@ struct MusicResultShelves: View {
                 let client = library.music.accounts.client(for: source.id)
                 group.addTask { [term, limit] in
                     guard let client else { return (source.id, .failure(.reauthenticate)) }
-                    do { return (source.id, .success(try await client.search(term, offset: 0, limit: limit))) }
+                    do { return (source.id, .success(try await client.browseSearch(term, limit: limit))) }
                     catch { return (source.id, .failure(error as? MusicLibraryError ?? .offline)) }
                 }
             }

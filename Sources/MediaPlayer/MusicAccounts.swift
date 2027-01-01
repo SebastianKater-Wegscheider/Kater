@@ -162,8 +162,7 @@ final class MusicAccounts {
             connections = accounts.map(\.connection)
             if selected == nil { selectedID = connections.first?.id }
             #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS))))
-            await downloads.restore(connections, vault: vault, profile: profile)
-            guard revision == current else { return }
+            downloads.restore(connections, vault: vault, profile: profile)
             #endif
             issue = nil
         } catch is CancellationError {

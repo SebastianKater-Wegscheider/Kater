@@ -6,7 +6,7 @@ import Synchronization
 /// Never reuse a playback URLSession, its password, or a browser cookie.
 /// Routes are constructed here from literal paths and typed identifiers.
 final class CatalogueTransport: Sendable {
-    enum Route {
+    enum Route: Sendable {
         case start, token, me, albums, artists, search
         case artistImage(UUID), albumImage(UUID), releases(UUID), topAlbums(UUID), tracks(UUID)
         case active, history, askTrack, askAlbum, events
@@ -35,7 +35,8 @@ final class CatalogueTransport: Sendable {
 
     let root: URL
     private let reader = MusicReader(checksSubsonicStatus: false)
-    private let session, events: URLSession
+    private let session, events, covers: URLSession
+    private let images = MusicReader(checksSubsonicStatus: false)
     private let closed = Mutex(false)
 
     init(address: String, configuration: URLSessionConfiguration) throws {
@@ -57,6 +58,12 @@ final class CatalogueTransport: Sendable {
         configuration.timeoutIntervalForRequest = 18
         configuration.timeoutIntervalForResource = 35
         session = URLSession(configuration: configuration, delegate: reader, delegateQueue: nil)
+        // Separate IDs and transfer slots keep a long shelf of images
+        // from occupying the search, session and request connections.
+        let originalLimit = configuration.httpMaximumConnectionsPerHost
+        configuration.httpMaximumConnectionsPerHost = 3
+        covers = URLSession(configuration: configuration, delegate: images, delegateQueue: nil)
+        configuration.httpMaximumConnectionsPerHost = originalLimit
         configuration.timeoutIntervalForResource = 90
         events = URLSession(configuration: configuration)
     }
@@ -71,6 +78,7 @@ final class CatalogueTransport: Sendable {
         if wasOpen {
             session.invalidateAndCancel()
             events.invalidateAndCancel()
+            covers.invalidateAndCancel()
         }
     }
 
@@ -112,11 +120,11 @@ final class CatalogueTransport: Sendable {
         }
         let task = try closed.withLock { closed in
             guard !closed else { throw CancellationError() }
-            return session.dataTask(with: request)
+            return (image ? covers : session).dataTask(with: request)
         }
         do {
             let reply = try await withTaskCancellationHandler {
-                try await reader.receive(task, limit: image ? 6_000_000 : 2_000_000, permit: nil)
+                try await (image ? images : reader).receive(task, limit: image ? 6_000_000 : 2_000_000, permit: nil)
             } onCancel: { task.cancel() }
             try check()
             guard reply.response.url == request.url, !(300..<400).contains(reply.response.statusCode)

@@ -1257,10 +1257,19 @@ struct Browse: View {
             }
             .task(id: previewClient?.readerID) {
                 newAlbums = []
-                guard let client = previewClient,
-                      let items = try? await client.newestAlbums(limit: 12),
-                      !Task.isCancelled, previewClient?.readerID == client.readerID else { return }
-                newAlbums = items
+                guard let client = previewClient else { return }
+                if let saved = await client.savedPreview(collections: false),
+                   !Task.isCancelled, previewClient?.readerID == client.readerID {
+                    newAlbums = Array(saved.albums.prefix(12))
+                }
+                do {
+                    let items = try await client.previewAlbums()
+                    guard !Task.isCancelled, previewClient?.readerID == client.readerID else { return }
+                    newAlbums = Array(items.prefix(12))
+                } catch {
+                    if !Task.isCancelled, previewClient?.readerID == client.readerID,
+                       (error as? MusicLibraryError)?.invalidatesPreview == true { newAlbums = [] }
+                }
             }
         }
         #if os(tvOS)

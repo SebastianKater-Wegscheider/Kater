@@ -97,6 +97,7 @@ final class Listening {
             checkpoints = connection?.checkpoints ?? [:]
             await restoreDownloads()
             apply(connection?.books ?? [], cached: true)
+            if !books.isEmpty, let updated = connection?.booksUpdated, updated <= .now { refreshed = updated }
             resumePendingSync()
         } catch { catalogueIssue = .keychain }
     }
@@ -262,9 +263,14 @@ final class Listening {
     }
 
     func cover(_ book: Audiobook) async -> BookImage? {
-        if enabled, let copy = copy(for: book), let client = connection?.client,
-            let image = try? await client.downloadedCover(copy) { return BookImage(data: image) }
-        guard enabled, book.hasCover, listed(book), let bytes = try? await provider?.cover(book) else { return nil }
+        let request = revision
+        guard enabled, catalogueIssue != .rejected else { return nil }
+        if let copy = copy(for: book), let client = connection?.client,
+            let image = try? await client.downloadedCover(copy) {
+            return request == revision && catalogueIssue != .rejected ? BookImage(data: image) : nil
+        }
+        guard request == revision, book.hasCover, listed(book), let bytes = try? await provider?.cover(book),
+            request == revision, catalogueIssue != .rejected, !Task.isCancelled else { return nil }
         return BookImage(data: bytes)
     }
 

@@ -308,6 +308,14 @@ public struct Shelf: Codable, Sendable {
     public internal(set) var guideRefreshAfter: Date?
     public internal(set) var guideLastUpdated: Date?
     public var updated = Date()
+    /// Language used for the last full metadata read. Absent in older shelves.
+    public internal(set) var metadataLanguage: String?
+
+    public func canResumeOnLaunch(language: String?, now: Date = .now) -> Bool {
+        accessRevoked != true && !films.isEmpty && language == metadataLanguage
+            && (0..<900).contains(now.timeIntervalSince(updated))
+    }
+
     public init() {}
 }
 

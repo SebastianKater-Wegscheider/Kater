@@ -1365,9 +1365,20 @@ final class Playback {
                     session.setAudioDelay(audioDelayMS)
                 }
             } else if let ticket {
-                session = try MPVSession(muted: player.isMuted, ticket: ticket)
-                mpv = session
-                try await session.open(ticket, at: position)
+                #if os(tvOS)
+                    let target = position
+                    session = try await MPVSession.openWithDisplayRecovery { matchDisplay in
+                        if !matchDisplay { self.stopMPV() }
+                        let next = try MPVSession(muted: self.player.isMuted, ticket: ticket, matchDisplay: matchDisplay)
+                        self.mpv = next
+                        try await next.open(ticket, at: target)
+                        return next
+                    }
+                #else
+                    session = try MPVSession(muted: player.isMuted, ticket: ticket)
+                    mpv = session
+                    try await session.open(ticket, at: position)
+                #endif
                 try Task.checkCancellation()
                 loadCaptions(for: ticket, item: nil)
             } else { throw PlaybackIssue.missing }

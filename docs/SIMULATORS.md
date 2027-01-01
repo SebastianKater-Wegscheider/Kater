@@ -254,6 +254,8 @@ The test relaunches without the simulated delay. Decoder selection stays on Auto
 
 Let the next attempt time out. The test confirms **MPV** and **Direct play** in the Playback Report, then selects **Try Again**. On retry it checks the two-second resume position, subtitle, visible colour bars and advancing playback time, then returns to Home. The server must see range requests for every network attempt, no playback reports before the retry and one Direct Play start and stop for the retry.
 
+The English run also simulates a failed display handoff after decoding. Kater must open the same video once in the current display mode and resume at the same point. Only the replacement should report playback. The German run uses normal display matching and leaves during playback using the system Home button. Both runs also leave during a delayed start and check that returning keeps focus on Resume.
+
 In the results directory, `frames.txt` records the successful retry's method, milliseconds to player readiness and media position in seconds. Use the screenshot in `shots/` to confirm that the picture was visible. The readiness signal alone cannot establish when it appeared.
 
 This isolates a stalled response after the first bytes arrive. It does not reproduce a particular server, HTTPS proxy, hardware decoder, audio route or HDMI transition.

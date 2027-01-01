@@ -57,6 +57,29 @@ struct DisplayMatchingTests {
         }
     }
 
+    @Test func onlyDisplayTimeoutGetsOneUnmatchedAttempt() async throws {
+        var modes = [Bool]()
+        do {
+            _ = try await MPVSession.openWithDisplayRecovery { match in
+                modes.append(match)
+                throw MPVSession.DisplaySwitchTimeout()
+            }
+            Issue.record("A second timeout was suppressed")
+        } catch is MPVSession.DisplaySwitchTimeout {
+            #expect(modes == [true, false])
+        }
+        modes = []
+        do {
+            _ = try await MPVSession.openWithDisplayRecovery { match in
+                modes.append(match)
+                throw CancellationError()
+            }
+            Issue.record("A cancelled opening completed")
+        } catch is CancellationError {
+            #expect(modes == [true])
+        }
+    }
+
     @Test func cancelledOpenDoesNotRetryOrPublishReady() async throws {
         var attempts = 0
         let open = Task { @MainActor in

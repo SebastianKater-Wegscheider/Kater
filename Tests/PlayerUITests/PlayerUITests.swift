@@ -1202,6 +1202,7 @@ final class PlayerUITests: XCTestCase {
                         "-playback.transcoding", "directOnly", "-language.interface", german ? "de" : "en",
                         "-AppleLanguages", german ? "(en)" : "(de)"]
                     if slow { app.launchArguments.append("--slow-open") }
+                    if !german && !slow { app.launchArguments.append("--stall-display-match") }
                     app.launch()
                     XCTAssertTrue(play.waitForExistence(timeout: 35))
                     if !play.hasFocus { remote.press(.right) }

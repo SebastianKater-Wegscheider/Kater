@@ -21,7 +21,7 @@ The command stages a private XcodeGen project, checks development signing, ident
 
 ## One-time setup
 
-Use Xcode, XcodeGen and an Apple Development identity with access to the project’s development profiles. Create `.local/kater-test.json` in the checkout. Keep the team and paths private. For example, replace these placeholders with your team and the directory containing the reviewed [hybrid inputs](LGPL-BUILD.md).
+Use Xcode, XcodeGen and an Apple Development identity with access to the project’s development profiles. Create `.local/kater-test.json` in the checkout. To limit online DroppedNeedle playback in this local build, optionally add `"droppedNeedleMaxKbps": 256` to the JSON object. Supported MP3 rates are 64, 80, 96, 112, 128, 160, 192, 224, 256 and 320 kbps. Omit the key and rebuild to use [server quality](MUSIC-PROVIDERS.md#online-playback). The option applies to all DroppedNeedle accounts in that build. Keep the team and paths private. For example, replace these placeholders with your team and the directory containing the reviewed [hybrid inputs](LGPL-BUILD.md).
 
 ```json
 {

@@ -18,7 +18,7 @@ struct VersionedMusicTests {
         let credential: MusicCredential = user.map { .password(username: $0, password: secret) } ?? .apiKey(secret)
         let scope = LibraryScope(connectionID: UUID(), profileID: restricted ? UUID() : profile)
         let root = service == .droppedNeedle ? "18962/private/music/subsonic/rest/" : "18961/private/music/"
-        return try OpenSubsonic(scope: scope, service: service, address: "http://127.0.0.1:" + root, credential: credential)
+        return try OpenSubsonic(scope: scope, service: service, address: "http://127.0.0.1:" + root, credential: credential, maxStreamKbps: 256)
     }
 
     private func read(_ client: OpenSubsonic, restricted: OpenSubsonic) async throws -> MusicResults {
@@ -53,7 +53,7 @@ struct VersionedMusicTests {
             withExtendedLifetime(lease) {}
             #expect((response as? HTTPURLResponse)?.statusCode == 200)
             #expect(response.mimeType == "audio/mpeg")
-            var frames = MusicFrames()
+            var frames = MusicFrames(limit: 256)
             try frames.scan(data, base: 0, final: true)
             #expect(frames.verified == data.count)
         }

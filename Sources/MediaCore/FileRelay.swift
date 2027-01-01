@@ -82,7 +82,7 @@ actor FileRelay {
                 }
                 let ranges = request.filter { $0.lowercased().hasPrefix("range:") }
                 if let audio = source as? MusicPipe {
-                    try await serveAudio(audio, to: connection, ranges: ranges, head: command[0] == "HEAD")
+                    try await serveAudio(audio, to: connection, mime: mime, ranges: ranges, head: command[0] == "HEAD")
                     return
                 }
                 guard let size else { return }
@@ -124,7 +124,7 @@ actor FileRelay {
 
     /// Reuse a single in-flight transcode across AVFoundation's metadata probe
     /// and playback. Unframed upstream lengths stay unknown until a clean EOF.
-    private func serveAudio(_ audio: MusicPipe, to connection: NWConnection, ranges: [String], head: Bool) async throws {
+    private func serveAudio(_ audio: MusicPipe, to connection: NWConnection, mime: String, ranges: [String], head: Bool) async throws {
         guard ranges.count <= 1 else { throw PlaybackIssue.invalidData }
         audio.activate()
         let length = audio.length
@@ -146,7 +146,7 @@ actor FileRelay {
             range = 0..<Int64.max
             reply = "HTTP/1.1 200 OK\r\nAccept-Ranges: none\r\nTransfer-Encoding: chunked\r\n"
         }
-        reply += "Content-Type: audio/mpeg\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+        reply += "Content-Type: \(mime)\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
         try await Self.send(connection, Data(reply.utf8))
         guard !head else { return }
         var offset = range.lowerBound

@@ -651,7 +651,7 @@ class API(BaseHTTPRequestHandler):
         if self.server.personal and dropped and mode == "instant" and method == "stream":
             tracks = [dict(t, id="tr-" + t["musicBrainzId"]) for t in self.server.library[2]]
         if method=="stream" and find(tracks):
-            if field("format") != "mp3" or field("maxBitRate") != "256":
+            if (field("format", None), field("maxBitRate", None)) not in [(None, None), ("mp3", "256")]:
                 return reply(10)
             if self.server.personal and dropped:
                 self.server.played.add(url.path.partition("/subsonic/rest/")[0])

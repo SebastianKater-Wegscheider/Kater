@@ -23,7 +23,9 @@ The two libraries returned a release ID distinct from the release-group ID and a
 
 ## Online playback
 
-The FLAC result above describes the earlier reader. With [#254](https://github.com/SebastianKater-Wegscheider/Kater/issues/254), Kater asks both servers for MP3 using `format=mp3` and `maxBitRate=256`. One private request can return a complete byte range or an unsized stream. Only verified MP3 frames up to 256 kbps are relayed. Seeking depends on the known length and the recent audio retained in memory. A missing encoder can leave the original in the response. Incompatible or over-limit audio is refused. Authorised offline copies still use the original download endpoint.
+Kater leaves the codec and bitrate to the server by default. It sends neither `format` nor `maxBitRate`. Supported originals, including FLAC and 320 kbps MP3, can play directly. The player can start before the response is complete. For seekable originals it can request distant ranges. Seeking in a progressive conversion depends on the known length and recent audio in memory.
+
+The DroppedNeedle setting `connect_apps.transcode_max_bitrate_kbps` limits **conversion output** server-wide. It does not force direct playback through an encoder. To limit bandwidth on one installation, a [private test build](KATER-TEST.md#one-time-setup) can request MP3 with a specific `maxBitRate` on its DroppedNeedle connections. Kater checks actual MP3 frames only in this mode. If an encoder is unavailable or the server ignores the limit, playback stops instead of sending the original to the player. Navidrome and downloads are independent of this preference.
 
 These are server source checks and local synthetic tests. The earlier paired deployment has not been rerun with this playback policy.
 

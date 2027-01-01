@@ -22,15 +22,22 @@ public struct OpenSubsonic: MusicLibraryProvider {
     let transport: MusicTransport?
     // Only a restored, profile-owned account supplies persistent storage.
     var previews: AudioPreviews?
+    let streamLimit: Int?
     private let root: URL
     private let read: Read
 
-    public init(scope: LibraryScope, service: MusicService, address: String, credential: MusicCredential) throws {
+    public init(scope: LibraryScope, service: MusicService, address: String, credential: MusicCredential,
+                maxStreamKbps: Int? = nil) throws {
+        if let maxStreamKbps, ![64, 80, 96, 112, 128, 160, 192, 224, 256, 320].contains(maxStreamKbps) {
+            throw MusicLibraryError.invalidRequest
+        }
         let root = try Self.address(address, service: service)
-        try self.init(scope: scope, root: root, transport: MusicTransport(scope: scope, root: root, credential: credential))
+        try self.init(scope: scope, root: root, transport: MusicTransport(scope: scope, root: root, credential: credential),
+                      streamLimit: maxStreamKbps)
     }
 
-    init(scope: LibraryScope, root: URL, transport: MusicTransport) {
+    init(scope: LibraryScope, root: URL, transport: MusicTransport, streamLimit: Int? = nil) {
+        self.streamLimit = streamLimit
         self.transport = transport
         self.scope = scope
         self.root = root
@@ -53,6 +60,7 @@ public struct OpenSubsonic: MusicLibraryProvider {
         self.scope = scope
         self.root = root
         self.transport = nil
+        self.streamLimit = nil
         self.read = read
     }
 
@@ -85,7 +93,12 @@ public struct OpenSubsonic: MusicLibraryProvider {
     }
 
     func streamRequest(_ track: MusicID) throws -> URLRequest {
-        try request("stream", ["id": checked(track, .track), "format": "mp3", "maxBitRate": "256"])
+        var fields = ["id": try checked(track, .track)]
+        if let streamLimit {
+            fields["format"] = "mp3"
+            fields["maxBitRate"] = String(streamLimit)
+        }
+        return try request("stream", fields)
     }
 
     private func call(_ method: String, _ parameters: [String: String] = [:]) async throws -> Response {

@@ -21,7 +21,7 @@ extension OpenSubsonic {
     }
 
     public func stream(_ id: MusicID) async throws -> ListeningStream {
-        try await openStream(id, preparing: false)
+        try await openStream(id, suffix: nil, preparing: false)
     }
 
     #if !KATER_IOS15 && (KATER_TEST || DEBUG)
@@ -31,17 +31,17 @@ extension OpenSubsonic {
         #if !os(tvOS)
         guard track.localCopy == nil else { throw MusicLibraryError.invalidRequest }
         #endif
-        return try await openStream(track.id, preparing: true)
+        return try await openStream(track.id, suffix: track.suffix, preparing: true)
     }
     #endif
 
-    private func openStream(_ id: MusicID, preparing: Bool) async throws -> ListeningStream {
+    private func openStream(_ id: MusicID, suffix: String?, preparing: Bool = false) async throws -> ListeningStream {
         guard let transport else { throw MusicLibraryError.invalidRequest }
-        let audio = try await transport.openAudio(streamRequest(id), preparing: preparing)
+        let audio = try await transport.openAudio(streamRequest(id), limit: streamLimit, suffix: suffix, preparing: preparing)
         let relay = FileRelay()
         do {
             try transport.check()
-            let url = try await relay.start(source: audio, path: "", size: audio.length, filename: "track.mp3")
+            let url = try await relay.start(source: audio, path: "", size: audio.length, filename: "track." + audio.fileExtension)
             try transport.check()
             return ListeningStream(url: url, relay: relay, song: (id, readerID), preview: preparing ? audio : nil)
         } catch {
@@ -55,7 +55,7 @@ extension OpenSubsonic {
         #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || DEBUG)
         guard track.localCopy == nil else { throw MusicLibraryError.missing }
         #endif
-        return try await stream(track.id)
+        return try await openStream(track.id, suffix: track.suffix)
     }
 }
 

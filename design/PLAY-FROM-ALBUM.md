@@ -23,4 +23,16 @@ All 544 hotspots across 104 frames passed in Present, including 32 task paths. U
 
 ## Native comparison
 
-Simulator checks and a first uncoached walkthrough are pending.
+This replaces the song destination in the previous walkthrough **only when starting on an album**. An individual search result still has its own details. The first compact run put the request control just above the tab bar. The revised path keeps the check and button in the same list row and scrolls the controls into view when recovery is needed. A successful response removes the controls without forcing a scroll.
+
+| iPhone playback | iPhone recovery | iPad playback | Apple TV playback |
+| --- | --- | --- | --- |
+| ![Second track in the mini player](native/listen-album-iphone.png) | ![Recovery at the selected track](native/listen-album-recovery.png) | ![Wide album with mini player](native/listen-album-ipad.png) | ![Remote selection and mini player](native/listen-album-appletv.png) |
+
+These are local simulator captures of Kater with the project's fictional music service, generated artwork and test signal. They contain no personal accounts or third-party media. Compare the button, song list and mini player to the frames above. The app keeps its existing album controls and system navigation. The mini player occupies the lower edge and the rest of the track list scrolls.
+
+- On iPhone and iPad the English path selected the second song in *Night Windows*. Apple TV selected the first song with the remote. All three kept the list onscreen, showed the selected recording playing and returned to the results in one step with playback active. The server observed playback and no request.
+- German iPhone and TV checks without a streaming source showed retry and a recording request below the selected song. Opening and cancelling the confirmation left both playback and submissions idle. The TV remote reached confirmation and returned to results. The app and device used opposite languages. The iPhone check also passed with dark appearance, extra extra large text and increased contrast. At this size the lower control sits close to the tab bar and remains tappable.
+- The AVPlayer Mac build and compiler localization checks passed. The simulator exercises playback and navigation. Live service timing and availability remain unverified.
+
+Keep #255 open for interactive Mac and keyboard checks, VoiceOver, Reduce Motion, wider accessibility coverage, rapid switching on a slow connection and an uncoached walkthrough.

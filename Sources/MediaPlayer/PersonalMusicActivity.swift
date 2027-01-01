@@ -64,8 +64,6 @@ struct CatalogueDestination: View {
     let model: MusicDiscovery
     let hit: MusicCatalogue.Hit
     var playOnOpen = true
-    var album: [DroppedNeedle.AlbumSong] = []
-    var position: Int?
 
     var body: some View {
         if !model.ready {
@@ -73,7 +71,7 @@ struct CatalogueDestination: View {
         } else if hit.kind == .artist {
             CatalogueArtist(model: model, hit: hit)
         } else {
-            CatalogueDetail(model: model, initial: hit, playOnOpen: playOnOpen, album: album, position: position)
+            CatalogueDetail(model: model, initial: hit, playOnOpen: playOnOpen)
         }
     }
 }
@@ -158,10 +156,18 @@ private struct CatalogueArtist: View {
     }
 }
 
+private struct AlbumPick: Identifiable {
+    let index: Int
+    let id = UUID()
+}
+
 private struct CatalogueTracklist: View {
     let model: MusicDiscovery
     let album: MusicCatalogue.Hit
     @Binding var rows: [DroppedNeedle.AlbumSong]?
+    @Binding var selected: AlbumPick?
+    let reader: ScrollViewProxy
+    let choose: (Int) -> Void
     @State private var failed = false
     @State private var reload = UUID()
 
@@ -174,13 +180,22 @@ private struct CatalogueTracklist: View {
                         Text("Disc \(song.disc)").font(.headline).accessibilityAddTraits(.isHeader)
                     }
                     if song.hit.identity != nil {
-                        NavigationLink {
-                            CatalogueDestination(model: model, hit: song.hit, album: rows, position: index)
-                        } label: { label(song) }
-                            #if !os(tvOS)
-                            .buttonStyle(.plain)
-                            #endif
-                            .accessibilityIdentifier("catalogue.albumSong")
+                        // Mount the task with its button even at the bottom of the viewport.
+                        VStack(spacing: 12) {
+                            Button { choose(index) } label: { label(song) }
+                                #if !os(tvOS)
+                                .buttonStyle(.plain)
+                                #endif
+                                .accessibilityIdentifier("catalogue.albumSong")
+                            if let pick = selected, pick.index == index {
+                                // A new tap, including on the same row, owns a new task.
+                                // The album remains the sole navigation destination.
+                                CatalogueDetail(model: model, initial: song.hit, playOnOpen: true,
+                                                album: rows, pick: pick, selectionOwner: $selected,
+                                                revealControls: { reader.scrollTo(pick.id) })
+                                    .id(pick.id)
+                            }
+                        }
                     } else {
                         label(song).foregroundStyle(.secondary)
                     }
@@ -226,8 +241,12 @@ private struct CatalogueDetail: View {
     let model: MusicDiscovery
     let initial: MusicCatalogue.Hit
     let playOnOpen: Bool
-    let album: [DroppedNeedle.AlbumSong]
-    let position: Int?
+    var album: [DroppedNeedle.AlbumSong] = []
+    var pick: AlbumPick?
+    var selectionOwner: Binding<AlbumPick?>?
+    var revealControls: (() -> Void)?
+    @State private var selectedRow: AlbumPick?
+    @State private var streamError: MusicLibraryError?
     @State private var rows: [DroppedNeedle.AlbumSong]?
     @State private var opened = false
     @State private var intent: UUID?
@@ -250,6 +269,12 @@ private struct CatalogueDetail: View {
     @State private var preparing = false
     @State private var problem = false
 
+    private var isCurrent: Bool { pick?.id == selectionOwner?.wrappedValue?.id }
+
+    private func finishRow() {
+        if pick != nil && isCurrent { selectionOwner?.wrappedValue = nil }
+    }
+
     private var hit: MusicCatalogue.Hit { resolved ?? initial }
     private var activity: DroppedNeedle.Activity? { model.status(hit) }
     private var music: MusicPlayback { library.music }
@@ -264,23 +289,39 @@ private struct CatalogueDetail: View {
         libraries.map { accounts.client(for: $0.id)?.readerID ?? $0.id }
     }
 
-    var body: some View {
-        ScrollView {
-            #if os(tvOS)
-                HStack(alignment: .top, spacing: 90) {
-                    cover.frame(width: 472)
-                    actions.frame(maxWidth: 850, alignment: .leading)
-                }.padding(.vertical, 64)
-                songs.frame(maxWidth: 1300)
-            #else
-                VStack(spacing: 28) {
-                    cover.frame(maxWidth: 235)
-                    actions
-                    songs
-                }.frame(maxWidth: 560).padding(.horizontal, 22).padding(.vertical, 28)
-            #endif
+    private var page: some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                #if os(tvOS)
+                    HStack(alignment: .top, spacing: 90) {
+                        cover.frame(width: 472)
+                        actions.frame(maxWidth: 850, alignment: .leading)
+                    }.padding(.vertical, 64)
+                    songs(reader).frame(maxWidth: 1300)
+                #else
+                    VStack(spacing: 28) {
+                        cover.frame(maxWidth: 235)
+                        actions
+                        songs(reader)
+                    }.frame(maxWidth: 560).padding(.horizontal, 22).padding(.vertical, 28)
+                #endif
+            }
         }
         .musicInset()
+    }
+
+    var body: some View {
+        Group {
+            if pick == nil { page }
+            else {
+                controls
+                    // Reveal recovery only when it is needed. A successful tap
+                    // should never move the track list.
+                    .onChange(of: !checking && !preparingPlay && intent == nil) { _, show in
+                        if show && isCurrent { revealControls?() }
+                    }
+            }
+        }
         #if os(tvOS)
         .fullScreenCover(item: $selection) { item in
             RequestConfirmation(model: model, item: item, wait: waitForImport)
@@ -291,7 +332,8 @@ private struct CatalogueDetail: View {
         }
         #endif
         .task(id: scene) {
-            guard scene == .active else { return }
+            // The album owns the activity stream for all of its rows.
+            guard pick == nil, scene == .active else { return }
             await model.refresh()
             await model.observeChanges()
         }
@@ -352,10 +394,14 @@ private struct CatalogueDetail: View {
         }
     }
 
-    @ViewBuilder private var songs: some View {
+    @ViewBuilder private func songs(_ reader: ScrollViewProxy) -> some View {
         if initial.kind == .album, initial.identity != nil {
-            CatalogueTracklist(model: model, album: initial, rows: $rows)
-                .modifier(PrepareRecordings(model: model, songs: intent == nil ? rows?.prefix(2).map(\.hit) ?? [] : []))
+            CatalogueTracklist(model: model, album: initial, rows: $rows, selected: $selectedRow, reader: reader) { index in
+                stopWaiting()
+                noStream = false
+                selectedRow = AlbumPick(index: index)
+            }
+                .modifier(PrepareRecordings(model: model, songs: intent == nil && selectedRow == nil ? rows?.prefix(2).map(\.hit) ?? [] : []))
         }
     }
 
@@ -371,6 +417,14 @@ private struct CatalogueDetail: View {
                 if !hit.caption.isEmpty { Text(verbatim: hit.caption).font(.headline) }
                 Text(verbatim: model.source.name).font(.callout).foregroundStyle(.secondary)
             }
+            controls
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var controls: some View {
+        VStack(spacing: pick == nil ? 22 : 12) {
             if waiting != nil {
                 ProgressView("Waiting for playback…")
                 Text("Up to 2 minutes on this page.")
@@ -381,13 +435,22 @@ private struct CatalogueDetail: View {
                 ProgressView("Sending request…")
             } else if checking || preparingPlay {
                 ProgressView("Checking library…")
-                if intent != nil { Button("Cancel", action: stopWaiting) }
+                if intent != nil {
+                    Button("Cancel") {
+                        stopWaiting()
+                        finishRow()
+                    }
+                }
             } else if !matches.isEmpty || !releases.isEmpty {
                 playback
             } else {
                 if timedOut { Text("Not ready after 2 minutes.") }
                 if noStream {
-                    Text("No stream available.").foregroundStyle(.secondary)
+                    if let streamError {
+                        Text(streamError.explanation).foregroundStyle(.secondary)
+                    } else {
+                        Text("No stream available.").foregroundStyle(.secondary)
+                    }
                     Button("Try Again", action: retryPlay).accessibilityIdentifier("catalogue.retryPlay")
                 } else if initial.kind == .album, rows?.first?.hit.identity != nil {
                     playAlbum
@@ -406,7 +469,8 @@ private struct CatalogueDetail: View {
                     }
                 }
             }
-            if waiting == nil && !checking && !preparingPlay && !sending && matches.isEmpty && releases.isEmpty {
+            if waiting == nil && !checking && !preparingPlay && !sending && matches.isEmpty && releases.isEmpty &&
+                (pick == nil || activity != nil || problem || model.activityError != nil) {
                 Button("Check Status") {
                     Task {
                         await model.refresh()
@@ -456,6 +520,8 @@ private struct CatalogueDetail: View {
     }
 
     private func retryPlay() {
+        selectedRow = nil
+        streamError = nil
         noStream = false
         intent = music.command
         cycle = UUID()
@@ -483,7 +549,7 @@ private struct CatalogueDetail: View {
     }
 
     private var canStart: Bool {
-        guard intent == music.command, model.ready, scene == .active, !library.selectingProfile,
+        guard isCurrent, intent == music.command, model.ready, scene == .active, !library.selectingProfile,
               libraries.contains(model.source), accounts.selected == model.preferred else { return false }
         guard let waiting else { return true }
         return !sending && model.refreshed && waiting == model.accepted && activity?.status.allowsPlaybackWait == true
@@ -491,6 +557,8 @@ private struct CatalogueDetail: View {
     }
 
     private func start(_ track: MediaCore.MusicTrack) {
+        guard isCurrent else { return }
+        finishRow()
         music.start([track], at: 0, collection: nil)
         music.loadAlbumContext(for: track, hit: hit, via: model)
     }
@@ -521,17 +589,30 @@ private struct CatalogueDetail: View {
         guard waiting == nil else { return }
         let list = initial.kind == .album ? rows ?? [] : album
         let selected = initial.kind == .album ? list.first?.hit : initial
-        let index = initial.kind == .album ? 0 : position
+        let index = initial.kind == .album ? 0 : pick?.index
         guard let selected, let plan = CatalogueListening(selected, via: model.source, album: list, at: index),
               let client = accounts.client(for: model.source.id) else { clearIntent(); return }
-        let stream = try? await accounts.stream(plan.tracks[plan.index], using: client)
-        guard valid() else { return }
-        clearIntent()
-        guard let stream else {
+        let stream: ListeningStream
+        do {
+            stream = try await accounts.stream(plan.tracks[plan.index], using: client)
+        } catch {
+            guard valid() else { return }
+            clearIntent()
+            // A missing recording or an unusable stream response does not
+            // necessarily mean the listener should change the server login.
+            if let error = error as? MusicLibraryError {
+                switch error {
+                case .missing, .invalidResponse, .invalidRequest: streamError = nil
+                default: streamError = error
+                }
+            }
             noStream = true
             if initial.place == .unknown { cycle = UUID() }
             return
         }
+        guard valid() else { return }
+        clearIntent()
+        finishRow()
         streamed = true
         noStream = false
         music.start(plan.tracks, at: plan.index, collection: nil, prepared: stream)
@@ -577,24 +658,25 @@ private struct CatalogueDetail: View {
 
     private var requestButton: some View {
         Button {
+            selectedRow = nil
             preparing = true
             problem = false
             Task {
                 defer { preparing = false }
                 let current = cycle
                 await checkLibrary()
-                guard current == cycle, model.ready, !checking, !unavailable,
+                guard isCurrent, current == cycle, model.ready, !checking, !unavailable,
                       matches.isEmpty, releases.isEmpty, activity == nil, !hit.inLibrary,
                       hit.place != .yours, hit.place != .waiting, hit.requested != true else { return }
                 do {
                     let prepared = try await model.prepare(hit)
-                    if current == cycle, model.ready { selection = prepared }
+                    if isCurrent, current == cycle, model.ready { selection = prepared }
                 }
                 catch { if activity == nil { problem = true } }
             }
         } label: { Label("Request", systemImage: "plus.circle") }
             .disabled(model.sending != nil)
-            .accessibilityIdentifier("catalogue.request")
+            .accessibilityIdentifier(pick == nil ? "catalogue.request" : "catalogue.rowRequest")
     }
 
     private func checkLibrary() async {

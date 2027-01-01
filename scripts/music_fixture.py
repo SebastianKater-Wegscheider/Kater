@@ -186,9 +186,12 @@ class API(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
     def audio(self, track, revision=None):
-        # Downloads remain original PCM. Online playback uses MP3 only.
+        # Downloads remain original PCM. This fixture streams MP3 by default.
         source = (signal if revision else mp3)(track["track"]-1)
         mime = "audio/wav" if revision else "audio/mpeg"
+        self.audio_bytes(source, mime, revision)
+
+    def audio_bytes(self, source, mime, revision=None):
         size = len(source)
         header = self.headers.get("Range")
         if not header:

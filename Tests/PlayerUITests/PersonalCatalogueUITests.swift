@@ -387,6 +387,14 @@ final class PersonalCatalogueUITests: XCTestCase {
                         XCTAssertEqual(mini.label, "Red Ferry")
                         snap("Back")
                     }
+                #elseif os(tvOS)
+                    XCUIRemote.shared.press(.menu)
+                    let result = find("catalogue.result")
+                    XCTAssertTrue(result.waitForExistence(timeout: 8))
+                    XCTAssertEqual(mini.label, "Red Ferry")
+                    let cell = app.cells.containing(NSPredicate(format: "identifier == %@", "catalogue.result")).firstMatch
+                    XCTAssertTrue(result.hasFocus || (cell.exists && cell.hasFocus))
+                    snap("ReturnFocus")
                 #endif
             }
             let report = try await URLSession.shared.data(from: URL(string: base + "/fixture/observed" + path)!)

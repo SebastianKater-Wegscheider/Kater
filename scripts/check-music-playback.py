@@ -13,7 +13,7 @@ import tempfile
 import threading
 import time
 import wave
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import music_fixture as fixture
 
@@ -32,6 +32,7 @@ def tones(folder):
     wav, alac = folder / "test.wav", folder / "test.m4a"
     wav.write_bytes(buffer.getvalue())
     subprocess.run(["afconvert", "-f", "m4af", "-d", "alac", wav, alac], check=True)
+    subprocess.run(["afconvert", "-f", "flac", "-d", "flac", wav, folder / "test.flac"], check=True)
     # A provider converts these originals before streaming. Size the test
     # clips to exactly three seconds of complete 48 kHz MPEG-1 frames.
     if not shutil.which("ffmpeg"):
@@ -59,6 +60,11 @@ class Probe(fixture.API):
         return super().do_GET()
 
     def audio(self, track):
+        if self.path.startswith(("/lossless/", "/native-alac/", "/high-rate/")):
+            fields = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+            if "format" in fields or "maxBitRate" in fields:
+                return self.send_data(400, "text/plain")
+            return self.audio_bytes(*self.server.direct[self.path.split("/")[1]])
         self.alac = self.path.startswith("/alac/")
         if self.path.startswith(("/cold/", "/warm/")) and track["id"] == "t1-1":
             mode = self.path.split("/")[1]
@@ -100,6 +106,12 @@ def main():
                         "Sources/MediaPlayer/MusicPlayback.swift", "scripts/check-music-playback.swift",
                         "-o", app], check=True)
         data = tones(Path(folder))
+        frame = bytes([0xff, 0xfb, 0xe4, 0]) + bytes(956)
+        server.direct = {
+            "lossless": ((Path(folder) / "test.flac").read_bytes(), "audio/flac"),
+            "native-alac": ((Path(folder) / "test.m4a").read_bytes(), "audio/mp4"),
+            "high-rate": (frame * 125, "audio/mpeg"),  # 320 kbps at 48 kHz
+        }
         fixture.mp3 = lambda index: data[index % 2]
         server.library = fixture.catalogue()
         server.personal = False

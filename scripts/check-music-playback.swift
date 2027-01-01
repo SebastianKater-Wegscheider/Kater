@@ -116,7 +116,7 @@ struct CheckMusic {
         print("\(mode) reached 100 ms of muted playback in \(Int(elapsed * 1000)) ms.")
         guard let engine = probe.engine, probe.library.listening.current == nil else { throw Failure.handoff }
         switch mode {
-        case "cold", "warm":
+        case "cold", "warm", "lossless", "native-alac", "high-rate":
             guard music.current?.id == tracks[0].id else { throw Failure.order }
         case "progressive":
             _ = try await fixture("finish")
@@ -201,7 +201,8 @@ struct CheckMusic {
         #if KATER_DOWNLOAD_PROBE
         try await checkDownloads()
         #else
-        for mode in ["revoked", "progressive", "cold", "warm", "wav", "alac", "late", "failure"] { try await run(mode) }
+        for mode in ["revoked", "progressive", "cold", "warm", "lossless", "native-alac",
+                     "high-rate", "wav", "alac", "late", "failure"] { try await run(mode) }
         #endif
     }
 }

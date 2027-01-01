@@ -105,11 +105,70 @@ extension Jellyfin {
         if let audio { parameters["audioStreamIndex"] = String(audio) }
         if let captions { parameters["subtitleStreamIndex"] = String(captions) }
         let hybrid = enableMPV && !requireStream
-        let data = try await request("Items/\(film.itemID)/PlaybackInfo", parameters, post: Self.profile(enableMPV: hybrid))
-        return try resolve(
-            film, response: data, audio: audio, captions: captions, requireStream: requireStream, policy: policy,
-            limit: limit, mediaSource: mediaSource, preferredSource: preferredSource, enableMPV: hybrid,
-            forcedOnly: forcedOnly, preferences: preferences)
+        let path = "Items/\(film.itemID)/PlaybackInfo"
+        let profile = Self.profile(enableMPV: hybrid)
+        let data = try await request(path, parameters, post: profile)
+        let info = try JSONDecoder().decode(Response.self, from: data)
+        func plan(_ response: Response) throws -> Ticket {
+            try resolve(film, info: response, audio: audio, captions: captions, requireStream: requireStream,
+                        policy: policy, limit: limit, mediaSource: mediaSource, preferredSource: preferredSource,
+                        enableMPV: hybrid, forcedOnly: forcedOnly, preferences: preferences)
+        }
+        let first = Result { try plan(info) }
+        guard hybrid, account.source == .jellyfin, captions != -1 || mediaSource == nil,
+              let source = Self.separateSubtitleSource(info, pinned: mediaSource, first: first) else {
+            return try first.get()
+        }
+
+        // Jellyfin can reject a supported file because it would have to burn
+        // in a sidecar. Negotiate the file independently. The normal caption
+        // path still handles the original choice, including the indices
+        // explicitly carried by Retry. Never override a refusal locally.
+        try Task.checkCancellation()
+        parameters["mediaSourceId"] = source.Id
+        parameters["subtitleStreamIndex"] = "-1"
+        let second = try await request(path, parameters, post: profile)
+        try Task.checkCancellation()
+        let reply = try JSONDecoder().decode(Response.self, from: second)
+        guard let confirmed = Self.confirmDirectFile(source, reply: reply) else { return try first.get() }
+        let candidate = try plan(confirmed)
+        return candidate.direct ? candidate : try first.get()
+    }
+
+    static func separateSubtitleSource(
+        _ info: Response, pinned: String?, first: Result<Ticket, Error>
+    ) -> Response.Stream? {
+        switch first {
+        case .success:
+            return nil
+        case .failure(is AudioChoiceRequired):
+            break
+        case .failure(let error):
+            guard let issue = error as? PlaybackIssue,
+                  [.directRequired, .audioConversionRequired, .unsupported].contains(issue) else { return nil }
+        }
+        // Never reselect an edition on the strength of a subtitle retry.
+        let sources = info.MediaSources.filter { pinned == nil || $0.Id == pinned }
+        guard sources.count == 1, let source = sources.first, !source.Id.isEmpty,
+              source.SupportsDirectPlay == false, let streams = source.MediaStreams,
+              streams.contains(where: {
+                  $0.Type == "Subtitle" && $0.IsExternal == true &&
+                  ($0.IsTextSubtitleStream == false || ["dvdsub", "pgssub", "dvd_subtitle", "hdmv_pgs_subtitle"].contains($0.Codec?.lowercased() ?? ""))
+              }) else { return nil }
+        return source
+    }
+
+    static func confirmDirectFile(_ original: Response.Stream, reply: Response) -> Response? {
+        guard reply.MediaSources.count == 1, let file = reply.MediaSources.first,
+              file.Id == original.Id, file.SupportsDirectPlay == true,
+              file.Container == original.Container, file.RunTimeTicks == original.RunTimeTicks,
+              file.MediaStreams == original.MediaStreams else { return nil }
+        let confirmed = Response.Stream(
+            Id: file.Id, Name: file.Name, Container: file.Container, RunTimeTicks: file.RunTimeTicks,
+            SupportsDirectPlay: true, Bitrate: file.Bitrate, TranscodingUrl: file.TranscodingUrl,
+            DefaultAudioStreamIndex: original.DefaultAudioStreamIndex,
+            DefaultSubtitleStreamIndex: original.DefaultSubtitleStreamIndex, MediaStreams: file.MediaStreams)
+        return Response(MediaSources: [confirmed], PlaySessionId: reply.PlaySessionId)
     }
 
     /// Compare metadata for every version before issuing a single media request.

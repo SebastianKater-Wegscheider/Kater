@@ -1,9 +1,24 @@
 #if os(macOS)
     import AppKit
     import MediaCore
-    import MPVPlayback
+    @testable import MPVPlayback
     import SwiftUI
     import Testing
+
+    @MainActor @Test func sidecarNumberingCannotSelectTheNextLanguage() {
+        func offset(_ index: Int, _ preceding: Int, _ ordinal: Int, _ ids: [Int?]) -> Int? {
+            MPVSession.localTrackIndex(selected: index, sidecars: preceding, ordinal: ordinal,
+                                       embeddedCount: 2, fileIndices: ids)
+        }
+        // The raw server ID for the first track collides with the second
+        // demuxer ID. A language check alone cannot distinguish commentary.
+        #expect(offset(2, 1, 0, [1, 2]) == 0)
+        #expect(offset(4, 3, 0, [1, 2]) == 0)
+        #expect(offset(5, 3, 1, [1, 2]) == 1)
+        #expect(offset(5, 3, 1, [nil, nil]) == 1)
+        #expect(offset(4, 3, 0, [2]) == nil)
+        #expect(offset(7, 0, 1, [3, 7]) == 1)
+    }
 
     // Exercise a real surface against the isolated server without playback reports.
     @MainActor private func verifyOriginal(_ client: Jellyfin, film: Film) async throws {

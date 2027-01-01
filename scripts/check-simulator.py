@@ -440,7 +440,7 @@ def main():
             # Run the real-time minute checks explicitly on a fresh lineup.
             if platform == "iOS":
                 selection.extend(f"-skip-testing:{tests}/PlayerUITests/{case}" for case in timed_search)
-        fixture = direct_play_fixture(folder) if direct else nullcontext()
+        fixture = direct_play_fixture(folder, sidecars=args.only == "testRemoteGermanDirectPlay") if direct else nullcontext()
         if args.only == "testRejectedPlayback" and args.device != "tv":
             fixture = rejected_account()
         with (xtream_fixture() if xtream else nullcontext()) as port, fixture as env:

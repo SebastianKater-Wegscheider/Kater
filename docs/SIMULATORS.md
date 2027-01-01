@@ -241,7 +241,7 @@ The iPhone check uses English and the iPad check uses German. On iPhone choose *
 
 ## Cancel and retry a stalled MKV on Apple TV
 
-With FFmpeg installed, stop the regular Jellyfin fixture and leave loopback port 18792 free. Run the tests separately. Each starts its own [synthetic server](../scripts/direct_play.py) and creates a short H.264 MKV with silent E-AC-3 5.1 audio and an embedded English subtitle.
+With FFmpeg installed, stop the regular Jellyfin fixture and leave loopback port 18792 free. Run the tests separately. Each starts its own [synthetic server](../scripts/direct_play.py) and creates a short H.264 MKV with silent 5.1 audio and an embedded English subtitle. The English case uses E-AC-3. The German case uses DTS and three external bitmap entries preceding the file streams. Its first response refuses Direct Play. The server accepts one follow-up scoped to that media source with subtitle delivery separated from the file. The player must still select the embedded subtitle and report the original server indices, including after Retry.
 
 ```sh
 python3 scripts/check-simulator.py tv --only testRemoteDirectPlay

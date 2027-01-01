@@ -24,6 +24,8 @@ See [Finding a band in the catalogue](CATALOGUE-ARTISTS.md) for artist identity 
 
 See [Reconnect Music](RECONNECT-MUSIC.md) for recovery from an expired library login.
 
+See [Play when ready](PLAY-WHEN-READY.md) for private catalogue playback, waiting and cancellation.
+
 See [Personal music catalogue](PERSONAL-CATALOGUE.md) for the development client and simulated service review.
 
 See the [catalogue simulation review](CATALOGUE-SIMULATION.md) for the retired prototype.

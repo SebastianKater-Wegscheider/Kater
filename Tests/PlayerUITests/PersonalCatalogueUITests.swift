@@ -24,6 +24,10 @@ final class PersonalCatalogueUITests: XCTestCase {
         }
     }
 
+    @MainActor func testAlbumPlayback() async throws { try await exercise(de: false, listen: .now, albumTap: true) }
+
+    @MainActor func testAlbumUnavailable() async throws { try await exercise(de: true, albumTap: true) }
+
     @MainActor func testListenNow() async throws { try await exercise(de: false, listen: .now) }
 
     @MainActor func testRequestAndPlay() async throws { try await exercise(de: false, listen: .requestAndPlay) }
@@ -36,7 +40,8 @@ final class PersonalCatalogueUITests: XCTestCase {
     #endif
 
     @MainActor private func exercise(de: Bool, paired: Bool = false, interrupted: Bool = false,
-                                     artist: Bool = false, copies: Bool = false, listen: ListeningGoal? = nil) async throws {
+                                     artist: Bool = false, copies: Bool = false, listen: ListeningGoal? = nil,
+                                     albumTap: Bool = false) async throws {
         let base = artist ? "http://127.0.0.1:18956" : copies ? "http://127.0.0.1:18960" : "http://127.0.0.1:18950"
         let check = try? await URLSession.shared.data(from: URL(string: base + "/fixture/personal")!)
         try XCTSkipUnless(check?.0 == Data("Kater fictional service".utf8), "Requires the local music fixture")
@@ -263,6 +268,51 @@ final class PersonalCatalogueUITests: XCTestCase {
                 else { hit("Clear Search") }
             #endif
         }
+        if albumTap {
+            search("Night Windows")
+            hit("catalogue.tile")
+            XCTAssertTrue(find("catalogue.albumSong").waitForExistence(timeout: 8))
+            snap("AlbumBefore")
+            #if os(tvOS)
+                hit("catalogue.albumSong")
+                let title = "Clear Sky"
+            #else
+                let song = app.buttons.matching(identifier: "catalogue.albumSong").element(boundBy: 1)
+                if song.frame.midY > app.frame.maxY - 96 { app.swipeUp() }
+                song.tap()
+                let title = "The Last Train"
+            #endif
+            let mini = find("music.mini")
+            if listen == .now {
+                XCTAssertTrue(mini.waitForExistence(timeout: 12))
+                XCTAssertEqual(mini.label, title)
+                XCTAssertTrue(find("music.toggle").wait(for: \.label, toEqual: "Pause", timeout: 10))
+                XCTAssertTrue(find("catalogue.albumSong").exists)
+                snap("AlbumPlaying")
+            } else {
+                XCTAssertTrue(find("catalogue.retryPlay").waitForExistence(timeout: 12))
+                XCTAssertTrue(find("catalogue.rowRequest").waitForExistence(timeout: 8))
+                XCTAssertTrue(find("catalogue.albumSong").exists)
+                XCTAssertFalse(mini.exists)
+                snap("AlbumUnavailable")
+                hit("catalogue.rowRequest")
+                XCTAssertTrue(find("catalogue.cancel").waitForExistence(timeout: 6))
+                XCTAssertTrue(app.debugDescription.contains(title))
+                snap("RowConfirm")
+                hit("catalogue.cancel")
+                XCTAssertTrue(find("catalogue.albumSong").waitForExistence(timeout: 6))
+            }
+            let report = try await URLSession.shared.data(from: URL(string: base + "/fixture/observed" + path)!)
+            XCTAssertEqual(String(decoding: report.0, as: UTF8.self), listen == .now ? "stream only" : "no write or stream")
+            #if os(tvOS)
+                XCUIRemote.shared.press(.menu)
+            #else
+                app.navigationBars.buttons.firstMatch.tap()
+            #endif
+            XCTAssertTrue(find("catalogue.tile").waitForExistence(timeout: 7))
+            XCTAssertEqual(mini.exists, listen == .now)
+            return
+        }
         search(artist ? "Harbour Lights" : "Red Ferry")
         if artist {
             let band = find("catalogue.artist")
@@ -308,9 +358,9 @@ final class PersonalCatalogueUITests: XCTestCase {
             snap("Record")
             #if os(iOS)
                 hit("catalogue.albumSong")
-                XCTAssertTrue(find("catalogue.request").waitForExistence(timeout: 8))
+                XCTAssertTrue(find("catalogue.rowRequest").waitForExistence(timeout: 8))
+                XCTAssertTrue(find("catalogue.albumSong").exists)
                 snap("Song")
-                app.navigationBars.buttons.firstMatch.tap()
             #endif
             hit("catalogue.request")
             sleep(1)

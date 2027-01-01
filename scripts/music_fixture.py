@@ -435,6 +435,8 @@ class API(BaseHTTPRequestHandler):
             rows = list(self.server.requests.get(root, {}).values())
             paired = self.server.observed.get(root, set())
             played = root in self.server.played
+            if re.fullmatch(r"/s[0-9]+", root) and not played and not self.server.attempts.get(root):
+                return self.send_data(200, "text/plain", b"no write or stream")
             if root.startswith("/instant/") and played and not self.server.attempts.get(root):
                 return self.send_data(200, "text/plain", b"stream only")
             if "search-Navidrome" not in paired and re.fullmatch(r"/s[0-9]+", root) and len(rows) == self.server.attempts.get(root) == 1:

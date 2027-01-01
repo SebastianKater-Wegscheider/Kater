@@ -8,16 +8,18 @@ actor FileRelay {
     private let queue = DispatchQueue(label: "cloud.kater.FileRelay")
     private var listener: NWListener?
     private var modified: Date?
+    private var music: MusicPipe?
     private(set) var failure: PlaybackIssue?
     private var active = [ObjectIdentifier: (NWConnection, Task<Void, Never>)]()
 
-    func start(source: any FileSource, path: String, size: Int64, filename: String? = nil, modified: Date? = nil) async throws -> URL {
+    func start(source: any FileSource, path: String, size: Int64?, filename: String? = nil, modified: Date? = nil) async throws -> URL {
         self.modified = modified
         failure = nil
         let ext = ((filename ?? path) as NSString).pathExtension.lowercased()
-        guard listener == nil, size > 0, (1...8).contains(ext.count),
+        guard listener == nil, (size ?? 0) > 0 || (size == nil && source is MusicPipe), (1...8).contains(ext.count),
             ext.utf8.allSatisfy({ (48...57).contains($0) || (97...122).contains($0) })
         else { throw PlaybackIssue.invalidData }
+        music = source as? MusicPipe
         let route = "/" + UUID().uuidString + "/video." + ext
         let mime = UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream"
         let parameters = NWParameters.tcp
@@ -50,6 +52,8 @@ actor FileRelay {
     }
 
     func stop() {
+        music?.cancel()
+        music = nil
         listener?.cancel()
         listener = nil
         for (connection, task) in active.values {
@@ -60,7 +64,7 @@ actor FileRelay {
     }
 
     private func accept(_ connection: NWConnection, route: String, mime: String, source: any FileSource,
-                        path: String, size: Int64) {
+                        path: String, size: Int64?) {
         guard active.count < 8, let port = listener?.port?.rawValue else { connection.cancel(); return }
         let key = ObjectIdentifier(connection)
         connection.start(queue: queue)
@@ -77,6 +81,11 @@ actor FileRelay {
                     return
                 }
                 let ranges = request.filter { $0.lowercased().hasPrefix("range:") }
+                if let audio = source as? MusicPipe {
+                    try await serveAudio(audio, to: connection, ranges: ranges, head: command[0] == "HEAD")
+                    return
+                }
+                guard let size else { return }
                 guard ranges.count <= 1, let range = Self.span(ranges.first, size: size) else {
                     let reply = "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */\(size)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                     try await Self.send(connection, Data(reply.utf8))
@@ -111,6 +120,62 @@ actor FileRelay {
             }
         }
         active[key] = (connection, task)
+    }
+
+    /// Reuse a single in-flight transcode across AVFoundation's metadata probe
+    /// and playback. Unframed upstream lengths stay unknown until a clean EOF.
+    private func serveAudio(_ audio: MusicPipe, to connection: NWConnection, ranges: [String], head: Bool) async throws {
+        guard ranges.count <= 1 else { throw PlaybackIssue.invalidData }
+        let length = audio.length
+        let range: Range<Int64>
+        var reply: String
+        if let length {
+            guard let span = Self.span(ranges.first, size: length) else {
+                let error = "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */\(length)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                try await Self.send(connection, Data(error.utf8))
+                return
+            }
+            range = span
+            reply = ranges.isEmpty ? "HTTP/1.1 200 OK\r\n" : "HTTP/1.1 206 Partial Content\r\n"
+            if !ranges.isEmpty {
+                reply += "Content-Range: bytes \(span.lowerBound)-\(span.upperBound - 1)/\(length)\r\n"
+            }
+            reply += "Accept-Ranges: bytes\r\nContent-Length: \(span.upperBound - span.lowerBound)\r\n"
+        } else {
+            range = 0..<Int64.max
+            reply = "HTTP/1.1 200 OK\r\nAccept-Ranges: none\r\nTransfer-Encoding: chunked\r\n"
+        }
+        reply += "Content-Type: audio/mpeg\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+        try await Self.send(connection, Data(reply.utf8))
+        guard !head else { return }
+        var offset = range.lowerBound
+        while offset < range.upperBound {
+            try Task.checkCancellation()
+            let count = Int(min(64 * 1024, range.upperBound - offset))
+            let block: Data
+            do {
+                block = try await audio.read("", from: offset, count: count)
+            } catch let error as MusicLibraryError {
+                switch error {
+                case .reauthenticate: failure = .rejected
+                case .missing: failure = .missing
+                case .timeout, .offline: failure = .offline
+                default: failure = .invalidData
+                }
+                throw error
+            }
+            if block.isEmpty {
+                if length == nil { try await Self.send(connection, Data("0\r\n\r\n".utf8)) }
+                break
+            }
+            if length == nil {
+                let frame = Data((String(block.count, radix: 16) + "\r\n").utf8) + block + Data("\r\n".utf8)
+                try await Self.send(connection, frame)
+            } else {
+                try await Self.send(connection, block)
+            }
+            offset += Int64(block.count)
+        }
     }
 
     /// Retry the unacknowledged block only. Never concatenate a replacement

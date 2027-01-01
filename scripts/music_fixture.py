@@ -56,6 +56,13 @@ def signal(index):
         target.writeframes(pulse.tobytes() * DURATION)
     return result.getvalue()
 
+@lru_cache(maxsize=3)
+def mp3(index):
+    # A complete MPEG-1 Layer III frame at 256 kbps and 48 kHz carries
+    # 1,152 samples. Empty granules and a zero reservoir encode silence.
+    frame = b"\xff\xfb\xd4\x00" + bytes(764)
+    return frame * round(DURATION * 48000 / 1152)
+
 @lru_cache(maxsize=15)
 def colour_tile(code):
     # Procedural PNG fixture: original palette and simple shapes from the local #188 study.
@@ -174,11 +181,13 @@ class API(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
     def audio(self, track, revision=None):
-        source = signal(track["track"]-1)
+        # Downloads remain original PCM. Online playback uses MP3 only.
+        source = (signal if revision else mp3)(track["track"]-1)
+        mime = "audio/wav" if revision else "audio/mpeg"
         size = len(source)
         header = self.headers.get("Range")
         if not header:
-            return self.send_data(200, "audio/wav", source, **{"Accept-Ranges":"bytes"})
+            return self.send_data(200, mime, source, **{"Accept-Ranges":"bytes"})
         match = re.fullmatch(r"bytes=(\d*)-(\d*)", header)
         if match and any(match.groups()):
             left, right = match.groups()
@@ -186,7 +195,7 @@ class API(BaseHTTPRequestHandler):
             end = min(size-1,int(right)) if left and right else size-1
             if 0 <= begin <= end:
                 headers = {"ETag": revision} if revision else {}
-                return self.send_data(206,"audio/wav",source[begin:end+1], **headers, **{"Accept-Ranges":"bytes",
+                return self.send_data(206,mime,source[begin:end+1], **headers, **{"Accept-Ranges":"bytes",
                     "Content-Range":f"bytes {begin}-{end}/{size}"})
         return self.send_data(416, "text/plain", **{"Content-Range": f"bytes */{size}"})
     def json(self, data, status=200):
@@ -627,6 +636,8 @@ class API(BaseHTTPRequestHandler):
         if method=="getCoverArt" and item in {a.get("coverArt") for a in albums}:
             return self.send_data(200,"image/png",colour_tile(int(item[1:])-1))
         if method=="stream" and find(tracks):
+            if field("format") != "mp3" or field("maxBitRate") != "256":
+                return reply(10)
             return self.audio(find(tracks))
         return reply(70)
     do_HEAD = do_GET

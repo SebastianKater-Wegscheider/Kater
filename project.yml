@@ -12,10 +12,10 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    CURRENT_PROJECT_VERSION: 54
+    CURRENT_PROJECT_VERSION: 55
     KATER_TV_BUNDLE_ID: cloud.kater.player
     KATER_SHELF_GROUP: "group.$(KATER_TV_BUNDLE_ID).topshelf"
-    MARKETING_VERSION: "0.1.3"
+    MARKETING_VERSION: "0.1.4"
     CODE_SIGN_STYLE: Automatic
     GENERATE_INFOPLIST_FILE: YES
 targetTemplates:

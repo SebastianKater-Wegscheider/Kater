@@ -44,7 +44,7 @@ struct PersonalMusicActivity: View {
                         ContentUnavailableView("No requests yet", systemImage: "clock")
                     }
                     ForEach(model.activity) { row in
-                        CatalogueRow(model: model, hit: row.hit)
+                        CatalogueRow(model: model, hit: row.hit, playOnOpen: false)
                     }
                     Button("Check Status") { Task { await model.refresh() } }
                 }
@@ -63,6 +63,9 @@ struct PersonalMusicActivity: View {
 struct CatalogueDestination: View {
     let model: MusicDiscovery
     let hit: MusicCatalogue.Hit
+    var playOnOpen = true
+    var album: [DroppedNeedle.AlbumSong] = []
+    var position: Int?
 
     var body: some View {
         if !model.ready {
@@ -70,7 +73,7 @@ struct CatalogueDestination: View {
         } else if hit.kind == .artist {
             CatalogueArtist(model: model, hit: hit)
         } else {
-            CatalogueDetail(model: model, initial: hit)
+            CatalogueDetail(model: model, initial: hit, playOnOpen: playOnOpen, album: album, position: position)
         }
     }
 }
@@ -158,7 +161,7 @@ private struct CatalogueArtist: View {
 private struct CatalogueTracklist: View {
     let model: MusicDiscovery
     let album: MusicCatalogue.Hit
-    @State private var rows: [DroppedNeedle.AlbumSong]?
+    @Binding var rows: [DroppedNeedle.AlbumSong]?
     @State private var failed = false
     @State private var reload = UUID()
 
@@ -171,7 +174,9 @@ private struct CatalogueTracklist: View {
                         Text("Disc \(song.disc)").font(.headline).accessibilityAddTraits(.isHeader)
                     }
                     if song.hit.identity != nil {
-                        NavigationLink { CatalogueDestination(model: model, hit: song.hit) } label: { label(song) }
+                        NavigationLink {
+                            CatalogueDestination(model: model, hit: song.hit, album: rows, position: index)
+                        } label: { label(song) }
                             #if !os(tvOS)
                             .buttonStyle(.plain)
                             #endif
@@ -220,6 +225,18 @@ private struct CatalogueTracklist: View {
 private struct CatalogueDetail: View {
     let model: MusicDiscovery
     let initial: MusicCatalogue.Hit
+    let playOnOpen: Bool
+    let album: [DroppedNeedle.AlbumSong]
+    let position: Int?
+    @State private var rows: [DroppedNeedle.AlbumSong]?
+    @State private var opened = false
+    @State private var intent: UUID?
+    @State private var waiting: UUID?
+    @State private var deadline: ContinuousClock.Instant?
+    @State private var timedOut = false
+    @State private var noStream = false
+    @State private var preparingPlay = false
+    @State private var streamed = false
     @Environment(Library.self) private var library
     @Environment(\.scenePhase) private var scene
     @State private var resolved: MusicCatalogue.Hit?
@@ -266,11 +283,11 @@ private struct CatalogueDetail: View {
         .musicInset()
         #if os(tvOS)
         .fullScreenCover(item: $selection) { item in
-            RequestConfirmation(model: model, item: item)
+            RequestConfirmation(model: model, item: item, wait: waitForImport)
         }
         #else
         .sheet(item: $selection) { item in
-            RequestConfirmation(model: model, item: item)
+            RequestConfirmation(model: model, item: item, wait: waitForImport)
         }
         #endif
         .task(id: scene) {
@@ -278,8 +295,42 @@ private struct CatalogueDetail: View {
             await model.refresh()
             await model.observeChanges()
         }
-        .task(id: cycle) { await checkLibrary() }
+        .task(id: cycle) {
+            if !opened {
+                opened = true
+                if playOnOpen, initial.kind == .track, initial.identity != nil { intent = music.command }
+            }
+            await checkLibrary()
+            guard !Task.isCancelled, canStart else { return }
+            await playSelection()
+        }
+        .task(id: waiting) {
+            guard let waiting, let deadline else { return }
+            while self.waiting == waiting && !Task.isCancelled {
+                if ContinuousClock.now >= deadline {
+                    timedOut = true
+                    stopWaiting()
+                    return
+                }
+                do { try await Task.sleep(until: min(deadline, .now + .seconds(5)), clock: .continuous) }
+                catch { return }
+                if self.waiting == waiting, !sending, ContinuousClock.now < deadline {
+                    await model.refresh()
+                }
+            }
+        }
+        .onChange(of: model.sending) {
+            guard let waiting, !sending else { return }
+            if model.accepted == waiting { cycle = UUID() }
+            else { stopWaiting() }
+        }
+        .onChange(of: music.command) { if intent != nil { stopWaiting() } }
+        .onDisappear { if selection == nil { stopWaiting() } }
+        .onChange(of: rows?.first?.hit.remoteTrack) {
+            if !checking, !preparingPlay, releases.isEmpty { cycle = UUID() }
+        }
         .onChange(of: readers) {
+            stopWaiting()
             matches = []
             releases = []
             alternatives = []
@@ -287,17 +338,23 @@ private struct CatalogueDetail: View {
             cycle = UUID()
         }
         .onChange(of: model.revision) {
-            if matches.isEmpty && releases.isEmpty, let row = activity,
+            if waiting != nil, !sending, activity?.status.allowsPlaybackWait != true {
+                stopWaiting()
+            }
+            if !checking, !preparingPlay, matches.isEmpty && releases.isEmpty, let row = activity,
                [.imported, .checking, .indexed, .uncertain].contains(row.status) {
                 cycle = UUID()
             }
         }
-        .onChange(of: scene) { if scene == .active { cycle = UUID() } }
+        .onChange(of: scene) {
+            if scene == .active { cycle = UUID() }
+            else if scene == .background { stopWaiting() }
+        }
     }
 
     @ViewBuilder private var songs: some View {
         if initial.kind == .album, initial.identity != nil {
-            CatalogueTracklist(model: model, album: initial)
+            CatalogueTracklist(model: model, album: initial, rows: $rows)
         }
     }
 
@@ -313,11 +370,31 @@ private struct CatalogueDetail: View {
                 if !hit.caption.isEmpty { Text(verbatim: hit.caption).font(.headline) }
                 Text(verbatim: model.source.name).font(.callout).foregroundStyle(.secondary)
             }
-            if sending { ProgressView("Sending request…") }
-            else if checking { ProgressView("Checking library…") }
-            else if !matches.isEmpty || !releases.isEmpty {
+            if waiting != nil {
+                ProgressView("Waiting for playback…")
+                Text("Up to 2 minutes on this page.")
+                Text("Your request stays active.").foregroundStyle(.secondary)
+                Button("Stop Waiting", action: stopWaiting)
+                    .accessibilityIdentifier("catalogue.stopWaiting")
+            } else if sending {
+                ProgressView("Sending request…")
+            } else if checking || preparingPlay {
+                ProgressView("Checking library…")
+                if intent != nil { Button("Cancel", action: stopWaiting) }
+            } else if !matches.isEmpty || !releases.isEmpty {
                 playback
             } else {
+                if timedOut { Text("Not ready after 2 minutes.") }
+                if noStream {
+                    Text("No stream available.").foregroundStyle(.secondary)
+                    Button("Try Again", action: retryPlay).accessibilityIdentifier("catalogue.retryPlay")
+                } else if initial.kind == .album, rows?.first?.hit.identity != nil {
+                    playAlbum
+                } else if streamed {
+                    Button(action: retryPlay) { Label("Play", systemImage: "play.fill") }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("catalogue.play")
+                }
                 requestActions
             }
             if !alternatives.isEmpty {
@@ -328,7 +405,7 @@ private struct CatalogueDetail: View {
                     }
                 }
             }
-            if !checking && !sending && matches.isEmpty && releases.isEmpty {
+            if waiting == nil && !checking && !preparingPlay && !sending && matches.isEmpty && releases.isEmpty {
                 Button("Check Status") {
                     Task {
                         await model.refresh()
@@ -353,12 +430,13 @@ private struct CatalogueDetail: View {
                     Text(verbatim: name(track.id)).foregroundStyle(.secondary)
                 }
                 Button {
-                    music.start([track], at: 0, collection: nil)
+                    start(track)
                 } label: { Label("Play", systemImage: "play.fill") }
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("catalogue.play")
             }
         }
+        if releases.count == 1 { playAlbum }
         ForEach(releases) { album in
             if album.id.scope != model.source.scope || releases.count > 1 {
                 Text(verbatim: name(album.id)).foregroundStyle(.secondary)
@@ -368,6 +446,84 @@ private struct CatalogueDetail: View {
             }.buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("catalogue.album")
         }
+    }
+
+    private var playAlbum: some View {
+        Button(action: retryPlay) { Label("Play Album", systemImage: "play.fill") }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("catalogue.playAlbum")
+    }
+
+    private func retryPlay() {
+        noStream = false
+        intent = music.command
+        cycle = UUID()
+    }
+
+    private func waitForImport(_ item: DroppedNeedle.Confirmation) {
+        intent = music.command
+        timedOut = false
+        noStream = false
+        deadline = .now + .seconds(120)
+        waiting = item.id
+    }
+
+    private func stopWaiting() {
+        guard intent != nil else { return }
+        intent = nil
+        waiting = nil
+        deadline = nil
+        preparingPlay = false
+        cycle = UUID()
+    }
+
+    private var canStart: Bool {
+        guard intent == music.command, model.ready, scene == .active, !library.selectingProfile,
+              libraries.contains(model.source), accounts.selected == model.preferred else { return false }
+        guard let waiting else { return true }
+        return !sending && waiting == model.accepted && activity?.status.allowsPlaybackWait == true
+            && deadline.map { ContinuousClock.now < $0 } == true
+    }
+
+    private func start(_ track: MediaCore.MusicTrack) {
+        music.start([track], at: 0, collection: nil)
+    }
+
+    private func playSelection() async {
+        let version = cycle
+        let expected = readers
+        func valid() -> Bool { !Task.isCancelled && cycle == version && readers == expected && canStart }
+        preparingPlay = true
+        defer { if cycle == version { preparingPlay = false } }
+        if matches.count == 1, let track = matches.first {
+            // Let the first song start without waiting for album metadata.
+            stopWaiting()
+            start(track)
+            return
+        }
+        if releases.count == 1, let release = releases.first, let client = accounts.client(for: release.id.scope.id) {
+            let songs = try? await client.tracks(in: release.id)
+            guard valid() else { return }
+            guard let songs, !songs.isEmpty else { stopWaiting(); noStream = true; return }
+            stopWaiting()
+            music.start(songs, at: 0, collection: .album(release))
+            return
+        }
+        // Never pick between competing matches or turn a wait into a
+        // request for a provider stream. Wait only for this account's import.
+        guard matches.isEmpty, releases.isEmpty else { stopWaiting(); return }
+        guard waiting == nil else { return }
+        let list = initial.kind == .album ? rows ?? [] : album
+        let selected = initial.kind == .album ? list.first?.hit : initial
+        let index = initial.kind == .album ? 0 : position
+        guard let selected, let plan = CatalogueListening(selected, via: model.source, album: list, at: index),
+              let client = accounts.client(for: model.source.id) else { stopWaiting(); return }
+        let stream = try? await accounts.stream(plan.tracks[plan.index], using: client)
+        guard valid() else { return }
+        stopWaiting()
+        guard let stream else { noStream = true; return }
+        streamed = true
+        music.start(plan.tracks, at: plan.index, collection: nil, prepared: stream)
     }
 
     @ViewBuilder private var requestActions: some View {
@@ -449,11 +605,11 @@ private struct CatalogueDetail: View {
                 let result = try await client.search(hit.title, offset: 0, limit: 50)
                 guard !Task.isCancelled, model.ready, client.scope == library.scope,
                       current == cycle, readers == expected else { return }
-                if hit.kind == .track, let id = hit.identity {
-                    tracks += result.tracks.filter { $0.id.scope == library.scope && $0.musicBrainzID == id }
+                if hit.kind == .track {
+                    tracks += CatalogueListening.recording(hit, in: result.tracks, scope: library.scope)
                 } else if hit.kind == .album {
                     for album in result.albums where album.id.scope == library.scope {
-                        if let id = hit.identity, album.releaseID == id {
+                        if CatalogueListening.matches(album, group: hit, songs: rows ?? []) {
                             albums.append(album)
                         } else if album.name.localizedCaseInsensitiveCompare(hit.title) == .orderedSame,
                                   let artist = hit.artist, album.artist?.localizedCaseInsensitiveCompare(artist) == .orderedSame {
@@ -478,6 +634,7 @@ private struct CatalogueDetail: View {
 private struct RequestConfirmation: View {
     let model: MusicDiscovery
     let item: DroppedNeedle.Confirmation
+    let wait: (DroppedNeedle.Confirmation) -> Void
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -504,6 +661,13 @@ private struct RequestConfirmation: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("catalogue.send")
+                    Text("Request & Play waits here for up to 2 minutes. Leaving stops playback from starting.")
+                        .font(.callout).foregroundStyle(.secondary)
+                    Button("Request & Play") {
+                        model.send(item)
+                        if model.sending == item.activity.id { wait(item) }
+                        dismiss()
+                    }.accessibilityIdentifier("catalogue.requestPlay")
                     Button("Cancel", role: .cancel) {
                         Task { await model.client?.abandon(item) }
                         dismiss()

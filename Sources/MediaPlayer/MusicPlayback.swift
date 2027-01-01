@@ -44,6 +44,8 @@ final class MusicPlayback {
     private(set) var elapsed: Double = 0
     private(set) var duration: Double = 0
     private(set) var generation = UUID()
+    // Changes even when a transport command leaves the current item in place.
+    private(set) var command = UUID()
     private(set) var storageIssue = false
     var expanded = false
     var current: MediaCore.MusicTrack? { queue.current?.track }
@@ -124,7 +126,11 @@ final class MusicPlayback {
         // visible then, but the queue and chosen source have not loaded yet.
         guard restoring != generation, !accounts.connections.isEmpty else { return }
         if let id = queue.current?.id { queue.record(elapsed, for: id) }
-        let state = Snapshot(queue: current == nil ? nil : queue, recent: recent, saved: saved,
+        var snapshot = current == nil ? nil : queue
+        #if !KATER_IOS15 && (KATER_TEST || DEBUG)
+        if queue.order.contains(where: { $0.track.catalogueOnly == true }) { snapshot = nil }
+        #endif
+        let state = Snapshot(queue: snapshot, recent: recent, saved: saved,
                              albums: savedAlbums, groups: savedGroups, selected: accounts.selectedID)
         let previous = writing
         let target = accounts.connections.map(\.id)
@@ -231,6 +237,7 @@ final class MusicPlayback {
     }
 
     func edit(_ change: (inout MusicQueue) -> Void) {
+        command = UUID()
         adoptSuccessor()
         change(&queue)
         prepareSuccessor()
@@ -247,11 +254,13 @@ final class MusicPlayback {
     }
 
     func next() {
+        command = UUID()
         adoptSuccessor()
         if let id = queue.current?.id, queue.advance(from: id) { open() }
     }
 
     func play() {
+        command = UUID()
         guard !loading else { return }
         adoptSuccessor()
         guard let player, issue == nil else { open(); return }
@@ -261,6 +270,7 @@ final class MusicPlayback {
     }
 
     func pause() {
+        command = UUID()
         adoptSuccessor()
         if loading { reset() }
         playing = false
@@ -270,6 +280,7 @@ final class MusicPlayback {
     }
 
     func seek(_ seconds: Double) {
+        command = UUID()
         adoptSuccessor()
         guard seconds.isFinite, duration > 0 else { return }
         elapsed = min(max(seconds, 0), duration)
@@ -308,6 +319,7 @@ final class MusicPlayback {
     }
 
     private func endItem() {
+        command = UUID()
         generation = UUID()
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers.removeAll()
@@ -419,7 +431,9 @@ final class MusicPlayback {
     private func prepareSuccessor() {
         let next = queue.successor
         if preparing != next?.id { discardSuccessor() }
-        guard preparation == nil, playing, duration > 0, duration - elapsed <= 8,
+        // Open just one successor after audible progress. Progressive
+        // responses need not supply a duration for preloading to work.
+        guard preparation == nil, playing, elapsed > 0, rate > 0,
               let next, let player, let active, player.currentItem === active.item,
               let client = accounts.client(for: next.track.id.scope.id) else { return }
         preparing = next.id

@@ -426,6 +426,12 @@ class API(BaseHTTPRequestHandler):
             root = url.path.removeprefix("/fixture/observed")
             rows = list(self.server.requests.get(root, {}).values())
             paired = self.server.observed.get(root, set())
+            played = root in self.server.played
+            if root.startswith("/instant/") and played and not self.server.attempts.get(root):
+                return self.send_data(200, "text/plain", b"stream only")
+            if re.fullmatch(r"/s[0-9]+", root) and len(rows) == self.server.attempts.get(root) == 1:
+                result = b"one request and stream" if played else b"one request only"
+                return self.send_data(200, "text/plain", result)
             if (root.startswith("/full/") and not self.server.attempts.get(root)
                     and paired == {"search-DroppedNeedle", "search-Navidrome", "stream-DroppedNeedle"}):
                 return self.send_data(200, "text/plain", b"selected copy only")
@@ -635,9 +641,15 @@ class API(BaseHTTPRequestHandler):
             return reply(lyricsList=dict(structuredLyrics=lines))
         if method=="getCoverArt" and item in {a.get("coverArt") for a in albums}:
             return self.send_data(200,"image/png",colour_tile(int(item[1:])-1))
+        # A synthetic streaming source can resolve recordings which have
+        # never been imported. It does not populate the indexed library.
+        if self.server.personal and dropped and mode == "instant" and method == "stream":
+            tracks = [dict(t, id="tr-" + t["musicBrainzId"]) for t in self.server.library[2]]
         if method=="stream" and find(tracks):
             if field("format") != "mp3" or field("maxBitRate") != "256":
                 return reply(10)
+            if self.server.personal and dropped:
+                self.server.played.add(url.path.partition("/subsonic/rest/")[0])
             return self.audio(find(tracks))
         return reply(70)
     do_HEAD = do_GET
@@ -657,6 +669,7 @@ if __name__=="__main__":
         server.requests = {}
         server.collections = {}
         server.observed = {}
+        server.played = set()
         server.attempts = {}
         server.token = secrets.token_urlsafe(27)
         server.code = secrets.token_urlsafe(27)

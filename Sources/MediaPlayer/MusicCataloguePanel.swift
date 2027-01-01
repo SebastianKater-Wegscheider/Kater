@@ -306,9 +306,11 @@ struct CatalogueRow: View {
     let model: MusicDiscovery
     let hit: MusicCatalogue.Hit
 
+    var playOnOpen = true
+
     var body: some View {
         NavigationLink {
-            CatalogueDestination(model: model, hit: hit)
+            CatalogueDestination(model: model, hit: hit, playOnOpen: playOnOpen)
         } label: {
             HStack(spacing: 14) {
                 CatalogueArtwork(model: model, hit: hit).frame(width: MusicLayout.tile * 0.38, height: MusicLayout.tile * 0.38)

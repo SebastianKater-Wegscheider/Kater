@@ -53,6 +53,9 @@ public struct MusicQueue: Codable, Sendable {
         guard let queue = try? JSONDecoder().decode(Self.self, from: data),
               queue.current != nil, queue.elapsed.isFinite, queue.elapsed >= 0,
               queue.order.allSatisfy({ valid($0.track, in: scope) }) else { return nil }
+        #if !KATER_IOS15 && (KATER_TEST || DEBUG)
+        guard !queue.order.contains(where: { $0.track.catalogueOnly == true }) else { return nil }
+        #endif
         let ids = Set(queue.order.map(\.id))
         guard ids.count == queue.order.count else { return nil }
         if let original = queue.original, original.count != ids.count || Set(original) != ids { return nil }

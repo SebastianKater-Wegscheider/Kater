@@ -241,10 +241,14 @@ struct MusicPlayerView: View {
                 } else { Label("Save for Later", systemImage: "bookmark") }
             }.labelStyle(.iconOnly)
             #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
+            .disabled(track.catalogueOnly == true)
+            #endif
+            #if KATER_TEST || (DEBUG && (targetEnvironment(simulator) || os(macOS)))
             Button { tool = .init(track: track) } label: {
                 Label("Song Options", systemImage: "ellipsis.circle")
             }
             .labelStyle(.iconOnly)
+            .disabled(track.catalogueOnly == true)
             .accessibilityIdentifier("music.options")
             .songOptions($tool, accounts: music.accounts)
             #endif

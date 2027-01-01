@@ -66,6 +66,10 @@ public struct MusicTrack: Identifiable, Codable, Sendable {
     public let musicBrainzID: UUID?
     public let suffix: String?
     public let size: Int64?
+    #if !KATER_IOS15 && (KATER_TEST || DEBUG)
+    /// An ephemeral DroppedNeedle recording reference is not a library file.
+    public internal(set) var catalogueOnly: Bool?
+    #endif
     #if !os(tvOS) && !KATER_IOS15 && (KATER_TEST || DEBUG)
     public private(set) var localCopy: UUID?
 

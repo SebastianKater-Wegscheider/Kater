@@ -15126,6 +15126,94 @@
         }
       }
     },
+    "Waiting for playback…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten auf Wiedergabe…"
+          }
+        }
+      }
+    },
+    "Up to 2 minutes on this page.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bis zu 2 Minuten auf dieser Seite."
+          }
+        }
+      }
+    },
+    "Your request stays active.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Anfrage bleibt aktiv."
+          }
+        }
+      }
+    },
+    "Stop Waiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten beenden"
+          }
+        }
+      }
+    },
+    "Not ready after 2 minutes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach 2 Minuten noch nicht verfügbar."
+          }
+        }
+      }
+    },
+    "No stream available.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Stream verfügbar."
+          }
+        }
+      }
+    },
+    "Request & Play": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anfragen und abspielen"
+          }
+        }
+      }
+    },
+    "Request & Play waits here for up to 2 minutes. Leaving stops playback from starting.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Anfragen und abspielen“ wartet hier bis zu 2 Minuten. Wenn du die Seite verlässt, startet die Wiedergabe nicht automatisch."
+          }
+        }
+      }
+    },
     "Send Request": {
       "extractionState": "manual",
       "localizations": {

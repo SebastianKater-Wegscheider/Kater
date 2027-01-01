@@ -34,6 +34,7 @@ final class MusicDiscovery {
     private(set) var refreshed = false
     private(set) var revision = 0
     private(set) var activityError: Failure?
+    private(set) var accepted: UUID?
     private(set) var sending: DroppedNeedle.RequestID?
     private(set) var client: DroppedNeedle?
     private var credential: DroppedNeedle.Credential?
@@ -80,6 +81,7 @@ final class MusicDiscovery {
         activityError = nil
         searchError = nil
         sending = nil
+        accepted = nil
         refreshed = false
         chartFailure = false
         loading = false
@@ -252,6 +254,7 @@ final class MusicDiscovery {
 
     func send(_ selection: DroppedNeedle.Confirmation) {
         guard ready, let client, let credential, sending == nil, status(selection.hit) == nil else { return }
+        accepted = nil
         sending = selection.activity.id
         write = Task { [weak self] in
             guard let self else { return }
@@ -263,6 +266,9 @@ final class MusicDiscovery {
                 let answer = try await client.submit(selection)
                 guard self.client === client, !Task.isCancelled else { return }
                 try await remember(answer, with: credential)
+                if self.client === client, answer.status.allowsPlaybackWait {
+                    accepted = selection.id
+                }
                 await refresh()
             } catch {
                 guard self.client === client, !Task.isCancelled else { return }
@@ -273,20 +279,25 @@ final class MusicDiscovery {
     }
 
     /// Events can be coalesced or lost. Foreground entry and manual refresh
-    /// are independent of this stream. No event can trigger a write or play.
+    /// are independent of this stream. Only the detail with an explicit play intent can start playback.
     func observeChanges() async {
         guard let client, ready else { return }
+        var retry = 1
         while self.client === client && !Task.isCancelled {
             do {
                 try await client.waitForActivity()
-                try await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, self.client === client else { return }
+                await refresh()
+                retry = 1
+                try await Task.sleep(for: .milliseconds(500))
             } catch {
                 guard !Task.isCancelled, self.client === client else { return }
                 interrupted(error)
                 guard ready else { return }
-                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                do { try await Task.sleep(for: .seconds(retry)) } catch { return }
+                retry = min(30, retry * 2)
+                await refresh()
             }
-            await refresh()
         }
     }
 }

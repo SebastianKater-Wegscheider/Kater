@@ -460,6 +460,25 @@ struct DroppedNeedleTests {
         await #expect(throws: Failure.invalid) { try await client.releases(by: artist) }
     }
 
+    @Test func browsingCoalescesQueriesAndFreshChecksBypassResults() async throws {
+        let server = CatalogueServer { _, route in
+            guard route == "search" else { return nil }
+            return .init(body: """
+            {"artists":[],"tracks":[],"albums":[],"artist_status":"ok","album_status":"ok","track_status":"ok"}
+            """)
+        }
+        let client = try await server.connected()
+        async let left = client.browseSearch(" Dawn ")
+        async let right = client.browseSearch("Dawn")
+        _ = try await (left, right)
+        _ = try await client.browseSearch("Dawn")
+        #expect(server.routes.filter { $0 == "search" }.count == 1)
+        _ = try await client.search("Dawn")
+        #expect(server.routes.filter { $0 == "search" }.count == 2)
+        client.cancel()
+        await #expect(throws: CancellationError.self) { try await client.browseSearch("Dawn") }
+    }
+
     @Test func catalogueIsReadOnlyAndNeverFollowsArtworkURLs() async throws {
         let server = CatalogueServer { request, route in
             if !route.hasPrefix("auth/") { #expect(request.httpMethod == "GET") }
@@ -499,7 +518,11 @@ struct DroppedNeedleTests {
             let bytes = try await client.artwork(for: hit)
             #expect(bytes == Data("bytes".utf8))
         }
-        #expect(server.routes.count == 9)
+        #expect(server.routes.filter { $0.hasPrefix("covers/release-group/") }.count == 1)
+        #expect(server.routes.count == 8)
+        _ = try await client.browseSearch("Fähre + Mara & Vera")
+        _ = try await client.browseSearch("Fähre + Mara & Vera")
+        #expect(server.routes.filter { $0 == "search" }.count == 3) // partial replies are never cached
     }
 
     @Test(arguments: [302, 401, 403, 404, 429, 503, 200])

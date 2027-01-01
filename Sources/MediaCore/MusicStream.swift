@@ -13,14 +13,29 @@ extension OpenSubsonic {
     }
 
     public func stream(_ id: MusicID) async throws -> ListeningStream {
+        try await openStream(id, preparing: false)
+    }
+
+    #if !KATER_IOS15 && (KATER_TEST || DEBUG)
+    /// Only a library item from an opened album or playlist is eligible.
+    public func prepareFirst(_ track: MusicTrack) async throws -> ListeningStream {
+        guard track.catalogueOnly != true else { throw MusicLibraryError.invalidRequest }
+        #if !os(tvOS)
+        guard track.localCopy == nil else { throw MusicLibraryError.invalidRequest }
+        #endif
+        return try await openStream(track.id, preparing: true)
+    }
+    #endif
+
+    private func openStream(_ id: MusicID, preparing: Bool) async throws -> ListeningStream {
         guard let transport else { throw MusicLibraryError.invalidRequest }
-        let audio = try await transport.openAudio(streamRequest(id))
+        let audio = try await transport.openAudio(streamRequest(id), preparing: preparing)
         let relay = FileRelay()
         do {
             try transport.check()
             let url = try await relay.start(source: audio, path: "", size: audio.length, filename: "track.mp3")
             try transport.check()
-            return ListeningStream(url: url, relay: relay, song: (id, readerID))
+            return ListeningStream(url: url, relay: relay, song: (id, readerID), preview: preparing ? audio : nil)
         } catch {
             audio.cancel()
             await relay.stop()

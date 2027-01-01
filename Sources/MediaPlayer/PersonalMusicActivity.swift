@@ -355,6 +355,17 @@ private struct CatalogueDetail: View {
     @ViewBuilder private var songs: some View {
         if initial.kind == .album, initial.identity != nil {
             CatalogueTracklist(model: model, album: initial, rows: $rows)
+                .task(id: rows?.first?.hit.identity) {
+                    // Resolve likely selections without starting a stream or
+                    // asking an external catalogue for each song.
+                    guard let rows, let reader = accounts.client(for: model.preferred.id) else { return }
+                    do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                    for row in rows.prefix(2) where row.hit.identity != nil {
+                        guard !Task.isCancelled, scene == .active, model.ready, intent == nil,
+                              accounts.client(for: model.preferred.id)?.readerID == reader.readerID else { return }
+                        _ = try? await reader.browseSearch(row.hit.title, limit: 50)
+                    }
+                }
         }
     }
 
@@ -485,7 +496,7 @@ private struct CatalogueDetail: View {
         guard intent == music.command, model.ready, scene == .active, !library.selectingProfile,
               libraries.contains(model.source), accounts.selected == model.preferred else { return false }
         guard let waiting else { return true }
-        return !sending && waiting == model.accepted && activity?.status.allowsPlaybackWait == true
+        return !sending && model.refreshed && waiting == model.accepted && activity?.status.allowsPlaybackWait == true
             && deadline.map { ContinuousClock.now < $0 } == true
     }
 
@@ -621,11 +632,15 @@ private struct CatalogueDetail: View {
         let sources = libraries.filter { waiting == nil || $0 == model.source }
         let clients = sources.compactMap { accounts.client(for: $0.id) }
         let title = hit.title
+        let reuse = intent != nil && waiting == nil && activity == nil && !noStream
         // Search independent readers concurrently. Present matches in the
         // user's source order, even when the second server finishes first.
         let results = await withTaskGroup(of: (UUID, MusicResults?).self) { group in
             for client in clients {
-                group.addTask { (client.readerID, try? await client.search(title, offset: 0, limit: 50)) }
+                group.addTask {
+                    if reuse { return (client.readerID, try? await client.browseSearch(title, limit: 50)) }
+                    return (client.readerID, try? await client.search(title, offset: 0, limit: 50))
+                }
             }
             var pages = [UUID: MusicResults]()
             for await (id, result) in group { pages[id] = result }

@@ -229,6 +229,21 @@ struct MusicTransportTests {
         await #expect(throws: CancellationError.self) { try await opening.value }
     }
 
+    @Test func firstTrackPreparationRemainsReaderAndTrackBound() async throws {
+        let client = try provider()
+        defer { client.cancel() }
+        let song = MusicTrack(id: MusicID(scope: client.scope, kind: .track, value: "7"), title: "Dawn")
+        let stream = try await client.prepareFirst(song)
+        defer { withExtendedLifetime(stream) {} }
+        #expect(stream.matches(song, readerID: client.readerID))
+        #expect(!stream.matches(song, readerID: UUID()))
+        var external = song
+        external.catalogueOnly = true
+        await #expect(throws: MusicLibraryError.invalidRequest) { try await client.prepareFirst(external) }
+        let (data, _) = try await HTTP.session.data(from: stream.url)
+        #expect(data == MusicFixture.bytes)
+    }
+
     @Test func incrementalFramesVerifyEveryRateAndRejectTruncation() throws {
         let header = Data([73, 68, 51, 4, 0, 0, 0, 0, 0, 0])
         let first = header + MusicFixture.frame

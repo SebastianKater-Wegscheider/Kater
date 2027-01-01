@@ -164,24 +164,25 @@ final class MusicDiscovery {
         loading = true
         chartFailure = false
         defer { if self.client === client { loading = false } }
-        do {
-            let popular = try await client.popularAlbums()
-            guard self.client === client, !Task.isCancelled else { return }
-            albums = popular
-        } catch {
-            guard self.client === client, !Task.isCancelled else { return }
-            chartFailure = true
-            interrupted(error)
-        }
-        guard self.client === client else { return }
-        do {
-            let trending = try await client.trendingArtists()
-            guard self.client === client, !Task.isCancelled else { return }
-            artists = trending
-        } catch {
-            guard self.client === client, !Task.isCancelled else { return }
-            chartFailure = true
-            interrupted(error)
+        await withTaskGroup(of: (Bool, Result<[Hit], Failure>).self) { group in
+            for artists in [false, true] {
+                group.addTask {
+                    do {
+                        let hits = try await artists ? client.trendingArtists() : client.popularAlbums()
+                        return (artists, .success(hits))
+                    } catch { return (artists, .failure(error as? Failure ?? .offline)) }
+                }
+            }
+            for await (showArtists, response) in group {
+                guard self.client === client, !Task.isCancelled else { group.cancelAll(); return }
+                switch response {
+                case .success(let hits):
+                    if showArtists { artists = hits } else { albums = hits }
+                case .failure(let error):
+                    chartFailure = true
+                    interrupted(error)
+                }
+            }
         }
     }
 
@@ -199,7 +200,7 @@ final class MusicDiscovery {
             guard let self else { return }
             defer { if current == searchID { searching = false } }
             do {
-                let found = try await client.search(searched)
+                let found = try await client.browseSearch(searched)
                 guard current == searchID, !Task.isCancelled else { return }
                 results = found
             } catch {

@@ -126,6 +126,7 @@ actor FileRelay {
     /// and playback. Unframed upstream lengths stay unknown until a clean EOF.
     private func serveAudio(_ audio: MusicPipe, to connection: NWConnection, ranges: [String], head: Bool) async throws {
         guard ranges.count <= 1 else { throw PlaybackIssue.invalidData }
+        audio.activate()
         let length = audio.length
         let range: Range<Int64>
         var reply: String

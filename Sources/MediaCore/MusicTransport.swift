@@ -64,6 +64,9 @@ extension OpenSubsonic {
 /// One private session per profile and connection. The only unsigned call
 /// discovers login methods. Never follow a redirect with a query credential.
 final class MusicTransport: Sendable {
+    #if !KATER_IOS15
+    let browse = MusicReadCache<String, MusicResults>(seconds: 8, capacity: 12)
+    #endif
     private let scope: LibraryScope
     private let root: URL
     private struct Access: Sendable { let credential: MusicCredential? }
@@ -111,7 +114,7 @@ final class MusicTransport: Sendable {
 
     /// One request per recording. A transcode can ignore Range, so never
     /// start a second encoder just to probe the length.
-    func openAudio(_ input: URLRequest) async throws -> MusicPipe {
+    func openAudio(_ input: URLRequest, preparing: Bool = false) async throws -> MusicPipe {
         try check()
         let endpoint = root.appendingPathComponent("rest/stream.view")
         guard let url = input.url, var base = URLComponents(url: url, resolvingAgainstBaseURL: false),
@@ -131,8 +134,14 @@ final class MusicTransport: Sendable {
             request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
             request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
             request.setValue("bytes=0-", forHTTPHeaderField: "Range")
+            if preparing {
+                request.allowsExpensiveNetworkAccess = false
+                request.allowsConstrainedNetworkAccess = false
+                request.allowsCellularAccess = false
+            }
             let task = playback.dataTask(with: request)
-            let pipe = MusicPipe(task: task, permit: permit, transport: self)
+            task.priority = preparing ? URLSessionTask.lowPriority : URLSessionTask.highPriority
+            let pipe = MusicPipe(task: task, permit: permit, transport: self, preparing: preparing)
             audio.attach(pipe, to: task)
             return pipe
         }

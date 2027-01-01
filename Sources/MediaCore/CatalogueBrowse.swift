@@ -58,19 +58,33 @@ extension DroppedNeedle {
         return page
     }
 
+    public func browseSearch(_ input: String) async throws -> MusicCatalogue {
+        let query = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        _ = try session()
+        let page = try await pages.value(for: query) { try await self.search(query) }
+        _ = try session()
+        remember(page.artists + page.tracks + page.albums)
+        return page
+    }
+
     /// Ignore arbitrary image URLs returned by a provider. Request a
     /// specific ID only from the same configured catalogue.
     public func artwork(for hit: MusicCatalogue.Hit) async throws -> Data {
         guard hit.artMissing != true else { throw Failure.unavailable }
+        let route: CatalogueTransport.Route
         switch hit.kind {
         case .artist:
             guard let id = hit.identity else { throw Failure.unavailable }
-            return try await read(.artistImage(id), image: true)
+            route = .artistImage(id)
         case .album, .track:
             let group = hit.remoteTrack.flatMap { UUID(uuidString: $0.releaseGroupMbid) }
             guard let id = hit.kind == .album ? hit.identity : group else { throw Failure.unavailable }
-            return try await read(.albumImage(id), image: true)
+            route = .albumImage(id)
         }
+        _ = try session()
+        let data = try await pictures.value(for: route.path) { try await self.read(route, image: true) }
+        _ = try session()
+        return data
     }
 }
 #endif

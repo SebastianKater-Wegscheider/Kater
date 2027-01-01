@@ -348,12 +348,15 @@ public final class ListeningStream: Sendable {
     public let url: URL
     private let relay: FileRelay?
     private let song: (id: MusicID, reader: UUID, file: UUID?)?
+    private let preview: MusicPipe?
+    public var canReuse: Bool { preview?.usable ?? true }
 
     /// A failed provider range read is otherwise reported as a broken
     /// loopback connection by AVFoundation. Keep the upstream URL private.
     public var failure: PlaybackIssue? { get async { await relay?.failure } }
 
-    init(url: URL, relay: FileRelay?, song: (MusicID, UUID)? = nil, file: UUID? = nil) {
+    init(url: URL, relay: FileRelay?, song: (MusicID, UUID)? = nil, file: UUID? = nil, preview: MusicPipe? = nil) {
+        self.preview = preview
         self.url = url
         self.relay = relay
         self.song = song.map { ($0.0, $0.1, file) }

@@ -12,8 +12,12 @@ Use [issues](CONTRIBUTING.md#from-an-issue-to-a-pull-request) for individual tas
 
 - [0.1.0](https://github.com/SebastianKater-Wegscheider/Kater/milestone/1) includes [checking the shipped builds and publishing the matching sources and notes](https://github.com/SebastianKater-Wegscheider/Kater/issues/2).
 - [0.1.2](https://github.com/SebastianKater-Wegscheider/Kater/milestone/3) covered audiobook series, progress and the sleep timer. The [Austrian store listing](https://apps.apple.com/at/app/kater/id6850197414) showed 0.1.2 on 31 December 2026. The listing gives no build number or source revision.
-- **0.1.3** is the version for the next private [Kater Test](docs/KATER-TEST.md) installations. Test builds have their own identifier, storage and increasing build numbers.
+- [0.1.4](https://github.com/SebastianKater-Wegscheider/Kater/milestone/5) is the version for the next private [Kater Test](docs/KATER-TEST.md) installations. Test builds have their own identifier, storage and increasing build numbers.
 - [0.2.0](https://github.com/SebastianKater-Wegscheider/Kater/milestone/2) is the product target for [Watch, Listen and Discover](https://github.com/SebastianKater-Wegscheider/Kater/issues/186). Distribution is a separate decision for each platform and capability.
+
+## 0.1.4 · Launch and listening
+
+Open [saved libraries and covers](https://github.com/SebastianKater-Wegscheider/Kater/issues/253) before refreshing the server. Measure the main thread separately from network time, including the compact interface. [Cap online music at 256 kbps](https://github.com/SebastianKater-Wegscheider/Kater/issues/254) and prepare the next track in order. In Kater Test, [wait for a requested recording](https://github.com/SebastianKater-Wegscheider/Kater/issues/255) or [start a configured stream](https://github.com/SebastianKater-Wegscheider/Kater/issues/256) without a write. [Keep discovery responsive](https://github.com/SebastianKater-Wegscheider/Kater/issues/258) with short-lived preparation. Measure time to first playback separately from title acquisition and indexing.
 
 ## 0.2.0 · Watch, Listen and Discover
 

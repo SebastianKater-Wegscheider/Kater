@@ -39,6 +39,14 @@ With both providers connected, a listener can leave Navidrome selected and choos
 
 The app reads the first 100 history rows alongside active requests. The private journal keeps up to eight recent submissions on this device. A missing reply does not cause resubmission. Check the owning service if a status stays uncertain. The [simulator comparison](../design/PERSONAL-CATALOGUE.md) distinguishes these checks from an external service or hardware trial.
 
+### Listening to an exact result
+
+On iPhone, iPad, Mac and Apple TV, opening a catalogue recording checks the connected libraries. Multiple matches require a choice. For a missing recording Kater Test can try the same DroppedNeedle account’s [authorised streaming source](MUSIC-PROVIDERS.md#online-playback). The recording ID goes to the music server with the library login. The provider may see the recording and listener. This playback route never submits a media request. A streaming-only queue disappears on relaunch.
+
+Choosing an album opens the track list. Select a song or choose Play Album. When available, Kater queues the remaining tracks in order. For an individual search result the player starts first and adds the rest only when it can identify the album and occurrence. It prepares a single successor after playback advances. The server can observe this read even when the listener skips.
+
+Choose Send Request for status only. Request & Play waits up to two minutes on the detail page after an explicit submission. An accepted reply and a fresh exact match on the same connection are required. Stopping the wait, navigating away, entering the background, switching accounts or choosing another playback action prevents automatic start. The request remains with the server. A later arrival can be started manually. See the [walkthrough](../design/PLAY-WHEN-READY.md) for examples.
+
 ## Favourite songs and playlists in Kater Test
 
 The [song options walkthrough](../design/EDIT-MUSIC.md) covers a library write. Favourites live on the selected music server. Save for Later is local. Neither operation asks a catalogue for media. Closing a player or viewing an incomplete album never adds tracks to a server, and removing one entry from a playlist never deletes a media file.

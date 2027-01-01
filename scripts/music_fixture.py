@@ -162,6 +162,11 @@ def catalogue(large=False):
 
 class Fixture(ThreadingHTTPServer):
     daemon_threads = True
+
+    def __init__(self, *args, **kwargs):
+        self.played = set()
+        super().__init__(*args, **kwargs)
+
     def handle_error(self, request, client_address):
         # Even malformed request lines can include query credentials.
         pass
@@ -669,7 +674,6 @@ if __name__=="__main__":
         server.requests = {}
         server.collections = {}
         server.observed = {}
-        server.played = set()
         server.attempts = {}
         server.token = secrets.token_urlsafe(27)
         server.code = secrets.token_urlsafe(27)

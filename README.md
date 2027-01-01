@@ -53,7 +53,7 @@ These are app captures with fictional media and original artwork. The iPhone men
 
 ## Inside Kater Test
 
-**[Kater Test](docs/KATER-TEST.md) is a private development build.** The 0.1.3 builds explore the [0.2.0 roadmap](ROADMAP.md). They install alongside the App Store app and keep their own accounts, settings and downloads. The features below describe this development work. Availability in the store varies by version and platform.
+**[Kater Test](docs/KATER-TEST.md) is a private development build.** The 0.1.4 builds explore the [0.2.0 roadmap](ROADMAP.md). They install alongside the App Store app and keep their own accounts, settings and downloads. The features below describe this development work. Availability in the store varies by version and platform.
 
 <p align="center">
   <a href="design/native/personal-mixed.png"><img src="design/native/personal-mixed.png" width="23%" alt="Home with Continue Watching, an audiobook with time left and a film recommendation"></a>
@@ -82,6 +82,7 @@ Each household member can use a separate profile. With [optional iCloud sync](de
 
 Connect [DroppedNeedle or Navidrome](docs/PERSONAL-MUSIC.md) through OpenSubsonic. Either can be your only source. Browse artists, albums, discs and playlists. When two libraries carry the same recording, [choose which one to play](design/SONG-SOURCES.md). Live performances and other editions stay separate.
 
+- Online playback requests MP3 at up to **256 kbps**. The player can start while the server is encoding and prepares one upcoming track. [Server setup and limits](docs/MUSIC-PROVIDERS.md#online-playback) explain which conversions are needed.
 - Expand the mini-player to **Now Playing**. Reorder [Playing Next](design/PLAYING-NEXT.md), shuffle, repeat or return to an earlier song. A book keeps its own chapter and position when you switch back to music.
 - [Favourite songs and edit playlists](docs/PERSONAL-MUSIC.md#favourite-songs-and-playlists-in-kater-test) on a connected server that allows changes. Neither action requests new music.
 - [Save authorised albums and playlists offline](design/DOWNLOADED-MUSIC.md) on iPhone, iPad and Mac. Resume interrupted saves and play verified originals. Music on Apple TV is streaming only.
@@ -96,6 +97,10 @@ Connect [DroppedNeedle or Navidrome](docs/PERSONAL-MUSIC.md) through OpenSubsoni
 | A song or album | [DroppedNeedle catalogue](docs/PERSONAL-MUSIC.md#optional-catalogue-in-kater-test) with separate device approval | The chosen DroppedNeedle or Navidrome library |
 | A film or selected missing seasons | [Seerr](docs/PERSONAL-SERVICES.md) with a personal login | The paired Jellyfin library, one accessible episode at a time |
 | A particular audiobook recording | [ReadMeABook](docs/PERSONAL-SERVICES.md) with a personal token | The paired Audiobookshelf library, with a choice if another edition arrives |
+
+In the connected music catalogue, [choose a song to listen](design/PLAY-WHEN-READY.md) or open an album and choose **Play Album**. Kater checks your libraries first. DroppedNeedle can also stream a missing recording through a configured, authorised streaming source. Opening a result never submits a request.
+
+If the title needs importing, choose **Send Request** to follow it later or **Request & Play** to wait on this page for up to two minutes. **Stop Waiting** or leaving the page prevents a later automatic start. The server keeps the request. A download service alone cannot provide instant playback.
 
 Check the account and version before confirming. A server may begin processing immediately. Follow progress in **My Requests**. If the service has finished but the library is still indexing, check again later. Kater offers playback when the selected library can open the item. These [optional services](docs/OPTIONAL-SERVICES.md) have separate permissions and distribution requirements.
 
@@ -122,7 +127,7 @@ Kater uses Trakt but is not endorsed or certified by Trakt. This product uses TM
 
 ## Building and testing
 
-The current project builds **0.1.3 (54)**. Check the [App Store listing](https://apps.apple.com/app/id6850197414) for the version available on your device. The [release checklist](docs/RELEASING.md) explains how to match each build to its sources.
+The current project builds **0.1.4 (55)**. Check the [App Store listing](https://apps.apple.com/app/id6850197414) for the version available on your device. The [release checklist](docs/RELEASING.md) explains how to match each build to its sources.
 
 The development projects target iOS and iPadOS 26, macOS 15 and tvOS 18 or later. The [compatibility guide](docs/OLDER-MOBILE.md) also describes a mobile build that pairs the compact iOS 15 interface with the current interface in one app. The distribution projects still target 26 on every platform. Older systems still need device testing. The full build requires Swift 6.4 or newer. We tested with Xcode 27.2 and Swift 6.4.2. Run these commands from a fresh clone on a Mac.
 

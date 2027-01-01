@@ -42,7 +42,7 @@ VoiceOver, readable captions, sensible contrast and reduced motion belong in the
 
 Connecting a library should be enough to play what is there. Ask before sending a search to a wider catalogue. Keep Saved for Later private and local. Marking a favourite or editing a playlist must never request missing media.
 
-A request should say exactly what will be sent and where. Ask for one song, selected seasons or a particular narration. Show personal progress in Discover and on the original item. Offer Play only when the library can open the right version for this profile. Let the listener decide when to start it.
+A request should say exactly what will be sent and where. Ask for one song, selected seasons or a particular narration. Show personal progress in Discover and on the original item. Play the selected recording from the listener’s library or an authorised stream for that account. Let the listener decide whether to wait for playback after a request. Leaving the page must stop the wait. Keep browsing and preparing the next song separate from requesting music.
 
 Follow the device language by default. Let people choose the interface language, the language of titles and descriptions, and whether to show original titles. Keep the library text when a translation is missing. Remember audio and subtitle choices independently.
 

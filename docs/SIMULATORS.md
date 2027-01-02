@@ -246,7 +246,10 @@ With FFmpeg installed, stop the regular Jellyfin fixture and leave loopback port
 ```sh
 python3 scripts/check-simulator.py tv --only testRemoteDirectPlay
 python3 scripts/check-simulator.py tv --only testRemoteGermanDirectPlay
+python3 scripts/check-simulator.py tv --only testRemoteBitmapDirectPlay
 ```
+
+The bitmap variant serves a generated VobSub track in a separate Matroska file. The screenshot must show a white rectangle crossing the colour bars. The embedded English subtitle must remain off. The server must see subtitle index zero.
 
 Wait for the first-boot Control Center hint to clear from Home. Press Back immediately after Resume while a simulated delay holds the start before network access. Repeat and hold Back for a quarter of a second to cover the transition as Cancel appears.
 

@@ -18,6 +18,15 @@ extension Track {
             || title.contains("descriptive audio") || title.contains("hörfilm")
     }
 
+    public var bitmapFormat: String? {
+        guard Type == "Subtitle" else { return nil }
+        switch Codec?.lowercased() {
+        case "pgssub", "hdmv_pgs_subtitle", "pgs", "sup": return "pgssub"
+        case "dvdsub", "dvd_subtitle", "vobsub": return "dvdsub"
+        default: return nil
+        }
+    }
+
     public static func forcedSubtitle(for audio: Track?, in captions: [Track]) -> Int? {
         guard let language = languageCode(audio?.Language) else { return nil }
         return captions.first {

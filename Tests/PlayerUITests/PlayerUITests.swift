@@ -1186,7 +1186,11 @@ final class PlayerUITests: XCTestCase {
             try checkRemoteDirectPlay(german: true)
         }
 
-        private func checkRemoteDirectPlay(german: Bool) throws {
+        func testRemoteBitmapDirectPlay() throws {
+            try checkRemoteDirectPlay(german: true, bitmap: true)
+        }
+
+        private func checkRemoteDirectPlay(german: Bool, bitmap: Bool = false) throws {
             #if targetEnvironment(simulator)
                 try XCTSkipUnless(ProcessInfo.processInfo.environment["KATER_DIRECT_START"] == "1",
                     "Use the simulator runner with the Direct Play fixture.")
@@ -1280,7 +1284,14 @@ final class PlayerUITests: XCTestCase {
                 XCTAssertTrue(retry.wait(for: \.hasFocus, toEqual: true, timeout: 5))
                 remote.press(.select)
                 let caption = app.staticTexts["Across the lake"].firstMatch
-                XCTAssertTrue(caption.waitForExistence(timeout: 30))
+                if bitmap {
+                    // The fixture cue spans seconds 3 to 18. Verify its
+                    // rendered pixels from the screenshot in the runner.
+                    Thread.sleep(forTimeInterval: 8)
+                    XCTAssertFalse(caption.exists)
+                } else {
+                    XCTAssertTrue(caption.waitForExistence(timeout: 30))
+                }
                 record("Direct Play after retry")
                 if german {
                     leaveVideo()

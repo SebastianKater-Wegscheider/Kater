@@ -242,7 +242,7 @@ def main():
     parser.add_argument("--only", choices=["testLiveLineup", "testLiveTV", "testChannelSurfing", *portrait_cases,
                                            "testRemoteGuideGroups", "testRemoteSavedConnection", "testRemoteListening",
                                            "testRemoteGuide", "testRemoteLibrary", "testRemoteGermanLibrary", "testRemoteMore", "testRemoteEpisodes",
-                                           "testRemoteTrackFocus", *video_cases, "testRemoteDirectPlay", "testRemoteGermanDirectPlay",
+                                           "testRemoteTrackFocus", *video_cases, "testRemoteDirectPlay", "testRemoteGermanDirectPlay", "testRemoteBitmapDirectPlay",
                                            *tv_navigation, "testRemotePlaybackReport", "testRejectedPlayback",
                                            "testWelcome", "testQuickConnect", "testEpisode", *mobile_only])
     parser.add_argument("--playback", choices=["origin", "resume"], help="Drive the real player from inside the simulator.")
@@ -256,7 +256,8 @@ def main():
     args = parser.parse_args()
     if args.only == "testRemoteGuideGroups" and (args.device != "tv" or args.playback):
         parser.error("Use a fresh TV simulator for the guide focus check.")
-    direct = args.only in ("testRemoteDirectPlay", "testRemoteGermanDirectPlay")
+    bitmap = args.only == "testRemoteBitmapDirectPlay"
+    direct = bitmap or args.only in ("testRemoteDirectPlay", "testRemoteGermanDirectPlay")
     if direct and (args.device != "tv" or args.playback):
         parser.error("Use a fresh TV simulator with the direct playback fixture alone.")
     if args.only in tv_navigation and (args.device != "tv" or args.playback):
@@ -440,7 +441,8 @@ def main():
             # Run the real-time minute checks explicitly on a fresh lineup.
             if platform == "iOS":
                 selection.extend(f"-skip-testing:{tests}/PlayerUITests/{case}" for case in timed_search)
-        fixture = direct_play_fixture(folder, sidecars=args.only == "testRemoteGermanDirectPlay") if direct else nullcontext()
+        fixture = direct_play_fixture(folder, sidecars=bitmap or args.only == "testRemoteGermanDirectPlay",
+                                      bitmap=bitmap) if direct else nullcontext()
         if args.only == "testRejectedPlayback" and args.device != "tv":
             fixture = rejected_account()
         with (xtream_fixture() if xtream else nullcontext()) as port, fixture as env:
@@ -470,7 +472,8 @@ def main():
         pictures = list((folder / "shots").glob("*.png"))
         if len(pictures) != 1:
             raise SystemExit("Expected one Direct Play screenshot.")
-        subprocess.run(["xcrun", "swift", "scripts/check-picture.swift", pictures[0]], check=True)
+        flags = ["--bitmap"] if bitmap else []
+        subprocess.run(["xcrun", "swift", "scripts/check-picture.swift", *flags, pictures[0]], check=True)
         print("Verified the MKV colour bars after retry.", flush=True)
 
 

@@ -97,3 +97,12 @@ struct DisplayMatchingTests {
         }
     }
 }
+
+@MainActor @Test func onlyProfileSevenWithAnHDR10BaseUsesCompatibility() {
+    #expect(MPVSession.dolbyPolicy(profile: 7, base: 6) == .profile7Compatibility)
+    for profile in [5, 8, 10] {
+        #expect(MPVSession.dolbyPolicy(profile: profile, base: 6) == .strict)
+    }
+    #expect(MPVSession.dolbyPolicy(profile: 7, base: nil) == .strict)
+    #expect(MPVSession.dolbyPolicy(profile: nil, base: nil) == .strict)
+}

@@ -873,7 +873,8 @@ final class Playback {
         startPaused: Bool = false, explicitSelection: Bool = false, afterInterruption: Bool = false,
         versionID: String? = nil, copyFallback: Bool = false, useAVTransport: Bool = false, preferMPV: Bool = false,
         requestedAt: ContinuousClock.Instant = .now, continuing: Bool = false,
-        openAfter: ContinuousClock.Instant? = nil
+        openAfter: ContinuousClock.Instant? = nil,
+        recoveryFrom: (ticket: Ticket, failure: PlaybackIssue)? = nil
     ) {
         #if os(tvOS)
             // Ignore late tune, retry and episode callbacks while offscreen.
@@ -984,7 +985,7 @@ final class Playback {
                     guard let journal = history?(film), film.id.hasPrefix(account.id.uuidString + "/")
                     else { throw PlaybackIssue.rejected }
                     #if !os(tvOS)
-                        if let library, library.account(for: film) == account, versionID == nil, !copyFallback,
+                        if let library, library.account(for: film) == account, versionID == nil, !copyFallback, recoveryFrom == nil,
                             let copy = library.matchingDownload(film, preferredSource: version ?? preferredVersion?(film)),
                             let file = try? await library.openDownload(copy),
                             let local = try? await file.ticket(enableMPV: ViewingPreferences.enableMPV)
@@ -1012,17 +1013,23 @@ final class Playback {
                     server.rememberedAudio = library?.shelf(for: film)?.selectedAudio?[film.itemID]
                     let preference = carryTracks ?? preferences?(film)
                     let resuming = film.position > 0
-                    var result = try await server.prepare(
-                        film, audio: audio, captions: captions, requireStream: copyFallback,
-                        policy: copyFallback ? .never : ViewingPreferences.policy,
-                        maxBitrate: ViewingPreferences.maxBitrate, mediaSource: version,
-                        preferredSource: version == nil ? preferredVersion?(film) : nil,
-                        enableMPV: ViewingPreferences.enableMPV && !copyFallback,
-                        forcedOnly: !resuming && preference == nil && ViewingPreferences.forcedOnly
-                    ) { sound, text in
-                        if let preference { return preference.resolve(audio: sound, captions: text) }
-                        if resuming { return (nil, nil, false) }
-                        return ViewingPreferences.tracks(sound, text)
+                    var result: Ticket
+                    if let recoveryFrom {
+                        result = try await server.recoverOpening(recoveryFrom.ticket, failure: recoveryFrom.failure,
+                            policy: ViewingPreferences.policy, limit: ViewingPreferences.maxBitrate)
+                    } else {
+                        result = try await server.prepare(
+                            film, audio: audio, captions: captions, requireStream: copyFallback,
+                            policy: copyFallback ? .never : ViewingPreferences.policy,
+                            maxBitrate: ViewingPreferences.maxBitrate, mediaSource: version,
+                            preferredSource: version == nil ? preferredVersion?(film) : nil,
+                            enableMPV: ViewingPreferences.enableMPV && !copyFallback,
+                            forcedOnly: !resuming && preference == nil && ViewingPreferences.forcedOnly
+                        ) { sound, text in
+                            if let preference { return preference.resolve(audio: sound, captions: text) }
+                            if resuming { return (nil, nil, false) }
+                            return ViewingPreferences.tracks(sound, text)
+                        }
                     }
                     try Task.checkCancellation()
                     if result.supportsMPV && (preferMPV || (savedAudioDelay?(result) ?? 0) != 0) {
@@ -1030,7 +1037,7 @@ final class Playback {
                     }
                     // A server-rendered caption changes the entire stream.
                     // Negotiate before opening it, and only under When Needed.
-                    if account.source == .jellyfin, !copyFallback,
+                    if account.source == .jellyfin, !copyFallback, recoveryFrom == nil,
                        result.canRenderBitmap(policy: ViewingPreferences.policy),
                        let caption = result.captions.first(where: { $0.id == result.captionIndex }),
                        result.engine != .mpv || caption.IsExternal == true {
@@ -1334,9 +1341,19 @@ final class Playback {
                          preferMPV: ticket?.engine == .mpv)
                     return
                 }
-                // Only an unchanged stream-copy retry is allowed. Never turn
-                // an MPV startup error into an automatic conversion request.
-                if !began, !copyFallback, !displayTimeout, ViewingPreferences.policy != .directOnly,
+                // Keep the original edition and timeline. A conversion needs
+                // both a user-enabled policy and fresh server approval. A
+                // display timeout has its own recovery and never enters here.
+                if !began, !copyFallback, recoveryFrom == nil, !displayTimeout,
+                   case .film(_, let account) = selection, account.source == .jellyfin,
+                   let active = ticket,
+                   active.conversionAfterFailure(failure, policy: ViewingPreferences.policy) != nil {
+                    play(selection, audio: active.audioIndex, captions: active.captionIndex, at: position,
+                         startPaused: startPaused, explicitSelection: explicitSelection,
+                         recoveryFrom: (active, failure))
+                    return
+                }
+                if !began, !copyFallback, recoveryFrom == nil, !displayTimeout, ViewingPreferences.policy != .directOnly,
                     let active = ticket, active.engine == .mpv, active.canRepackage,
                     failure == .unsupported || failure == .startupTimeout || failure == .unavailableAudio
                 {

@@ -1178,6 +1178,31 @@ final class PlayerUITests: XCTestCase {
     #endif
 
     #if os(tvOS)
+        func testRemoteStreamRecovery() throws {
+            #if targetEnvironment(simulator)
+                try XCTSkipUnless(ProcessInfo.processInfo.environment["KATER_RECOVERY_START"] == "1",
+                    "Use the simulator runner with the recovery fixture.")
+                continueAfterFailure = false
+                let app = XCUIApplication()
+                app.launchArguments = ["--local-fixtures", "--muted", "--jellyfin-only",
+                    "-playback.transcoding", "whenNeeded", "-language.interface", "en", "-AppleLanguages", "(de)"]
+                app.launch()
+                let play = app.buttons["featured.play"].firstMatch
+                XCTAssertTrue(play.waitForExistence(timeout: 35))
+                let remote = XCUIRemote.shared
+                if !play.hasFocus { remote.press(.right) }
+                XCTAssertTrue(play.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+                Thread.sleep(forTimeInterval: 5)
+                remote.press(.select)
+                XCTAssertTrue(app.staticTexts["Across the lake"].firstMatch.waitForExistence(timeout: 45))
+                record("Server recovery")
+                remote.press(.menu)
+                XCTAssertTrue(play.waitForExistence(timeout: 6))
+            #else
+                throw XCTSkip("Use a disposable tvOS simulator.")
+            #endif
+        }
+
         func testRemoteDirectPlay() throws {
             try checkRemoteDirectPlay(german: false)
         }

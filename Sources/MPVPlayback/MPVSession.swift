@@ -50,11 +50,17 @@ public final class MPVSession {
     }
 
     public convenience init(muted: Bool, ticket: Ticket, matchDisplay: Bool = true) throws {
-        try self.init(muted: muted, root: ticket.playbackAnchor, input: nil, matchDisplay: matchDisplay)
+        try self.init(muted: muted, root: ticket.playbackAnchor, input: nil, matchDisplay: matchDisplay, ticket: ticket)
     }
 
     public convenience init(muted: Bool, liveURL: URL, extendedWindow: Bool) throws {
         try self.init(muted: muted, root: nil, input: LiveInput(url: liveURL), extendedWindow: extendedWindow)
+    }
+
+    static func dolbyPolicy(profile: Int?, base: Int?) -> MPVDolbyVisionPolicy {
+        // Only a Profile 7 source with an HDR10 base is eligible. The
+        // compatibility path discards the enhancement layer locally.
+        profile == 7 && base == 6 ? .profile7Compatibility : .strict
     }
 
     static var startupOptions: [String: String] {
@@ -78,7 +84,7 @@ public final class MPVSession {
     }
 
     private init(muted: Bool, root: Data?, input: LiveInput?, extendedWindow: Bool = false,
-                 matchDisplay: Bool = true) throws {
+                 matchDisplay: Bool = true, ticket: Ticket? = nil) throws {
         self.input = input
         let live = input != nil
         var options = Self.startupOptions
@@ -122,6 +128,8 @@ public final class MPVSession {
             certificate = nil
         }
         let budget = MediaBudget.current.playbackBytes(live: live, extended: extendedWindow)
+        let video = ticket?.version?.video
+        let highRate = (ticket?.version?.bitrate ?? 0) > 45_000_000 && ticket?.url.isFileURL == false
         let config = MPVPlayerConfiguration(
             additionalOptions: options,
             audio: .init(audioSession: .hostManaged),
@@ -131,11 +139,13 @@ public final class MPVSession {
             // Preserve field cadence on flagged broadcasts and recordings.
             // Avoid forcing progressive VideoToolbox frames through a software filter.
             deinterlace: .init(mode: .automatic),
-            displayMatching: live || !matchDisplay ? .disabled : .automatic, hardwareDecoding: .automatic,
+            displayMatching: live || !matchDisplay ? .disabled : .automatic,
+            dolbyVisionPolicy: Self.dolbyPolicy(profile: video?.DvProfile, base: video?.DvBlSignalCompatibilityId),
+            hardwareDecoding: .automatic,
             initialBufferDuration: live ? .milliseconds(120) : MPVPlayerConfiguration.defaultInitialBufferDuration,
             logLevel: .none,
             networkCacheDuration: live ? .seconds(4) : MPVPlayerConfiguration.defaultNetworkCacheDuration,
-            rebufferDuration: live ? .milliseconds(650) : MPVPlayerConfiguration.defaultRebufferDuration,
+            rebufferDuration: live ? .milliseconds(650) : highRate ? .seconds(2) : MPVPlayerConfiguration.defaultRebufferDuration,
             videoOutput: .sampleBuffer)
         player = MPVPlayer(configuration: config)
         player.setMuted(muted)

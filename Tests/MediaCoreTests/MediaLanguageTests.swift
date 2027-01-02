@@ -43,3 +43,10 @@ import Testing
     #expect(try JSONDecoder().decode(Film.self, from: encoded) == episode)
     #expect(MediaLanguage.first("   ", nil, "Fallback") == "Fallback")
 }
+
+@Test func metadataTrimmingRespectsUnicodeAndFallbacks() {
+    #expect(MediaLanguage.first("", nil, "\t\n", " Café 🎬 ", "B") == "Café 🎬")
+    #expect(MediaLanguage.first("\u{00a0}Water\u{2029}") == "Water")
+    #expect(MediaLanguage.first("🌙  Night") == "🌙  Night")
+    #expect(MediaLanguage.first("\n", nil, "") == nil)
+}

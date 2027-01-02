@@ -33,6 +33,12 @@ The iOS 15 launcher loads exactly one of two frameworks from its own app bundle.
 
 The compact module uses the Swift file list from `ipod.yml` and the existing iOS 15 compatibility code. Separate core module names keep the older clocks, observation and transfer code out of the modern path. The current module keeps its own download lifecycle and any Shortcuts string catalog alongside its App Intents metadata. This keeps the iOS 15 launcher independent of newer app actions. The compact interface has a single navigation stack even on iPad. Background transfers, cloud sync, dashboard features and app shortcuts need separate verification. The modules increase package size.
 
+## Measure the compact catalogue
+
+Run `python3 scripts/check-startup.py --simulator touch --count 12000 --runs 3` from the repository root. It creates a disposable simulator and measures an empty profile and a saved fictional library while a loopback server holds its response. The test checks the source filter, active progress, search order, missing titles, offline recovery and updated positions.
+
+The movie counters measure preparation of the default list, three repeated reads including ID comparisons, a title query and 24 lookups near the end of the library. They exclude screen rendering. For a device comparison, use the same local library and time at least three process launches through the first visible Home tab. Keep extracted timings separate from simulator results and keep personal screens local.
+
 ## Build from a clean checkout
 
 Use Xcode 27.2 and XcodeGen. Each generation copies a snapshot into a new private directory. Use a fresh destination after edits. The default configuration uses AVPlayer and needs no external libraries.

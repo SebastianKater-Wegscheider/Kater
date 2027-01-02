@@ -39,6 +39,16 @@ public struct ArtworkKey: Codable, Hashable, Sendable {
         return images
     }
 
+    /// The compact player uses 46 pt posters even on the detail screen.
+    public static func compactPosters(for film: Film, hideSpoilers: Bool = false) -> [Self] {
+        images(for: film, hideSpoilers: hideSpoilers).map { Self($0.id, tag: $0.tag, width: 160) }
+    }
+
+    /// Reuse an older full-size poster locally. Never request it from the server.
+    var originalPoster: Self? {
+        width == 160 && !backdrop && logo != true ? Self(id, tag: tag) : nil
+    }
+
     public var preview: Self? {
         width > 640 && !backdrop ? Self(id, tag: tag) : nil
     }
@@ -191,10 +201,13 @@ public final class ArtworkStore {
                 task = existing.task
             } else {
                 task = Task.detached(priority: Task.currentPriority) { [restore, fetch, disk] () -> Entry? in
-                    if let data = await restore?.value[key], !Task.isCancelled,
-                        let entry = Entry(data, width: key.width) { return entry }
-                    if let disk, let data = try? await disk.vault.cachedImage(key, for: disk.account),
-                        !Task.isCancelled, let entry = Entry(data, width: key.width) { return entry }
+                    let saved = await restore?.value
+                    for candidate in [key, key.originalPoster].compactMap({ $0 }) {
+                        guard !Task.isCancelled else { return nil }
+                        if let data = saved?[candidate], let entry = Entry(data, width: key.width) { return entry }
+                        if let disk, let data = try? await disk.vault.cachedImage(candidate, for: disk.account),
+                            !Task.isCancelled, let entry = Entry(data, width: key.width) { return entry }
+                    }
                     guard !Task.isCancelled, let data = try? await fetch(key), !Task.isCancelled,
                         let entry = Entry(data, width: key.width) else { return nil }
                     if let disk { try? await disk.vault.saveImage(data, key: key, for: disk.account) }

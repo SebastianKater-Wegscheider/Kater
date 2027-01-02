@@ -3,7 +3,6 @@ import MediaCore
 import SwiftUI
 
 struct TouchFilmLink: View {
-    @EnvironmentObject private var library: Library
     let film: Film
 
     var body: some View {
@@ -20,21 +19,27 @@ struct TouchFilmLink: View {
 }
 
 struct TouchPoster: View {
+    private struct Request: Equatable {
+        let filmID: String
+        let keys: [ArtworkKey]
+    }
+
     @EnvironmentObject private var library: Library
     @State private var bitmap: CGImage?
     @AppStorage("browse.hideSpoilers") private var hideSpoilers = false
     let film: Film
 
     var body: some View {
+        let keys = ArtworkKey.compactPosters(for: film, hideSpoilers: hideSpoilers)
         ZStack {
             Color.secondary.opacity(0.12)
             if let bitmap { Image(decorative: bitmap, scale: 1).resizable().scaledToFill() }
             else { Image(systemName: film.isEpisode ? "tv" : "film").foregroundColor(.secondary) }
         }
         .frame(width: 46, height: 66).cornerRadius(6).accessibilityHidden(true)
-        .task(id: film.id + String(hideSpoilers)) {
+        .task(id: Request(filmID: film.id, keys: keys)) {
             bitmap = nil
-            let image = await library.artwork(for: film)?.image(ArtworkKey.images(for: film, hideSpoilers: hideSpoilers))
+            let image = await library.artwork(for: film)?.image(keys)
             if !Task.isCancelled { bitmap = image }
         }
     }
@@ -48,7 +53,7 @@ struct TouchDetail: View {
     let original: Film
 
     var body: some View {
-        let film = library.films.first(where: { $0.id == original.id }) ?? original
+        let film = library.compactFilm(original.id) ?? original
         let title = library.catalogue.title(for: film)
         List {
             Section {

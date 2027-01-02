@@ -37,6 +37,7 @@ public struct Catalogue: Sendable {
     public let recentlyAdded: [Title]
     let recentMovies: [Title]
     let recentShows: [Title]
+    let recentEpisodes: [Film]
     public let nextUp: [Film]
     private let byID: [String: Title]
     public subscript(id: String) -> Title? { byID[id] }
@@ -81,13 +82,38 @@ public struct Catalogue: Sendable {
         var groups = [String: [Film]]()
         var singles = [Title]()
         var seen = Set<String>()
-        for film in films where seen.insert(film.id).inserted {
-            if film.isEpisode {
-                groups[film.seriesKey, default: []].append(film)
+        var added = [String: Date]()
+        var lastPlayed = [String: String]()
+        var byItem = [String: Film]()
+        var continuing = Set<String>()
+        var datedEpisodes = [(offset: Int, date: Date)]()
+        let requested = Set(nextIDs ?? [])
+        // Share the series key and date across the title, activity and episode rows.
+        // Only the server's Next Up candidates need an additional lookup table.
+        for (offset, film) in films.enumerated() {
+            let episode = film.isEpisode
+            let key = episode ? film.seriesKey : film.id
+            if let date = film.addedDate {
+                added[key] = max(added[key] ?? date, date)
+                if episode { datedEpisodes.append((offset, date)) }
+            }
+            if episode {
+                if requested.contains(film.id) { byItem[film.id] = film }
+                if film.hasProgress { continuing.insert(key) }
+                if let date = film.lastPlayed { lastPlayed[key] = max(lastPlayed[key] ?? "", date) }
+            }
+            guard seen.insert(film.id).inserted else { continue }
+            if episode {
+                groups[key, default: []].append(film)
             } else {
                 singles.append(Title(id: film.id, artwork: film, seasons: [], suggested: film, year: film.year))
             }
         }
+        datedEpisodes.sort {
+            if $0.date != $1.date { return $0.date > $1.date }
+            return films[$0.offset].id < films[$1.offset].id
+        }
+        recentEpisodes = datedEpisodes.prefix(18).map { films[$0.offset] }
         let series: [Title] = groups.compactMap { key, items in
             let buckets = Dictionary(grouping: items, by: \.seasonIndex)
             let seasons = buckets.keys.sorted { a, b in
@@ -117,19 +143,6 @@ public struct Catalogue: Sendable {
         shows = series.sorted(by: precedes)
         let titles = movies + shows
         byID = Dictionary(uniqueKeysWithValues: titles.map { ($0.id, $0) })
-        var added = [String: Date]()
-        var lastPlayed = [String: String]()
-        var byItem = [String: Film]()
-        var continuing = Set<String>()
-        for item in films {
-            let key = item.isEpisode ? item.seriesKey : item.id
-            if let date = item.addedDate { added[key] = max(added[key] ?? date, date) }
-            if item.isEpisode {
-                byItem[item.id] = item
-                if item.hasProgress { continuing.insert(key) }
-                if let date = item.lastPlayed { lastPlayed[key] = max(lastPlayed[key] ?? "", date) }
-            }
-        }
         // Home and Library share the latest playable addition per title.
         // Split the rows before applying the mixed Library limit.
         let additions = titles.compactMap { title in
@@ -179,7 +192,14 @@ extension Film {
     }
 
     fileprivate var seriesKey: String {
-        let scope = id.split(separator: "/").first.map(String.init) ?? ""
+        // Server IDs have a short ASCII scope and an opaque suffix. Avoid
+        // walking the suffix or allocating a split array for every episode.
+        let scope: Substring
+        if let slash = id.utf8.firstIndex(of: 0x2F), slash != id.startIndex {
+            scope = id[..<slash]
+        } else {
+            scope = id.split(separator: "/", maxSplits: 1).first ?? ""
+        }
         if let seriesID, !seriesID.isEmpty { return "series/\(scope)/\(seriesID)" }
         if let series, !series.isEmpty { return "name/\(scope)/\(series.lowercased())" }
         return "single/\(id)"

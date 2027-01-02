@@ -86,8 +86,35 @@ private struct LaunchCheck {
             precondition(library.resumed.map(\.id) == saved.resumeIDs)
         }
         let repeatTime = Date().timeIntervalSince(read)
-        let measurements = ["empty_ms": cold * 1000, "saved_ms": opened.timeIntervalSince(start) * 1000,
+        var measurements = ["empty_ms": cold * 1000, "saved_ms": opened.timeIntervalSince(start) * 1000,
                             "main_gap_ms": longest * 1000, "resume_24_ms": repeatTime * 1000]
+        #if canImport(KaterTouch)
+        let browse = Date()
+        let movies = library.compactTitles(series: false)
+        precondition(movies.count == count)
+        measurements["movies_ms"] = Date().timeIntervalSince(browse) * 1000
+        let repeatBrowse = Date()
+        for _ in 0..<3 {
+            precondition(library.compactTitles(series: false).map(\.id) == movies.map(\.id))
+        }
+        measurements["movies_3_ms"] = Date().timeIntervalSince(repeatBrowse) * 1000
+        let details = Date()
+        for film in saved.films.suffix(24) {
+            precondition(library.compactFilm(film.id)?.id == film.id)
+        }
+        measurements["detail_24_ms"] = Date().timeIntervalSince(details) * 1000
+        let query = Date()
+        let hits = library.compactTitles(series: false, query: "station 1")
+        measurements["query_ms"] = Date().timeIntervalSince(query) * 1000
+        precondition(hits.map(\.id) == movies.filter { $0.name.localizedStandardContains("station 1") }.map(\.id))
+        precondition(library.compactTitles(series: false, source: account.id).map(\.id) == movies.map(\.id))
+        precondition(library.compactTitles(series: false, source: UUID()).isEmpty)
+        var started = LibraryFilter()
+        started.status = .started
+        precondition(Set(library.compactTitles(series: false, filter: started).map(\.id)) == Set(saved.resumeIDs))
+        precondition(library.compactTitles(series: true).isEmpty)
+        precondition(library.compactFilm("unknown") == nil)
+        #endif
         print(String(decoding: try JSONEncoder().encode(measurements), as: UTF8.self))
         defer { library.setServerForeground(false) }
         guard verify else { return }
@@ -111,6 +138,9 @@ private struct LaunchCheck {
         try await signal("online")
         await library.refresh(connection: account.id, resumeOnly: true)
         precondition(library.failures.isEmpty && library.resumed.first?.position == 485)
+        #if canImport(KaterTouch)
+        precondition(library.compactFilm(saved.resumeIDs[0])?.position == 485)
+        #endif
         await library.restore()
         precondition(library.restored && library.catalogue.movies.count == count)
     }

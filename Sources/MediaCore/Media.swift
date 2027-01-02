@@ -247,7 +247,7 @@ public struct Film: Codable, Hashable, Identifiable, Sendable {
     public internal(set) var backdropTag: String?
     public internal(set) var originalTitle: String?
     public var scopedTitleID: String {
-        guard let slash = id.firstIndex(of: "/") else { return titleItemID }
+        guard let slash = id.utf8.firstIndex(of: 0x2F) else { return titleItemID }
         return String(id[...slash]) + titleItemID
     }
     public var titleItemID: String { seriesID ?? itemID }

@@ -149,12 +149,7 @@ public struct LibraryDiscovery: Sendable {
         movies = catalogue.recentMovies
         shows = catalogue.recentShows
         let allEpisodes = films.filter(\.isEpisode)
-        episodes = allEpisodes.compactMap { film in
-            film.addedDate.map { (film, $0) }
-        }.sorted {
-            if $0.1 != $1.1 { return $0.1 > $1.1 }
-            return $0.0.id < $1.0.id
-        }.prefix(18).map(\.0)
+        episodes = catalogue.recentEpisodes
         searchKeys = SearchKeys(titles, allEpisodes, metadata, scoped)
         guard !metadata.isEmpty else { recommendations = []; return }
         var weights = [String: Int]()

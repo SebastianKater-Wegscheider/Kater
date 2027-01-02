@@ -79,6 +79,27 @@ private actor ImageSource {
     #expect(ArtworkKey.images(for: film, still: true).first?.id == "e")
 }
 
+@Test @MainActor func compactPostersReuseOnlyTheMatchingFullSizeCover() async throws {
+    let source = ImageSource()
+    let bytes = try Data(contentsOf: ImageSource.url)
+    var film = Film(id: "a/e", itemID: "e", title: "Test", series: "Series", seriesID: "s",
+                    episode: "S1 E1", overview: "",
+                    position: 0, duration: 60, imageID: "e", year: 2026, imageTag: "cover")
+    #expect(ArtworkKey.compactPosters(for: film, hideSpoilers: true).isEmpty)
+    let key = try #require(ArtworkKey.compactPosters(for: film).first)
+    #expect(key.width == 160)
+    let original = try #require(ArtworkKey.images(for: film).first)
+    let store = ArtworkStore(restore: Task { [original: bytes] }) { try await source.read($0) }
+    let poster = try #require(await store.image([key]))
+    #expect(max(poster.width, poster.height) <= 240)
+    #expect(store.cached(original) == nil)
+    #expect(await source.count == 0)
+    film.imageTag = "replacement"
+    _ = await store.image(ArtworkKey.compactPosters(for: film))
+    #expect(await source.count == 1)
+    store.close()
+}
+
 @Test func buffersKeepNormalDefaultsAndScaleUnderPressure() {
     let mib = 1024 * 1024
     let normal = MediaBudget.normal

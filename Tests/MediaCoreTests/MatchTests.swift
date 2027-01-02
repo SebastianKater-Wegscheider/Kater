@@ -23,6 +23,7 @@ private func identity(_ id: String = "tt1234567", other: String? = nil) -> Title
         let catalogue = Catalogue(films)
         let metadata = [a.id: identity(), b.id: identity(), c.id: identity(), remake.id: identity("tt7654321")]
         let index = TitleMatches(catalogue: catalogue, metadata: metadata)
+        #expect(index.hasLinkedTitles)
         #expect(index.unique(catalogue.movies).count == 2)
         #expect(index.versions(of: a).map(\.id) == [a.id, b.id, c.id])
         #expect(index.versions(of: remake).map(\.id) == [remake.id])
@@ -33,6 +34,7 @@ private func identity(_ id: String = "tt1234567", other: String? = nil) -> Title
         #expect(corrected.versions(of: c).map(\.id) == [c.id, remake.id])
         let conflict = TitleMatches(catalogue: catalogue,
             metadata: [a.id: identity(other: "44"), b.id: identity(other: "45"), c.id: identity("invalid")])
+        #expect(!conflict.hasLinkedTitles)
         #expect(conflict.unique(catalogue.movies).count == 4)
     }
 }

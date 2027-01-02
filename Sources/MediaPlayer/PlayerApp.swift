@@ -185,7 +185,9 @@ struct PlayerApp: App {
         playback.preferences = { [weak library] film in library?.preferences(for: film) }
         playback.preferredVersion = { [weak library] film in library?.shelf(for: film)?.selectedVersions?[film.itemID] }
         playback.didSelectVersion = { [weak library] ticket in library?.rememberVersion(ticket) }
-        playback.didSelectTracks = { [weak library] ticket in library?.remember(ticket) }
+        playback.didSelectTracks = { [weak library] ticket, changedAudio in
+            library?.remember(ticket, changedAudio: changedAudio)
+        }
     }
 
     @ViewBuilder private var content: some View {

@@ -468,3 +468,56 @@ private func select(
     source["MediaStreams"] = version("cut")["MediaStreams"]
     #expect(try Jellyfin.confirmDirectFile(retry, reply: response([source])) == nil)
 }
+
+@Test func rememberAmbiguousAudioOnlyForTheChosenFile() throws {
+    for tag in ["und", "ger"] {
+        var client = Jellyfin(try Account(source: .jellyfin, address: "https://example.invalid"))
+        func file(_ id: String = "edition", second: String = "dts", duration: Int = 1200) throws -> Data {
+            var source = version(id, container: "mkv", seconds: duration)
+            source["SupportsDirectPlay"] = true
+            source["DefaultAudioStreamIndex"] = 1
+            source["MediaStreams"] = [
+                ["Index": 0, "Type": "Video", "Codec": "h264"],
+                ["Index": 1, "Type": "Audio", "Language": tag, "Codec": "dts", "Channels": 6],
+                ["Index": 2, "Type": "Audio", "Language": tag, "Codec": second, "Channels": 6],
+            ] as [[String: Any]]
+            return try JSONSerialization.data(withJSONObject: ["MediaSources": [source]])
+        }
+        let info = try file()
+        let choice = try client.resolve(movie, response: info, audio: 2, enableMPV: true)
+        var shelf = Shelf()
+        shelf.selectedAudio = [movie.itemID: try #require(SavedAudioTrack(choice))]
+        let restored = try JSONDecoder().decode(Shelf.self, from: JSONEncoder().encode(shelf))
+        client.rememberedAudio = restored.selectedAudio?[movie.itemID]
+        #expect(try client.resolve(movie, response: info, enableMPV: true).audioIndex == 2)
+        #expect(try client.resolve(movie, response: info, audio: 1, enableMPV: true).audioIndex == 1)
+        #expect(try client.resolve(movie, response: file("alternate"), enableMPV: true).audioIndex == 1)
+        #expect(try client.resolve(movie, response: file(second: "ac3"), enableMPV: true).audioIndex == 1)
+        #expect(try client.resolve(movie, response: file(duration: 1300), enableMPV: true).audioIndex == 1)
+        let next = Film(id: "other", itemID: "other", title: "Next", series: nil, seriesID: nil,
+                        episode: nil, overview: "", position: 0, duration: 1200, imageID: nil, year: nil)
+        #expect(try client.resolve(next, response: info, enableMPV: true).audioIndex == 1)
+    }
+}
+
+@Test func defaultCommentaryDoesNotDisplaceAnOrdinaryTrackOnFirstPlay() throws {
+    var source = version("cut", commentary: true)
+    var streams = try #require(source["MediaStreams"] as? [[String: Any]])
+    streams.append(["Index": 2, "Type": "Audio", "Language": "eng", "Codec": "aac"])
+    source["MediaStreams"] = streams
+    source["DefaultAudioStreamIndex"] = 1
+    #expect(try select([source]).audioIndex == 2)
+    #expect(try select([source], audio: 1).audioIndex == 1)
+    #expect(try select([source], position: 10).audioIndex == 1)
+}
+
+@Test func seriesRoleUsesDefaultMixWhenEquivalentTracksMove() throws {
+    var source = version("cut")
+    var streams = try #require(source["MediaStreams"] as? [[String: Any]])
+    streams.append(["Index": 3, "Type": "Audio", "Language": "eng", "Codec": "ac3", "IsDefault": true])
+    source["MediaStreams"] = streams
+    let choice = try select([source], audio: 1)
+    #expect(choice.selection.resolve(audio: choice.audio, captions: []).audio == 3)
+    let single = try select([version("single", language: "und")])
+    #expect(single.audioIndex == 1 && SavedAudioTrack(single) == nil)
+}

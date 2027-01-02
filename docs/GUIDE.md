@@ -221,7 +221,7 @@ When playback has stopped, **Sources → Services & Privacy → Forget OpenSubti
 
 ## Jellyfin playback on a low-power server
 
-In **Playback**, choose languages under **Audio & Subtitles** and a bitrate under **Player & Streaming**. Explicit series choices and saved Jellyfin tracks take precedence over language defaults.
+In **Playback**, choose languages under **Audio & Subtitles** and a bitrate under **Player & Streaming**. Explicit series choices and saved Jellyfin tracks take precedence over language defaults. When multiple tracks have the same language and role or the chosen track has no language tag, Kater remembers a manual audio switch on this device for that Jellyfin item, version, runtime and track list. It never carries the track number to another episode. If the file itself is replaced with identical metadata, verify the soundtrack again.
 
 **Sources → Playback → Player & Streaming → Player** defaults to **Automatic**. Compatible MP4, M4V and MOV files use AVPlayer first. MPV opens supported MKV and WebM files directly and handles tracks such as DTS, TrueHD and embedded PGS subtitles. Jellyfin must allow Direct Play for that file. MPV requests VideoToolbox hardware decoding when available. Decoding still consumes device resources, especially if a codec requires software decoding. HLS uses AVPlayer. Continuous MPEG-TS uses MPV in automatic mode. Choose **AVPlayer only** to disable MPV on this device.
 

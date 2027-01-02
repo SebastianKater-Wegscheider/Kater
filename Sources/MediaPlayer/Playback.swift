@@ -864,7 +864,7 @@ final class Playback {
     var didStop: ((Film) -> Void)?
     var fileProgress: ((FilePlayback, Double) -> Void)?
     var preferences: ((Film) -> TrackPreference?)?
-    var didSelectTracks: ((Ticket) -> Void)?
+    var didSelectTracks: ((Ticket, Bool) -> Void)?
 
     func play(
         _ selection: Choice, audio: Int? = nil, captions: Int? = nil, at seconds: Double? = nil,
@@ -913,6 +913,7 @@ final class Playback {
             }
         }
         let version = versionID ?? (sameTitle ? ticket?.mediaSource ?? audioChoice?.source : nil)
+        let changedAudio = explicitSelection && audio != nil && audio != ticket?.audioIndex
         let versions = sameTitle ? ticket?.versions ?? versionChoice?.versions ?? [] : []
         let carryTracks = sameTitle && versionID != nil ? ticket?.selection : nil
         nextEpisode = nil
@@ -1005,7 +1006,8 @@ final class Playback {
                     film.position = try await journal.startingPosition(film.itemID)
                     try Task.checkCancellation()
                     currentHistory = journal
-                    let server = Jellyfin(account)
+                    var server = Jellyfin(account)
+                    server.rememberedAudio = library?.shelf(for: film)?.selectedAudio?[film.itemID]
                     let preference = carryTracks ?? preferences?(film)
                     let resuming = film.position > 0
                     var result = try await server.prepare(
@@ -1117,7 +1119,7 @@ final class Playback {
                     }
                     traktPlayback = traktLookup?(ticket.item)
                     didStart?(ticket.item)
-                    if explicitSelection { didSelectTracks?(ticket) }
+                    if explicitSelection { didSelectTracks?(ticket, changedAudio) }
                     if ticket.versions.count > 1 { didSelectVersion?(ticket) }
                 }
                 if !startPaused && !beganEarly { setPaused(false) }
@@ -1828,7 +1830,7 @@ final class Playback {
                     self.ticket = updated
                     mpv.setAudioDelay(self.audioDelayMS)
                     if captions != ticket.captionIndex { self.loadCaptions(for: updated, item: nil) }
-                    self.didSelectTracks?(updated)
+                    self.didSelectTracks?(updated, audio != ticket.audioIndex)
                     self.report(.progress, saveSelection: true)
                 } catch {
                     guard !Task.isCancelled, self?.mpv === mpv else { return }
@@ -1847,7 +1849,7 @@ final class Playback {
             let updated = ticket.selecting(audio: audio, captions: captions)
             self.ticket = updated
             if captions != ticket.captionIndex { loadCaptions(for: updated, item: item) }
-            didSelectTracks?(updated)
+            didSelectTracks?(updated, audio != ticket.audioIndex)
             report(.progress, saveSelection: true)
             return
         }
@@ -2083,10 +2085,15 @@ enum ViewingPreferences {
         let text = UserDefaults.standard.string(forKey: subtitles) ?? "server"
         func choose(_ language: String, from tracks: [Track]) -> Int? {
             let code = Track.languageCode(language)
-            return tracks.first {
-                guard !$0.commentary, !$0.audioDescription, let lang = $0.Language, let code else { return false }
-                return Track.languageCode(lang) == code
-            }?.id
+            guard let code else { return nil }
+            let matching = tracks.filter {
+                !$0.commentary && !$0.audioDescription && Track.languageCode($0.Language) == code
+            }
+            if matching.first?.Type == "Audio" {
+                let plain = matching.filter { $0.IsHearingImpaired != true }
+                return (plain.first { $0.IsDefault == true } ?? plain.first ?? matching.first)?.id
+            }
+            return matching.first?.id
         }
         let audioID = sound == "original" ? nil : choose(sound, from: audioTracks)
         let subtitleID = text == "off" ? -1 : (["server", "forced"].contains(text) ? nil : choose(text, from: textTracks))

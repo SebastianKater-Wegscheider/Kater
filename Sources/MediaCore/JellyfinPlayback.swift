@@ -226,11 +226,15 @@ extension Jellyfin {
             let usePreferences = (film.position == 0 || mediaSource != nil) && audio == nil && captions == nil
             let match = usePreferences ? preferences?(sound, text) : nil
             let original = sound.first {
-                $0.IsOriginal == true && !$0.commentary && !$0.audioDescription
+                $0.IsOriginal == true && !$0.commentary && !$0.audioDescription && $0.IsHearingImpaired != true
             }?.id
-            let saved = sound.first { $0.id == source.DefaultAudioStreamIndex }?.id
-            let preferred = film.position > 0 ? saved ?? original : original ?? saved
-            var wanted = audio ?? match?.audio ?? preferred ?? sound.first?.id
+            let saved = sound.first { $0.id == source.DefaultAudioStreamIndex }
+            let local = account.source == .jellyfin && primary && audio == nil
+                ? rememberedAudio?.resolve(item: film, source: source.Id, duration: duration, tracks: sound) : nil
+            let ordinary = sound.filter { !$0.commentary && !$0.audioDescription && $0.IsHearingImpaired != true }
+            let standard = ordinary.first { $0.id == saved?.id } ?? ordinary.first { $0.IsDefault == true }
+            let preferred = film.position > 0 ? saved?.id ?? original : original ?? standard?.id
+            var wanted = audio ?? local ?? match?.audio ?? preferred ?? ordinary.first?.id ?? sound.first?.id
             var captionIndex = captions ?? match?.captions ?? source.DefaultSubtitleStreamIndex ?? -1
             if primary {
                 baselineAudio = sound.first { $0.id == wanted }
@@ -275,7 +279,7 @@ extension Jellyfin {
                 let selected: Track?
                 do {
                     selected = try policy.audioTrack(
-                        sound, preferred: wanted, explicit: audio != nil, native: canDirect ? directAudio : [])
+                        sound, preferred: wanted, explicit: audio != nil || local != nil, native: canDirect ? directAudio : [])
                 } catch PlaybackIssue.audioConversionRequired {
                     let alternatives = sound.filter {
                         (canDirect && directAudio.contains($0.Codec?.lowercased() ?? ""))

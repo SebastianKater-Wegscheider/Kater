@@ -74,6 +74,18 @@ class Fixture(BaseHTTPRequestHandler):
                        dict(Type="Subtitle", Index=2, Codec="subrip", Language="eng", IsTextSubtitleStream=True)]
             source = dict(Id="42", Container="mkv", RunTimeTicks=200_000_000, SupportsDirectPlay=True,
                           DefaultAudioStreamIndex=1, DefaultSubtitleStreamIndex=2, MediaStreams=streams)
+            if server.recovery:
+                streams[0].update(Codec="av1", Width=3840, Height=2160)
+                server.attempts += 1
+                if query.get("enableDirectPlay") == ["true"]:
+                    return dict(PlaySessionId="original", MediaSources=[source])
+                expected = dict(enableTranscoding="true", allowVideoStreamCopy="false", audioStreamIndex="1",
+                                subtitleStreamIndex="-1", mediaSourceId="42")
+                if any(query.get(k) != [v] for k, v in expected.items()):
+                    return dict(MediaSources=[])
+                source.update(SupportsDirectPlay=False, SupportsTranscoding=True,
+                              TranscodingUrl="/Videos/42/master.m3u8")
+                return dict(PlaySessionId="recovered", MediaSources=[source])
             if server.sidecars:
                 # A server index includes sidecars, unlike the demuxer's file index.
                 for stream in streams:
@@ -146,6 +158,20 @@ class Fixture(BaseHTTPRequestHandler):
         query = parse_qs(url.query)
         payload = self.rfile.read(int(self.headers.get("Content-Length", 0)))
         try:
+            if self.server.recovery and url.path in self.server.files:
+                if url.path.endswith(".m3u8"):
+                    expected = dict(VideoCodec="h264", AllowVideoStreamCopy="false", PlaySessionId="recovered",
+                                    MediaSourceId="42", AudioStreamIndex="1", SubtitleStreamIndex="-1")
+                    if any(query.get(k) != [v] for k, v in expected.items()):
+                        return self.send_error(400)
+                content, data = self.server.files[url.path]
+                self.send_response(200)
+                self.send_header("Content-Type", content)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(data)
+                return
             if url.path == "/Videos/42/stream.mkv":
                 return self.video(query)
             if self.server.bitmap and url.path == "/Videos/42/42/Subtitles/0/Stream.dvdsub":
@@ -169,7 +195,7 @@ class Fixture(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def direct_play_fixture(folder, sidecars=False, bitmap=False):
+def direct_play_fixture(folder, sidecars=False, bitmap=False, recovery=False):
     with ThreadingHTTPServer(("127.0.0.1", 18792), Fixture) as server:
         server.sidecars = sidecars
         server.bitmap = bitmap_sample(folder) if bitmap else None
@@ -180,19 +206,35 @@ def direct_play_fixture(folder, sidecars=False, bitmap=False):
         server.ranges = set()
         server.ticks = 20_000_000
         server.retry = threading.Event()
+        server.recovery = recovery
+        if recovery:
+            # An unreadable original followed by a real H.264 HLS presentation.
+            server.media = b"invalid media" * 2048
+            server.retry.set()
+            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", folder / "lake.mkv",
+                            "-map", "0:v", "-map", "0:a", "-c:v", "copy", "-c:a", "aac", "-ac", "2",
+                            "-hls_time", "2", "-hls_playlist_type", "vod", folder / "master.m3u8"], check=True)
+            server.files = {"/Videos/42/" + p.name: ("video/mp2t", p.read_bytes()) for p in folder.glob("master*.ts")}
+            server.files["/Videos/42/master.m3u8"] = ("application/vnd.apple.mpegurl", (folder / "master.m3u8").read_bytes())
+            server.files["/Videos/42/42/Subtitles/2/Stream.vtt"] = (
+                "text/vtt", b"WEBVTT\n\n00:00:04.000 --> 00:00:19.000\nAcross the lake\n")
         server.stopped = threading.Event()
         worker = threading.Thread(target=server.serve_forever)
         worker.start()
         try:
-            yield dict(os.environ, TEST_RUNNER_KATER_DIRECT_START="1")
-            if not server.stopped.wait(timeout=5) or server.attempts != RETRY:
-                raise SystemExit("Expected two cancellations, a timeout and a successful retry.")
-            if server.ranges != {str(index) for index in range(1, RETRY + 1)}:
+            flag = "TEST_RUNNER_KATER_RECOVERY_START" if recovery else "TEST_RUNNER_KATER_DIRECT_START"
+            yield dict(os.environ, **{flag: "1"})
+            if not server.stopped.wait(timeout=5) or server.attempts != (2 if recovery else RETRY):
+                raise SystemExit("Unexpected negotiation count or missing stop.")
+            ranges = {"original"} if recovery else {str(index) for index in range(1, RETRY + 1)}
+            if server.ranges != ranges:
                 raise SystemExit("Expected MKV range requests for every network attempt.")
             if sidecars and server.probes != RETRY:
                 raise SystemExit("Expected one blocked negotiation per opening.")
             expected = dict(ItemId="42", MediaSourceId="42", PlaySessionId=str(RETRY), PlayMethod="DirectPlay",
                             AudioStreamIndex=4 if sidecars else 1, SubtitleStreamIndex=0 if bitmap else 5 if sidecars else 2)
+            if recovery:
+                expected.update(PlaySessionId="recovered", PlayMethod="Transcode")
             if any(row.get(key) != value for _, row in server.events for key, value in expected.items()):
                 raise SystemExit("Unexpected session, route or tracks in playback reports.")
             paths = [path for path, _ in server.events]
@@ -206,7 +248,7 @@ def direct_play_fixture(folder, sidecars=False, bitmap=False):
             elapsed = server.events[-1][1]["PositionTicks"] / 10_000_000 - resumed
             if start["IsPaused"] or elapsed < 0.6:
                 raise SystemExit("Expected at least 0.6 seconds of playback after retry.")
-            print(f"No reports before retry. Direct Play resumed at {resumed:.2f}s and advanced {elapsed:.2f}s.", flush=True)
+            print(f"No reports before retry. Playback resumed at {resumed:.2f}s and advanced {elapsed:.2f}s.", flush=True)
         finally:
             server.retry.set()
             server.shutdown()

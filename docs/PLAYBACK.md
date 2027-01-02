@@ -60,7 +60,7 @@ The [marker tests](../Tests/MediaCoreTests/CatalogueTests.swift) cover missing b
 
 Run `PLAYER_FIXTURES=1 scripts/test.sh --filter mpvLocalMKV` with the local Jellyfin fixture below. A muted Mac playback session opens the original MKV at 18:42 under **Direct Play only**, checks the active subtitle while paused, changes audio track, disables subtitles, seeks and checks that playback advances. The test does not send Jellyfin playback reports. [Routing tests](../Tests/MediaCoreTests/NativePlaybackTests.swift) cover DTS, TrueHD, embedded PGS, explicit stream copy, conversion limits and the AVPlayer-only switch.
 
-The app advertises MPV file and embedded-subtitle support only when automatic selection is enabled. It prefers AVPlayer for compatible originals, then MPV, then an unchanged HLS stream copy where permitted. An AVPlayer startup incompatibility can retry the same file with MPV. An MPV startup failure may retry through AVPlayer only when both selected streams can be copied and repackaging is allowed. MPV's AirPlay conversion path is disabled. AirPlay video routing is available on the AVPlayer path.
+The app advertises MPV file and embedded-subtitle support only when automatic selection is enabled. It prefers AVPlayer for compatible originals, then MPV, then an unchanged HLS stream copy where permitted. An AVPlayer startup incompatibility can retry the same file with MPV. For an MPV startup failure, **Off** allows a retry through AVPlayer only when both selected streams can be copied. See the [Jellyfin playback policies](GUIDE.md#jellyfin-playback-on-a-low-power-server) for opt-in conversion recovery. MPV's AirPlay conversion path is disabled. AirPlay video routing is available on the AVPlayer path.
 
 ### Recovering the first live picture
 

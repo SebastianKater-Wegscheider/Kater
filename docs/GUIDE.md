@@ -2,7 +2,7 @@
 
 [About Kater](../README.md) · [Mac setup](#try-it-on-mac) · [Jellyfin](#jellyfin-quick-connect) · [Playback settings](#jellyfin-playback-on-a-low-power-server) · [Live TV](#live-tv-and-the-programme-guide) · [Builds](#building-and-testing)
 
-These instructions cover Kater **0.1.4 (57)** from source. The [AVPlayer-only project](TESTFLIGHT.md) omits mpv. The [hybrid project](LGPL-BUILD.md) builds its own copy of mpv and FFmpeg. Run all commands from the repository root.
+These instructions cover Kater **0.1.4 (58)** from source. The [AVPlayer-only project](TESTFLIGHT.md) omits mpv. The [hybrid project](LGPL-BUILD.md) builds its own copy of mpv and FFmpeg. Run all commands from the repository root.
 
 ## Personal test devices
 
@@ -233,6 +233,10 @@ Under **Sources → Playback → Player & Streaming → Server Transcoding**, ch
 | **Off** (default) | Play a compatible file directly or copy its video and audio into an HLS stream. Jellyfin can still use CPU, network and temporary storage to package the stream. |
 | **Audio Only** | Keep the original video and allow Jellyfin to convert incompatible audio to AAC. |
 | **When Needed** | Allow video conversion for unsupported codecs or a selected bitrate limit. The streaming quality picker appears here. |
+
+For network files above 45 Mbit/s, MPV waits for more data after a buffer underrun. This threshold does not limit quality. For Dolby Vision Profile 7 with an HDR10 base, the local compatibility decoder can use Profile 8.1 and discard the enhancement layer. The original file stays unchanged. Profile 5 and 8 keep the standard policy. Rendering image subtitles can change the video output path.
+
+If the original fails to start, Kater can try the same file once more with Jellyfin. **Audio Only** allows AAC with unchanged compatible video. **When Needed** also allows H.264 for incompatible video, Dolby Vision startup failures or a high-bitrate timeout. A server must confirm the same version, track list and timeline. Direct Play only never takes this path. ISO and disc folders require an approved server rendition or a separate playable version. Support depends on Jellyfin and the disc structure.
 
 Kater compares the files Jellyfin lists for the same title before opening video. It prefers a directly playable file with matching audio language and role, followed by a stream that copies both tracks. It treats missing runtimes, a difference of more than one second or different recognised cut labels as ambiguous. Equal durations cannot prove that two edits are identical. When resuming an ambiguous title without a saved file, choose the file and either start over or confirm the position. Kater remembers the last successfully opened file on this device. Use **More → Playback Info → Versions** to switch, or **Choose Audio** when the preferred language needs conversion.
 

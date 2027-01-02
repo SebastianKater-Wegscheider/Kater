@@ -247,7 +247,10 @@ With FFmpeg installed, stop the regular Jellyfin fixture and leave loopback port
 python3 scripts/check-simulator.py tv --only testRemoteDirectPlay
 python3 scripts/check-simulator.py tv --only testRemoteGermanDirectPlay
 python3 scripts/check-simulator.py tv --only testRemoteBitmapDirectPlay
+python3 scripts/check-simulator.py tv --only testRemoteStreamRecovery
 ```
+
+The separate stream recovery case advertises an AV1 original and intentionally serves unreadable bytes. With When Needed selected, the player should request one H.264 rendition of the same version. The local server checks the request, the two-second resume point and one start/stop pair for the new session. The simulator must display both the generated HLS colour bars and the text caption.
 
 The bitmap variant serves a generated VobSub track in a separate Matroska file. The screenshot must show a white rectangle crossing the colour bars. The embedded English subtitle must remain off. The server must see subtitle index zero.
 

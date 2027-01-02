@@ -544,7 +544,8 @@ private func select(
     #expect(selected.captionIndex == 2 && selected.engine == .mpv)
     func render(_ policy: TranscodingPolicy) throws -> Ticket {
         let reply = try JSONDecoder().decode(Jellyfin.Response.self, from: data())
-        return try client.renderedSubtitles(selected, reply: reply, policy: policy, limit: 3_000_000)
+        guard selected.canRenderBitmap(policy: policy) else { throw PlaybackIssue.unsupported }
+        return try client.confirmedStream(selected, reply: reply, route: .transcode, limit: 3_000_000, burn: selected.captionIndex)
     }
     #expect(throws: PlaybackIssue.unsupported) { try render(.whenNeeded) }
     source["SupportsTranscoding"] = true
@@ -564,4 +565,66 @@ private func select(
     #expect(throws: PlaybackIssue.invalidData) { try BitmapSubtitle(Data("#EXTM3U".utf8)) }
     #expect(throws: PlaybackIssue.invalidData) { try BitmapSubtitle(Data("PG".utf8)) }
     #expect(try BitmapSubtitle(Data([0x1a, 0x45, 0xdf, 0xa3] + Array(repeating: 0, count: 16))).fileExtension == "mks")
+}
+
+@Test func jellyfinVideoRecoveryRespectsTheOptInAndOriginalTimeline() throws {
+    func direct(_ video: String = "hevc", audio: String = "ac3", profile: Int? = nil,
+                rate: Int = 5_000_000) throws -> Ticket {
+        var source = version("cut", container: "mkv", video: video, audio: audio)
+        source["SupportsDirectPlay"] = true
+        source["Bitrate"] = rate
+        if let profile {
+            var tracks = try #require(source["MediaStreams"] as? [[String: Any]])
+            tracks[0]["DvProfile"] = profile
+            source["MediaStreams"] = tracks
+        }
+        return try select([source], enableMPV: true)
+    }
+    for track in try [direct("av1"), direct(profile: 5), direct(profile: 7), direct(profile: 8)] {
+        for policy in [TranscodingPolicy.directOnly, .never, .audioOnly] {
+            #expect(track.conversionAfterFailure(.unsupported, policy: policy) == nil)
+        }
+        #expect(track.conversionAfterFailure(.unsupported, policy: .whenNeeded) == .transcode)
+        #expect(track.conversionAfterFailure(.rejected, policy: .whenNeeded) == nil)
+        #expect(track.conversionAfterFailure(.offline, policy: .whenNeeded) == nil)
+    }
+    for audio in ["dts", "truehd"] {
+        let track = try direct(audio: audio)
+        #expect(track.conversionAfterFailure(.unavailableAudio, policy: .audioOnly) == .audioOnly)
+        #expect(track.conversionAfterFailure(.unavailableAudio, policy: .never) == nil)
+    }
+    let large = try direct(rate: 80_000_000)
+    #expect(large.direct && large.conversionAfterFailure(.startupTimeout, policy: .whenNeeded) == .transcode)
+    #expect(large.conversionAfterFailure(.startupTimeout, policy: .never) == nil)
+    #expect(try direct().conversionAfterFailure(.startupTimeout, policy: .whenNeeded) == nil)
+
+    let client = Jellyfin(try Account(source: .jellyfin, address: "https://example.invalid"))
+    var source = version("cut", container: "mkv", video: "hevc", audio: "ac3")
+    source["SupportsTranscoding"] = true
+    func recovery() throws -> Ticket {
+        let data = try JSONSerialization.data(withJSONObject: ["MediaSources": [source], "PlaySessionId": "hls"])
+        let reply = try JSONDecoder().decode(Jellyfin.Response.self, from: data)
+        return try client.confirmedStream(large, reply: reply, route: .transcode, limit: 6_000_000, burn: nil)
+    }
+    let recovered = try recovery()
+    #expect(recovered.audioIndex == large.audioIndex && recovered.mediaSource == large.mediaSource)
+    #expect(recovered.session == "hls" && recovered.engine == .avPlayer && recovered.route == .transcode)
+    #expect(recovered.conversionAfterFailure(.unsupported, policy: .whenNeeded) == nil)
+    #expect(recovered.url.query?.contains("VideoBitrate=5808000") == true)
+    source["RunTimeTicks"] = 60_000_000
+    #expect(throws: PlaybackIssue.unsupported) { try recovery() }
+}
+
+@Test func discImagesRequireAnApprovedServerStreamEvenWithAPlayableContainer() throws {
+    for container in ["iso", "m2ts"] {
+        var source = version("disc", container: container, video: "h264", audio: "ac3")
+        source["VideoType"] = "Iso"
+        source["SupportsDirectPlay"] = true
+        source["SupportsTranscoding"] = false
+        #expect(throws: PlaybackIssue.directRequired) { try select([source], policy: .directOnly, enableMPV: true) }
+        #expect(throws: PlaybackIssue.videoConversionRequired) { try select([source], policy: .audioOnly, enableMPV: true) }
+        #expect(throws: PlaybackIssue.unsupported) { try select([source], policy: .whenNeeded, enableMPV: true) }
+        source["SupportsTranscoding"] = true
+        #expect(try select([source], policy: .whenNeeded, enableMPV: true).route == .transcode)
+    }
 }

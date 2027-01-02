@@ -21,6 +21,8 @@ public struct Track: Codable, Hashable, Identifiable, Sendable {
     public internal(set) var Channels: Int?
     public internal(set) var Profile: String?
     public internal(set) var VideoRangeType: String?
+    public internal(set) var DvProfile: Int?
+    public internal(set) var DvBlSignalCompatibilityId: Int?
     public internal(set) var BitDepth: Int?
     public internal(set) var AverageFrameRate: Double?
     public var canCopyAudio: Bool { ["aac", "ac3", "eac3"].contains(Codec?.lowercased() ?? "") }

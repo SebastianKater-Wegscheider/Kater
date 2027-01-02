@@ -52,6 +52,7 @@ extension Jellyfin {
             let RunTimeTicks: Int64?
             let SupportsDirectPlay: Bool?
             var SupportsTranscoding: Bool? = nil
+            var VideoType: String? = nil
             let Bitrate: Int?
             let TranscodingUrl: String?
             let DefaultAudioStreamIndex, DefaultSubtitleStreamIndex: Int?
@@ -173,12 +174,15 @@ extension Jellyfin {
         guard reply.MediaSources.count == 1, let file = reply.MediaSources.first,
               file.Id == original.Id, file.SupportsDirectPlay == true,
               file.Container == original.Container, file.RunTimeTicks == original.RunTimeTicks,
+              file.VideoType == original.VideoType,
               file.MediaStreams == original.MediaStreams else { return nil }
-        let confirmed = Response.Stream(
+        var confirmed = Response.Stream(
             Id: file.Id, Name: file.Name, Container: file.Container, RunTimeTicks: file.RunTimeTicks,
             SupportsDirectPlay: true, Bitrate: file.Bitrate, TranscodingUrl: file.TranscodingUrl,
             DefaultAudioStreamIndex: original.DefaultAudioStreamIndex,
             DefaultSubtitleStreamIndex: original.DefaultSubtitleStreamIndex, MediaStreams: file.MediaStreams)
+        confirmed.VideoType = file.VideoType
+        confirmed.SupportsTranscoding = file.SupportsTranscoding
         return Response(MediaSources: [confirmed], PlaySessionId: reply.PlaySessionId)
     }
 
@@ -278,14 +282,23 @@ extension Jellyfin {
                 guard let video else { throw PlaybackIssue.videoConversionRequired }
                 let formats = NativeFormats.device
                 let overLimit = (policy == .whenNeeded || account.source == .plex) && (limit.map { (source.Bitrate ?? Int.max) > $0 } ?? false)
-                let originalAllowed = source.SupportsDirectPlay == true && !requireStream && !overLimit
+                // A disc may report the elementary stream container. A static
+                // request still points at the image, not the selected title.
+                let disc = account.source == .jellyfin && (container == "iso" ||
+                    ["iso", "bluray", "dvd"].contains(source.VideoType?.lowercased() ?? ""))
+                if disc {
+                    guard policy != .directOnly else { throw PlaybackIssue.directRequired }
+                    guard policy == .whenNeeded else { throw PlaybackIssue.videoConversionRequired }
+                    guard source.SupportsTranscoding == true else { throw PlaybackIssue.unsupported }
+                }
+                let originalAllowed = !disc && source.SupportsDirectPlay == true && !requireStream && !overLimit
                 let appleAudio = originalAllowed ? formats.directAudio(in: container, video: video) : []
                 let mpv = originalAllowed && enableMPV && MPVFormats.containers.contains(container)
                     && MPVFormats.video.contains(video.Codec?.lowercased() ?? "")
                 let directAudio = mpv ? appleAudio.union(MPVFormats.audio) : appleAudio
                 let canDirect = !directAudio.isEmpty
                 let copyableVideo =
-                    formats.supportsProfile(video) && ["h264", "hevc"].contains(video.Codec?.lowercased() ?? "")
+                    !disc && formats.supportsProfile(video) && ["h264", "hevc"].contains(video.Codec?.lowercased() ?? "")
                 if !canDirect && policy == .directOnly { throw PlaybackIssue.directRequired }
                 let selected: Track?
                 do {
@@ -327,6 +340,8 @@ extension Jellyfin {
                         video: copyableVideo ? video.Codec : nil, sound: selected,
                         direct: false, exceedsLimit: overLimit)
                 }
+                if account.source == .jellyfin, source.SupportsTranscoding == false,
+                   route == .transcode || route == .audioOnly { throw PlaybackIssue.unsupported }
                 let url = account.source == .plex ? account.address : try playbackURL(
                     film.itemID, path: source.TranscodingUrl, route: route, source: source.Id,
                     session: session, audio: selected?.id, limit: limit, container: container)
@@ -382,25 +397,37 @@ extension Jellyfin {
     /// Only request burn-in after local delivery fails, and only after the
     /// server approves the selected streams in the very same edition.
     public func renderedSubtitles(_ ticket: Ticket, policy: TranscodingPolicy, limit: Int?) async throws -> Ticket {
-        guard account.source == .jellyfin, account.owns(ticket.item.id),
-              ticket.canRenderBitmap(policy: policy) else { throw PlaybackIssue.unsupported }
+        guard ticket.canRenderBitmap(policy: policy) else { throw PlaybackIssue.unsupported }
+        return try await convertedStream(ticket, route: .transcode, limit: limit, burn: ticket.captionIndex)
+    }
+
+    public func recoverOpening(_ ticket: Ticket, failure: PlaybackIssue, policy: TranscodingPolicy,
+                               limit: Int?) async throws -> Ticket {
+        guard let route = ticket.conversionAfterFailure(failure, policy: policy) else { throw failure }
+        let burn = ticket.canRenderBitmap(policy: policy) ? ticket.captionIndex : nil
+        return try await convertedStream(ticket, route: route, limit: policy == .whenNeeded ? limit : nil, burn: burn)
+    }
+
+    private func convertedStream(_ ticket: Ticket, route: PlaybackReport.Route, limit: Int?, burn: Int?) async throws -> Ticket {
+        guard account.source == .jellyfin, account.owns(ticket.item.id) else { throw PlaybackIssue.unsupported }
         var parameters = [
             "userId": account.userID, "mediaSourceId": ticket.mediaSource,
             "enableDirectPlay": "false", "enableDirectStream": "false",
-            "enableTranscoding": "true", "allowVideoStreamCopy": "false",
-            "subtitleStreamIndex": String(ticket.captionIndex),
+            "enableTranscoding": "true", "allowVideoStreamCopy": String(route == .audioOnly),
+            "allowAudioStreamCopy": "false", "subtitleStreamIndex": String(burn ?? -1),
         ]
         if let index = ticket.audioIndex { parameters["audioStreamIndex"] = String(index) }
         if let limit { parameters["maxStreamingBitrate"] = String(limit) }
         let data = try await request("Items/\(ticket.item.itemID)/PlaybackInfo", parameters,
                                      post: Self.profile(enableMPV: false))
         try Task.checkCancellation()
-        return try renderedSubtitles(ticket, reply: JSONDecoder().decode(Response.self, from: data),
-                                     policy: policy, limit: limit)
+        return try confirmedStream(ticket, reply: JSONDecoder().decode(Response.self, from: data),
+                                   route: route, limit: limit, burn: burn)
     }
 
-    func renderedSubtitles(_ ticket: Ticket, reply: Response, policy: TranscodingPolicy, limit: Int?) throws -> Ticket {
-        guard ticket.canRenderBitmap(policy: policy), reply.MediaSources.count == 1,
+    func confirmedStream(_ ticket: Ticket, reply: Response, route: PlaybackReport.Route,
+                         limit: Int?, burn: Int?) throws -> Ticket {
+        guard route == .transcode || (route == .audioOnly && burn == nil), reply.MediaSources.count == 1,
               let file = reply.MediaSources.first, file.Id == ticket.mediaSource, file.SupportsTranscoding == true,
               let session = reply.PlaySessionId, !session.isEmpty, let streams = file.MediaStreams,
               streams.filter({ $0.Type == "Audio" }) == ticket.audio,
@@ -408,14 +435,14 @@ extension Jellyfin {
               streams.first(where: { $0.Type == "Video" }) == ticket.version?.video,
               file.RunTimeTicks.map({ Double($0) / 10_000_000 }) == ticket.version?.duration
         else { throw PlaybackIssue.unsupported }
-        let url = try playbackURL(ticket.item.itemID, path: file.TranscodingUrl, route: .transcode,
-            source: file.Id, session: session, audio: ticket.audioIndex, limit: limit, burn: ticket.captionIndex)
-        var new = Ticket(item: ticket.item, url: url, session: session, mediaSource: file.Id, route: .transcode,
+        let url = try playbackURL(ticket.item.itemID, path: file.TranscodingUrl, route: route,
+            source: file.Id, session: session, audio: ticket.audioIndex, limit: limit, burn: burn)
+        var new = Ticket(item: ticket.item, url: url, session: session, mediaSource: file.Id, route: route,
             audio: ticket.audio, captions: ticket.captions, audioIndex: ticket.audioIndex, captionIndex: ticket.captionIndex)
-        new.renderedCaption = true
+        new.renderedCaption = burn != nil
         new.versions = ticket.versions
         if let index = new.versions.firstIndex(where: { $0.id == file.Id }) {
-            new.versions[index].route = .transcode
+            new.versions[index].route = route
             new.versions[index].engine = .avPlayer
         }
         return new
@@ -475,6 +502,27 @@ extension Jellyfin {
 }
 
 extension Ticket {
+    /// A startup failure does not grant conversion permission. Copyable
+    /// standard streams still take the existing remux path. A new HLS
+    /// ticket cannot recursively qualify for another attempt.
+    public func conversionAfterFailure(_ failure: PlaybackIssue, policy: TranscodingPolicy) -> PlaybackReport.Route? {
+        guard direct, engine == .mpv, policy.allowsConversion, !url.isFileURL, lease == nil,
+              let version, let video = version.video,
+              [.unsupported, .startupTimeout, .unavailableAudio].contains(failure) else { return nil }
+        let copyVideo = NativeFormats.device.supportsProfile(video) &&
+            ["h264", "hevc"].contains(video.Codec?.lowercased() ?? "")
+        let bitmap = captions.contains { $0.id == captionIndex && $0.bitmapFormat != nil }
+        let highRate = (version.bitrate ?? 0) > 45_000_000
+        let videoRisk = !copyVideo || video.DvProfile != nil || (highRate && failure == .startupTimeout)
+        if policy == .whenNeeded, bitmap || (videoRisk && failure != .unavailableAudio) {
+            return .transcode
+        }
+        if copyVideo, !bitmap, audioIndex != nil, failure == .unavailableAudio || !canRepackage {
+            return .audioOnly
+        }
+        return nil
+    }
+
     public func canRenderBitmap(policy: TranscodingPolicy) -> Bool {
         policy == .whenNeeded && !renderedCaption && !url.isFileURL && lease == nil &&
             captions.contains { $0.id == captionIndex && $0.bitmapFormat != nil }

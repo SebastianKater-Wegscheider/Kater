@@ -30,7 +30,15 @@ final class Listening {
     @Published
     #endif
     private(set) var books: [Audiobook] = [] {
-        didSet { shelf = AudiobookShelf(books: books) }
+        didSet {
+            shelf = AudiobookShelf(books: books)
+            #if KATER_IOS15
+                // A playback tick republishes Listening even when no book changed.
+                compactResume = Array(books.filter { ($0.progress?.resume ?? 0) > 0 }
+                    .sorted { ($0.progress?.updated ?? .distantPast) > ($1.progress?.updated ?? .distantPast) }
+                    .prefix(3))
+            #endif
+        }
     }
     #if KATER_IOS15
     @Published
@@ -40,6 +48,9 @@ final class Listening {
     @Published
     #endif
     private(set) var refreshing = false
+    #if KATER_IOS15
+        private(set) var compactResume = [Audiobook]()
+    #endif
     #if KATER_IOS15
     @Published
     #endif

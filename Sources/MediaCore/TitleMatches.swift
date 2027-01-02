@@ -85,8 +85,11 @@ public struct TitleMatches: Sendable {
         }
     }
 
+    public var hasLinkedTitles: Bool { !groups.isEmpty }
+
     public func group(for film: Film) -> String {
-        identifiers[film.scopedTitleID] ?? film.scopedTitleID
+        let key = film.scopedTitleID
+        return identifiers[key] ?? key
     }
 
     public func copies(of film: Film) -> [Catalogue.Title] {

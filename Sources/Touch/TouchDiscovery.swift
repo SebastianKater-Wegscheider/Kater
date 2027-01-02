@@ -43,23 +43,9 @@ struct TouchCatalogue: View {
     @State private var pick = SurpriseFilter()
     @State private var empty = false
 
-    private var titles: [Catalogue.Title] {
-        let metadata = library.discovery.metadata
-        let matches = (series ? library.catalogue.shows : library.catalogue.movies).filter {
-            (source == nil || library.account(for: $0.artwork)?.id == source) &&
-            (query.isEmpty || $0.name.localizedStandardContains(query)) &&
-            filter.includes($0, metadata: metadata[$0.artwork.scopedTitleID])
-        }
-        let result = source == nil ? library.unique(matches) : matches
-        guard newest else { return result }
-        return result.sorted {
-            (metadata[$0.artwork.scopedTitleID]?.year ?? $0.year ?? 0)
-                > (metadata[$1.artwork.scopedTitleID]?.year ?? $1.year ?? 0)
-        }
-    }
-
     var body: some View {
-        let results = titles
+        let results = library.compactTitles(series: series, filter: filter, source: source,
+                                            newest: newest, query: query)
         List {
             Section {
                 DisclosureGroup("Filters") { filters }.accessibilityIdentifier("touch.filters")
@@ -222,5 +208,30 @@ struct TouchSearch: View {
             results = titles
             matches = found
         } catch {}
+    }
+}
+
+extension Library {
+    func compactTitles(series: Bool, filter: LibraryFilter = .init(), source: UUID? = nil,
+                       newest: Bool = false, query: String = "") -> [Catalogue.Title] {
+        let all = series ? catalogue.shows : catalogue.movies
+        let metadata = discovery.metadata
+        let prefix = source.map { $0.uuidString + "/" }
+        let filtered = filter != LibraryFilter()
+        let rows: [Catalogue.Title]
+        if prefix == nil, !filtered, query.isEmpty {
+            rows = all
+        } else {
+            rows = all.filter { title in
+                if let prefix, !title.artwork.id.hasPrefix(prefix) { return false }
+                if !query.isEmpty, !title.name.localizedStandardContains(query) { return false }
+                return !filtered || filter.includes(title, metadata: metadata[title.artwork.scopedTitleID])
+            }
+        }
+        let result = source != nil || (!series && separateMovies) ? rows : unique(rows)
+        guard newest else { return result }
+        // Look up each release year once instead of twice per comparison.
+        return result.map { ($0, metadata[$0.artwork.scopedTitleID]?.year ?? $0.year ?? 0) }
+            .sorted { $0.1 > $1.1 }.map(\.0)
     }
 }

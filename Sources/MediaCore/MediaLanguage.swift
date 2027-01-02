@@ -24,7 +24,10 @@ public struct MediaLanguage: Equatable, Sendable {
 
     static func first(_ strings: String?...) -> String? {
         for case let text? in strings {
-            let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let first = text.unicodeScalars.first, let last = text.unicodeScalars.last else { continue }
+            let spaces = CharacterSet.whitespacesAndNewlines
+            if !spaces.contains(first), !spaces.contains(last) { return text }
+            let value = text.trimmingCharacters(in: spaces)
             if !value.isEmpty { return value }
         }
         return nil

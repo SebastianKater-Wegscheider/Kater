@@ -83,15 +83,17 @@ index 094cb37..c3b5640 100644
  public final class MPVSession {
      private let player: MPVPlayer
      private var subtitles: Task<Void, Never>?
-@@ -31,11 +31,11 @@ public final class MPVSession {
+@@ -31,12 +31,12 @@ public final class MPVSession {
      private let certificate: URL?
      private let input: LiveInput?
      private let renderer = LiveRenderer()
+-    @ObservationIgnored private var importedBitmaps = [Int: MPVMediaTrack]()
 -    @ObservationIgnored private var timingTask: Task<Void, Never>?
 -    @ObservationIgnored private var manualDelayMS = 0
 -    @ObservationIgnored private var timingGeneration = 0
 -    @ObservationIgnored private var settlingUntil = ContinuousClock.now
 -    @ObservationIgnored private weak var lastLayer: AVSampleBufferDisplayLayer?
++    private var importedBitmaps = [Int: MPVMediaTrack]()
 +    private var timingTask: Task<Void, Never>?
 +    private var manualDelayMS = 0
 +    private var timingGeneration = 0

@@ -513,3 +513,18 @@ private func entry(
     #expect(try await search.search("North Lake", scope: .episodes, groupSeries: true).episodes == episodes)
     #expect(try await search.search("North Lake", scope: .all).episodes == episodes)
 }
+
+@Test func compactEpisodeIndexPreservesSourceAndBreaksDateTiesByID() {
+    let episodes = (1...25).map { n in
+        var item = entry("library/part/\(n)", episode: "S1 E\(n)", seriesID: "🌙/Nacht")
+        item.added = "2026-01-02T03:04:05Z"
+        return item
+    }
+    let alternate = entry("other/part/1", episode: "S1 E1", seriesID: "🌙/Nacht")
+    let items = [alternate] + episodes.reversed()
+    let catalogue = Catalogue(items, nextIDs: [episodes[4].id, alternate.id])
+    #expect(catalogue.shows.count == 2)
+    #expect(catalogue.nextUp == [episodes[4], alternate])
+    #expect(catalogue.title(for: episodes[3])?.artwork.scopedTitleID == "library/🌙/Nacht")
+    #expect(catalogue.recentEpisodes.map(\.id) == Array(episodes.map(\.id).sorted().prefix(18)))
+}

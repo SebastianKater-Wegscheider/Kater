@@ -1,6 +1,6 @@
 # The path to a private alpha
 
-**Private development build · 0.1.4 (58)**
+**Private development build · 0.1.4 (59)**
 
 Prepare the [hybrid archives](docs/HYBRID-TESTFLIGHT.md) for iPhone, iPad and Apple TV. Check the distribution configuration against the [optional service decisions](docs/OPTIONAL-SERVICES.md) before submitting. Track native Mac review separately.
 

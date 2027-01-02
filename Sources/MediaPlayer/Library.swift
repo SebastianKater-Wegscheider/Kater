@@ -24,6 +24,9 @@ private struct FilmIndex: Sendable {
     let discovery: LibraryDiscovery
     let matches: TitleMatches
     let saved: [Catalogue.Title]
+    #if KATER_IOS15
+        let separateMovies: Bool
+    #endif
 
     init(_ sources: [(Account, Shelf)] = [], presentation: MediaLanguage = .init()) {
         var items = [Film]()
@@ -53,6 +56,14 @@ private struct FilmIndex: Sendable {
         catalogue = Catalogue(items, resumeIDs: resume, nextIDs: following)
         discovery = LibraryDiscovery(catalogue: catalogue, films: items, metadata: metadata, saved: favourites, scoped: true)
         matches = TitleMatches(catalogue: catalogue, metadata: metadata, corrections: corrections)
+        #if KATER_IOS15
+            // Catalogue already deduplicates movie IDs. Only skip matching if those
+            // IDs are the grouping keys too, with no linked copies or corrections.
+            let movies = catalogue.movies
+            separateMovies = !matches.hasLinkedTitles && movies.allSatisfy {
+                $0.id == $0.artwork.scopedTitleID
+            }
+        #endif
         saved = favourites.isEmpty ? [] : matches.unique((catalogue.movies + catalogue.shows).filter {
             favourites.contains($0.artwork.scopedTitleID)
         })
@@ -547,8 +558,8 @@ final class Library {
     var resolving: Bool { !resolvingIDs.isEmpty }
 
     private func owner(_ key: String) -> Account? {
-        guard let prefix = key.split(separator: "/", maxSplits: 1).first,
-            let id = UUID(uuidString: String(prefix)) else { return nil }
+        let end = key.utf8.firstIndex(of: 0x2F) ?? key.endIndex
+        guard let id = UUID(uuidString: String(key[..<end])) else { return nil }
         return libraries[id]?.accessRevoked == true ? nil : connections[id]
     }
     func account(for film: Film) -> Account? { owner(film.id) }
@@ -568,15 +579,25 @@ final class Library {
         guard let artwork = images[account.id] else { return }
         let catalogue = catalogue
         var requests = [[ArtworkKey]]()
-        if let hero = featuredFilm, account.owns(hero.id) {
-            requests.append(ArtworkKey.images(for: hero, cinematic: true))
-        }
-        for item in (Array(continueWatching.prefix(5)) + catalogue.nextUp.prefix(2)) where account.owns(item.id) {
-            requests.append(ArtworkKey.images(for: item, still: item.isEpisode))
-        }
-        let covers = Array(watchlist.prefix(2)) + catalogue.recentlyAdded.prefix(3)
-            + catalogue.movies.prefix(4) + catalogue.shows.prefix(2)
-        requests += covers.filter { account.owns($0.artwork.id) }.map { ArtworkKey.images(for: $0.artwork) }
+        #if KATER_IOS15
+            var items = [featuredFilm].compactMap { $0 }
+            items += continueWatching.prefix(3)
+            items += catalogue.nextUp.prefix(3)
+            let covers = Array(watchlist.prefix(3)) + discovery.movies.prefix(3) + discovery.shows.prefix(3)
+            requests = (items + covers.map(\.suggested)).filter { account.owns($0.id) }.map {
+                ArtworkKey.compactPosters(for: $0, hideSpoilers: true)
+            }
+        #else
+            if let hero = featuredFilm, account.owns(hero.id) {
+                requests.append(ArtworkKey.images(for: hero, cinematic: true))
+            }
+            for item in (Array(continueWatching.prefix(5)) + catalogue.nextUp.prefix(2)) where account.owns(item.id) {
+                requests.append(ArtworkKey.images(for: item, still: item.isEpisode))
+            }
+            let covers = Array(watchlist.prefix(2)) + catalogue.recentlyAdded.prefix(3)
+                + catalogue.movies.prefix(4) + catalogue.shows.prefix(2)
+            requests += covers.filter { account.owns($0.artwork.id) }.map { ArtworkKey.images(for: $0.artwork) }
+        #endif
         artwork.preload(requests, account: account, vault: temporary.contains(account.id) ? nil : vault)
     }
 
@@ -590,13 +611,17 @@ final class Library {
         for list in [catalogue.recentlyAdded, catalogue.shows, catalogue.movies] {
             for title in list where account.owns(title.artwork.id) && seen.insert(title.id).inserted {
                 let film = title.artwork
-                covers += ArtworkKey.images(for: film, hideSpoilers: true)
-                if let tag = shelf.metadata?[title.itemID]?.logo {
-                    extras.append(ArtworkKey(title.itemID, tag: tag, logo: true))
-                }
-                if let id = film.backdropID, let tag = film.backdropTag {
-                    extras.append(ArtworkKey(id, tag: tag, backdrop: true, width: 1440))
-                }
+                #if KATER_IOS15
+                    covers += ArtworkKey.compactPosters(for: film, hideSpoilers: true)
+                #else
+                    covers += ArtworkKey.images(for: film, hideSpoilers: true)
+                    if let tag = shelf.metadata?[title.itemID]?.logo {
+                        extras.append(ArtworkKey(title.itemID, tag: tag, logo: true))
+                    }
+                    if let id = film.backdropID, let tag = film.backdropTag {
+                        extras.append(ArtworkKey(id, tag: tag, backdrop: true, width: 1440))
+                    }
+                #endif
                 if seen.count >= 500 { break }
             }
             if seen.count >= 500 { break }
@@ -775,6 +800,16 @@ final class Library {
     var films: [Film] {
         applying(Dictionary(uniqueKeysWithValues: pending))
     }
+    #if KATER_IOS15
+        var separateMovies: Bool { index.separateMovies }
+
+        func compactFilm(_ id: String) -> Film? {
+            guard var film = index.film(id) else { return nil }
+            if let local = pending.first(where: { $0.0 == id }) { film.position = local.1 }
+            return film
+        }
+    #endif
+
     private func applying(_ positions: [String: Double]) -> [Film] {
         var updated = index.films
         for (id, local) in positions {
@@ -1103,7 +1138,9 @@ final class Library {
     }
 
     func preferred(_ film: Film) -> Film {
+        guard matches.hasLinkedTitles else { return film }
         let options = matches.versions(of: film)
+        guard options.count > 1 else { return film }
         let dated = options.compactMap { copy -> (Film, Date)? in
             guard let date = shelf(for: copy)?.viewingDates?[copy.itemID] else { return nil }
             return (copy, date)

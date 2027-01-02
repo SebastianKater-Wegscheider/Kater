@@ -5,13 +5,9 @@ import SwiftUI
 struct TouchContinueBooks: View {
     @EnvironmentObject private var audio: Listening
     var body: some View {
-        if audio.enabled {
-            let recent = audio.books.filter { ($0.progress?.resume ?? 0) > 0 }
-                .sorted { ($0.progress?.updated ?? .distantPast) > ($1.progress?.updated ?? .distantPast) }
-            if !recent.isEmpty {
-                Section("Continue Listening") {
-                    ForEach(recent.prefix(3)) { TouchBookLink(book: $0) }
-                }
+        if audio.enabled, !audio.compactResume.isEmpty {
+            Section("Continue Listening") {
+                ForEach(audio.compactResume) { TouchBookLink(book: $0) }
             }
         }
     }
@@ -29,9 +25,12 @@ struct TouchBooks: View {
                 Button("Retry") { Task { await audio.refresh(force: true) } }
             }
             if audio.refreshing { ProgressView() }
-            let series = audio.shelf.series.filter { query.isEmpty || $0.name.localizedStandardContains(query) }
+            let series = query.isEmpty ? audio.shelf.series : audio.shelf.series.filter {
+                $0.name.localizedStandardContains(query)
+            }
+            let ids = query.isEmpty ? [] : Set(series.map(\.id))
             let books = query.isEmpty ? audio.shelf.singles : audio.books.filter { book in
-                book.matches(query) && !series.contains(where: { $0.id == book.series?.id })
+                book.series.map { ids.contains($0.id) } != true && book.matches(query)
             }
             if books.isEmpty && series.isEmpty && !audio.refreshing { Text("No results") }
             ForEach(series) { TouchSeriesLink(series: $0) }

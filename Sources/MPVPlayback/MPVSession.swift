@@ -31,6 +31,7 @@ public final class MPVSession {
     private let certificate: URL?
     private let input: LiveInput?
     private let renderer = LiveRenderer()
+    @ObservationIgnored private var importedBitmaps = [Int: MPVMediaTrack]()
     @ObservationIgnored private var timingTask: Task<Void, Never>?
     @ObservationIgnored private var manualDelayMS = 0
     @ObservationIgnored private var timingGeneration = 0
@@ -350,8 +351,6 @@ public final class MPVSession {
         importedBitmaps[index] = track
         player.selectSubtitle(track.id)
     }
-
-    @ObservationIgnored private var importedBitmaps = [Int: MPVMediaTrack]()
 
     public func setSound(_ mode: SoundPreset) {
         player.setProperty("af", to: mode.filter)

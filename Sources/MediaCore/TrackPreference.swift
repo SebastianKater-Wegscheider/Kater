@@ -70,6 +70,37 @@ extension Track {
     #endif
 }
 
+/// A language preference alone cannot distinguish two unlabeled tracks, or
+/// stereo and surround mixes of the same role. This choice stays in the
+/// account's local shelf and is never applied to a different stream list.
+public struct SavedAudioTrack: Codable, Equatable, Sendable {
+    private let item: String
+    private let source: String
+    private let tracks: [Track]
+    private let index: Int
+    private let duration: Double
+
+    public init?(_ ticket: Ticket) {
+        guard let index = ticket.audioIndex,
+              let selected = ticket.audio.first(where: { $0.id == index }),
+              ticket.audio.count > 1, ticket.item.duration > 0,
+              Track.languageCode(selected.Language) == nil ||
+                ticket.audio.contains(where: { $0.id != index && $0.matchesRole(of: selected) })
+        else { return nil }
+        item = ticket.item.id
+        source = ticket.mediaSource
+        tracks = ticket.audio
+        self.index = index
+        duration = ticket.item.duration
+    }
+
+    func resolve(item: Film, source: String, duration: Double?, tracks: [Track]) -> Int? {
+        guard self.item == item.id, self.source == source, self.tracks == tracks,
+              self.duration == (duration ?? item.duration) else { return nil }
+        return index
+    }
+}
+
 /// A new episode can reorder streams. Never carry a numerical stream index between titles.
 public struct TrackPreference: Codable, Equatable, Sendable {
     private struct Role: Codable, Equatable, Sendable {
@@ -114,9 +145,9 @@ public struct TrackPreference: Codable, Equatable, Sendable {
             // Prefer a matching flag, but never let that alone change the language.
             let matching = candidates.filter { ($0.IsForced == true) == role.forced }
             let pool = matching.isEmpty ? candidates : matching
-            return
-                (pool.first { ($0.IsOriginal == true) == role.original }
-                ?? pool.first { $0.IsDefault == true } ?? pool.first)?.id
+            let original = pool.filter { ($0.IsOriginal == true) == role.original }
+            let ranked = original.isEmpty ? pool : original
+            return (ranked.first { $0.IsDefault == true } ?? ranked.first)?.id
         }
         let text = subtitle.flatMap { role in captions.first { Role($0) == role }?.id }
         let missing = (audio != nil && selected == nil) || (!subtitlesOff && text == nil)

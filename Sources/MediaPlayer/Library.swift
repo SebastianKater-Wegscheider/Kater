@@ -1699,13 +1699,21 @@ final class Library {
         saveLocalChoices(id)
     }
 
-    func remember(_ ticket: Ticket) {
+    func remember(_ ticket: Ticket, changedAudio: Bool) {
         if ticket.url.isFileURL, let id = account(for: ticket.item)?.id {
             libraries[id]?.downloads?[ticket.item.itemID]?.audioIndex = ticket.audioIndex
             libraries[id]?.downloads?[ticket.item.itemID]?.captionIndex = ticket.captionIndex
             saveLocalChoices(id)
         }
-        guard let series = ticket.item.seriesID, let id = account(for: ticket.item)?.id else { return }
+        guard let account = account(for: ticket.item) else { return }
+        let id = account.id
+        if changedAudio, account.source == .jellyfin, !ticket.url.isFileURL {
+            var choices = libraries[id]?.selectedAudio ?? [:]
+            choices[ticket.item.itemID] = SavedAudioTrack(ticket)
+            libraries[id]?.selectedAudio = choices.isEmpty ? nil : choices
+            if ticket.item.seriesID == nil { saveLocalChoices(id) }
+        }
+        guard let series = ticket.item.seriesID else { return }
         var values = libraries[id]?.languages ?? [:]
         values[series] = ticket.selection
         libraries[id]?.languages = values
@@ -1904,6 +1912,7 @@ private extension Shelf {
         viewingDates = old.viewingDates
         matchCorrections = old.matchCorrections
         selectedVersions = old.selectedVersions
+        selectedAudio = old.selectedAudio
         hiddenTitles = old.hiddenTitles
         dismissedTitles = old.dismissedTitles
         audioOffsets = old.audioOffsets

@@ -294,6 +294,7 @@ public struct Shelf: Codable, Sendable {
     public var dismissedTitles: Set<String>?
     public var audioOffsets: [String: [String: Int]]?
     public var subtitleOffsets: [String: [String: [String: Int]]]?
+    public var selectedAudio: [String: SavedAudioTrack]?
     public var selectedVersions: [String: String]?
     public var matchCorrections: [String: MatchCorrection]?
     public var groups: [LibraryGroup]?

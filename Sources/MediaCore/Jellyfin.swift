@@ -100,6 +100,7 @@ public struct Ticket: Sendable {
 
 public struct Jellyfin: Sendable, ProgressServer {
     public let account: Account
+    public var rememberedAudio: SavedAudioTrack?
     private let metadataLanguage: String?
     public init(_ account: Account, metadataLanguage: String? = nil) {
         self.account = account

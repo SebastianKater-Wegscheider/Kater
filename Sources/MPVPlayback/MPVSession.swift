@@ -312,13 +312,36 @@ public final class MPVSession {
     /// Embedded text comes from the same demuxer as video. Styled and bitmap
     /// tracks stay in the native renderer. External text is handled by Kater.
     public func selectSubtitle(_ ticket: Ticket) -> Bool {
-        let track = localTrack(ticket.captionIndex, in: ticket.captions, tracks: player.subtitleTracks, ticket: ticket)
+        let track = importedBitmaps[ticket.captionIndex]
+            ?? localTrack(ticket.captionIndex, in: ticket.captions, tracks: player.subtitleTracks, ticket: ticket)
         if track == nil || player.selectedSubtitle()?.id != track?.id {
             text = nil
             player.selectSubtitle(track?.id)
         }
         return track != nil || ticket.captionIndex < 0
     }
+
+    /// Import without selecting first. A late response cannot turn subtitles
+    /// back on after the viewer has selected another track or turned them off.
+    public func selectBitmap(_ subtitle: BitmapSubtitle, index: Int) async throws {
+        try Task.checkCancellation()
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString).appendingPathExtension(subtitle.fileExtension)
+        try await Task.detached(priority: .userInitiated) {
+            try subtitle.data.write(to: url, options: .withoutOverwriting)
+        }.value
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Task.checkCancellation()
+        let result = try await player.loadExternalTrack(
+            MPVExternalTrack(url: url, type: .subtitle, selection: .unselected))
+        try Task.checkCancellation()
+        guard result.tracks.count == 1, let track = result.tracks.first, track.isExternal,
+              track.type == .subtitle, track.requiresSubtitleRenderer else { throw PlaybackIssue.invalidData }
+        importedBitmaps[index] = track
+        player.selectSubtitle(track.id)
+    }
+
+    @ObservationIgnored private var importedBitmaps = [Int: MPVMediaTrack]()
 
     public func setSound(_ mode: SoundPreset) {
         player.setProperty("af", to: mode.filter)
@@ -419,6 +442,7 @@ public final class MPVSession {
         input?.stop()
         subtitles?.cancel()
         subtitles = nil
+        importedBitmaps.removeAll()
         player.stop()
         text = nil
     }

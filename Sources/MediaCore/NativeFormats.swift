@@ -101,7 +101,7 @@ public struct PlaybackVersion: Sendable, Identifiable {
     public let video: Track?
     public let audio: [Track]
     public let bitrate: Int?
-    public let route: PlaybackReport.Route?
+    public internal(set) var route: PlaybackReport.Route?
     public internal(set) var engine: PlaybackEngine = .avPlayer
     public internal(set) var exceedsBitrate = false
     public internal(set) var blockedBy: PlaybackIssue?

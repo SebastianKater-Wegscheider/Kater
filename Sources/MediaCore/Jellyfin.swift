@@ -28,7 +28,22 @@ public struct Track: Codable, Hashable, Identifiable, Sendable {
     public var label: String { DisplayTitle ?? Language ?? "Track \(Index)" }
 }
 
+/// Accept only binary subtitle containers. In particular, never pass an
+/// error document, playlist, server file path or credential to the decoder.
+public struct BitmapSubtitle: Sendable {
+    public let data: Data
+    public let fileExtension: String
+
+    init(_ data: Data) throws {
+        if data.count > 16, data.starts(with: [0x1a, 0x45, 0xdf, 0xa3]) { fileExtension = "mks" }
+        else if data.starts(with: [0x50, 0x47]), data.count >= 13 { fileExtension = "sup" }
+        else { throw PlaybackIssue.invalidData }
+        self.data = data
+    }
+}
+
 public struct Ticket: Sendable {
+    public internal(set) var renderedCaption = false
     public var playbackAnchor: Data? { HTTP.playbackAnchor(for: url) }
     public let item: Film
     public internal(set) var url: URL
@@ -414,6 +429,14 @@ public struct Jellyfin: Sendable, ProgressServer {
     public func setFavourite(_ id: String, saved: Bool) async throws {
         _ = try await request("UserFavoriteItems/\(id)", ["userId": account.userID],
             post: saved ? Data("{}".utf8) : nil, delete: !saved)
+    }
+
+    public func bitmapSubtitle(_ ticket: Ticket) async throws -> BitmapSubtitle {
+        guard account.source == .jellyfin, account.owns(ticket.item.id), ticket.engine == .mpv,
+              let track = ticket.captions.first(where: { $0.id == ticket.captionIndex }),
+              track.IsExternal == true, let format = track.bitmapFormat else { throw PlaybackIssue.unsupported }
+        let path = "Videos/\(ticket.item.itemID)/\(ticket.mediaSource)/Subtitles/\(track.id)/Stream.\(format)"
+        return try BitmapSubtitle(await request(path, ["copyTimestamps": "true"]))
     }
 
     public func subtitles(_ ticket: Ticket) async throws -> Captions {

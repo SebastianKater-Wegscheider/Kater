@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import re
+import struct
 import subprocess
 import threading
 from urllib.parse import parse_qs, urlsplit
@@ -25,6 +26,32 @@ def sample(folder, sidecars):
         "-metadata:s:a:0", "language=deu", "-metadata:s:s:0", "language=eng", movie,
     ], check=True)
     return movie.read_bytes()
+
+
+def bitmap_sample(folder):
+    """Draw a white rectangle with black edges in a synthetic PGS cue."""
+    def packet(second, kind, body):
+        pts = second * 90000
+        return b"PG" + struct.pack(">IIBH", pts, pts, kind, len(body)) + body
+
+    def cue(second, clear):
+        composition = struct.pack(">HHBHBBBB", 640, 360, 0x10, second, 0x80, 0, 0, int(not clear))
+        if not clear:
+            composition += struct.pack(">HBBHH", 0, 0, 0, 210, 210)
+        data = packet(second, 0x16, composition)
+        if not clear:
+            data += packet(second, 0x17, struct.pack(">BBHHHH", 1, 0, 210, 210, 220, 60))
+            data += packet(second, 0x14, bytes([0, 0, 1, 235, 128, 128, 255, 2, 16, 128, 128, 255]))
+            pixels = b"".join(bytes([2 if y < 6 or y >= 54 else 1]) * 220 + bytes(2) for y in range(60))
+            data += packet(second, 0x15, struct.pack(">HBBBHHH", 0, 0, 0xc0, 0, len(pixels) + 4, 220, 60) + pixels)
+        return data + packet(second, 0x80, b"")
+
+    image = folder / "block.sup"
+    image.write_bytes(cue(3, False) + cue(18, True))
+    track = folder / "block.mks"
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", image, "-c:s", "dvdsub",
+                    "-f", "matroska", track], check=True)
+    return track.read_bytes()
 
 
 class Fixture(BaseHTTPRequestHandler):
@@ -55,6 +82,9 @@ class Fixture(BaseHTTPRequestHandler):
                 streams[:0] = [dict(Type="Subtitle", Index=n, Codec="dvdsub", Language="deu",
                                     IsExternal=True, IsTextSubtitleStream=False) for n in range(3)]
                 source.update(DefaultAudioStreamIndex=4, DefaultSubtitleStreamIndex=5)
+                if server.bitmap:
+                    streams[0]["IsForced"] = True
+                    source["DefaultSubtitleStreamIndex"] = 0
                 if query.get("subtitleStreamIndex") != ["-1"]:
                     server.probes += 1
                     source.update(SupportsDirectPlay=False)
@@ -118,6 +148,13 @@ class Fixture(BaseHTTPRequestHandler):
         try:
             if url.path == "/Videos/42/stream.mkv":
                 return self.video(query)
+            if self.server.bitmap and url.path == "/Videos/42/42/Subtitles/0/Stream.dvdsub":
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Length", str(len(self.server.bitmap)))
+                self.end_headers()
+                self.wfile.write(self.server.bitmap)
+                return
             data = json.dumps(self.metadata(url.path, query, payload)).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -132,9 +169,10 @@ class Fixture(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def direct_play_fixture(folder, sidecars=False):
+def direct_play_fixture(folder, sidecars=False, bitmap=False):
     with ThreadingHTTPServer(("127.0.0.1", 18792), Fixture) as server:
         server.sidecars = sidecars
+        server.bitmap = bitmap_sample(folder) if bitmap else None
         server.probes = 0
         server.media = sample(folder, sidecars)
         server.attempts = 0
@@ -154,7 +192,7 @@ def direct_play_fixture(folder, sidecars=False):
             if sidecars and server.probes != RETRY:
                 raise SystemExit("Expected one blocked negotiation per opening.")
             expected = dict(ItemId="42", MediaSourceId="42", PlaySessionId=str(RETRY), PlayMethod="DirectPlay",
-                            AudioStreamIndex=4 if sidecars else 1, SubtitleStreamIndex=5 if sidecars else 2)
+                            AudioStreamIndex=4 if sidecars else 1, SubtitleStreamIndex=0 if bitmap else 5 if sidecars else 2)
             if any(row.get(key) != value for _, row in server.events for key, value in expected.items()):
                 raise SystemExit("Unexpected session, route or tracks in playback reports.")
             paths = [path for path, _ in server.events]

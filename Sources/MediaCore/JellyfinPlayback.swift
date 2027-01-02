@@ -51,6 +51,7 @@ extension Jellyfin {
             let Container: String?
             let RunTimeTicks: Int64?
             let SupportsDirectPlay: Bool?
+            var SupportsTranscoding: Bool? = nil
             let Bitrate: Int?
             let TranscodingUrl: String?
             let DefaultAudioStreamIndex, DefaultSubtitleStreamIndex: Int?
@@ -127,20 +128,30 @@ extension Jellyfin {
         try Task.checkCancellation()
         parameters["mediaSourceId"] = source.Id
         parameters["subtitleStreamIndex"] = "-1"
-        let second = try await request(path, parameters, post: profile)
-        try Task.checkCancellation()
-        let reply = try JSONDecoder().decode(Response.self, from: second)
-        guard let confirmed = Self.confirmDirectFile(source, reply: reply) else { return try first.get() }
-        let candidate = try plan(confirmed)
-        return candidate.direct ? candidate : try first.get()
+        do {
+            let second = try await request(path, parameters, post: profile)
+            try Task.checkCancellation()
+            let reply = try JSONDecoder().decode(Response.self, from: second)
+            guard let confirmed = Self.confirmDirectFile(source, reply: reply) else { return try first.get() }
+            let candidate = try plan(confirmed)
+            return candidate.direct ? candidate : try first.get()
+        } catch {
+            try Task.checkCancellation()
+            if case .success(let original) = first, error as? PlaybackIssue == .unsupported { return original }
+            throw error
+        }
     }
 
     static func separateSubtitleSource(
         _ info: Response, pinned: String?, first: Result<Ticket, Error>
     ) -> Response.Stream? {
         switch first {
-        case .success:
-            return nil
+        case .success(let planned):
+            // A remux drops embedded image captions. Prefer a confirmed
+            // original if that would let the local decoder render them.
+            guard !planned.direct, planned.captions.contains(where: {
+                $0.id == planned.captionIndex && $0.bitmapFormat != nil
+            }) else { return nil }
         case .failure(is AudioChoiceRequired):
             break
         case .failure(let error):
@@ -153,7 +164,7 @@ extension Jellyfin {
               source.SupportsDirectPlay == false, let streams = source.MediaStreams,
               streams.contains(where: {
                   $0.Type == "Subtitle" && $0.IsExternal == true &&
-                  ($0.IsTextSubtitleStream == false || ["dvdsub", "pgssub", "dvd_subtitle", "hdmv_pgs_subtitle"].contains($0.Codec?.lowercased() ?? ""))
+                  ($0.IsTextSubtitleStream == false || $0.bitmapFormat != nil)
               }) else { return nil }
         return source
     }
@@ -291,16 +302,26 @@ extension Jellyfin {
                 if forcedOnly, captions == nil, match?.captions == nil {
                     captionIndex = Track.forcedSubtitle(for: selected, in: text) ?? -1
                 }
+                if account.source == .jellyfin, captions == nil,
+                   let sidecar = text.first(where: { $0.id == captionIndex }),
+                   sidecar.IsForced == true, sidecar.IsExternal == true, sidecar.bitmapFormat != nil,
+                   let equivalent = text.first(where: {
+                       $0.matchesRole(of: sidecar) && ($0.IsTextSubtitleStream == true ||
+                           (mpv && $0.IsExternal != true && $0.bitmapFormat != nil))
+                   }) {
+                    captionIndex = equivalent.id
+                }
                 if captionIndex >= 0, !text.contains(where: { $0.id == captionIndex }) { throw PlaybackIssue.missing }
                 let route: PlaybackReport.Route
                 var engine = PlaybackEngine.avPlayer
                 if canDirect && (selected.map { directAudio.contains($0.Codec?.lowercased() ?? "") } ?? true) {
                     route = .direct
                     let appleSound = selected.map { appleAudio.contains($0.Codec?.lowercased() ?? "") } ?? true
-                    let embeddedImage = text.contains {
-                        $0.id == captionIndex && $0.IsExternal != true && $0.IsTextSubtitleStream == false
+                    let nativeImage = text.contains {
+                        $0.id == captionIndex && (($0.IsExternal != true && $0.IsTextSubtitleStream == false)
+                            || (account.source == .jellyfin && $0.bitmapFormat != nil))
                     }
-                    if mpv && (appleAudio.isEmpty || !appleSound || embeddedImage) { engine = .mpv }
+                    if mpv && (appleAudio.isEmpty || !appleSound || nativeImage) { engine = .mpv }
                 } else {
                     route = try policy.route(
                         video: copyableVideo ? video.Codec : nil, sound: selected,
@@ -358,6 +379,48 @@ extension Jellyfin {
         return best
     }
 
+    /// Only request burn-in after local delivery fails, and only after the
+    /// server approves the selected streams in the very same edition.
+    public func renderedSubtitles(_ ticket: Ticket, policy: TranscodingPolicy, limit: Int?) async throws -> Ticket {
+        guard account.source == .jellyfin, account.owns(ticket.item.id),
+              ticket.canRenderBitmap(policy: policy) else { throw PlaybackIssue.unsupported }
+        var parameters = [
+            "userId": account.userID, "mediaSourceId": ticket.mediaSource,
+            "enableDirectPlay": "false", "enableDirectStream": "false",
+            "enableTranscoding": "true", "allowVideoStreamCopy": "false",
+            "subtitleStreamIndex": String(ticket.captionIndex),
+        ]
+        if let index = ticket.audioIndex { parameters["audioStreamIndex"] = String(index) }
+        if let limit { parameters["maxStreamingBitrate"] = String(limit) }
+        let data = try await request("Items/\(ticket.item.itemID)/PlaybackInfo", parameters,
+                                     post: Self.profile(enableMPV: false))
+        try Task.checkCancellation()
+        return try renderedSubtitles(ticket, reply: JSONDecoder().decode(Response.self, from: data),
+                                     policy: policy, limit: limit)
+    }
+
+    func renderedSubtitles(_ ticket: Ticket, reply: Response, policy: TranscodingPolicy, limit: Int?) throws -> Ticket {
+        guard ticket.canRenderBitmap(policy: policy), reply.MediaSources.count == 1,
+              let file = reply.MediaSources.first, file.Id == ticket.mediaSource, file.SupportsTranscoding == true,
+              let session = reply.PlaySessionId, !session.isEmpty, let streams = file.MediaStreams,
+              streams.filter({ $0.Type == "Audio" }) == ticket.audio,
+              streams.filter({ $0.Type == "Subtitle" }) == ticket.captions,
+              streams.first(where: { $0.Type == "Video" }) == ticket.version?.video,
+              file.RunTimeTicks.map({ Double($0) / 10_000_000 }) == ticket.version?.duration
+        else { throw PlaybackIssue.unsupported }
+        let url = try playbackURL(ticket.item.itemID, path: file.TranscodingUrl, route: .transcode,
+            source: file.Id, session: session, audio: ticket.audioIndex, limit: limit, burn: ticket.captionIndex)
+        var new = Ticket(item: ticket.item, url: url, session: session, mediaSource: file.Id, route: .transcode,
+            audio: ticket.audio, captions: ticket.captions, audioIndex: ticket.audioIndex, captionIndex: ticket.captionIndex)
+        new.renderedCaption = true
+        new.versions = ticket.versions
+        if let index = new.versions.firstIndex(where: { $0.id == file.Id }) {
+            new.versions[index].route = .transcode
+            new.versions[index].engine = .avPlayer
+        }
+        return new
+    }
+
     /// Stop only this HLS job. A device-wide stop could also kill the next
     /// rendition or a session that started on a different screen.
     public func endStream(_ ticket: Ticket) async {
@@ -373,7 +436,7 @@ extension Jellyfin {
     // with enableTranscoding=false. Build a single, unambiguous set of parameters.
     func playbackURL(
         _ item: String, path: String?, route: PlaybackReport.Route, source: String, session: String,
-        audio: Int?, limit: Int?, container: String = "mp4"
+        audio: Int?, limit: Int?, container: String = "mp4", burn: Int? = nil
     ) throws -> URL {
         var values = [
             "api_key": account.secret, "MediaSourceId": source, "DeviceId": account.id.uuidString,
@@ -396,6 +459,10 @@ extension Jellyfin {
         values["SegmentLength"] = "3"
         values["BreakOnNonKeyFrames"] = "false"
         values["SubtitleStreamIndex"] = "-1"
+        if route == .transcode, let burn, burn >= 0 {
+            values["SubtitleStreamIndex"] = String(burn)
+            values["SubtitleMethod"] = "Encode"
+        }
         if let audio { values["AudioStreamIndex"] = String(audio) }
         values["VideoCodec"] = route == .transcode ? "h264" : "copy"
         values["AllowVideoStreamCopy"] = String(route != .transcode)
@@ -408,6 +475,11 @@ extension Jellyfin {
 }
 
 extension Ticket {
+    public func canRenderBitmap(policy: TranscodingPolicy) -> Bool {
+        policy == .whenNeeded && !renderedCaption && !url.isFileURL && lease == nil &&
+            captions.contains { $0.id == captionIndex && $0.bitmapFormat != nil }
+    }
+
     public var equivalentOriginals: [PlaybackVersion] {
         guard let current = version, route == .audioOnly || route == .transcode else { return [] }
         return versions.filter { other in

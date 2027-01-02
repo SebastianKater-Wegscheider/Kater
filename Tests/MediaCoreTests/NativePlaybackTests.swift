@@ -521,3 +521,47 @@ private func select(
     let single = try select([version("single", language: "und")])
     #expect(single.audioIndex == 1 && SavedAudioTrack(single) == nil)
 }
+
+@Test func jellyfinBitmapKeepsForcedRoleAndRequiresPermissionForRendering() throws {
+    let client = Jellyfin(try Account(source: .jellyfin, address: "https://example.invalid"))
+    var source = version("cut", container: "mkv", audio: "dts", language: "ger")
+    var streams = try #require(source["MediaStreams"] as? [[String: Any]])
+    streams += [
+        ["Type": "Subtitle", "Index": 2, "Codec": "DVDSUB", "IsExternal": true, "IsForced": true, "Language": "de"],
+        ["Type": "Subtitle", "Index": 3, "Codec": "subrip", "IsTextSubtitleStream": true, "Language": "deu"],
+        ["Type": "Subtitle", "Index": 4, "Codec": "subrip", "IsForced": true, "IsTextSubtitleStream": true, "Language": "en"],
+        ["Type": "Subtitle", "Index": 5, "Codec": "subrip", "IsForced": true, "IsTextSubtitleStream": true, "Language": "deu"],
+    ]
+    source["SupportsDirectPlay"] = true
+    source["DefaultSubtitleStreamIndex"] = 2
+    source["MediaStreams"] = streams
+    func data() throws -> Data {
+        try JSONSerialization.data(withJSONObject: ["MediaSources": [source], "PlaySessionId": "new"])
+    }
+    #expect(try client.resolve(movie, response: data(), enableMPV: true).captionIndex == 5)
+    #expect(try client.resolve(movie, response: data(), captions: -1, enableMPV: true).captionIndex == -1)
+    let selected = try client.resolve(movie, response: data(), captions: 2, enableMPV: true)
+    #expect(selected.captionIndex == 2 && selected.engine == .mpv)
+    func render(_ policy: TranscodingPolicy) throws -> Ticket {
+        let reply = try JSONDecoder().decode(Jellyfin.Response.self, from: data())
+        return try client.renderedSubtitles(selected, reply: reply, policy: policy, limit: 3_000_000)
+    }
+    #expect(throws: PlaybackIssue.unsupported) { try render(.whenNeeded) }
+    source["SupportsTranscoding"] = true
+    for policy in [TranscodingPolicy.directOnly, .never, .audioOnly] {
+        #expect(throws: PlaybackIssue.unsupported) { try render(policy) }
+    }
+    let stream = try render(.whenNeeded)
+    #expect(stream.method == "Transcode" && stream.captionIndex == 2 && stream.renderedCaption)
+    #expect(!stream.canRenderBitmap(policy: .whenNeeded) && stream.engine == .avPlayer)
+    let query = try #require(URLComponents(url: stream.url, resolvingAgainstBaseURL: false)?.queryItems)
+    #expect(query.contains(URLQueryItem(name: "SubtitleMethod", value: "Encode")))
+    #expect(query.contains(URLQueryItem(name: "SubtitleStreamIndex", value: "2")))
+    #expect(query.contains(URLQueryItem(name: "AllowVideoStreamCopy", value: "false")))
+    #expect(query.contains(URLQueryItem(name: "VideoBitrate", value: "2808000")))
+    source["Id"] = "other"
+    #expect(throws: PlaybackIssue.unsupported) { try render(.whenNeeded) }
+    #expect(throws: PlaybackIssue.invalidData) { try BitmapSubtitle(Data("#EXTM3U".utf8)) }
+    #expect(throws: PlaybackIssue.invalidData) { try BitmapSubtitle(Data("PG".utf8)) }
+    #expect(try BitmapSubtitle(Data([0x1a, 0x45, 0xdf, 0xa3] + Array(repeating: 0, count: 16))).fileExtension == "mks")
+}

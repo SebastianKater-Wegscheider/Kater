@@ -26,11 +26,21 @@ func hasColourBars(_ file: String) -> Bool {
                 if value != 0 && value != 7 { colours.insert(value) }
             }
         }
+        if CommandLine.arguments.contains("--bitmap") {
+            // A broad white rectangle crosses multiple coloured bars. Sample
+            // well inside its edges and away from the test pattern counter.
+            for y in 60...67 {
+                for x in 35...60 {
+                    let offset = (y * side + x) * 4
+                    guard (0..<3).allSatisfy({ pixels[offset + $0] > 210 }) else { return false }
+                }
+            }
+        }
         return colours.count >= 5
     }
 }
 
-for path in CommandLine.arguments.dropFirst() {
+for path in CommandLine.arguments.dropFirst() where path != "--bitmap" {
     guard hasColourBars(path) else {
         print("Missing fixture picture in", URL(fileURLWithPath: path).lastPathComponent)
         exit(1)

@@ -37,6 +37,7 @@ import SwiftUI
     func seek(to seconds: Double) async throws -> Double
     func selectAudio(_ ticket: Ticket) async throws
     func selectSubtitle(_ ticket: Ticket) -> Bool
+    func selectBitmap(_ subtitle: BitmapSubtitle, index: Int) async throws
     func video(fill: Bool) -> AnyView
     #if os(iOS)
         var canStartPiP: Bool { get }
@@ -579,6 +580,7 @@ final class Playback {
 
     private var operation: Task<Void, Never>?
     private var client: Jellyfin?
+    private var openingBitmap: BitmapSubtitle?
     private var audioGroup: AVMediaSelectionGroup?
     private var captionRequest: Task<Void, Never>?
     private var relay: LiveRelay?
@@ -1026,6 +1028,24 @@ final class Playback {
                     if result.supportsMPV && (preferMPV || (savedAudioDelay?(result) ?? 0) != 0) {
                         result = try result.usingMPV()
                     }
+                    // A server-rendered caption changes the entire stream.
+                    // Negotiate before opening it, and only under When Needed.
+                    if account.source == .jellyfin, !copyFallback,
+                       result.canRenderBitmap(policy: ViewingPreferences.policy),
+                       let caption = result.captions.first(where: { $0.id == result.captionIndex }),
+                       result.engine != .mpv || caption.IsExternal == true {
+                        if result.engine == .mpv {
+                            let bitmap = try? await server.bitmapSubtitle(result)
+                            try Task.checkCancellation()
+                            openingBitmap = bitmap
+                        }
+                        if openingBitmap == nil, let rendered = try? await server.renderedSubtitles(
+                            result, policy: ViewingPreferences.policy, limit: ViewingPreferences.maxBitrate
+                        ) {
+                            result = rendered
+                        }
+                        try Task.checkCancellation()
+                    }
                     if result.missingPreference { fallback = "A saved track is unavailable. Check Audio & Subtitles." }
                     if versions.count > 1 { result = result.withVersions(versions) }
                     client = server
@@ -1110,7 +1130,7 @@ final class Playback {
                 }
                 applySpeed(Float(speed))
                 if let ticket {
-                    if let (vault, persistent) = subtitleStorage?(ticket) {
+                    if !ticket.renderedCaption, let (vault, persistent) = subtitleStorage?(ticket) {
                         subtitles = SubtitleSession(ticket: ticket, vault: vault, persistent: persistent) { [weak owner = self] active in
                             guard let owner, owner.generation == id else { return }
                             owner.selectDownloadedSubtitles(active)
@@ -1528,6 +1548,9 @@ final class Playback {
         mpv?.setSubtitleDelay(subtitleDelayMS)
         captionRequest?.cancel()
         captions = nil
+        let prepared = openingBitmap
+        openingBitmap = nil
+        guard !ticket.renderedCaption else { return }
         let track = ticket.captions.first { $0.id == ticket.captionIndex }
         if let mpv, mpv.selectSubtitle(ticket) { return }
         guard ticket.direct || track != nil else { return }
@@ -1540,6 +1563,18 @@ final class Playback {
                 if let group { item.select(nil, in: group) }
             }
             guard let track else { return }
+            if track.bitmapFormat != nil, track.IsExternal == true, let client, let player = self?.mpv {
+                do {
+                    let bitmap: BitmapSubtitle
+                    if let prepared { bitmap = prepared }
+                    else { bitmap = try await client.bitmapSubtitle(ticket) }
+                    guard !Task.isCancelled, self?.generation == id, self?.mpv === player else { return }
+                    try await player.selectBitmap(bitmap, index: track.id)
+                    return
+                } catch {
+                    guard !Task.isCancelled, self?.generation == id, self?.mpv === player else { return }
+                }
+            }
             if track.IsTextSubtitleStream == true, let fetched = try? await client?.subtitles(ticket) {
                 guard !Task.isCancelled, self?.generation == id else { return }
                 self?.captions = fetched
@@ -1819,6 +1854,16 @@ final class Playback {
             return
         }
         if captions != ticket.captionIndex || audio == ticket.audioIndex { subtitles?.useBuiltIn() }
+        if ticket.renderedCaption || (captions != ticket.captionIndex && client?.account.source == .jellyfin &&
+            ticket.captions.contains(where: {
+                $0.id == captions && $0.bitmapFormat != nil &&
+                ((mpv == nil && ticket.supportsMPV) ||
+                    (ViewingPreferences.policy == .whenNeeded && (mpv == nil || $0.IsExternal == true)))
+            })) {
+            play(choice, audio: audio, captions: captions, at: pendingSeek ?? position,
+                 startPaused: paused, explicitSelection: true)
+            return
+        }
         fallback = nil
         if let mpv {
             audioSwitch?.cancel()
@@ -1871,6 +1916,7 @@ final class Playback {
             pipOwner = nil
         #endif
         closeTile()
+        openingBitmap = nil
         let old = operation
         let lease = if case .file(let file) = choice { file } else { nil as FilePlayback? }
         old?.cancel()
